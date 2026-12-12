@@ -1,0 +1,65 @@
+# PROJECT_STATUS (updated 2026-12-12)
+
+## 1. Completed work
+- **Demo removed.** No demo mode, sample companies, fake people, fake projects or fake figures in the app or on the website. Sample datasets now live only in `src/test/fixtures/` for unit tests and are not in the production bundle (bundle scanned and confirmed clean). Without Supabase configuration the app shows "Not configured". The only exception is an empty, dev-only test workspace (`VITE_LOCAL_TEST=1`), which production builds strip out.
+- **Empty states.** A new company sees a "Get started" checklist (employees → crews → first project → invite team). Every module shows a proper empty state. New companies can assign themselves as project manager right away; this was broken before.
+- **Public website** (`src/features/site/`):
+  - Pages: home, features, who it's for, pricing (live Stripe prices), FAQ, contact, security, with sign up / sign in navigation and a footer.
+  - Draft Terms, Privacy and Acceptable Use pages, clearly marked "not in effect".
+  - Branding is neutral and configurable through `VITE_BRAND_*` (see `docs/BRANDING.md`).
+- **Accounts** (Supabase): sign-up, email verification (PKCE plus cross-device token-hash links), sign-in, forgot/reset password, sign-out, protected routes, company onboarding, owner role, consent-based employee invitations, 7 roles.
+- **Billing** (Stripe):
+  - Pricing → signup → company → checkout carries the chosen plan through.
+  - Subscription status, cancel, customer portal.
+  - The webhook ignores out-of-order events. One trial per person.
+  - Access is enforced server-side and in database row-level security.
+- **Multi-company:**
+  - Every record is scoped to its company by Postgres row-level security (membership, role, subscription), with a private file bucket per company and an audit log.
+  - Company name and logo can be set per company.
+- **App modules now real and routed:**
+  - Finance: overview, budgets, job costs, change orders, billing & retainage, cost library, CSV export.
+  - Quality & Safety: inspections (failed items create deficiencies), deficiency correct/verify flow, safety incidents, closeout checklist with customer acceptance and print/PDF.
+  - Projects can be archived/restored, and deleted with typed confirmation (only when they have no linked records).
+  - Dashboard money figures (backlog, receivables, monthly performance) are calculated from records.
+- **AI assistant** (`api/ai/assistant.ts`):
+  - Uses the official Anthropic SDK with model `claude-opus-5-5`, with refusal fallbacks set to "default".
+  - Off until a company owner or admin turns it on.
+  - Sends only records the user's role may read (finance is manager-only), cites its sources, is read-only, and keeps its key on the server only.
+- **Map provider is configurable:** set `VITE_MAPBOX_TOKEN` for Mapbox tiles and geocoding.
+- Removed remaining "not built" roadmap lists, "Soon" labels and stale "session only" wording.
+
+## 2. Remaining launch blockers
+1. Production environment variables are not set in Vercel (see section 3). Until they are, the live site cannot sign anyone in or take payments.
+2. The Supabase migrations have not been run against a real project, and the email templates have not been switched to token-hash links (`docs/DEPLOYMENT.md` §1).
+3. The legal pages are outlines. They need attorney-written text before real customers.
+4. Brand name (Ractify), logo and logo-colored theme are set. Contact emails are not set yet. There are no product screenshots yet; add real ones from your own workspace.
+5. A Mapbox (or other licensed) map token is needed for commercial use.
+6. An end-to-end manual pass on a preview deployment with Stripe **test** mode has not been done (no credentials available here).
+
+## 3. Missing credentials / manual setup
+- **Vercel (project `rivary`):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_URL`, `STRIPE_WEBHOOK_SECRET`, six `STRIPE_PRICE_*` values, `VITE_MAPBOX_TOKEN`, the `VITE_BRAND_*` values, and optionally `ANTHROPIC_API_KEY`. Template: `.env.example`.
+- **Stripe test mode:** create products/prices, the webhook endpoint and the Customer Portal (`docs/DEPLOYMENT.md` §2). Confirm that the `STRIPE_SECRET_KEY` already in Vercel is a test key (`sk_test_`).
+- **Supabase:** run the 2 migrations, set redirect URLs, email templates and SMTP.
+- **Vercel MCP:** finish OAuth via `/mcp` (optional).
+
+## 4. Tests actually run (2026-12-12, local)
+- `npm run typecheck` (app + API): **pass**.
+- `npm test`: **36/36 pass**.
+  - 18 database RLS / tenant-isolation tests on real Postgres (PGlite).
+  - 8 offline sync tests.
+  - 4 dashboard metric tests.
+  - 6 AI route tests: key required, company opt-in, company scoping, finance hidden from non-managers, citations validated, toggle restricted to admins.
+- `npm run test:e2e` (Playwright, Chromium): **69/69 pass**.
+  - All public pages on desktop and phone layouts.
+  - All 38 app routes with an empty company, checking for no console errors, no sample text and no "Soon" items.
+  - Get-started checklist on a phone layout.
+  - Project create → archive → restore → delete.
+  - Quality flow: inspection → deficiency → correct → verify → closeout and acceptance.
+- `vite build` (production): **pass**. The bundle contains no sample or test-workspace data.
+- **Not tested** (needs your credentials): real Supabase sign-up and email delivery, Stripe checkout and webhooks, a live AI call, file uploads to real storage.
+
+## 5. Exact next action
+Create the Supabase project and Stripe test-mode products. Set the variables from section 3 in Vercel for **Preview**. Deploy a preview (with approval) and run the manual pass in `docs/DEPLOYMENT.md` §5.
+
+### Cleanup candidates (need approval to delete)
+- `src/features/auth/Welcome.tsx`, `src/features/auth/Legal.tsx`, `src/features/fiber/AiTab.tsx`: unused, no longer routed.

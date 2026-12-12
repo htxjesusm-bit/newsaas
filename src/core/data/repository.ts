@@ -1,34 +1,27 @@
 /**
- * Data-access boundary. UI code talks to this interface only; it never imports demo
- * data directly. Replace `demoRepository` with an API-backed implementation when a
- * backend exists. Every method is scoped by companyId to enforce tenant isolation.
+ * Data-access boundary. UI code talks to this interface only. `supabaseRepository` is the only
+ * implementation used by real deployments. `localTestRepository` is an EMPTY in-browser workspace used
+ * solely by automated browser tests in development builds (see config/runtime.ts); it contains no sample data.
  */
 import type { Company, DashboardData, Membership, User } from './types';
-import { DEMO_COMPANIES, DEMO_DASHBOARDS, DEMO_MEMBERSHIPS, DEMO_USER } from './demoData';
+import { emptyDashboard } from './supabaseRepository';
 
 export interface Repository {
-  isDemo: boolean;
+  /** True only for the local automated-test workspace: nothing is saved to a server. */
+  isLocal: boolean;
   getCurrentUser(): Promise<User>;
   listMemberships(userId: string): Promise<Array<Membership & { company: Company }>>;
   getDashboard(companyId: string): Promise<DashboardData>;
 }
 
-const clone = <T,>(v: T): T => structuredClone(v);
+const TEST_USER: User = { id: 'local-user', name: 'Test Owner', email: 'owner@test.invalid' };
+const TEST_COMPANY: Company = { id: 'local-company', name: 'Test Workspace', location: '', accentInitials: 'TW' };
 
-export const demoRepository: Repository = {
-  isDemo: true,
-  async getCurrentUser() {
-    return clone(DEMO_USER);
-  },
+export const localTestRepository: Repository = {
+  isLocal: true,
+  async getCurrentUser() { return structuredClone(TEST_USER); },
   async listMemberships(userId) {
-    return DEMO_MEMBERSHIPS.filter((m) => m.userId === userId).map((m) => ({
-      ...m,
-      company: clone(DEMO_COMPANIES.find((c) => c.id === m.companyId)!),
-    }));
+    return [{ userId, companyId: TEST_COMPANY.id, role: 'owner', company: structuredClone(TEST_COMPANY) }];
   },
-  async getDashboard(companyId) {
-    const data = DEMO_DASHBOARDS[companyId];
-    if (!data) throw new Error(`Unknown company: ${companyId}`);
-    return clone(data);
-  },
+  async getDashboard() { return emptyDashboard(); },
 };

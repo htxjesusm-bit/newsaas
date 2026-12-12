@@ -1,3 +1,4 @@
+import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { MapPin, Plus } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
@@ -33,7 +34,7 @@ export function Issues({ presetProject }: { presetProject?: string }) {
             <span className="sub"><ProjectLink d={d} id={i.projectId} /> · reported by {i.reportedBy} {timeAgo(i.at)}{i.gps && <> · <MapPin size={12} aria-hidden /> {i.gps.lat}, {i.gps.lng}{i.gps.accuracyM ? ` (±${i.gps.accuracyM} m)` : ''}</>}</span>
             {i.kind === 'Unexpected utility' && i.status !== 'resolved' && <span className="notice notice--warn">Treat as an unverified, unknown utility. Stop work near it and follow your company’s locate and damage-prevention procedure. This app does not confirm safe excavation.</span>}
             {i.resolution && <span className="sub">Resolution: {i.resolution}</span>}
-            {i.photos.length > 0 && <div className="fb-photos">{i.photos.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="Issue photo (session only)" /></a>)}</div>}
+            {i.photos.length > 0 && <div className="fb-photos">{i.photos.map((u) => <FileLink key={u} src={u} className=""><StoredImage src={u} alt="Issue photo" /></FileLink>)}</div>}
             {can('projects.manage') && <div className="toolbar">
               {i.status === 'open' && <Button size="sm" onClick={() => setActing({ i, to: 'acknowledged' })}>Acknowledge</Button>}
               {i.status !== 'resolved' && <Button size="sm" onClick={() => setActing({ i, to: 'resolved' })}>Resolve</Button>}
@@ -73,8 +74,8 @@ export function NewIssue({ onClose, presetProject, presetWo }: { onClose: () => 
         <Field label="Work order"><select className="select" value={v.workOrderId} onChange={(e) => setV({ ...v, workOrderId: e.target.value })}><option value="">Not linked</option>{d.ops.workOrders.filter((w) => w.projectId === v.projectId).map((w) => <option key={w.id} value={w.id}>{w.code} {w.title}</option>)}</select></Field>
         <Field label="Description *" error={err} wide><textarea className="textarea" rows={4} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></Field>
       </div>
-      <div className="toolbar"><Button size="sm" icon={<MapPin size={14} />} onClick={getGps}>Record my GPS location</Button><PhotoPicker onPick={(u) => setPhotos((p) => [...p, ...u])} />
-        <span className="sub">{gps ? `GPS ${gps.lat}, ${gps.lng} (±${gps.accuracyM} m)` : gpsMsg}{photos.length ? ` · ${photos.length} photo(s), this session only` : ''}</span></div>
+      <div className="toolbar"><Button size="sm" icon={<MapPin size={14} />} onClick={getGps}>Record my GPS location</Button><PhotoPicker folder="issues" onPick={(u) => setPhotos((p) => [...p, ...u])} />
+        <span className="sub">{gps ? `GPS ${gps.lat}, ${gps.lng} (±${gps.accuracyM} m)` : gpsMsg}{photos.length ? ` · ${photos.length} photo(s) attached` : ''}</span></div>
       {v.kind === 'Unexpected utility' && <p className="notice notice--warn">Do not assume what the utility is. Stop work nearby and follow your locate and damage-prevention procedure.</p>}
     </Modal>
   );

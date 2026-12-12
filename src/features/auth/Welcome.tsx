@@ -1,3 +1,6 @@
+// UNUSED: replaced by src/features/site (route /home). Candidate for removal.
+import { BRAND, pageTitle } from '@/config/brand';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { HardHat, Map, Cable, ShieldCheck } from 'lucide-react';
@@ -11,11 +14,11 @@ const FEATURES = [
 ];
 
 export function Welcome() {
-  useEffect(() => { document.title = 'FiberOps · Contractor operating system'; }, []);
+  useEffect(() => { document.title = pageTitle(); }, []);
   return (
     <div className="welcome">
       <header className="welcome__bar">
-        <span className="auth__brand"><span className="brand-mark" aria-hidden>F</span> FiberOps</span>
+        <span className="auth__brand"><BrandMark /></span>
         <nav aria-label="Account" className="welcome__nav">
           <Link to="/pricing" className="link">Pricing</Link>
           <ButtonLink to="/signin" variant="secondary" size="sm">Sign in</ButtonLink>
@@ -24,7 +27,7 @@ export function Welcome() {
       <main id="main" className="welcome__hero">
         <p className="eyebrow">For fiber-optic &amp; telecommunications contractors</p>
         <h1>Run every job, crew and splice from one workspace.</h1>
-        <p className="lede">FiberOps brings planning, mapping, fiber records and field operations together, so beginners can start fast and veterans keep the detail they need.</p>
+        <p className="lede">{BRAND.name} brings planning, mapping, fiber records and field operations together, so beginners can start fast and veterans keep the detail they need.</p>
         <div className="welcome__cta">
           <ButtonLink to="/signup" variant="primary">Create account</ButtonLink>
           <ButtonLink to="/signin">Sign in</ButtonLink>

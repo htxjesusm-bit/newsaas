@@ -22,16 +22,19 @@ export function ProjectsPage() {
   const [health, setHealth] = useState('all');
   const [sort, setSort] = useState<Sort>('urgency');
   const [view, setView] = useState<'list' | 'board'>('list');
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedCount = data.projects.filter((p) => p.archivedAt).length;
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(STAGES.map((s) => [s.id, 0])) as Record<ProjectStage, number>;
-    data.projects.forEach((p) => { c[p.stage] += 1; });
+    data.projects.forEach((p) => { if (!p.archivedAt) c[p.stage] += 1; });
     return c;
   }, [data.projects]);
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     const list = data.projects.filter((p) =>
+      (showArchived ? !!p.archivedAt : !p.archivedAt) &&
       (stage === 'all' || p.stage === stage) &&
       (type === 'all' || p.workType === type) &&
       (manager === 'all' || p.managerId === manager) &&
@@ -44,10 +47,10 @@ export function ProjectsPage() {
       progress: (a, b) => b.progress - a.progress,
     };
     return [...list].sort(by[sort]);
-  }, [data.projects, q, stage, type, manager, health, sort, staffName]);
+  }, [data.projects, q, stage, type, manager, health, sort, staffName, showArchived]);
 
-  const filtered = q || stage !== 'all' || type !== 'all' || manager !== 'all' || health !== 'all';
-  const reset = () => { setQ(''); setStage('all'); setType('all'); setManager('all'); setHealth('all'); };
+  const filtered = showArchived || q || stage !== 'all' || type !== 'all' || manager !== 'all' || health !== 'all';
+  const reset = () => { setQ(''); setStage('all'); setType('all'); setManager('all'); setHealth('all'); setShowArchived(false); };
   const managers = data.staff.filter((s) => s.canManageProjects);
 
   const readinessCell = (p: Project) => {
@@ -65,7 +68,7 @@ export function ProjectsPage() {
     <div className="stack">
       <header className="page-head page-head--row">
         <div>
-          <p className="eyebrow">Section 2 · {company.name}</p>
+          <p className="eyebrow">{company.name}</p>
           <h1>Projects</h1>
           <p className="lede">Every project from first assignment to construction readiness and closeout.</p>
         </div>
@@ -75,12 +78,13 @@ export function ProjectsPage() {
       </header>
 
       <div className="stage-chips" role="group" aria-label="Filter by status">
-        <button className={`chip${stage === 'all' ? ' is-active' : ''}`} onClick={() => setStage('all')}>All <b>{data.projects.length}</b></button>
+        <button className={`chip${stage === 'all' ? ' is-active' : ''}`} onClick={() => { setStage('all'); setShowArchived(false); }}>All <b>{data.projects.length - archivedCount}</b></button>
         {STAGES.map((s) => (
           <button key={s.id} className={`chip${stage === s.id ? ' is-active' : ''}`} onClick={() => setStage(s.id)} title={s.hint}>
             {s.label} <b>{counts[s.id]}</b>
           </button>
         ))}
+        {archivedCount > 0 && <button className={`chip${showArchived ? ' is-active' : ''}`} aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)}>Archived <b>{archivedCount}</b></button>}
       </div>
 
       <Card flush>
@@ -159,7 +163,6 @@ export function ProjectsPage() {
           </div>
         )}
       </Card>
-      <p className="note">Sample data for demonstration. Changes are kept for this browser session only and are not saved to a server.</p>
     </div>
   );
 }

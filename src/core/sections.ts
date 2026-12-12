@@ -93,7 +93,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: 'finance', number: 8, path: '/finance', label: 'Finance', icon: Landmark, status: 'planned',
+    id: 'finance', number: 8, path: '/finance', label: 'Finance', icon: Landmark, status: 'available',
     title: 'Financial Management, Estimating & Job Costing',
     summary: 'Estimates, budgets, invoicing and live job cost against plan.',
     planned: [
@@ -103,7 +103,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: 'quality', number: 9, path: '/quality', label: 'Quality & Safety', icon: ShieldCheck, status: 'planned',
+    id: 'quality', number: 9, path: '/quality', label: 'Quality & Safety', icon: ShieldCheck, status: 'available',
     title: 'Quality Control, Safety, Documentation & Project Closeout',
     summary: 'Inspections, safety programs, documents and closeout packages.',
     planned: [

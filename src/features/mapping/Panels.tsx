@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { MAP_PROVIDER } from '@/config/map';
 import { Link } from 'react-router-dom';
 import { Eye, Save, Trash2 } from 'lucide-react';
-import { CONFIDENCE, CONFIDENCE_ORDER, LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, SAMPLE_NOTICE, levelAtLeast } from '@/core/gis/meta';
+import { CONFIDENCE, CONFIDENCE_ORDER, LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { explainConflict, formatLength, type Conflict } from '@/core/gis/geo';
 import type { BaseMap, Confidence, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
-import { Badge, PlaceholderTag } from '@/components/ui/Badge';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 
 export function LayersPanel({ base, setBase, level, on, toggle, conf, toggleConf, showConflicts, setShowConflicts, counts }: {
@@ -100,33 +101,20 @@ export function ViewsPanel({ views, onSave, onApply, onDelete }: {
   );
 }
 
-const PREP = [
-  ['Offline maps', 'Downloaded map areas and cached tiles for field use. The map needs an internet connection today.'],
-  ['GIS data import', 'Importing shapefiles, GeoJSON, KML or ArcGIS/QGIS layers. Not available yet.'],
-  ['Utility records and 811', 'Locate tickets and utility owner records require third-party services and agreements. Not connected.'],
-  ['Survey-grade positioning', 'RTK GNSS receivers or survey data. Phone GPS accuracy is typically several meters.'],
-  ['Server storage and sync', 'Drawn features and field captures are not saved to a database. They are lost when this session ends.'],
-  ['AI map analysis', 'Planned for the AI section. No AI analysis runs here today.'],
-];
 
-export function LimitsPanel({ isDemo }: { isDemo: boolean }) {
+export function LimitsPanel() {
   return (
     <div className="stack">
-      {isDemo && <p className="notice">{SAMPLE_NOTICE}</p>}
       <p className="notice notice--warn">{SAFETY_NOTICE}</p>
       <div>
         <h4 className="panel-h">What is working</h4>
         <ul className="plain">
-          <li>Interactive street and satellite basemaps (OpenStreetMap and Esri imagery, loaded live).</li>
-          <li>Layers, view levels, search, measuring and drawing, conflict screening of recorded geometry, and field capture in this session.</li>
+          <li>Interactive street and satellite basemaps.</li>
+          <li>Layers, view levels, search, measuring and drawing, conflict screening of recorded geometry, and field capture saved with your company records.</li>
           <li>Saved map views, stored in this browser.</li>
         </ul>
       </div>
-      <div>
-        <h4 className="panel-h">Not connected yet</h4>
-        <ul className="prep">{PREP.map(([t, d]) => <li key={t}><PlaceholderTag>Not built</PlaceholderTag><div><b>{t}</b><p className="sub">{d}</p></div></li>)}</ul>
-      </div>
-      <p className="sub">Basemap tiles come from public servers for demonstration. A production deployment needs a commercial tile provider and its terms. <Link className="link" to="/projects">Back to projects</Link></p>
+      <p className="sub">{MAP_PROVIDER === 'public' ? 'Basemap tiles come from public OpenStreetMap and Esri servers, which are for light use only. Set a Mapbox token (VITE_MAPBOX_TOKEN) before commercial use.' : 'Basemap tiles and address search are provided under your map provider’s terms.'} <Link className="link" to="/projects">Back to projects</Link></p>
     </div>
   );
 }

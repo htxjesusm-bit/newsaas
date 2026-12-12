@@ -1,23 +1,29 @@
 :root {
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --bg: #f4f6f9;
+  --bg: #f7f7f8;
   --surface: #fff;
-  --surface-2: #f8fafc;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --text-2: #475569;
-  --text-3: #64748b;
-  --navy: #0b2239;
-  --navy-2: #12304f;
-  --brand: #f26b1d;
-  --brand-600: #d95a10;
-  --brand-50: #fff3ea;
-  --success: #15803d; --success-bg: #e8f6ed;
+  --surface-2: #fafafa;
+  --border: #e4e4e7;
+  --text: #09090b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+  --navy: #000000;  /* sidebar and dark surfaces: the logo's black */
+  --navy-2: #141416;
+  --brand: #d9232a;  /* primary accent: the logo's red (white text passes AA); override with VITE_BRAND_COLOR */
+  --brand-red: #e5262a;   /* exact logo colors, for decorative accents */
+  --brand-blue: #2f6fd0;
+  --brand-green: #2db35a;
+  --brand-600: color-mix(in srgb, var(--brand) 82%, black);
+  --brand-50: color-mix(in srgb, var(--brand) 7%, white);
+  --success: #1f8a45; --success-bg: #e6f6ec;  /* the logo's green, darkened for text contrast */
   --warning: #b45309; --warning-bg: #fef3c7;
   --danger: #b91c1c; --danger-bg: #fde8e8;
-  --info: #1d4ed8; --info-bg: #e6eefc;
+  --info: #2f6fd0; --info-bg: #e8f0fb;  /* the logo's blue */
   --radius: 10px;
-  --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 1px 3px rgba(15, 23, 42, .06);
+  --shadow: 0 1px 2px rgba(9, 9, 11, .04), 0 1px 3px rgba(9, 9, 11, .06);
+  --on-dark: #d4d4d8;
+  --on-dark-2: #a1a1aa;
+  --on-dark-3: #71717a;
   --sidebar-w: 264px;
   --topbar-h: 60px;
 }

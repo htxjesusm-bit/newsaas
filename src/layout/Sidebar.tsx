@@ -5,6 +5,7 @@ import { useSession } from '@/core/company/SessionProvider';
 import { ROLE_LABELS } from '@/core/auth/permissions';
 import { CompanyAvatar } from '@/components/ui/Badge';
 import { Popover } from '@/components/ui/Popover';
+import { BrandMark } from '@/components/ui/BrandMark';
 
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const { company, memberships, switchCompany, role } = useSession();
@@ -12,8 +13,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
   return (
     <aside className={`sidebar${open ? ' sidebar--open' : ''}`} aria-label="Primary">
       <div className="sidebar__brand">
-        <span className="brand-mark" aria-hidden>F</span>
-        <span className="brand-name">FiberOps</span>
+        <BrandMark />
       </div>
 
       <Popover

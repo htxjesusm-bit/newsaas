@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
@@ -34,7 +35,7 @@ export function Billing() {
   }, [company.id]);
 
   useEffect(() => {
-    document.title = 'Billing · FiberOps';
+    document.title = pageTitle('Billing');
   }, []);
 
   useEffect(() => { if (authConfigured) { setStatus(null); void load(); } }, [load]);
@@ -50,7 +51,7 @@ export function Billing() {
     setBusy(name); setError(null);
     try {
       const out = await api<{ url?: string }>(path, { method: 'POST', body: { companyId: company.id, ...body } });
-      if (redirect && out.url) { window.location.assign(out.url); return; }
+      if (redirect && out.url) { localStorage.removeItem('app.next'); window.location.assign(out.url); return; }
       await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); setConfirm(null); setCancelOpen(false); }
@@ -76,11 +77,11 @@ export function Billing() {
         <div>
           <p className="eyebrow">{company.name}</p>
           <h1>Billing &amp; subscription</h1>
-          <p className="lede">Your FiberOps subscription. This is separate from your project budgets and job costing.</p>
+          <p className="lede">Your software subscription. This is separate from your project budgets and job costing.</p>
         </div>
       </div>
 
-      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {status?.hasAccess ? 'Your subscription is active.' : 'Waiting for Stripe to confirm your subscription…'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {status?.hasAccess ? <>Your subscription is active. <ButtonLink to="/" variant="primary" size="sm">Go to your dashboard</ButtonLink></> : 'Waiting for Stripe to confirm your subscription… this usually takes a few seconds.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {checkout === 'cancelled' && <p className="notice" role="status">Checkout was cancelled. You have not been charged. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error}</p>}
       {sub && (sub.status === 'past_due' || sub.status === 'unpaid') && (
@@ -129,7 +130,7 @@ export function Billing() {
             </Card>
           )}
 
-          <Card title="Payment history" subtitle="Invoices for your FiberOps subscription.">
+          <Card title="Payment history" subtitle="Invoices for your subscription.">
             {status.payments.length === 0 ? <p className="empty">No payments recorded yet.</p> : (
               <div className="table-wrap"><table className="table">
                 <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Invoice</th></tr></thead>

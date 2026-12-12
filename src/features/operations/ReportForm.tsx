@@ -1,3 +1,4 @@
+import { StoredImage } from '@/core/files/storage';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSession } from '@/core/company/SessionProvider';
@@ -19,7 +20,7 @@ export function ReportForm() {
   const { data: d, company } = useSession();
   const act = useOpsActions(); const nav = useNavigate(); const [sp] = useSearchParams();
   const existing = id ? d.ops.reports.find((r) => r.id === id) : undefined;
-  const draftKey = `fiberops.reportdraft.${company.id}`;
+  const draftKey = `app.draft.report.${company.id}`;
   const wo = d.ops.workOrders.find((w) => w.id === sp.get('wo'));
   const crewId = wo?.crewId ?? sp.get('crew') ?? undefined;
   const crew = d.crews.find((c) => c.id === crewId);
@@ -85,8 +86,8 @@ export function ReportForm() {
           <Field label="Safety observations"><textarea className="textarea" rows={2} value={f.safety} onChange={(e) => set('safety', e.target.value)} /></Field>
           <Field label="Notes"><textarea className="textarea" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
         </div>
-        <div className="toolbar"><PhotoPicker onPick={(u) => set('photos', [...f.photos, ...u])} /><span className="sub">{f.photos.length} photo(s). Photos stay in this browser session only; they are not uploaded anywhere.</span></div>
-        {f.photos.length > 0 && <div className="fb-photos">{f.photos.map((u) => <img key={u} src={u} alt="Report photo (session only)" />)}</div>}
+        <div className="toolbar"><PhotoPicker folder="reports" onPick={(u) => set('photos', [...f.photos, ...u])} /><span className="sub">{f.photos.length} photo(s). Photos upload when you add them and need a connection.</span></div>
+        {f.photos.length > 0 && <div className="fb-photos">{f.photos.map((u) => <StoredImage key={u} src={u} alt="Report photo" />)}</div>}
       </Card>
       <div className="toolbar toolbar--sticky">
         <Button onClick={() => save(false)}>Save draft</Button>

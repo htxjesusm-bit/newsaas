@@ -1,10 +1,13 @@
+import { isActiveProject } from '@/core/projects/meta';
 import { useEffect, useMemo } from 'react';
+import { backlogUsd, receivablesUsd } from '@/core/dashboard/metrics';
 import { useLocation } from 'react-router-dom';
 import { AlertOctagon, ArrowRight, CircleCheck, ClipboardCheck, PackageX } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { daysFromToday, formatNumber, formatUsdCompact } from '@/core/format';
 import { Button } from '@/components/ui/Button';
 import { KpiCard } from './KpiCard';
+import { GettingStarted } from './GettingStarted';
 import { ProjectsCard, AlertsCard, ApprovalsCard, TasksCard, DeadlinesCard, CrewsCard, MaterialsCard, PerformanceCard } from './widgets';
 
 interface Action { id: string; icon: typeof AlertOctagon; tone: 'danger' | 'warning' | 'brand'; title: string; detail: string; target: string; cta: string }
@@ -24,7 +27,7 @@ export function Dashboard() {
   useEffect(() => { if (hash) setTimeout(() => scrollToCard(hash.slice(1)), 50); }, [hash]);
 
   const m = useMemo(() => {
-    const projects = data.projects.filter((p) => p.stage !== 'completed');
+    const projects = data.projects.filter(isActiveProject);
     const pendingApprovals = data.approvals.filter((a) => a.status === 'pending');
     const criticalAlerts = data.alerts.filter((a) => a.severity === 'critical');
     const delayed = projects.filter((p) => p.status === 'delayed');
@@ -53,6 +56,8 @@ export function Dashboard() {
         <p className="lede">Here is where {company.name} stands today.</p>
       </header>
 
+      <GettingStarted />
+
       <section aria-labelledby="needs-attention" className="attention">
         <h2 id="needs-attention" className="section-label">Needs your attention</h2>
         {actions.length === 0 ? (
@@ -78,8 +83,8 @@ export function Dashboard() {
         <KpiCard label="Average progress" value={`${m.avg}%`} note="Across active projects" />
         <KpiCard label="Crews working" value={`${m.working} / ${data.crews.length}`} note={`${data.crews.reduce((s, c) => s + c.headcount, 0)} people assigned`} />
         <KpiCard label="Open tasks" value={formatNumber(m.openTasks.length)} note={m.overdue.length ? `${m.overdue.length} overdue` : 'None overdue'} tone={m.overdue.length ? 'danger' : 'success'} />
-        {can('finance.view') && <KpiCard label="Backlog" value={formatUsdCompact(data.backlogUsd)} note="Contracted, not yet billed" />}
-        {can('finance.view') && <KpiCard label="Receivables" value={formatUsdCompact(data.receivablesUsd)} note="Outstanding invoices" />}
+        {can('finance.view') && <KpiCard label="Backlog" value={formatUsdCompact(backlogUsd(data))} note="Contracted, not yet billed" />}
+        {can('finance.view') && <KpiCard label="Receivables" value={formatUsdCompact(receivablesUsd(data))} note="Outstanding invoices" />}
       </section>
 
       <div className="grid grid--main">

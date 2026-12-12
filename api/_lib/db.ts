@@ -31,7 +31,7 @@ export async function requireMember(req: VercelRequest, companyId: unknown, role
   const { data, error } = await db().from('company_members').select('role').eq('user_id', user.id).eq('company_id', companyId).maybeSingle();
   if (error) throw new HttpError(500, 'Could not verify membership.');
   if (!data) throw new HttpError(403, 'You do not belong to this company.');
-  if (roles && !roles.includes(data.role)) throw new HttpError(403, 'Only company owners and admins can manage billing.');
+  if (roles && !roles.includes(data.role)) throw new HttpError(403, 'Your role does not allow this action.');
   return { userId: user.id, email: user.email, companyId, role: data.role };
 }
 
@@ -65,9 +65,28 @@ export function handler(methods: string[], fn: Handler) {
   };
 }
 
-export function appUrl(req: VercelRequest) {
+/**
+ * Base URL for redirects in emails and Stripe. Uses APP_URL; in production it is required so a forged
+ * Host header can never steer a redirect. Preview deployments fall back to Vercel's own deployment URL.
+ */
+export function appUrl(_req: VercelRequest) {
   const fixed = process.env.APP_URL;
   if (fixed) return fixed.replace(/\/$/, '');
-  const host = req.headers['x-forwarded-host'] ?? req.headers.host;
-  return `https://${host}`;
+  if (process.env.VERCEL_ENV === 'production') throw new HttpError(503, 'APP_URL is not configured.');
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return 'http://localhost:5173';
+}
+
+const hits = new Map<string, number[]>();
+/**
+ * Best-effort per-instance limiter (serverless instances do not share memory). Production should also
+ * enable a Vercel WAF rate-limit rule on /api/* (see docs/DEPLOYMENT.md).
+ */
+export function rateLimit(key: string, max: number, windowMs: number) {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (list.length >= max) throw new HttpError(429, 'Too many requests. Please wait and try again.');
+  list.push(now);
+  hits.set(key, list);
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k);
 }

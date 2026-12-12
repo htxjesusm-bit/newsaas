@@ -1,41 +1,53 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ActivityEntry, Company, DashboardData, Membership, Project, ProjectPlan, Task, User } from '@/core/data/types';
-import { uid } from '@/core/ids';
-import { demoRepository } from '@/core/data/repository';
-import { supabaseRepository } from '@/core/data/supabaseRepository';
-import { authConfigured } from '@/core/auth/supabase';
-import { Onboarding } from '@/features/auth/Onboarding';
-
-const repo = authConfigured ? supabaseRepository : demoRepository;
+import { localTestMode } from '@/config/runtime';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ActivityEntry, Company, DashboardData, Membership, Project, ProjectPlan, StaffMember, Task, User } from '@/core/data/types';
 import type { FieldCapture, GisFeature } from '@/core/gis/types';
 import type { FiberData } from '@/core/fiber/types';
+import { uid } from '@/core/ids';
+import { localTestRepository } from '@/core/data/repository';
+import { emptyDashboard, supabaseRepository, supabaseTransport } from '@/core/data/supabaseRepository';
+import { Outbox, STORAGE_PREFIX, type SyncState } from '@/core/data/sync';
 import { can as canRole, type Permission, type Role } from '@/core/auth/permissions';
+import { Onboarding } from '@/features/auth/Onboarding';
+import { BootScreen } from '@/components/ui/BrandMark';
 
-const ACTIVE_KEY = 'fiberops.activeCompanyId';
+const repo = localTestMode ? localTestRepository : supabaseRepository;
+const ACTIVE_KEY = `${STORAGE_PREFIX}activeCompanyId`;
 
 type Entry = Membership & { company: Company };
 
 interface SessionValue {
   user: User;
-  isDemo: boolean;
+  /** Automated-test workspace only: nothing is saved. Always false in real deployments. */
+  isLocal: boolean;
   memberships: Entry[];
   company: Company;
   role: Role;
   switchCompany: (companyId: string) => void;
   can: (p: Permission) => boolean;
   data: DashboardData;
+  /** Save state of local changes (always "saved" in the local test workspace). */
+  sync: SyncState;
+  /** Last change the server refused, shown to the user; cleared by dismissSyncError. */
+  syncError: string | null;
+  dismissSyncError: () => void;
+  /** Reloads company data from the server (pending local changes are kept). */
+  refresh: () => void;
+  /** Reloads memberships, e.g. after accepting an invitation. */
+  reload: (companyId?: string) => void;
   toggleTask: (id: string) => void;
   decideApproval: (id: string, decision: 'approved' | 'rejected') => void;
   addProject: (project: Project, plan: ProjectPlan) => void;
   updateProject: (id: string, patch: Partial<Project>, activity?: string) => void;
+  /** Removes a project and its plan. Linked records in other sections are kept and show as unlinked. */
+  deleteProject: (id: string) => void;
   updatePlan: (id: string, fn: (plan: ProjectPlan) => ProjectPlan, activity?: string) => void;
   addTask: (task: Omit<Task, 'id' | 'companyId' | 'done'>) => void;
   updateTask: (id: string, patch: Partial<Task>) => void;
   addFeature: (f: Omit<GisFeature, 'id' | 'companyId' | 'history'>, note: string) => string;
   updateFeature: (id: string, patch: Partial<GisFeature>, note: string) => void;
-  /** Applies a change to this company's fiber records (session only; no backend). */
   updateFiber: (fn: (f: FiberData) => FiberData) => void;
-  /** Applies any change to this company's data (session only; no backend). Prefer the typed section hooks. */
+  /** Applies any change to this company's data; changes are saved automatically. Prefer the typed section hooks. */
   update: (fn: (d: DashboardData) => DashboardData) => void;
   addCapture: (c: Omit<FieldCapture, 'id' | 'companyId' | 'at' | 'by' | 'sync'>) => void;
 }
@@ -55,9 +67,8 @@ export const useSession = () => {
 
 /**
  * Loads the signed-in user and their companies, then the active company's data.
- * Authentication is NOT implemented: the repository returns a demo user.
- * Company data is held in state keyed by company id, so switching companies
- * discards the previous company's records instead of merging them.
+ * Every change goes through `mutate`; a diff of the change is queued in a persistent outbox and saved to
+ * `company_records` (see core/data/sync.ts). Switching companies discards the previous company's data.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [boot, setBoot] = useState<{ user: User; memberships: Entry[] } | null>(null);
@@ -65,6 +76,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<{ companyId: string; data: DashboardData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [fetchNo, setFetchNo] = useState(0);
+  const [sync, setSync] = useState<SyncState>({ status: 'saved', pending: 0 });
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const outbox = useRef<Outbox | null>(null);
+  const synced = useRef<DashboardData | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -79,16 +95,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const current = boot?.memberships.find((m) => m.companyId === activeId) ?? boot?.memberships[0];
   const currentId = current?.companyId;
+  const userId = boot?.user.id;
+
+  // One outbox per company and user; it outlives reloads through localStorage.
+  useEffect(() => {
+    if (!currentId || !userId || repo.isLocal) return;
+    const box = new Outbox(`${STORAGE_PREFIX}outbox.${userId}.${currentId}`, supabaseTransport(currentId), setSync,
+      (message) => { setSyncError(message); setFetchNo((n) => n + 1); });
+    outbox.current = box;
+    const online = () => void box.flush();
+    addEventListener('online', online);
+    void box.flush();
+    return () => { removeEventListener('online', online); box.dispose(); if (outbox.current === box) outbox.current = null; };
+  }, [currentId, userId]);
 
   useEffect(() => {
     if (!currentId) return;
     let cancelled = false;
     repo.getDashboard(currentId).then(
-      (data) => { if (!cancelled) setLoaded({ companyId: currentId, data }); },
+      (server) => {
+        if (cancelled) return;
+        const data = outbox.current ? outbox.current.overlay(server, emptyDashboard) : server;
+        synced.current = data;
+        setLoaded({ companyId: currentId, data });
+      },
       (e) => { if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load company data'); },
     );
     return () => { cancelled = true; };
-  }, [currentId]);
+  }, [currentId, fetchNo]);
+
+  // Queue whatever changed since the last saved snapshot.
+  useEffect(() => {
+    if (!loaded || loaded.companyId !== currentId) return;
+    if (synced.current && synced.current !== loaded.data) outbox.current?.track(synced.current, loaded.data);
+    synced.current = loaded.data;
+  }, [loaded, currentId]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if ((outbox.current?.pending ?? 0) > 0) e.preventDefault(); };
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, []);
 
   const reload = useCallback((companyId?: string) => {
     if (companyId) { localStorage.setItem(ACTIVE_KEY, companyId); setActiveId(companyId); }
@@ -97,6 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const switchCompany = useCallback((id: string) => {
     localStorage.setItem(ACTIVE_KEY, id);
+    synced.current = null;
     setActiveId(id);
   }, []);
 
@@ -104,17 +152,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setLoaded((l) => (l ? { ...l, data: fn(l.data) } : l));
   }, []);
 
+  /**
+   * People shown in project pickers (manager, team, assignees): stored staff, plus employees from
+   * People & Equipment, plus the signed-in user, so a brand-new company can assign work immediately.
+   * Derived for display only; the stored `staff` collection is never overwritten with it.
+   */
+  const view = useMemo(() => {
+    if (!loaded || !boot || !current) return null;
+    const d = loaded.data;
+    const MANAGERS = ['owner', 'admin', 'project_manager'];
+    const people: StaffMember[] = [...d.staff];
+    const has = (id: string) => people.some((p) => p.id === id);
+    for (const e of d.resources.employees) {
+      if (!has(e.id) && e.status !== 'inactive') people.push({ id: e.id, companyId: e.companyId, name: e.name, title: e.jobTitle, canManageProjects: MANAGERS.includes(e.role) });
+    }
+    const meByEmail = d.resources.employees.some((e) => e.email && e.email.toLowerCase() === boot.user.email.toLowerCase());
+    if (!has(boot.user.id) && !meByEmail) people.unshift({ id: boot.user.id, companyId: current.companyId, name: boot.user.name, title: 'You', canManageProjects: MANAGERS.includes(current.role) });
+    return { ...d, staff: people };
+  }, [loaded, boot, current]);
+
   const value = useMemo<SessionValue | null>(() => {
-    if (!boot || !current || !loaded || loaded.companyId !== current.companyId) return null;
+    if (!boot || !current || !loaded || !view || loaded.companyId !== current.companyId) return null;
     return {
       user: boot.user,
-      isDemo: repo.isDemo,
+      isLocal: repo.isLocal,
       memberships: boot.memberships,
       company: current.company,
       role: current.role,
       switchCompany,
       can: (p) => canRole(current.role, p),
-      data: loaded.data,
+      data: view,
+      sync,
+      syncError,
+      dismissSyncError: () => setSyncError(null),
+      refresh: () => setFetchNo((n) => n + 1),
+      reload,
       toggleTask: (id) => mutate((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })),
       addProject: (project, plan) => mutate((d) => ({ ...d, projects: [project, ...d.projects], plans: { ...d.plans, [project.id]: plan } })),
       updateProject: (id, patch, text) => mutate((d) => ({
@@ -122,6 +194,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         projects: d.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
         plans: text && d.plans[id] ? { ...d.plans, [id]: logTo(d.plans[id], boot.user.name, text) } : d.plans,
       })),
+      deleteProject: (id) => mutate((d) => {
+        const plans = { ...d.plans };
+        delete plans[id];
+        return { ...d, projects: d.projects.filter((p) => p.id !== id), plans };
+      }),
       updatePlan: (id, fn, text) => mutate((d) => {
         const plan = d.plans[id];
         if (!plan) return d;
@@ -141,10 +218,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       updateFiber: (fn) => mutate((d) => ({ ...d, fiber: fn(d.fiber) })),
       decideApproval: (id, decision) => mutate((d) => ({ ...d, approvals: d.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)) })),
     };
-  }, [boot, current, loaded, switchCompany, mutate]);
+  }, [boot, current, loaded, view, switchCompany, mutate, sync, syncError, reload]);
 
   if (boot && boot.memberships.length === 0) return <Onboarding user={boot.user} onDone={reload} />;
-  if (error) return <div className="boot-screen" role="alert">{error}</div>;
-  if (!value) return <div className="boot-screen" role="status">Loading workspace…</div>;
+  if (error) return <div className="boot-screen" role="alert">{error} <button className="link" onClick={() => { setError(null); reload(); }}>Try again</button></div>;
+  if (!value) return <BootScreen>Loading workspace…</BootScreen>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

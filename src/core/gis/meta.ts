@@ -47,5 +47,4 @@ export const LEVELS: { id: ViewLevel; label: string; hint: string }[] = [
 const RANK: Record<ViewLevel, number> = { simple: 0, field: 1, engineering: 2 };
 export const levelAtLeast = (level: ViewLevel, min: ViewLevel) => RANK[level] >= RANK[min];
 
-export const SAMPLE_NOTICE = 'Sample data for demonstration. These are not real utility or network locations.';
 export const SAFETY_NOTICE = 'This map does not locate underground utilities and does not make excavation safe. Request utility locates through 811 and verify on site before digging.';

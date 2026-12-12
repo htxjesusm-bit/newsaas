@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -17,10 +18,12 @@ export function SignUp() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  useEffect(() => { document.title = 'Create account · FiberOps'; }, []);
+  useEffect(() => { document.title = pageTitle('Create account'); }, []);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
 
   if (!authConfigured) return <NotConfigured />;
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next?.startsWith('/billing?')) localStorage.setItem('app.next', next);
   if (status === 'signed_in') return <Navigate to="/" replace />;
   if (sent) return <CheckEmail email={f.email} />;
 

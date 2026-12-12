@@ -12,8 +12,8 @@ const TOOLS = [
 export function AiTab() {
   return (
     <div className="stack">
-      <p className="notice" role="note"><strong>Not connected.</strong> No AI service is connected to FiberOps. Nothing on this page produces AI output, and the manual tools in the other tabs do not depend on it.</p>
-      <Card title="Planned AI-assisted fiber tools" subtitle="These will be built in Section 7 (AI Intelligence). Listed here so the data model is ready for them.">
+      <p className="notice" role="note"><strong>Not connected.</strong> No AI service is connected for this page. Nothing on this page produces AI output, and the manual tools in the other tabs do not depend on it.</p>
+      <Card title="Planned AI-assisted fiber tools" subtitle="Planned tools. They are listed so you know what is coming; none of them are active yet.">
         <ul className="list">{TOOLS.map(([t, d]) => <li key={t} className="list__item"><div className="list__grow"><strong>{t}</strong><span className="sub">{d}</span></div><PlaceholderTag>Not connected</PlaceholderTag></li>)}</ul>
       </Card>
       <Card title="Rules these tools will follow">

@@ -9,9 +9,9 @@ const TABS = [
 
 export function OpsLayout() {
   return (
-    <SectionLayout eyebrow="Section 5" title="Field Operations" tabsLabel="Field operations sections" tabs={TABS}
+    <SectionLayout eyebrow="Construction" title="Field Operations" tabsLabel="Field operations sections" tabs={TABS}
       hideHeaderOn={/^\/operations\/(work-orders|reports)\/[^/]+/}
       lede="Work orders, daily production, field reports and issues, from the crew in the field to the project manager."
-      notice={<><strong>Sample data.</strong> {OPS_NOTE}</>} />
+      notice={OPS_NOTE} />
   );
 }

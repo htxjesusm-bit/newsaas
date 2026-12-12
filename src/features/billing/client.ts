@@ -3,7 +3,7 @@ import { authConfigured, supabase } from '@/core/auth/supabase';
 export { authConfigured, supabase };
 
 
-export type PlanKey = 'starter' | 'professional' | 'enterprise';
+export type { PlanKey } from '@/config/plans';
 export type Interval = 'month' | 'year';
 
 export interface PlansResponse { prices: Record<string, { amount: number; currency: string }>; missing: string[]; stripeConfigured: boolean }
@@ -43,9 +43,4 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
 export const money = (cents: number, currency = 'usd') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 
-/** Marketing copy only. Edit freely: plan limits are NOT enforced by this list. Prices always come from Stripe. */
-export const PLAN_COPY: { key: PlanKey; name: string; blurb: string; features: string[] }[] = [
-  { key: 'starter', name: 'Starter', blurb: 'For small crews getting organized.', features: ['Company dashboard', 'Projects & planning', 'Mapping workspace', 'Fiber records'] },
-  { key: 'professional', name: 'Professional', blurb: 'For growing contractors running multiple crews.', features: ['Everything in Starter', 'Field operations & daily reports', 'Workforce & resources', 'Role-based permissions'] },
-  { key: 'enterprise', name: 'Enterprise', blurb: 'For multi-division operations.', features: ['Everything in Professional', 'Multiple company workspaces', 'Priority onboarding'] },
-];
+export { PLANS as PLAN_COPY } from '@/config/plans';

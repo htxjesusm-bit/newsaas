@@ -4,7 +4,7 @@ import type { DashboardData } from '@/core/data/types';
 import { REPORT_STATUS, WO_STATUS } from '@/core/ops/logic';
 import type { DailyReport, Priority, WoStatus } from '@/core/ops/types';
 
-export const OPS_NOTE = 'Sample data for demonstration. Nothing here was recorded by a real crew. Changes last for this browser session only: there is no backend, and offline sync is not implemented yet.';
+export const OPS_NOTE = 'Entries save automatically. Without a connection they are kept on this device and sent when you are back online. Photos need a connection to upload.';
 
 export const WoBadge = ({ s }: { s: WoStatus }) => <Badge tone={WO_STATUS[s].tone} dot>{WO_STATUS[s].label}</Badge>;
 export const ReportBadge = ({ s }: { s: DailyReport['status'] }) => <Badge tone={REPORT_STATUS[s].tone} dot>{REPORT_STATUS[s].label}</Badge>;

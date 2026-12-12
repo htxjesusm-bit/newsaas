@@ -3,3 +3,10 @@ dist
 *.tsbuildinfo
 .vercel
 .env*
+
+!.env.example
+test-results
+playwright-report
+supabase/.temp
+supabase/.branches
+supabase/RUN_IN_SQL_EDITOR.sql

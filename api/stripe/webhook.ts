@@ -4,6 +4,8 @@ import { db } from '../_lib/db.js';
 import { getStripe, HttpError } from '../_lib/stripe.js';
 import { planForPrice } from '../_lib/plans.js';
 
+// Signature verification needs the exact raw bytes, so the body is read from the stream below and
+// req.body is never touched (on Vercel's Node runtime the body is parsed lazily, only when accessed).
 export const config = { api: { bodyParser: false } };
 
 async function rawBody(req: VercelRequest): Promise<Buffer> {
@@ -18,13 +20,24 @@ async function companyForCustomer(customerId: string, metaCompany?: string | nul
   return (data?.company_id as string | undefined) ?? null;
 }
 
-async function syncSubscription(sub: Stripe.Subscription) {
+const ACTIVE = new Set(['active', 'trialing', 'past_due']);
+
+/**
+ * Writes the company's subscription row. Stripe can deliver events out of order, so an older event never
+ * overwrites newer state, and an event about a different, inactive subscription never replaces an active one.
+ */
+async function syncSubscription(sub: Stripe.Subscription, eventCreated: number) {
   const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
   const companyId = await companyForCustomer(customerId, sub.metadata?.company_id);
   if (!companyId) throw new Error(`No company for customer ${customerId}`);
   const item = sub.items.data[0];
   const mapped = item ? planForPrice(item.price.id) : null;
   const end = item?.current_period_end;
+  const { data: existing } = await db().from('subscriptions').select('stripe_subscription_id, status, event_created').eq('company_id', companyId).maybeSingle();
+  if (existing) {
+    if (existing.stripe_subscription_id === sub.id && Number(existing.event_created) > eventCreated) return;
+    if (existing.stripe_subscription_id !== sub.id && ACTIVE.has(existing.status) && !ACTIVE.has(sub.status)) return;
+  }
   const { error } = await db().from('subscriptions').upsert({
     company_id: companyId,
     stripe_subscription_id: sub.id,
@@ -36,6 +49,7 @@ async function syncSubscription(sub: Stripe.Subscription) {
     cancel_at_period_end: sub.cancel_at_period_end,
     current_period_end: end ? new Date(end * 1000).toISOString() : null,
     updated_at: new Date().toISOString(),
+    event_created: eventCreated,
   }, { onConflict: 'company_id' });
   if (error) throw error;
 }
@@ -85,13 +99,13 @@ export default async function webhook(req: VercelRequest, res: VercelResponse) {
         case 'customer.subscription.created':
         case 'customer.subscription.updated':
         case 'customer.subscription.deleted':
-          await syncSubscription(event.data.object);
+          await syncSubscription(event.data.object, event.created);
           break;
         case 'checkout.session.completed': {
           const s = event.data.object;
           if (s.mode === 'subscription' && s.subscription) {
             const id = typeof s.subscription === 'string' ? s.subscription : s.subscription.id;
-            await syncSubscription(await getStripe().subscriptions.retrieve(id));
+            await syncSubscription(await getStripe().subscriptions.retrieve(id), event.created);
           }
           break;
         }

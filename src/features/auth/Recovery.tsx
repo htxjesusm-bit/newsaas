@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -15,7 +16,7 @@ function RequestForm({ mode }: { mode: Mode }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { document.title = `${mode === 'password' ? 'Reset password' : 'Forgot username'} · FiberOps`; }, [mode]);
+  useEffect(() => { document.title = pageTitle(`${mode === 'password' ? 'Reset password' : 'Forgot username'}`); }, [mode]);
   if (!authConfigured) return <NotConfigured />;
 
   async function submit(e: FormEvent) {
@@ -53,15 +54,16 @@ export const ForgotUsername = () => <RequestForm mode="username" />;
 
 export function ResetPassword() {
   const navigate = useNavigate();
+  const invited = new URLSearchParams(window.location.search).has('invited');
   const [ready, setReady] = useState<boolean | null>(null);
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    document.title = 'New password · FiberOps';
+    document.title = pageTitle('New password');
     if (!authConfigured) return;
-    const { data } = sb().auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') setReady(true); });
+    const { data } = sb().auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') setReady(true); });
     sb().auth.getSession().then(({ data: s }) => setReady((r) => r ?? Boolean(s.session)));
     const t = setTimeout(() => setReady((r) => r ?? false), 3000);
     return () => { data.subscription.unsubscribe(); clearTimeout(t); };
@@ -81,7 +83,7 @@ export function ResetPassword() {
     navigate('/signin?reset=1', { replace: true });
   }
   return (
-    <AuthLayout title="Choose a new password">
+    <AuthLayout title={invited ? 'Welcome! Choose your password' : 'Choose a new password'} subtitle={invited ? 'You were invited to a company workspace. Set a password, then sign in to accept the invitation.' : undefined}>
       <form onSubmit={submit} className="form" noValidate>
         <PasswordField label="New password" value={pw} onChange={setPw} autoComplete="new-password" showRules />
         <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />

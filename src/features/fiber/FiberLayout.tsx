@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { SAMPLE_NOTE } from './shared';
+import { RECORDS_NOTE } from './shared';
 
 const TABS = [
   { to: '/fiber', label: 'Inventory', end: true }, { to: '/fiber/closures', label: 'Closures & nodes' }, { to: '/fiber/trace', label: 'Route tracing' },
-  { to: '/fiber/capacity', label: 'Capacity' }, { to: '/fiber/testing', label: 'Testing' }, { to: '/fiber/docs', label: 'Documentation' }, { to: '/fiber/ai', label: 'AI tools' },
+  { to: '/fiber/capacity', label: 'Capacity' }, { to: '/fiber/testing', label: 'Testing' }, { to: '/fiber/docs', label: 'Documentation' },
 ];
 
 export function FiberLayout() {
@@ -16,11 +16,11 @@ export function FiberLayout() {
   return (
     <div className="stack">
       {!detail && <header className="page-head">
-        <p className="eyebrow">Section 4</p>
+        <p className="eyebrow">Network records</p>
         <h1>Fiber Networks</h1>
         <p className="lede">Cables, strands, closures, splices and test records, with the verification status of every record.</p>
       </header>}
-      <p className="notice" role="note"><strong>Sample data.</strong> {SAMPLE_NOTE}</p>
+      <p className="note" role="note">{RECORDS_NOTE}</p>
       <form className="fb-search" role="search" onSubmit={submit}>
         <Search size={16} aria-hidden />
         <input className="input" aria-label="Technical search" placeholder="Search cable IDs, strands (e.g. 144-01 #12), closures, cabinets, assignments" value={q} onChange={(e) => setQ(e.target.value)} />

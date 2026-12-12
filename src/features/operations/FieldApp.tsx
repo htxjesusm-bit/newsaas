@@ -22,7 +22,7 @@ export function OfflineNote() {
   const on = useOnline();
   return (
     <Card title="Connection and offline" action={<Badge tone={on ? 'success' : 'warning'} dot>{on ? 'Online' : 'Offline'}</Badge>}>
-      <p className="sub">{on ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />} Offline field operation is <strong>not available yet</strong>. This demo keeps everything in memory for the current session, and there is no server to sync to. Report drafts are saved on this device only. Offline storage and automatic sync need a backend and are planned work.</p>
+      <p className="sub">{on ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />} {on ? 'Online. Entries save automatically.' : 'Offline. Entries are kept on this device and sent when the connection returns. Photos need a connection.'}</p>
     </Card>
   );
 }
@@ -42,7 +42,7 @@ export function FieldApp() {
   };
   return (
     <div className="stack op-field">
-      <Card title="Field worker" subtitle="Large controls for phones. In this demo you choose which crew you are viewing; real sign-in would do this automatically.">
+      <Card title="Field worker" subtitle="Large controls for phones. Choose the crew you are working with today.">
         <label className="field"><span className="field__label">Viewing as crew</span><select className="select" value={crewId} onChange={(e) => setCrewId(e.target.value)}>{d.crews.map((c) => <option key={c.id} value={c.id}>{c.crew} · {c.lead}</option>)}</select></label>
         {crew && <p className="sub">{crew.headcount} people · {crew.task}</p>}
       </Card>

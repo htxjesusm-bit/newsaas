@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** Fails the test on any uncaught error or console error (ignoring blocked external map tiles). */
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/tile|openstreetmap|arcgis|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
+  return errors;
+}
+
+const PUBLIC = ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/privacy', '/acceptable-use', '/signin', '/signup', '/forgot-password'];
+
+for (const path of PUBLIC) {
+  test(`public page ${path} renders @mobile`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(path);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await expect(page.getByText(/FiberOps|Lone Star|demo data/i)).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+}
+
+const APP = ['/', '/projects', '/projects/new', '/mapping', '/fiber', '/fiber/closures', '/fiber/trace', '/fiber/capacity', '/fiber/testing', '/operations',
+  '/operations/work-orders', '/operations/reports', '/operations/reports/new', '/operations/issues', '/operations/field', '/operations/foreman',
+  '/resources', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/materials',
+  '/ai', '/ai/automations', '/ai/notifications', '/finance', '/finance/budgets', '/finance/costs', '/finance/change-orders', '/finance/revenue', '/finance/library', '/finance/data',
+  '/quality', '/quality/deficiencies', '/quality/incidents', '/quality/closeout', '/account', '/billing'];
+
+for (const path of APP) {
+  test(`app route ${path} renders with an empty company`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(path);
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Test workspace · not saved')).toBeVisible();
+    await expect(page.getByText(/sample data|Lone Star|demonstration/i)).toHaveCount(0);
+    await expect(page.locator('.nav__soon')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('new company sees the get-started checklist @mobile', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Get started' })).toBeVisible({ timeout: 15_000 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+async function createProject(page: Page, name: string) {
+  await page.goto('/projects/new');
+  await page.getByLabel('Project name *').fill(name);
+  const customer = page.getByLabel('Customer *');
+  if (await customer.evaluate((el) => el.tagName === 'SELECT')) await customer.selectOption({ index: 1 }); else await customer.fill('Test Customer');
+  await page.getByLabel('Street address *').fill('100 Main St');
+  await page.getByLabel('City, State *').fill('Katy, TX');
+  const pm = page.getByLabel('Project manager *');
+  if (await pm.locator('option').count() > 1) await pm.selectOption({ index: 1 });
+  await page.getByLabel('Start date *').fill('2027-01-04');
+  await page.getByLabel('End date *').fill('2027-03-01');
+  await page.getByRole('button', { name: /create project/i }).click();
+  await expect(page.locator('main h1').first()).toHaveText(new RegExp(name));
+}
+
+// Data lives in memory in the local test workspace: navigate inside the app, never reload.
+const nav = (page: Page, label: string) => page.getByRole('navigation').getByRole('link', { name: label }).first().click();
+
+test('project lifecycle: create, archive, restore, delete', async ({ page }) => {
+  await createProject(page, 'E2E Lateral');
+  await page.getByRole('tab', { name: /settings/i }).click();
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByRole('button', { name: 'Restore project' })).toBeVisible();
+  await nav(page, 'Projects');
+  await expect(page.locator('main table').getByText('E2E Lateral', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /Archived/ }).click();
+  await page.locator('main table').getByText('E2E Lateral', { exact: true }).click();
+  await page.getByRole('tab', { name: /settings/i }).click();
+  await page.getByRole('button', { name: 'Restore project' }).click();
+  await page.getByRole('button', { name: 'Delete permanently' }).click();
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Delete project' });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('dialog').getByRole('textbox').fill('E2E Lateral');
+  await confirm.click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.locator('main').getByText('E2E Lateral')).toHaveCount(0);
+});
+
+test('quality: failed inspection item becomes a deficiency that can be corrected and verified', async ({ page }) => {
+  await createProject(page, 'QA Project');
+  await nav(page, 'Quality & Safety');
+  await page.getByLabel('Project *').selectOption({ label: 'QA Project' });
+  await page.getByRole('button', { name: 'Start inspection' }).click();
+  const fails = page.getByRole('button', { name: 'Fail' });
+  const passes = page.getByRole('button', { name: 'Pass' });
+  const n = await passes.count();
+  await fails.first().click();
+  for (let i = 1; i < n; i++) await passes.nth(i).click();
+  await page.getByRole('button', { name: 'Complete inspection' }).click();
+  await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Deficiencies' }).click();
+  await page.getByPlaceholder('What was done to correct it').fill('Re-dug and re-set to spec');
+  await page.getByRole('button', { name: 'Mark corrected' }).click();
+  await page.getByRole('button', { name: 'Verify correction' }).click();
+  await expect(page.getByText('No deficiencies to show.')).toBeVisible();
+  await page.getByRole('link', { name: 'Closeout' }).click();
+  await expect(page.getByRole('heading', { name: 'Project closeout' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption({ label: 'QA Project' });
+  await page.getByRole('button', { name: 'Start closeout checklist' }).click();
+  await page.getByLabel('As-built drawings submitted').check();
+  await page.getByLabel('Customer representative *').fill('Pat Customer');
+  await page.getByRole('button', { name: 'Record acceptance' }).click();
+  await expect(page.getByText(/Accepted by/)).toBeVisible();
+});
+
+test('unknown routes show a page instead of a blank screen', async ({ page }) => {
+  await page.goto('/no-such-page');
+  await expect(page.locator('main h1').first()).toBeVisible({ timeout: 15_000 });
+});

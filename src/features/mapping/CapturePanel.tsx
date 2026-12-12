@@ -1,3 +1,4 @@
+import { useUploader } from '@/core/files/storage';
 import { useState } from 'react';
 import { LocateFixed, MapPin } from 'lucide-react';
 import type { CaptureType, FieldCapture, LatLng } from '@/core/gis/types';
@@ -5,7 +6,7 @@ import type { Project } from '@/core/data/types';
 import { timeAgo } from '@/core/format';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { Badge, PlaceholderTag } from '@/components/ui/Badge';
+import { Badge } from '@/components/ui/Badge';
 
 const TYPES: { id: CaptureType; label: string }[] = [
   { id: 'note', label: 'Field note' }, { id: 'gps', label: 'GPS location' }, { id: 'photo', label: 'Photo' },
@@ -36,22 +37,25 @@ export function CapturePanel({ projects, captures, draft, setDraft, picking, set
     );
   };
 
-  const submit = () => {
+  const uploader = useUploader('captures');
+  const submit = async () => {
     if (type === 'photo' && !photo) { setErr('Choose a photo.'); return; }
     if (type === 'measurement' && !(parseFloat(val) >= 0)) { setErr('Enter a measurement value.'); return; }
     if ((type === 'note' || type === 'discovery') && !note.trim()) { setErr('Describe what you found or observed.'); return; }
     if ((type === 'gps' || type === 'discovery') && !draft.position) { setErr('Set a location first.'); return; }
+    const photoUrl = photo ? (await uploader.upload([photo]))[0] : undefined;
+    if (photo && !photoUrl) return; // uploader shows the error
     onSubmit({
       type, projectId: draft.projectId, featureId: draft.featureId, position: draft.position, accuracyM: acc, note: note.trim(),
       measurement: type === 'measurement' ? { value: parseFloat(val), unit } : undefined,
-      photoUrl: photo ? URL.createObjectURL(photo) : undefined, photoName: photo?.name,
+      photoUrl, photoName: photo?.name,
     });
-    setNote(''); setVal(''); setPhoto(null); setErr(''); setMsg('Saved for this session.');
+    setNote(''); setVal(''); setPhoto(null); setErr(''); setMsg('Saved.');
   };
 
   return (
     <div className="stack">
-      <p className="notice">Prepares field data capture. Records stay in this browser session only. <PlaceholderTag>Offline sync not built</PlaceholderTag></p>
+      <p className="notice">Records save to your company and queue while you are offline. Photos need a connection to upload.</p>{uploader.error && <p className="field__error" role="alert">{uploader.error}</p>}
       <Field label="Record type"><select className="select" value={type} onChange={(e) => { setType(e.target.value as CaptureType); setErr(''); }}>{TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
       <Field label="Project"><select className="select" value={draft.projectId ?? ''} onChange={(e) => setDraft({ ...draft, projectId: e.target.value || undefined })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
       <div>

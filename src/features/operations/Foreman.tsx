@@ -25,7 +25,7 @@ export function Foreman() {
   const missing = crew && wos.some((w) => w.status === 'in_progress') && !reports.some((r) => r.date === todayIso());
   return (
     <div className="stack">
-      <Card title="Foreman workspace" subtitle="Manage a crew’s work, review its reports and raise problems. Choose a crew to view (demo selector; real sign-in would choose it for you).">
+      <Card title="Foreman workspace" subtitle="Manage a crew’s work, review its reports and raise problems. Choose your crew.">
         <label className="field"><span className="field__label">Crew</span><select className="select" value={crewId} onChange={(e) => { setCrewId(e.target.value); setSent(false); }}>{d.crews.map((c) => <option key={c.id} value={c.id}>{c.crew} · {c.lead}</option>)}</select></label>
         {crew && <dl className="facts"><div><dt>Foreman</dt><dd>{crew.lead}</dd></div><div><dt>Headcount</dt><dd>{crew.headcount}</dd></div><div><dt>Status</dt><dd>{crew.state}</dd></div><div><dt>Current task</dt><dd>{crew.task}</dd></div></dl>}
         {missing && <p className="notice notice--warn" role="alert">No daily report has been started today for this crew. <Link className="link" to={`/operations/reports/new?crew=${crewId}`}>Start today’s report</Link></p>}

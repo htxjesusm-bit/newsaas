@@ -13,7 +13,7 @@
 /* Authentication */
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); background: var(--bg); }
 .auth__aside { background: var(--navy); color: #fff; padding: 48px; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
-.auth__aside p { color: #cbd5e1; }
+.auth__aside p { color: var(--on-dark); }
 .auth__aside h2 { font-size: 28px; line-height: 1.2; max-width: 20ch; }
 .auth__main { display: grid; place-items: center; padding: 32px 20px; }
 .auth__card { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px; display: grid; gap: 14px; }

@@ -5,13 +5,14 @@ import { opsFor } from './demoOps';
  * DEMONSTRATION DATA ONLY. Fictional companies, people and numbers used to exercise
  * the interface. Nothing here is read from or written to a real backend.
  */
-import type { Company, Membership, User, DashboardData } from './types';
+import type { Company, Membership, User, DashboardData } from '@/core/data/types';
 import { day, ago } from './demoDates';
+import { financeFor } from './demoFinance';
 import { defaultAi } from '@/core/ai/findings';
 import { resourcesFor } from './demoResources';
 import { buildPlan, EXTRA_PROJECTS, PROJECT_DETAILS, STAFF, type BaseProject } from './demoProjects';
 
-type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops' | 'resources' | 'ai'> & { projects: BaseProject[] };
+type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops' | 'resources' | 'ai' | 'finance' | 'quality'> & { projects: BaseProject[] };
 
 export const DEMO_USER: User = { id: 'u1', name: 'Jordan Ellis', email: 'jordan@example.com' };
 
@@ -26,8 +27,6 @@ export const DEMO_MEMBERSHIPS: Membership[] = [
 ];
 
 const lonestar: BaseDashboard = {
-  backlogUsd: 4_820_000,
-  receivablesUsd: 612_400,
   projects: [
     { id: 'p1', companyId: 'c-lonestar', name: 'Katy Heights FTTH Phase 2', client: 'Gulf Coast Broadband', location: 'Katy, TX', workType: 'Directional Boring', status: 'on_track', progress: 68, dueDate: day(34), nextAction: 'Schedule bore crew for Section 4 crossings' },
     { id: 'p2', companyId: 'c-lonestar', name: 'I-45 Corridor Backbone', client: 'Metro Fiber Partners', location: 'Conroe, TX', workType: 'Underground Trench', status: 'at_risk', progress: 41, dueDate: day(52), nextAction: 'Resolve conduit shortage before Monday' },
@@ -72,19 +71,9 @@ const lonestar: BaseDashboard = {
     { id: 'ap2', companyId: 'c-lonestar', kind: 'Purchase Order', title: 'PO-2291 HDPE conduit, 8,000 ft', requestedBy: 'Dale Whitfield', amountUsd: 24_300, projectId: 'p2', status: 'pending' },
     { id: 'ap3', companyId: 'c-lonestar', kind: 'Timesheet', title: 'Week 49 timesheets, Bore Crew A', requestedBy: 'Marcus Reyes', projectId: 'p1', status: 'pending' },
   ],
-  performance: [
-    { month: 'Jul', billedUsd: 410_000, costUsd: 338_000 },
-    { month: 'Aug', billedUsd: 452_000, costUsd: 371_000 },
-    { month: 'Sep', billedUsd: 438_000, costUsd: 389_000 },
-    { month: 'Oct', billedUsd: 497_000, costUsd: 402_000 },
-    { month: 'Nov', billedUsd: 523_000, costUsd: 425_000 },
-    { month: 'Dec', billedUsd: 288_000, costUsd: 231_000 },
-  ],
 };
 
 const ridgeline: BaseDashboard = {
-  backlogUsd: 1_940_000,
-  receivablesUsd: 204_800,
   projects: [
     { id: 'r1', companyId: 'c-ridgeline', name: 'Front Range Aerial Rebuild', client: 'Mountain Cable Co.', location: 'Boulder, CO', workType: 'Aerial', status: 'on_track', progress: 47, dueDate: day(40), nextAction: 'Finish make-ready on poles 120–180' },
     { id: 'r2', companyId: 'c-ridgeline', name: 'Aurora Business District Conduit', client: 'City of Aurora', location: 'Aurora, CO', workType: 'Directional Boring', status: 'at_risk', progress: 34, dueDate: day(25), nextAction: 'Confirm utility potholing results' },
@@ -110,14 +99,6 @@ const ridgeline: BaseDashboard = {
   approvals: [
     { id: 'rap1', companyId: 'c-ridgeline', kind: 'Purchase Order', title: 'PO-118 Conduit and fittings', requestedBy: 'Luis Ortega', amountUsd: 11_200, projectId: 'r2', status: 'pending' },
   ],
-  performance: [
-    { month: 'Jul', billedUsd: 150_000, costUsd: 128_000 },
-    { month: 'Aug', billedUsd: 171_000, costUsd: 140_000 },
-    { month: 'Sep', billedUsd: 166_000, costUsd: 149_000 },
-    { month: 'Oct', billedUsd: 183_000, costUsd: 151_000 },
-    { month: 'Nov', billedUsd: 192_000, costUsd: 158_000 },
-    { month: 'Dec', billedUsd: 96_000, costUsd: 79_000 },
-  ],
 };
 
 function finalize(companyId: string, base: BaseDashboard): DashboardData {
@@ -135,6 +116,8 @@ function finalize(companyId: string, base: BaseDashboard): DashboardData {
     ops: opsFor(companyId),
     resources: resourcesFor(companyId),
     ai: defaultAi(companyId),
+    finance: financeFor(companyId),
+    quality: { inspections: [], deficiencies: [], incidents: [], closeout: [] },
   };
 }
 

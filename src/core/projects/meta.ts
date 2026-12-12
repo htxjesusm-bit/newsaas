@@ -2,6 +2,9 @@ import type { Tone } from '@/components/ui/Badge';
 import type { DocCategory, Project, ProjectPlan, ProjectStage, ProjectStatus, Requirement, RequirementCategory, RiskKind } from '@/core/data/types';
 import { daysFromToday } from '@/core/format';
 
+/** Counts toward active work: not completed and not archived. */
+export const isActiveProject = (p: Project) => p.stage !== 'completed' && !p.archivedAt;
+
 export const STAGES: { id: ProjectStage; label: string; tone: Tone; hint: string }[] = [
   { id: 'planning', label: 'Planning', tone: 'info', hint: 'Scope, permits and design are being prepared.' },
   { id: 'awaiting_approval', label: 'Awaiting Approval', tone: 'warning', hint: 'Waiting on customer or agency approval.' },

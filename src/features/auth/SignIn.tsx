@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -19,7 +20,7 @@ export function SignIn() {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { document.title = 'Sign in · FiberOps'; }, []);
+  useEffect(() => { document.title = pageTitle('Sign in'); }, []);
 
   if (!authConfigured) return <NotConfigured />;
   if (status === 'signed_in') return <Navigate to={from} replace />;
@@ -34,7 +35,7 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New to FiberOps? <Link to="/signup" className="link">Create account</Link></>}>
+    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New here? <Link to="/signup" className="link">Create account</Link></>}>
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}

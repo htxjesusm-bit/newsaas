@@ -1,0 +1,36 @@
+/**
+ * BRANDING — the one place to set your product's identity. Nothing else in the code hard-codes a name,
+ * logo or brand color. Set these as environment variables in Vercel (or .env.local) and redeploy:
+ *
+ *   VITE_BRAND_NAME         Product name shown in the app, emails you write, and page titles.
+ *   VITE_BRAND_TAGLINE      One-line description used on the public site.
+ *   VITE_BRAND_LOGO_URL     URL or /path of your logo (SVG or PNG, ~ 32px tall). Defaults to /logo.svg (the Ractify R).
+ *   VITE_BRAND_COLOR        Primary accent color, e.g. #d9232a. Defaults to the logo red set in tokens.css.
+ *   VITE_SUPPORT_EMAIL      Shown on the contact page and in error messages.
+ *   VITE_SALES_EMAIL        Shown on the contact page for sales questions.
+ *   VITE_LEGAL_ENTITY       Your company's legal name, used in the footer and legal pages.
+ *
+ * Icons: public/logo.svg, favicon.svg, logo-mark.svg, apple-touch-icon.png, icon-192/512.png, og-image.png. See docs/BRANDING.md.
+ */
+const env = import.meta.env;
+const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+
+export const BRAND = {
+  name: clean(env.VITE_BRAND_NAME) || 'Ractify',
+  tagline: clean(env.VITE_BRAND_TAGLINE) || 'Construction management software for fiber and telecommunications contractors',
+  logoUrl: clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg',
+  color: /^#[0-9a-f]{3,8}$/i.test(clean(env.VITE_BRAND_COLOR)) ? clean(env.VITE_BRAND_COLOR) : '',
+  supportEmail: clean(env.VITE_SUPPORT_EMAIL),
+  salesEmail: clean(env.VITE_SALES_EMAIL),
+  legalEntity: clean(env.VITE_LEGAL_ENTITY) || '[Your Company Legal Name]',
+  /** True while the defaults are still in place, so the UI can show a gentle reminder to admins. */
+  isPlaceholder: false,
+};
+
+export const pageTitle = (title?: string) => (title ? `${title} · ${BRAND.name}` : BRAND.name);
+
+/** Applies brand color to CSS variables once at startup. */
+export function applyBrand() {
+  if (BRAND.color) document.documentElement.style.setProperty('--brand', BRAND.color);
+  document.title = BRAND.name;
+}

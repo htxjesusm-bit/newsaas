@@ -1,4 +1,7 @@
+import { isActiveProject } from '@/core/projects/meta';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { monthlyPerformance } from '@/core/dashboard/metrics';
 import { Check, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { daysFromToday, formatDue, formatNumber, formatUsd, formatUsdCompact, timeAgo } from '@/core/format';
@@ -28,7 +31,7 @@ const useProjectName = () => {
 
 export function ProjectsCard() {
   const { data } = useSession();
-  const rows = data.projects.filter((p) => p.stage !== 'completed').sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  const rows = data.projects.filter(isActiveProject).sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   return (
     <Card id="projects" flush title="Active projects" subtitle="Sorted by what needs attention first">
       {rows.length === 0 ? <EmptyState>No active projects.</EmptyState> : (
@@ -120,7 +123,6 @@ export function ApprovalsCard() {
           </li>
         ))}
       </ul>
-      {decided.length > 0 && <p className="note">Decisions are saved for this session only (demo).</p>}
     </Card>
   );
 }
@@ -227,7 +229,7 @@ export function CrewsCard() {
 
 export function PerformanceCard() {
   const { data } = useSession();
-  const rows = data.performance;
+  const rows = useMemo(() => monthlyPerformance(data), [data]);
   const billed = rows.reduce((s, r) => s + r.billedUsd, 0);
   const cost = rows.reduce((s, r) => s + r.costUsd, 0);
   const margin = billed ? Math.round(((billed - cost) / billed) * 100) : 0;

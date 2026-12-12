@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { TILES } from '@/config/map';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { BaseMap, FieldCapture, GisFeature, LatLng } from '@/core/gis/types';
@@ -32,10 +33,6 @@ interface Props {
 const SYMBOL: Record<string, string> = { pole: 'P', handhole: 'H', vault: 'V', cabinet: 'C', splice_closure: 'S', captures: '◎' };
 const DASH: Record<string, string | undefined> = { proposed: '8 6', estimated: '2 6', outdated: '10 4 2 4', unknown: '1 8' };
 
-const TILES = {
-  street: { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', maxZoom: 19 },
-  satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Imagery © Esri, Maxar, Earthstar Geographics', maxZoom: 19 },
-} as const;
 
 const pin = (symbol: string, color: string, ring: string, selected: boolean) =>
   L.divIcon({ className: 'gis-pin-wrap', iconSize: [26, 26], iconAnchor: [13, 13], html: `<span class="gis-pin${selected ? ' is-selected' : ''}" style="--pin:${color};--ring:${ring}">${symbol}</span>` });
@@ -74,7 +71,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const m = map.current!;
     tile.current?.remove();
     const t = TILES[props.base];
-    tile.current = L.tileLayer(t.url, { attribution: t.attribution, maxZoom: t.maxZoom }).addTo(m);
+    tile.current = L.tileLayer(t.url, { attribution: t.attribution, maxZoom: t.maxZoom, tileSize: t.tileSize ?? 256, zoomOffset: t.zoomOffset ?? 0 }).addTo(m);
     tile.current.bringToBack();
   }, [props.base]);
 

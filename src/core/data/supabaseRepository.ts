@@ -2,17 +2,20 @@ import type { Company, DashboardData, Membership, User } from './types';
 import type { Repository } from './repository';
 import type { Role } from '@/core/auth/permissions';
 import { sb } from '@/core/auth/supabase';
+import { fromRows, type Row } from './collections';
+import { RejectedError, type Transport } from './sync';
 
-/** A new company starts with no records. Business data tables are a later phase; nothing here is sample data. */
+/** A new company starts with no records. */
 export const emptyDashboard = (): DashboardData => ({
   projects: [], plans: {},
   gis: { features: [], captures: [] },
   fiber: { cables: [], nodes: [], splices: [], strands: [], tests: [] },
   ops: { workOrders: [], reports: [], issues: [], logs: [] },
   resources: { employees: [], crews: [], shifts: [], equipment: [], vehicles: [], materials: [], requests: [] },
+  finance: { budgets: [], costs: [], changeOrders: [], billings: [], retainagePct: {}, library: [], estimates: [], activity: [] },
   ai: { reviews: [], rules: [], activity: [] },
-  staff: [], deadlines: [], crews: [], tasks: [], alerts: [], shortages: [], approvals: [], performance: [],
-  backlogUsd: 0, receivablesUsd: 0,
+  quality: { inspections: [], deficiencies: [], incidents: [], closeout: [] },
+  staff: [], deadlines: [], crews: [], tasks: [], alerts: [], shortages: [], approvals: [],
 });
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
@@ -22,7 +25,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
  * ever receives companies they belong to; companyId is still passed explicitly for defense in depth.
  */
 export const supabaseRepository: Repository = {
-  isDemo: false,
+  isLocal: false,
   async getCurrentUser(): Promise<User> {
     const { data, error } = await sb().auth.getUser();
     if (error || !data.user) throw new Error('Your session has expired. Please sign in again.');
@@ -41,7 +44,40 @@ export const supabaseRepository: Repository = {
       return [{ ...m, company }];
     });
   },
-  async getDashboard() {
-    return emptyDashboard();
+  /** Loads every record the user may read for this company (RLS filters by tenant, role and subscription). */
+  async getDashboard(companyId) {
+    const rows: Row[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb().from('company_records').select('collection, id, data').eq('company_id', companyId)
+        .order('collection').order('id').range(from, from + PAGE - 1);
+      if (error) throw new Error('Could not load company records. Check your connection and try again.');
+      rows.push(...(data as Row[]));
+      if (!data || data.length < PAGE) break;
+    }
+    return fromRows(emptyDashboard(), rows);
   },
 };
+
+const PAGE = 1000;
+
+/** Postgres error codes mean the server refused the change; anything else is treated as a connectivity problem and retried. */
+function classify(e: { code?: string; message: string }): Error {
+  if (!e.code) return new Error(e.message);
+  if (e.code === '42501') return new RejectedError(e.message.includes('row-level security') ? 'Your role does not allow this change, or the subscription is inactive.' : e.message);
+  return new RejectedError(`The server rejected a change: ${e.message}`);
+}
+
+/** Writes rows to company_records for one company. */
+export function supabaseTransport(companyId: string): Transport {
+  return {
+    async upsert(rows) {
+      const { error } = await sb().from('company_records')
+        .upsert(rows.map((r) => ({ company_id: companyId, collection: r.collection, id: r.id, data: r.data })), { onConflict: 'company_id,collection,id' });
+      if (error) throw classify(error);
+    },
+    async remove(collection, ids) {
+      const { error } = await sb().from('company_records').delete().eq('company_id', companyId).eq('collection', collection).in('id', ids);
+      if (error) throw classify(error);
+    },
+  };
+}

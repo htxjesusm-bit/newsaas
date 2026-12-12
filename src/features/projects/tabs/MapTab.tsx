@@ -1,7 +1,7 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { Copy, ExternalLink, Map } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { PlaceholderTag } from '@/components/ui/Badge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import type { TabProps } from '../shared';
 
@@ -29,7 +29,7 @@ export function MapTab({ project }: TabProps) {
           </>
         ) : <p className="empty">No GPS location recorded. Add coordinates in Settings.</p>}
       </Card>
-      <Card title="Map preview" subtitle="OpenStreetMap, shown for orientation only" action={<PlaceholderTag>Not the platform GIS</PlaceholderTag>}>
+      <Card title="Map preview" subtitle="OpenStreetMap, shown for orientation only" action={<Link className="link" to={`/mapping?project=${project.id}`}>Open in Mapping →</Link>}>
         {g ? (
           <iframe className="map-frame" title={`Map near ${project.address}`} loading="lazy" src={`https://www.openstreetmap.org/export/embed.html?bbox=${g.lng - d}%2C${g.lat - d}%2C${g.lng + d}%2C${g.lat + d}&layer=mapnik&marker=${g.lat}%2C${g.lng}`} />
         ) : <p className="empty">Add GPS coordinates to see a preview.</p>}

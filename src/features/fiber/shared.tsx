@@ -1,3 +1,4 @@
+import { useUploader } from '@/core/files/storage';
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Paperclip } from 'lucide-react';
@@ -5,11 +6,11 @@ import { Badge } from '@/components/ui/Badge';
 import type { Cable, NetNode, RecordStatus } from '@/core/fiber/types';
 import { FIBER_COLORS, strandColor, tubeColor, tubeOf } from '@/core/fiber/logic';
 
-export const SAMPLE_NOTE = 'Sample data for demonstration. These are not real cables, closures or test results. Test values are recorded as reported and are not certifications.';
+export const RECORDS_NOTE = 'Records show what your team entered or imported. Test values are recorded as reported and are not certifications.';
 
 export const RECORD: Record<RecordStatus, { label: string; tone: 'success' | 'warning' | 'danger'; help: string }> = {
   verified: { label: 'Verified record', tone: 'success', help: 'A person confirmed this record against the field or source documents.' },
-  unconfirmed: { label: 'Unconfirmed', tone: 'warning', help: 'Entered from design or sample data. Not yet confirmed in the field.' },
+  unconfirmed: { label: 'Unconfirmed', tone: 'warning', help: 'Entered from design or records. Not yet confirmed in the field.' },
   incomplete: { label: 'Incomplete', tone: 'danger', help: 'Key information is missing.' },
 };
 export const RecordBadge = ({ r }: { r: RecordStatus }) => <span title={RECORD[r].help}><Badge tone={RECORD[r].tone} dot>{RECORD[r].label}</Badge></span>;
@@ -46,13 +47,15 @@ export function MapLink({ project, names, children }: { project?: string; names:
   return <Link className="link" to={mapLink(project, names)}>{children}</Link>;
 }
 
-/** Reads image files into session-only blob URLs. */
-export function PhotoPicker({ onPick }: { onPick: (urls: string[]) => void }) {
+/** Uploads photos to company file storage and returns their stored references. */
+export function PhotoPicker({ onPick, folder = 'photos' }: { onPick: (refs: string[]) => void; folder?: string }) {
   const ref = useRef<HTMLInputElement>(null);
+  const { upload, busy, error } = useUploader(folder);
   return (
     <>
-      <input ref={ref} type="file" accept="image/*" multiple hidden onChange={(e) => { onPick(Array.from(e.target.files ?? []).map((f) => URL.createObjectURL(f))); e.target.value = ''; }} />
-      <button type="button" className="btn btn--secondary btn--sm" onClick={() => ref.current?.click()}><Paperclip size={14} /> Add photos</button>
+      <input ref={ref} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void upload(files).then((r) => { if (r.length) onPick(r); }); }} />
+      <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => ref.current?.click()}><Paperclip size={14} /> {busy ? 'Uploading…' : 'Add photos'}</button>
+      {error && <span className="field__error" role="alert">{error}</span>}
     </>
   );
 }

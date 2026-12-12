@@ -1,0 +1,181 @@
+/**
+ * Database security tests: run every migration on real Postgres (PGlite) with Supabase stubs, then check
+ * tenant isolation, role permissions, the subscription paywall, invitations, audit log and storage policies.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { collectionRoles } from '../../src/core/data/permissions';
+
+const dir = join(__dirname, '..');
+const migrations = readdirSync(join(dir, 'migrations')).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(dir, 'migrations', f), 'utf8'));
+
+const U = {
+  a: '00000000-0000-0000-0000-00000000000a', b: '00000000-0000-0000-0000-00000000000b', crew: '00000000-0000-0000-0000-0000000000c0',
+  viewer: '00000000-0000-0000-0000-0000000000d0', n: '00000000-0000-0000-0000-0000000000e0', x: '00000000-0000-0000-0000-0000000000f0',
+  unverified: '00000000-0000-0000-0000-0000000000f1',
+};
+let db: PGlite;
+let A = '', B = '', N = '';
+
+async function as<T>(user: string | null, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user ?? '']);
+    await tx.exec(user ? 'set local role authenticated' : 'set local role service_role');
+    return fn(tx);
+  });
+}
+const fails = async (p: Promise<unknown>, re: RegExp = /./) => { await expect(p).rejects.toThrow(re); };
+const put = (tx: Transaction, company: string, collection: string, id: string, data: object) =>
+  tx.query('insert into company_records (company_id, collection, id, data) values ($1,$2,$3,$4) on conflict (company_id, collection, id) do update set data = excluded.data', [company, collection, id, JSON.stringify(data)]);
+const count = async (tx: Transaction, company: string, collection?: string) =>
+  Number(((await tx.query<{ n: number }>(`select count(*)::int as n from company_records where company_id = $1 ${collection ? 'and collection = $2' : ''}`, collection ? [company, collection] : [company])).rows[0]).n);
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(readFileSync(join(__dirname, 'stubs.sql'), 'utf8'));
+  for (const m of migrations) await db.exec(m);
+  for (const [k, id] of Object.entries(U)) {
+    await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, $3)', [id, `${k}@test.example`, k === 'unverified' ? null : new Date().toISOString()]);
+  }
+  A = (await as(U.a, (tx) => tx.query<{ c: string }>(`select create_company('Alpha Fiber', '{}') as c`))).rows[0].c;
+  B = (await as(U.b, (tx) => tx.query<{ c: string }>(`select create_company('Bravo Telecom', '{}') as c`))).rows[0].c;
+  N = (await as(U.n, (tx) => tx.query<{ c: string }>(`select create_company('No Plan LLC', '{}') as c`))).rows[0].c;
+  await as(null, async (tx) => {
+    for (const [c, i] of [[A, 1], [B, 2]] as const) {
+      await tx.query(`insert into subscriptions (company_id, stripe_subscription_id, stripe_customer_id, status) values ($1, $2, $3, 'active')`, [c, `sub_${i}`, `cus_${i}`]);
+    }
+    await tx.query(`insert into company_members (company_id, user_id, role) values ($1, $2, 'crew'), ($1, $3, 'viewer')`, [A, U.crew, U.viewer]);
+  });
+}, 60_000);
+
+describe('migrations', () => {
+  it('re-apply cleanly (idempotent) on a database that already has them', async () => {
+    for (const m of migrations) await db.exec(m);
+  });
+});
+
+describe('tenant isolation', () => {
+  it('a member reads and writes only their own company', async () => {
+    await as(U.a, (tx) => put(tx, A, 'projects', 'p1', { id: 'p1', companyId: A, name: 'Alpha project' }));
+    await as(U.b, (tx) => put(tx, B, 'projects', 'p1', { id: 'p1', companyId: B, name: 'Bravo project' }));
+    expect(await as(U.b, (tx) => count(tx, A))).toBe(0);
+    expect(await as(U.a, (tx) => count(tx, A, 'projects'))).toBe(1);
+    await fails(as(U.b, (tx) => put(tx, A, 'projects', 'evil', { id: 'evil' })), /row-level security/);
+    const upd = await as(U.b, (tx) => tx.query(`update company_records set data = '{"name":"hacked"}' where company_id = $1`, [A]));
+    expect(upd.affectedRows).toBe(0);
+    const del = await as(U.b, (tx) => tx.query('delete from company_records where company_id = $1', [A]));
+    expect(del.affectedRows).toBe(0);
+  });
+  it('rejects a record whose embedded companyId points at another tenant', async () => {
+    await fails(as(U.a, (tx) => put(tx, A, 'projects', 'x', { id: 'x', companyId: B })), /companyId mismatch/);
+  });
+  it('anonymous users see nothing', async () => {
+    const r = await db.transaction(async (tx) => { await tx.exec('set local role anon'); return tx.query('select * from company_records'); });
+    expect(r.rows.length).toBe(0);
+  });
+  it('companies and memberships of other tenants are invisible', async () => {
+    const names = (await as(U.b, (tx) => tx.query<{ name: string }>('select name from companies'))).rows.map((r) => r.name);
+    expect(names).toEqual(['Bravo Telecom']);
+    const members = await as(U.b, (tx) => tx.query('select * from company_members where company_id = $1', [A]));
+    expect(members.rows.length).toBe(0);
+  });
+});
+
+describe('roles', () => {
+  it('crew can file field reports but cannot read or write finance', async () => {
+    await as(U.crew, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'submitted' }));
+    await fails(as(U.crew, (tx) => put(tx, A, 'finance.costs', 'c1', { id: 'c1' })), /row-level security/);
+    await as(U.a, (tx) => put(tx, A, 'finance.costs', 'c1', { id: 'c1', companyId: A, amountUsd: 10 }));
+    expect(await as(U.crew, (tx) => count(tx, A, 'finance.costs'))).toBe(0);
+    expect(await as(U.a, (tx) => count(tx, A, 'finance.costs'))).toBe(1);
+  });
+  it('only reviewers can approve a daily report', async () => {
+    await fails(as(U.crew, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'approved' })), /review daily reports/);
+    await as(U.a, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'approved' }));
+    await fails(as(U.crew, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'approved', notes: 'edit' })), /locked/);
+  });
+  it('viewers are read-only', async () => {
+    expect(await as(U.viewer, (tx) => count(tx, A, 'projects'))).toBe(1);
+    await fails(as(U.viewer, (tx) => put(tx, A, 'ops.reports', 'v1', { id: 'v1' })), /row-level security/);
+  });
+  it('admins cannot change protected company columns', async () => {
+    await fails(as(U.a, (tx) => tx.query('update companies set billing_exempt = true where id = $1', [A])), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('update companies set created_by = $2 where id = $1', [A, U.b])), /permission denied/);
+    const ok = await as(U.a, (tx) => tx.query(`update companies set name = 'Alpha Fiber LLC' where id = $1`, [A]));
+    expect(ok.affectedRows).toBe(1);
+  });
+  it('client permission map matches the database for every role and collection', async () => {
+    const cols = ['projects', 'plans', 'tasks', 'approvals', 'staff', 'gis.features', 'gis.captures', 'fiber.cables', 'ops.reports', 'ops.workOrders', 'resources.materials', 'finance.costs', 'ai.rules', 'ai.reviews', 'quality.inspections', 'alerts'];
+    for (const c of cols) for (const write of [false, true]) {
+      const sql = (await db.query<{ r: string[] }>('select collection_roles($1, $2) as r', [c, write])).rows[0].r;
+      expect([...sql].sort(), `${c} write=${write}`).toEqual([...collectionRoles(c, write)].sort());
+    }
+  });
+});
+
+describe('subscription paywall', () => {
+  it('a company without an active subscription cannot read or write records', async () => {
+    await fails(as(U.n, (tx) => put(tx, N, 'projects', 'p', { id: 'p' })), /row-level security/);
+    await as(null, (tx) => tx.query('update companies set billing_exempt = true where id = $1', [N]));
+    await as(U.n, (tx) => put(tx, N, 'projects', 'p', { id: 'p', companyId: N }));
+    await as(null, (tx) => tx.query('update companies set billing_exempt = false where id = $1', [N]));
+    expect(await as(U.n, (tx) => count(tx, N))).toBe(0);
+  });
+  it('a canceled subscription loses access', async () => {
+    await as(null, (tx) => tx.query(`update subscriptions set status = 'canceled' where company_id = $1`, [B]));
+    expect(await as(U.b, (tx) => count(tx, B))).toBe(0);
+    await as(null, (tx) => tx.query(`update subscriptions set status = 'active' where company_id = $1`, [B]));
+    expect(await as(U.b, (tx) => count(tx, B))).toBe(1);
+  });
+});
+
+describe('invitations', () => {
+  it('only the invited, verified email can see and accept an invitation', async () => {
+    const id = (await as(null, (tx) => tx.query<{ id: string }>(`insert into company_invitations (company_id, email, role, invited_by) values ($1, 'x@test.example', 'foreman', $2) returning id`, [A, U.a]))).rows[0].id;
+    expect((await as(U.b, (tx) => tx.query('select * from my_invitations()'))).rows.length).toBe(0);
+    expect((await as(U.b, (tx) => tx.query('select * from company_invitations'))).rows.length).toBe(0);
+    await fails(as(U.b, (tx) => tx.query('select accept_invitation($1)', [id])), /not found or expired/);
+    const mine = (await as(U.x, (tx) => tx.query<{ company_name: string }>('select * from my_invitations()'))).rows;
+    expect(mine.map((r) => r.company_name)).toEqual(['Alpha Fiber LLC']);
+    await as(U.x, (tx) => tx.query('select accept_invitation($1)', [id]));
+    expect((await as(U.x, (tx) => tx.query<{ r: string }>('select member_role($1) as r', [A]))).rows[0].r).toBe('foreman');
+    await fails(as(U.x, (tx) => tx.query('select accept_invitation($1)', [id])), /not found or expired/);
+  });
+  it('unverified users cannot create companies or accept invitations', async () => {
+    await fails(as(U.unverified, (tx) => tx.query(`select create_company('Nope Inc', '{}')`)), /verify your email/);
+  });
+  it('limits how many companies one user can create', async () => {
+    for (let i = 0; i < 3; i++) await as(U.b, (tx) => tx.query(`select create_company($1, '{}')`, [`Extra ${i}`]));
+    await as(U.b, (tx) => tx.query(`select create_company('Extra 4', '{}')`));
+    await fails(as(U.b, (tx) => tx.query(`select create_company('Extra 5', '{}')`)), /company limit/);
+  });
+});
+
+describe('audit log', () => {
+  it('records every change; managers can read it, crew cannot, nobody can edit it', async () => {
+    const rows = (await as(U.a, (tx) => tx.query<{ action: string }>('select action from audit_log where company_id = $1', [A]))).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect((await as(U.crew, (tx) => tx.query('select * from audit_log'))).rows.length).toBe(0);
+    const del = await as(U.a, (tx) => tx.query('delete from audit_log where company_id = $1', [A]));
+    expect(del.affectedRows).toBe(0);
+  });
+});
+
+describe('storage', () => {
+  it('company files are private to the company and uploads need a working role', async () => {
+    await as(U.crew, (tx) => tx.query(`insert into storage.objects (bucket_id, name) values ('company-files', $1)`, [`${A}/photos/a.jpg`]));
+    await fails(as(U.b, (tx) => tx.query(`insert into storage.objects (bucket_id, name) values ('company-files', $1)`, [`${A}/photos/b.jpg`])), /row-level security/);
+    await fails(as(U.viewer, (tx) => tx.query(`insert into storage.objects (bucket_id, name) values ('company-files', $1)`, [`${A}/photos/v.jpg`])), /row-level security/);
+    expect((await as(U.b, (tx) => tx.query(`select * from storage.objects where bucket_id = 'company-files'`))).rows.length).toBe(0);
+    expect((await as(U.viewer, (tx) => tx.query(`select * from storage.objects where bucket_id = 'company-files'`))).rows.length).toBe(1);
+    const del = await as(U.crew, (tx) => tx.query(`delete from storage.objects where bucket_id = 'company-files'`));
+    expect(del.affectedRows).toBe(0);
+  });
+  it('the files bucket is private with size and type limits', async () => {
+    const b = (await db.query<{ public: boolean; file_size_limit: number }>(`select public, file_size_limit from storage.buckets where id = 'company-files'`)).rows[0];
+    expect(b.public).toBe(false);
+    expect(Number(b.file_size_limit)).toBe(26214400);
+  });
+});

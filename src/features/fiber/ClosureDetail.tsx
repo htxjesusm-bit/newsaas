@@ -1,3 +1,4 @@
+import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSession } from '@/core/company/SessionProvider';
@@ -48,7 +49,7 @@ export function ClosureDetail() {
 
       {tab === 'overview' && (
         <div className="fb-two">
-          <Card title="Connected cables" subtitle={node.ports ? `${cables.length} of ${node.ports} cable entries used (per sample datasheet)` : undefined} flush>
+          <Card title="Connected cables" subtitle={node.ports ? `${cables.length} of ${node.ports} cable entries used` : undefined} flush>
             {cables.length === 0 ? <p className="empty">No cables are documented as entering here.</p> : <ul className="list">{cables.map((c) => <li key={c.id} className="list__item"><div className="list__grow"><Link className="link" to={`/fiber/cables/${c.id}`}><strong>{c.name}</strong></Link><span className="sub">{c.fiberCount}F · {c.destNodeId === node.id ? 'ends here' : 'starts here'}</span></div></li>)}</ul>}
           </Card>
           <Card title="Location & record" action={<MapLink project={node.projectId} names={node.gisName ? [node.gisName] : []}>Show on map</MapLink>}>
@@ -75,8 +76,8 @@ export function ClosureDetail() {
         </Card>
       )}
       {tab === 'photos' && (
-        <Card title="Photos" subtitle="Photos added here exist only in this browser session; there is no file storage yet." action={manage && <Button size="sm" variant="primary" onClick={() => setNote(true)}>Add note with photos</Button>}>
-          {node.photos.length === 0 ? <p className="empty">No photos yet.</p> : <div className="fb-photos">{node.photos.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`${node.name} (session only)`} /></a>)}</div>}
+        <Card title="Photos" subtitle="Photos attached to notes on this closure." action={manage && <Button size="sm" variant="primary" onClick={() => setNote(true)}>Add note with photos</Button>}>
+          {node.photos.length === 0 ? <p className="empty">No photos yet.</p> : <div className="fb-photos">{node.photos.map((u) => <FileLink key={u} src={u} className=""><StoredImage src={u} alt={node.name} /></FileLink>)}</div>}
         </Card>
       )}
       {tab === 'history' && <Card title="Maintenance & history" action={manage && <Button size="sm" variant="primary" onClick={() => setNote(true)}>Add entry</Button>}><Timeline entries={node.history} /></Card>}

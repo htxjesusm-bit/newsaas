@@ -2,18 +2,20 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { BRAND } from '@/config/brand';
 
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="auth">
       <aside className="auth__aside" aria-hidden>
-        <span className="brand-mark">F</span>
-        <h2>The operating system for fiber &amp; telecom contractors</h2>
-        <p>Projects, mapping, fiber records and field operations in one workspace.</p>
+        <BrandMark showName={false} />
+        <h2>{BRAND.name}</h2>
+        <p>{BRAND.tagline}</p>
       </aside>
       <main className="auth__main" id="main">
         <div className="auth__card">
-          <Link to="/welcome" className="auth__brand"><span className="brand-mark" aria-hidden>F</span> FiberOps</Link>
+          <Link to="/home" className="auth__brand"><BrandMark /></Link>
           <h1>{title}</h1>
           {subtitle && <p className="sub">{subtitle}</p>}
           {children}

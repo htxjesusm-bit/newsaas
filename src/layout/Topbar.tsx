@@ -6,10 +6,11 @@ import { useSession } from '@/core/company/SessionProvider';
 import { ROLE_LABELS } from '@/core/auth/permissions';
 import { timeAgo } from '@/core/format';
 import { Popover } from '@/components/ui/Popover';
-import { PlaceholderTag } from '@/components/ui/Badge';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { pendingChanges } from '@/core/data/sync';
 
 export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; onSearch: () => void; onAssistant: () => void }) {
-  const { user, company, role, data, isDemo } = useSession();
+  const { user, company, role, data, isLocal, sync } = useSession();
   const { status, signOut } = useAuth();
   const navigate = useNavigate();
   const [read, setRead] = useState<Set<string>>(new Set());
@@ -21,6 +22,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
   return (
     <header className="topbar">
       <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
+      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark showName={false} /></Link>
 
       <button className="topbar__search" onClick={onSearch} aria-label="Search">
         <Search size={16} aria-hidden />
@@ -30,7 +32,11 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
       <div className="topbar__spacer" />
 
-      {isDemo && <span className="demo-pill" title="All data shown is fictional demonstration data">Demo data</span>}
+      {isLocal
+        ? <span className="demo-pill" title="Automated-test workspace: nothing is saved">Test workspace · not saved</span>
+        : <span className={`sync-pill sync-pill--${sync.status}`} role="status" aria-live="polite" title={sync.message}>
+            {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Save problem'}
+          </span>}
 
       <button className="btn btn--secondary btn--sm" onClick={onAssistant}>
         <Sparkles size={16} aria-hidden /> <span className="hide-sm">Assistant</span>
@@ -86,8 +92,8 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             </div>
             <Link className="menu__item" to="/account"><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
             {status === 'signed_in'
-              ? <button className="menu__item" onClick={() => { void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
-              : <Link className="menu__item" to="/welcome"><LogOut size={16} /> <span className="menu__grow">Sign in / create account</span><PlaceholderTag>Demo mode</PlaceholderTag></Link>}
+              ? <button className="menu__item" onClick={() => { if (pendingChanges() > 0 && !window.confirm('Some changes have not reached the server yet (you may be offline). Signing out will discard them. Sign out anyway?')) return; void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
+              : <Link className="menu__item" to="/home"><LogOut size={16} /> <span className="menu__grow">Leave test workspace</span></Link>}
           </div>
         )}
       </Popover>

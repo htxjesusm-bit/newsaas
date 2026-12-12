@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -34,7 +35,7 @@ export function CheckEmail({ email, signedIn }: { email: string; signedIn?: bool
 /** Standalone page used from Sign in when an unverified account tries to sign in. */
 export function VerifyEmail() {
   const [params] = useSearchParams();
-  useEffect(() => { document.title = 'Verify email · FiberOps'; }, []);
+  useEffect(() => { document.title = pageTitle('Verify email'); }, []);
   if (!authConfigured) return <NotConfigured />;
   return <CheckEmail email={params.get('email') ?? ''} />;
 }

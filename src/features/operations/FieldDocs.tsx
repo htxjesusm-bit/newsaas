@@ -1,3 +1,4 @@
+import { FileLink, StoredImage, useUploader } from '@/core/files/storage';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Plus } from 'lucide-react';
@@ -37,7 +38,7 @@ export function FieldDocs() {
         <ul className="list">{rows.map((i) => (
           <li key={i.key} className="list__item list__item--stack">
             <div><Badge tone="info">{i.kind}</Badge> <strong>{i.text}</strong>{i.value && <> — {i.value}</>}</div>
-            {i.url && <a href={i.url} target="_blank" rel="noreferrer"><img className="op-thumb" src={i.url} alt="Field photo (session only)" /></a>}
+            {i.url && <FileLink src={i.url} className=""><StoredImage className="op-thumb" src={i.url} alt="Field photo" /></FileLink>}
             <span className="sub">{i.source} · {projectName(d, i.projectId)} · {i.by} · {timeAgo(i.at)}{i.gps && <> · <MapPin size={12} aria-hidden /> {i.gps.lat}, {i.gps.lng}</>}{i.link && <> · <Link className="link" to={i.link}>Open</Link></>}</span>
           </li>
         ))}</ul>
@@ -52,6 +53,7 @@ export function AddRecord({ onClose, presetProject, presetWo, presetKind }: { on
   const act = useOpsActions(); const file = useRef<HTMLInputElement>(null);
   const [v, setV] = useState({ kind: (presetKind ?? 'note') as 'note' | 'measurement' | 'gps' | 'photo', projectId: presetProject ?? d.projects[0]?.id ?? '', text: '', value: '' });
   const [gps, setGps] = useState<FieldLog['gps']>(); const [msg, setMsg] = useState(''); const [url, setUrl] = useState<string>(); const [err, setErr] = useState('');
+  const uploader = useUploader('field');
   const loc = async () => { setMsg('Getting location…'); try { setGps(await getPosition()); setMsg(''); } catch (e) { setMsg(e instanceof Error ? e.message : 'Location failed'); } };
   const save = () => {
     if (!v.text.trim()) return setErr('Add a short description.');
@@ -69,7 +71,7 @@ export function AddRecord({ onClose, presetProject, presetWo, presetKind }: { on
         {v.kind === 'measurement' && <Field label="Value and unit *"><input className="input" inputMode="decimal" value={v.value} onChange={(e) => setV({ ...v, value: e.target.value })} placeholder="6.2 ft" /></Field>}
       </div>
       {v.kind === 'gps' && <div className="toolbar"><Button size="sm" icon={<MapPin size={14} />} onClick={loc}>Record GPS now</Button><span className="sub">{gps ? `${gps.lat}, ${gps.lng} (±${gps.accuracyM} m)` : msg}</span></div>}
-      {v.kind === 'photo' && <div className="toolbar"><input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setUrl(URL.createObjectURL(f)); }} /><Button size="sm" onClick={() => file.current?.click()}>Take or choose photo</Button>{url && <img className="op-thumb" src={url} alt="Selected photo" />}</div>}
+      {v.kind === 'photo' && <div className="toolbar"><input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploader.upload([f]).then((r) => { if (r[0]) setUrl(r[0]); }); }} /><Button size="sm" disabled={uploader.busy} onClick={() => file.current?.click()}>{uploader.busy ? 'Uploading…' : 'Take or choose photo'}</Button>{url && <StoredImage className="op-thumb" src={url} alt="Selected photo" />}{uploader.error && <span className="field__error" role="alert">{uploader.error}</span>}</div>}
     </Modal>
   );
 }

@@ -2,29 +2,35 @@
 .shell__main { flex: 1; min-width: 0; margin-left: var(--sidebar-w); display: flex; flex-direction: column; }
 .page { padding: 28px 32px 48px; max-width: 1440px; width: 100%; }
 
-.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); background: var(--navy); color: #cbd5e1; display: flex; flex-direction: column; padding: 16px 12px; gap: 14px; z-index: 75; overflow-y: auto; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); background: var(--navy); color: var(--on-dark); display: flex; flex-direction: column; padding: 16px 12px; gap: 14px; z-index: 75; overflow-y: auto; }
 .sidebar__brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
-.brand-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--brand); color: #fff; font-weight: 800; display: grid; place-items: center; }
-.brand-name { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: -.01em; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.brand__logo { height: 32px; width: auto; max-width: 160px; object-fit: contain; border-radius: 7px; flex: none; }
+.brand-mark { width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--brand); color: #fff; display: grid; place-items: center; }
+.sidebar .brand-mark, .auth__aside .brand-mark { background: #fff; color: #000; }
+.auth__aside .brand__logo { height: 72px; max-width: none; border-radius: 16px; }
+.brand-name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar .brand-name { color: #fff; }
 .company-switch { width: 100%; display: flex; align-items: center; gap: 10px; background: var(--navy-2); border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; padding: 8px 10px; color: #fff; text-align: left; }
-.company-switch:hover { background: #17395d; }
+.company-switch:hover { background: #222225; }
 .company-switch__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .company-switch__name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.company-switch__meta { font-size: 12px; color: #94a3b8; }
+.company-switch__meta { font-size: 12px; color: var(--on-dark-2); }
 .company-menu { min-width: 100%; width: 280px; }
 .nav { flex: 1; }
-.nav__heading { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #7d93ab; padding: 4px 10px 8px; }
+.nav__heading { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--on-dark-3); padding: 4px 10px 8px; }
 .nav ul { display: flex; flex-direction: column; gap: 2px; }
-.nav__link { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; color: #cbd5e1; font-weight: 500; }
+.nav__link { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; color: var(--on-dark); font-weight: 500; }
 .nav__link:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.nav__link.is-active { background: var(--brand); color: #fff; }
+.nav__link.is-active { background: rgba(255, 255, 255, .1); color: #fff; box-shadow: inset 3px 0 0 var(--brand-red); }
 .nav__label { flex: 1; }
-.nav__soon { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #a8bacd; }
+.nav__soon { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: var(--on-dark-2); }
 .is-active .nav__soon { background: rgba(255, 255, 255, .25); color: #fff; }
-.sidebar__foot { font-size: 11.5px; color: #7d93ab; padding: 0 8px; }
+.sidebar__foot { font-size: 11.5px; color: var(--on-dark-3); padding: 0 8px; }
 
-.topbar { position: sticky; top: 0; z-index: 50; height: var(--topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 24px; background: rgba(244, 246, 249, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.topbar { position: sticky; top: 0; z-index: 50; height: var(--topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 24px; background: rgba(247, 247, 248, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
 .topbar__menu { display: none; }
+.topbar__brand { display: none; }
 .topbar__spacer { flex: 1; }
 .topbar__search { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text-3); text-align: left; }
 .topbar__search span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -32,6 +38,7 @@
 .icon-btn--avatar { color: var(--navy); }
 
 .page-head { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.page-head--row { flex-direction: row; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .page-head h1 { font-size: 26px; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
 .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); font-weight: 600; }
 .lede { color: var(--text-2); }
@@ -45,9 +52,17 @@
   .sidebar--open { transform: none; box-shadow: 10px 0 30px rgba(0, 0, 0, .3); }
   .scrim--nav { z-index: 74; }
   .topbar__menu { display: inline-grid; }
+  .topbar__brand { display: inline-flex; flex: none; }
   .page { padding: 20px 16px 40px; }
   .topbar { padding: 0 12px; gap: 6px; }
   .topbar__search { min-width: 0; flex: 1; }
   .topbar__search kbd { display: none; }
   .demo-pill { display: none; }
 }
+
+/* Save status */
+.sync-pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); background: var(--surface); white-space: nowrap; }
+.sync-pill--saving { color: var(--info); }
+.sync-pill--offline { color: var(--warning); background: var(--warning-bg); border-color: transparent; }
+.sync-pill--error { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
+@media (max-width: 640px) { .sync-pill { display: none; } }

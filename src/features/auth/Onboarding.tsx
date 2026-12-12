@@ -7,6 +7,7 @@ import type { User } from '@/core/data/types';
 import { AuthLayout, FormMessage } from './AuthLayout';
 import { CheckEmail } from './VerifyEmail';
 import { checkLogo, uploadLogo } from './logo';
+import { PendingInvitations } from './Invitations';
 
 const TIMEZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'];
 
@@ -20,7 +21,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    document.title = 'Set up your company · FiberOps';
+    document.title = 'Set up your company';
     sb().from('profiles').select('business_name').eq('user_id', user.id).maybeSingle().then(({ data }) => { if (data?.business_name) setName((n) => n || data.business_name); });
   }, [user.id]);
 
@@ -40,6 +41,11 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
 
   return (
     <AuthLayout title="Set up your company" subtitle={`Welcome, ${user.name}. This creates your private workspace, and you become its owner.`} footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
+      <section className="stack-sm">
+        <h2 className="h3">Joining your employer’s workspace?</h2>
+        <PendingInvitations onAccepted={onDone} emptyText="No invitations for your email yet. If your company uses this software, ask its owner or administrator to invite this email address. Otherwise, create your own workspace below." />
+      </section>
+      <hr className="divider" />
       <form onSubmit={submit} className="form" noValidate>
         <Field label="Company name"><input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="organization" /></Field>
         <Field label="Headquarters" hint="City and state, e.g. Houston, TX"><input value={location} onChange={(e) => setLocation(e.target.value)} /></Field>

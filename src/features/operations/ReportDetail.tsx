@@ -1,3 +1,4 @@
+import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSession } from '@/core/company/SessionProvider';
@@ -48,7 +49,7 @@ export function ReportDetail() {
         </Card>
       </div>
       <Card title="Conditions and observations">{text('Delays', r.delays)}{text('Obstacles', r.obstacles)}{text('Safety observations', r.safety)}{text('Notes', r.notes)}
-        {r.photos.length > 0 && <div className="fb-photos">{r.photos.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="Report photo (session only)" /></a>)}</div>}
+        {r.photos.length > 0 && <div className="fb-photos">{r.photos.map((u) => <FileLink key={u} src={u} className=""><StoredImage src={u} alt="Report photo" /></FileLink>)}</div>}
       </Card>
       <Card title="Review history"><ul className="list">{r.history.length === 0 ? <li className="empty">No history.</li> : r.history.map((h) => <li key={h.id} className="list__item list__item--stack"><span>{h.text}</span><span className="sub">{h.by} · {timeAgo(h.at)}</span></li>)}</ul></Card>
       {modal && <ReviewModal kind={modal} onClose={() => setModal(null)} onSave={(c) => { if (modal === 'reopen') act.reopenReport(r.id, c); else act.reviewReport(r.id, modal, c); }} />}

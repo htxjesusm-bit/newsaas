@@ -10,18 +10,19 @@ import { useSession } from '@/core/company/SessionProvider';
 import { api } from '@/features/billing/client';
 import { FormMessage, PasswordField } from './AuthLayout';
 import { checkLogo, uploadLogo } from './logo';
+import { PendingInvitations } from './Invitations';
 
 type Msg = { kind: 'success' | 'error'; text: string } | null;
 const Msg = ({ m }: { m: Msg }) => (m ? <FormMessage kind={m.kind}>{m.text}</FormMessage> : null);
 
 export function AccountSettings() {
   const { user: authUser, signOut } = useAuth();
-  const { user, company, role } = useSession();
-  useEffect(() => { document.title = 'Account settings · FiberOps'; }, []);
+  const { user, company, role, reload } = useSession();
+  useEffect(() => { document.title = 'Account settings'; }, []);
 
   if (!authConfigured) return (
     <div className="stack"><h1>Account settings</h1>
-      <p className="notice notice--warn">Account settings need sign-in, which isn’t configured in this deployment (demo mode). Set the Supabase environment variables to enable them.</p></div>
+      <p className="notice notice--warn">Account settings need sign-in, which isn’t configured in this deployment. Set the Supabase environment variables to enable them.</p></div>
   );
 
   const admin = role === 'owner' || role === 'admin';
@@ -31,6 +32,7 @@ export function AccountSettings() {
       <ProfileCard initialName={user.name} userId={user.id} />
       <EmailCard current={authUser?.email ?? ''} />
       <PasswordCard email={authUser?.email ?? ''} />
+      <Card title="Invitations" subtitle="Invitations to join other company workspaces."><PendingInvitations onAccepted={(id) => reload(id)} emptyText="No pending invitations." /></Card>
       {admin && <CompanyCard />}
       {admin && <TeamCard />}
       <Card title="Sessions" subtitle="Sign out here, or end every active session on all devices.">
@@ -141,23 +143,25 @@ function CompanyCard() {
 }
 
 interface Member { userId: string; role: Role; email: string; name: string; verified: boolean }
+interface Invite { id: string; email: string; role: Role; expires_at: string }
 
 function TeamCard() {
   const { company, role: myRole, user } = useSession();
   const [members, setMembers] = useState<Member[] | null>(null);
+  const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('crew');
   const [busy, setBusy] = useState(false);
   const [m, setM] = useState<Msg>(null);
   const load = useCallback(() => {
-    api<{ members: Member[] }>(`/api/team?companyId=${encodeURIComponent(company.id)}`).then((r) => { setMembers(r.members); setError(null); }, (e: Error) => setError(e.message));
+    api<{ members: Member[]; invitations: Invite[] }>(`/api/team?companyId=${encodeURIComponent(company.id)}`).then((r) => { setMembers(r.members); setInvites(r.invitations ?? []); setError(null); }, (e: Error) => setError(e.message));
   }, [company.id]);
   useEffect(load, [load]);
 
   async function call(method: string, body: object, ok: string) {
     setBusy(true); setM(null);
-    try { await api('/api/team', { method, body: { companyId: company.id, ...body } }); setM({ kind: 'success', text: ok }); load(); }
+    try { const r = await api<{ message?: string }>('/api/team', { method, body: { companyId: company.id, ...body } }); setM({ kind: 'success', text: r.message ?? ok }); load(); }
     catch (e) { setM({ kind: 'error', text: (e as Error).message }); }
     setBusy(false);
   }
@@ -171,12 +175,19 @@ function TeamCard() {
         <div className="table-wrap"><table className="table"><thead><tr><th>Member</th><th>Role</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {members.map((mem) => (
             <tr key={mem.userId}>
-              <td>{mem.name || mem.email}<div className="sub">{mem.email}{!mem.verified && ' · invitation pending'}</div></td>
+              <td>{mem.name || mem.email}<div className="sub">{mem.email}{!mem.verified && ' · email not verified'}</div></td>
               <td><select aria-label={`Role for ${mem.email}`} value={mem.role} disabled={busy || (mem.role === 'owner' && myRole !== 'owner')} onChange={(e) => void call('PATCH', { userId: mem.userId, role: e.target.value }, 'Role updated.')}>
                 {ROLES.map((r) => <option key={r} value={r} disabled={!assignable.includes(r)}>{ROLE_LABELS[r]}</option>)}</select></td>
               <td>{mem.userId !== user.id && <Button size="sm" variant="ghost" disabled={busy || (mem.role === 'owner' && myRole !== 'owner')} onClick={() => { if (window.confirm(`Remove ${mem.email} from ${company.name}?`)) void call('DELETE', { userId: mem.userId }, 'Member removed.'); }}>Remove</Button>}</td>
             </tr>))}
         </tbody></table></div>
+      )}
+      {invites.length > 0 && (
+        <div className="stack-sm"><h3 className="h4">Pending invitations</h3>
+          <ul className="list">{invites.map((i) => (
+            <li key={i.id} className="list__item"><div className="list__grow">{i.email}<span className="sub">{ROLE_LABELS[i.role]} · expires {new Date(i.expires_at).toLocaleDateString()}</span></div>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void call('DELETE', { invitationId: i.id }, 'Invitation revoked.')}>Revoke</Button></li>))}
+          </ul></div>
       )}
       <form className="form" onSubmit={(e) => { e.preventDefault(); void call('POST', { email, role }, 'Invitation sent.').then(() => setEmail('')); }}>
         <div className="form__grid">

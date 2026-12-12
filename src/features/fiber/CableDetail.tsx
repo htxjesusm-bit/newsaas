@@ -62,7 +62,7 @@ export function CableDetail() {
             </dl>
             <div className="fb-recordnote"><RecordBadge r={cable.record} /> <span>{cable.recordNote}</span>{manage && <Button size="sm" onClick={() => setVerify(true)}>Update record status</Button>}</div>
           </Card>
-          <Card title="Specifications" subtitle="From the datasheet or reel tag; sample values here are illustrative">
+          <Card title="Specifications" subtitle="From the datasheet or reel tag">
             <dl className="facts">{[['Fiber count', String(cable.fiberCount)], ['Cable type', cable.cableType], ...Object.entries(cable.specs)].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </Card>
           <Card title="Capacity (recorded data only)"><CapacityBar cap={cap} /><p className="sub">Strands with no record are shown as “Not recorded”, never assumed available.</p></Card>

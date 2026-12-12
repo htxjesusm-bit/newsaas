@@ -27,7 +27,7 @@
 .gis-warn { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--w); color: #fff; font-weight: 800; border: 2px solid #fff; box-shadow: 0 0 0 2px var(--w), 0 2px 6px rgba(0, 0, 0, .4); }
 
 .mapsearch { position: relative; }
-.mapsearch__bar { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid #cbd5e1; border-radius: 10px; padding: 4px 6px 4px 12px; }
+.mapsearch__bar { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--on-dark); border-radius: 10px; padding: 4px 6px 4px 12px; }
 .mapsearch__bar:focus-within { outline: 2px solid var(--brand); }
 .mapsearch__bar input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; min-height: 34px; background: none; }
 .mapsearch__list { position: absolute; z-index: 1000; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px rgba(15, 23, 42, .18); max-height: 55vh; overflow-y: auto; }

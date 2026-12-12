@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session, User as SbUser } from '@supabase/supabase-js';
 import { authConfigured, setRemember, supabase } from './supabase';
+import { clearLocalCompanyData } from '@/core/data/sync';
 
-type Status = 'demo' | 'loading' | 'signed_out' | 'signed_in';
+type Status = 'local' | 'loading' | 'signed_out' | 'signed_in';
 
 interface AuthValue {
   status: Status;
@@ -34,7 +35,7 @@ export function friendlyAuthError(message: string, code?: string): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [status, setStatus] = useState<Status>(authConfigured ? 'loading' : 'demo');
+  const [status, setStatus] = useState<Status>(authConfigured ? 'loading' : 'local');
   const [expired, setExpired] = useState(false);
   const manual = useRef(false);
   const had = useRef(false);
@@ -62,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     manual.current = true;
     await supabase?.auth.signOut({ scope });
     sessionStorage.clear();
+    clearLocalCompanyData(); // shared devices: no company data left behind after sign-out
     manual.current = false;
     setExpired(false);
   }, []);

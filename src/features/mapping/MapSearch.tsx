@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { geocode } from '@/config/map';
 import { Globe, Search } from 'lucide-react';
 import type { FieldCapture, GisFeature, LatLng } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
@@ -29,10 +30,8 @@ export function MapSearch({ features, projects, captures, onPick }: { features: 
     if (!q.trim()) return;
     setBusy(true);
     try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=us&q=${encodeURIComponent(q.trim())}`, { headers: { Accept: 'application/json' } });
-      if (!r.ok) throw new Error(String(r.status));
-      const j: { place_id: number; display_name: string; lat: string; lon: string }[] = await r.json();
-      setOnline({ q, hits: j.map((x) => ({ kind: 'address', id: String(x.place_id), label: x.display_name, hint: 'Address (OpenStreetMap Nominatim)', at: [parseFloat(x.lat), parseFloat(x.lon)] })), msg: j.length ? undefined : 'No matching addresses found.' });
+      const { hits, source } = await geocode(q.trim());
+      setOnline({ q, hits: hits.map((x) => ({ kind: 'address', id: x.id, label: x.label, hint: `Address (${source})`, at: x.at })), msg: hits.length ? undefined : 'No matching addresses found.' });
     } catch {
       setOnline({ q, hits: [], msg: 'Address search could not reach the geocoding service. Check your connection and try again.' });
     } finally { setBusy(false); }

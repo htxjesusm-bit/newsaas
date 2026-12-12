@@ -1,8 +1,10 @@
 import type { GisData } from '@/core/gis/types';
 import type { FiberData } from '@/core/fiber/types';
 import type { OpsData } from '@/core/ops/types';
+import type { FinanceData } from '@/core/finance/types';
 import type { AiData } from '@/core/ai/types';
 import type { ResourceData } from '@/core/resources/types';
+import type { QualityData } from '@/core/quality/types';
 /**
  * Core domain models. Every tenant-owned record carries `companyId`; the data layer
  * (see `repository.ts`) must always query by company so records never mix between
@@ -67,6 +69,8 @@ export interface Project {
   contractValueUsd: number;
   managerId?: ID;
   nextAction?: string;
+  /** Set when archived: hidden from active lists, kept with all its records. */
+  archivedAt?: string;
 }
 
 export interface StaffMember { id: ID; companyId: ID; name: string; title: string; canManageProjects: boolean }
@@ -97,7 +101,7 @@ export interface DocRevision {
   note?: string;
   fileName?: string;
   sizeBytes?: number;
-  /** Browser-only object URL for files added this session. Demo records have none. */
+  /** Browser-only object URL for files added this session.  */
   url?: string;
 }
 export interface ProjectDocument { id: ID; name: string; category: DocCategory; revisions: DocRevision[] }
@@ -207,7 +211,9 @@ export interface DashboardData {
   fiber: FiberData;
   ops: OpsData;
   resources: ResourceData;
+  finance: FinanceData;
   ai: AiData;
+  quality: QualityData;
   staff: StaffMember[];
   deadlines: Deadline[];
   crews: CrewActivity[];
@@ -215,7 +221,4 @@ export interface DashboardData {
   alerts: Alert[];
   shortages: MaterialShortage[];
   approvals: Approval[];
-  performance: MonthlyPerformance[];
-  backlogUsd: number;
-  receivablesUsd: number;
 }

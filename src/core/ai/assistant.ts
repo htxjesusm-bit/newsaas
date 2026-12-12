@@ -1,0 +1,36 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/features/billing/client';
+import { useSession } from '@/core/company/SessionProvider';
+
+export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean }
+export interface Source { collection: string; id: string; label: string }
+
+/** Status of the company AI assistant, read from the server (never assumed in the browser). */
+export function useAssistantStatus() {
+  const { company, isLocal } = useSession();
+  const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (isLocal) { setStatus({ configured: false, enabled: false, canManage: false }); return; }
+    api<AssistantStatus>(`/api/ai/assistant?companyId=${encodeURIComponent(company.id)}`).then(setStatus).catch((e: Error) => setError(e.message));
+  }, [company.id, isLocal]);
+  const setEnabled = useCallback(async (enabled: boolean) => {
+    setError(null);
+    try { setStatus(await api<AssistantStatus>('/api/ai/assistant', { method: 'PATCH', body: { companyId: company.id, enabled } })); }
+    catch (e) { setError((e as Error).message); }
+  }, [company.id]);
+  return { status, error, setEnabled };
+}
+
+export const askAssistant = (companyId: string, question: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
+  api<{ answer: string; sources: Source[] }>('/api/ai/assistant', { method: 'POST', body: { companyId, question, history } });
+
+/** Where a cited record lives in the app. */
+export function sourceLink(s: Source): string {
+  const map: Record<string, string> = {
+    projects: `/projects/${s.id}`, plans: `/projects/${s.id}`, tasks: '/', 'fiber.cables': `/fiber/cables/${s.id}`, 'fiber.nodes': `/fiber/closures/${s.id}`,
+    'ops.reports': `/operations/reports/${s.id}`, 'ops.workOrders': `/operations/work-orders/${s.id}`, 'ops.issues': '/operations/issues',
+    'gis.features': '/mapping', 'quality.deficiencies': '/quality/deficiencies', 'quality.inspections': '/quality', 'quality.incidents': '/quality/incidents',
+  };
+  return map[s.collection] ?? (s.collection.startsWith('finance.') ? '/finance' : s.collection.startsWith('resources.') ? '/resources' : '/');
+}

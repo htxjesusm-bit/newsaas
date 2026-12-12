@@ -1,3 +1,4 @@
+import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Copy, Crosshair, ExternalLink, FilePlus2, Flag } from 'lucide-react';
@@ -83,7 +84,7 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
           {Object.keys(feature.details).length === 0 ? <p className="sub">No attributes recorded.</p> : (
             <table className="table table--tight"><tbody>{Object.entries(feature.details).map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
           )}
-          <p className="sub">{geometryPoints(g).length} vertices. Positions are WGS 84 and carry no stated survey accuracy in this sample data.</p>
+          <p className="sub">{geometryPoints(g).length} vertices. Positions are WGS 84 and carry no stated survey accuracy unless noted in the record.</p>
         </section>
       )}
 
@@ -91,7 +92,7 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
         <>
           <section className="asset__sec">
             <h4>Photos</h4>
-            {photos.length === 0 ? <p className="sub">No photos attached. Photos added in Field capture appear here for this session only.</p> : <div className="thumbs">{photos.map((p) => <a key={p.id} href={p.photoUrl} target="_blank" rel="noreferrer"><img src={p.photoUrl} alt={p.photoName ?? 'Field photo'} /></a>)}</div>}
+            {photos.length === 0 ? <p className="sub">No photos attached. Photos added in Field capture appear here.</p> : <div className="thumbs">{photos.map((p) => p.photoUrl && <FileLink key={p.id} src={p.photoUrl} className=""><StoredImage src={p.photoUrl} alt={p.photoName ?? 'Field photo'} /></FileLink>)}</div>}
           </section>
           <section className="asset__sec">
             <h4>Documents</h4>

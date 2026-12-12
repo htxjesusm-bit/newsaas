@@ -1,4 +1,4 @@
-import { appUrl, BILLING_ROLES, handler, requireMember } from '../_lib/db.js';
+import { appUrl, BILLING_ROLES, db, handler, rateLimit, requireMember } from '../_lib/db.js';
 import { getStripe, HttpError } from '../_lib/stripe.js';
 import { parsePlan, requirePriceId } from '../_lib/plans.js';
 import { currentSubscription, getOrCreateCustomer } from '../_lib/customer.js';
@@ -7,6 +7,7 @@ import { ACTIVE_STATUSES } from '../_lib/plans.js';
 export default handler(['POST'], async (req) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const m = await requireMember(req, body.companyId, BILLING_ROLES);
+  rateLimit(`checkout:${m.userId}`, 20, 3600_000);
   const { plan, interval } = parsePlan(body.plan, body.interval);
   const price = requirePriceId(plan, interval);
 
@@ -14,8 +15,11 @@ export default handler(['POST'], async (req) => {
   if (existing && (ACTIVE_STATUSES as readonly string[]).includes(existing.status)) {
     throw new HttpError(409, 'This company already has a subscription. Use change plan or the billing portal.');
   }
-  // Optional free trial, only if the owner sets STRIPE_TRIAL_DAYS. A company that has had a subscription before is not given another.
-  const trialDays = existing ? 0 : Math.max(0, Math.min(90, Number(process.env.STRIPE_TRIAL_DAYS) || 0));
+  // Optional free trial (STRIPE_TRIAL_DAYS). One trial per person: none if this company, or any company this
+  // user owns, has ever had a subscription.
+  const { data: owned } = await db().from('company_members').select('company_id').eq('user_id', m.userId).eq('role', 'owner');
+  const { count: priorSubs } = await db().from('subscriptions').select('company_id', { count: 'exact', head: true }).in('company_id', (owned ?? []).map((r) => r.company_id as string).concat(m.companyId));
+  const trialDays = existing || (priorSubs ?? 0) > 0 ? 0 : Math.max(0, Math.min(90, Number(process.env.STRIPE_TRIAL_DAYS) || 0));
   const customer = await getOrCreateCustomer(m.companyId, m.email);
   const base = appUrl(req);
   const session = await getStripe().checkout.sessions.create({

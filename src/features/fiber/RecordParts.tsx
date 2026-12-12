@@ -1,3 +1,4 @@
+import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -16,7 +17,7 @@ export function AddEntryModal({ target, id, onClose }: { target: 'cable' | 'node
       <div className="form__grid form__grid--one">
         <Field label="Entry type"><select className="select" value={kind} onChange={(e) => setKind(e.target.value as Entry['kind'])}><option value="note">Field note</option><option value="install">Installation record</option><option value="maintenance">Maintenance</option><option value="revision">Revision / correction</option></select></Field>
         <Field label="Details *" error={err}><textarea className="textarea" rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} /></Field>
-        <div><PhotoPicker onPick={(u) => setPhotos((p) => [...p, ...u])} />{photos.length > 0 && <span className="sub"> {photos.length} photo(s) attached for this session only</span>}</div>
+        <div><PhotoPicker onPick={(u) => setPhotos((p) => [...p, ...u])} />{photos.length > 0 && <span className="sub"> {photos.length} photo(s) attached</span>}</div>
       </div>
     </Modal>
   );
@@ -50,7 +51,7 @@ export function Timeline({ entries }: { entries: Entry[] }) {
         <li key={e.id} className="list__item list__item--stack">
           <div><strong>{LABEL[e.kind]}</strong> <span className="sub">{e.by} · {formatDate(e.at.slice(0, 10))} ({timeAgo(e.at)})</span></div>
           <p>{e.text}</p>
-          {e.photos && e.photos.length > 0 && <div className="fb-photos">{e.photos.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="Field photo (session only)" /></a>)}</div>}
+          {e.photos && e.photos.length > 0 && <div className="fb-photos">{e.photos.map((u) => <FileLink key={u} src={u} className=""><StoredImage src={u} alt="Field photo" /></FileLink>)}</div>}
         </li>
       ))}
     </ul>

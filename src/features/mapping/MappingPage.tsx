@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSession } from '@/core/company/SessionProvider';
-import { LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, SAMPLE_NOTICE, levelAtLeast } from '@/core/gis/meta';
+import { LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { centerOf, findConflicts, formatLength, geometryPoints, nearestPointOn, pathLengthM, type Conflict } from '@/core/gis/geo';
 import type { BaseMap, Confidence, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import { CONFIDENCE_ORDER } from '@/core/gis/meta';
@@ -18,11 +18,11 @@ import { ConflictsPanel, LayersPanel, LimitsPanel, ViewsPanel } from './Panels';
 type PanelTab = 'asset' | 'layers' | 'conflicts' | 'tools' | 'capture' | 'views' | 'limits';
 
 export function MappingPage() {
-  const { data, company, isDemo, can, addFeature, addCapture } = useSession();
+  const { data, company, can, addFeature, addCapture } = useSession();
   const [params, setParams] = useSearchParams();
   const map = useRef<MapHandle>(null);
   const projectId = params.get('project') ?? 'all';
-  const activeProjects = data.projects;
+  const activeProjects = data.projects.filter((p) => !p.archivedAt);
 
   const [level, setLevel] = useState<ViewLevel>('field');
   const [base, setBase] = useState<BaseMap>('street');
@@ -35,7 +35,7 @@ export function MappingPage() {
   const [picking, setPicking] = useState(false);
   const [capDraft, setCapDraft] = useState<CaptureDraft>({});
   const [flash, setFlash] = useState('');
-  const viewsKey = `fiberops.mapviews.${company.id}`;
+  const viewsKey = `app.mapviews.${company.id}`;
   const [views, setViews] = useState<SavedMapView[]>([]);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export function MappingPage() {
     const def = DRAW_TOOLS.find((d) => d.layer === layer)!;
     const geometry = def.closed ? { kind: 'polygon' as const, ring: points } : { kind: 'line' as const, path: points };
     const id = addFeature({
-      projectId: pid, layer, name, label: def.noun, confidence: 'proposed', source: 'Drawn in FiberOps (design proposal)', status: 'Planned (draft)',
+      projectId: pid, layer, name, label: def.noun, confidence: 'proposed', source: 'Drawn in the map editor (design proposal)', status: 'Planned (draft)',
       geometry, details: def.closed ? {} : { 'Drawn length': formatLength(pathLengthM(points)) }, connectedTo: [], documents: [],
     }, 'Proposal drawn on the map (session only).');
     setTool({ mode: 'none' });
@@ -137,7 +137,7 @@ export function MappingPage() {
     <div className="page mapws">
       <header className="page-head page-head--row">
         <div>
-          <p className="eyebrow">Section 3 · {company.name}</p>
+          <p className="eyebrow">{company.name}</p>
           <h1>Mapping & GIS</h1>
           <p className="lede">Routes, structures and recorded utilities, with the confidence of every record shown.</p>
         </div>
@@ -153,7 +153,7 @@ export function MappingPage() {
         </div>
       </header>
 
-      <p className="notice notice--warn mapws__safety" role="note">{isDemo && <b>Sample data. </b>}{isDemo ? SAMPLE_NOTICE + ' ' : ''}{SAFETY_NOTICE}</p>
+      <p className="notice notice--warn mapws__safety" role="note">{SAFETY_NOTICE}</p>
 
       <MapSearch features={scoped} projects={activeProjects} captures={captures} onPick={pick} />
       <p className="sub mapws__hint">{LEVELS.find((l) => l.id === level)!.hint}. {flash && <b role="status">{flash}</b>}</p>
@@ -180,7 +180,7 @@ export function MappingPage() {
             {tab === 'capture' && <CapturePanel projects={activeProjects} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }}
               onSubmit={(c) => { addCapture(c); say('Saved for this session. Not synced anywhere.'); }} onFocus={(c) => c.position && map.current?.flyTo(c.position, 18)} />}
             {tab === 'views' && <ViewsPanel views={views} onSave={saveView} onApply={applyView} onDelete={(id) => persistViews(views.filter((v) => v.id !== id))} />}
-            {tab === 'limits' && <LimitsPanel isDemo={isDemo} />}
+            {tab === 'limits' && <LimitsPanel />}
           </div>
         </aside>
       </div>

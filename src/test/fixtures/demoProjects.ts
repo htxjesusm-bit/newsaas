@@ -2,7 +2,7 @@
  * DEMONSTRATION DATA ONLY. Fictional projects, people, permits and documents.
  * No record here comes from a real agency, utility or customer.
  */
-import type { DocCategory, Project, ProjectDocument, ProjectPlan, Requirement, Risk, StaffMember } from './types';
+import type { DocCategory, Project, ProjectDocument, ProjectPlan, Requirement, Risk, StaffMember } from '@/core/data/types';
 import { day, ago } from './demoDates';
 import { buildPhases, reqOf } from '@/core/projects/templates';
 import { addDays } from '@/core/format';

@@ -1,3 +1,4 @@
+import { FileLink, useUploader } from '@/core/files/storage';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Paperclip, Plus } from 'lucide-react';
@@ -23,7 +24,7 @@ export function TestingTab() {
   const rows = f.tests.filter((t) => (cable === 'all' || t.cableId === cable) && (type === 'all' || t.type === type) && (review === 'all' || t.review === review)).sort((a, b) => b.date.localeCompare(a.date));
   const manage = can('projects.manage');
   return (
-    <Card title="Fiber test records" subtitle="Values are recorded as reported by the technician or instrument. FiberOps does not grade or certify results; a qualified person must review them."
+    <Card title="Fiber test records" subtitle="Values are recorded as reported by the technician or instrument. This software does not grade or certify results; a qualified person must review them."
       action={manage && <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => setAdding(true)}>Add test record</Button>}>
       <div className="toolbar">
         <select className="select select--sm" aria-label="Cable" value={cable} onChange={(e) => setCable(e.target.value)}><option value="all">All cables</option>{f.cables.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -41,7 +42,7 @@ export function TestingTab() {
                 <td>{formatDate(t.date)}<span className="sub">{t.technician}</span></td>
                 <td>{t.resultDb !== undefined ? `${t.resultDb} dB` : 'Not stated'}{t.lengthFt ? <span className="sub">{t.lengthFt} ft</span> : null}</td>
                 <td><Badge tone={REPORTED[t.reported].tone}>{REPORTED[t.reported].label}</Badge><span className="sub">{t.specNote}</span></td>
-                <td>{t.files.length === 0 ? <span className="sub">None attached</span> : t.files.map((x) => x.url ? <a key={x.name} className="link" href={x.url} download={x.name}>{x.name}</a> : <span key={x.name} className="sub" title="File name recorded; the file itself is not stored in this demo">{x.name} (name only)</span>)}</td>
+                <td>{t.files.length === 0 ? <span className="sub">None attached</span> : t.files.map((x) => x.url ? <FileLink key={x.url} src={x.url} download={x.name}>{x.name}</FileLink> : <span key={x.name} className="sub" title="Only the file name was recorded for this entry">{x.name} (name only)</span>)}</td>
                 <td>{t.review === 'reviewed' ? <><Badge tone="success">Reviewed</Badge><span className="sub">{t.reviewedBy} · {t.reviewedAt && timeAgo(t.reviewedAt)}</span></> : manage ? <Button size="sm" onClick={() => act.reviewTest(t.id)}>Mark reviewed</Button> : <Badge tone="warning">Not reviewed</Badge>}</td>
               </tr>
             );
@@ -58,6 +59,7 @@ function AddTest({ onClose }: { onClose: () => void }) {
   const act = useFiberActions();
   const input = useRef<HTMLInputElement>(null);
   const [v, setV] = useState({ cableId: data.fiber.cables[0]?.id ?? '', strands: '', type: 'OTDR' as TestType, date: new Date().toISOString().slice(0, 10), tech: user.name, wl: '1550', val: '', len: '', reported: 'not_stated' as TestRecord['reported'], note: '' });
+  const uploader = useUploader('tests');
   const [files, setFiles] = useState<{ name: string; url?: string }[]>([]); const [err, setErr] = useState('');
   const set = (k: keyof typeof v, x: string) => setV((s) => ({ ...s, [k]: x }));
   const save = () => {
@@ -84,8 +86,8 @@ function AddTest({ onClose }: { onClose: () => void }) {
         <Field label="Technician’s statement"><select className="select" value={v.reported} onChange={(e) => set('reported', e.target.value)}><option value="not_stated">No result stated</option><option value="meets_spec">States within limit</option><option value="exceeds_spec">States above limit</option></select></Field>
         <Field label="Limit / note" wide><input className="input" value={v.note} onChange={(e) => set('note', e.target.value)} placeholder="Which limit applies and where it came from" /></Field>
       </div>
-      <input ref={input} type="file" multiple hidden onChange={(e) => { setFiles((p) => [...p, ...Array.from(e.target.files ?? []).map((f) => ({ name: f.name, url: URL.createObjectURL(f) }))]); e.target.value = ''; }} />
-      <div><Button size="sm" icon={<Paperclip size={14} />} onClick={() => input.current?.click()}>Attach report files (OTDR .sor, PDF)</Button><span className="sub"> {files.length ? files.map((f) => f.name).join(', ') : 'Files stay in this browser session only.'}</span></div>
+      <input ref={input} type="file" multiple hidden onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; void uploader.upload(list).then((refs) => setFiles((p) => [...p, ...refs.map((url, i) => ({ name: list[i].name, url }))])); }} />
+      <div><Button size="sm" icon={<Paperclip size={14} />} disabled={uploader.busy} onClick={() => input.current?.click()}>{uploader.busy ? 'Uploading…' : 'Attach report files (OTDR .sor, PDF)'}</Button><span className="sub"> {files.length ? files.map((f) => f.name).join(', ') : 'No files attached.'}</span>{uploader.error && <span className="field__error" role="alert"> {uploader.error}</span>}</div>
     </Modal>
   );
 }
