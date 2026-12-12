@@ -4,7 +4,7 @@
  *
  *   node scripts/setup-stripe.mjs
  *
- * It reads your Stripe test secret key from the file .stripe-key (git-ignored, deleted after reading)
+ * It reads your Stripe secret key (test, or live with --live) from the file .stripe-key (git-ignored, deleted after reading)
  * or asks for it (input hidden), then:
  *   1. creates (or reuses) the Starter / Professional / Business products with monthly and annual prices,
  *      (Enterprise is custom-priced through sales and has no self-serve price),
@@ -54,7 +54,9 @@ function askHidden(q) {
 // Key source, in order: env var, the file .stripe-key in the repo root (deleted after reading), or a hidden prompt.
 let key = process.env.STRIPE_SECRET_KEY || '';
 if (!key && existsSync('.stripe-key')) { key = readFileSync('.stripe-key', 'utf8').trim(); unlinkSync('.stripe-key'); console.log('Read the key from .stripe-key and deleted that file.'); }
-if (!key) key = await askHidden('Paste your Stripe TEST secret key (sk_test_..., hidden), then press Enter: ');
+if (!key) key = await askHidden(LIVE
+  ? 'Paste your Stripe LIVE secret key (sk_live_..., it stays hidden while you paste), then press Enter: '
+  : 'Paste your Stripe TEST secret key (sk_test_..., it stays hidden while you paste), then press Enter: ');
 const want = LIVE ? 'sk_live_' : 'sk_test_';
 if (!key.startsWith(want)) {
   console.error(LIVE ? 'Live mode needs a live secret key (sk_live_...). Nothing was changed.'
