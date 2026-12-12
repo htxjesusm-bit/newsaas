@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** Fake Supabase service client: one subscription row, one company row, and the is_developer() database function. */
+/** Fake Supabase service client: subscription, company, app_config and developer_access rows. */
 const state = {
   sub: null as null | { status: string; plan: string | null; current_period_end: string | null },
   exempt: false,
@@ -12,16 +12,20 @@ const state = {
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (table: string) => {
+      let uid = '';
       const q = {
         select: () => q,
-        eq: () => q,
-        maybeSingle: async () => ({ data: table === 'subscriptions' ? state.sub : { billing_exempt: state.exempt }, error: null }),
+        eq: (col: string, v: unknown) => { if (col === 'user_id') uid = String(v); return q; },
+        maybeSingle: async () => {
+          if (state.rpcError && (table === 'app_config' || table === 'developer_access')) return { data: null, error: { message: 'relation does not exist' } };
+          if (table === 'subscriptions') return { data: state.sub, error: null };
+          if (table === 'companies') return { data: { billing_exempt: state.exempt }, error: null };
+          if (table === 'app_config') return { data: { developer_access_enabled: state.devSwitch }, error: null };
+          return { data: state.developers.has(uid) ? { user_id: uid } : null, error: null };
+        },
       };
       return q;
     },
-    rpc: async (fn: string, args: { uid: string }) => (state.rpcError
-      ? { data: null, error: { message: 'function is_developer does not exist' } }
-      : { data: fn === 'is_developer' && state.devSwitch && state.developers.has(args.uid), error: null }),
   }),
 }));
 

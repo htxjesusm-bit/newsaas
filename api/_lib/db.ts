@@ -45,8 +45,15 @@ export type AccessReason = 'subscription' | 'exempt' | 'developer';
  */
 export async function isDeveloper(userId: string | undefined): Promise<boolean> {
   if (!userId) return false;
-  const { data, error } = await db().rpc('is_developer', { uid: userId });
-  return !error && data === true;
+  const [cfg, dev] = await Promise.all([
+    db().from('app_config').select('developer_access_enabled').eq('id', true).maybeSingle(),
+    db().from('developer_access').select('user_id').eq('user_id', userId).maybeSingle(),
+  ]);
+  if (cfg.error || dev.error) {
+    console.error('developer access check failed', cfg.error?.message ?? dev.error?.message);
+    return false;
+  }
+  return cfg.data?.developer_access_enabled === true && Boolean(dev.data);
 }
 
 /**
@@ -63,6 +70,7 @@ export async function companyAccess(companyId: string, userId?: string) {
     if (co?.billing_exempt) reason = 'exempt';
     else if (await isDeveloper(userId)) reason = 'developer';
   }
+  console.info('access', JSON.stringify({ company: companyId.slice(0, 8), user: userId?.slice(0, 8), reason }));
   return { hasAccess: reason !== null, reason, subscription: sub as null | { status: string; plan: string | null; current_period_end: string | null } };
 }
 
