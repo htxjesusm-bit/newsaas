@@ -37,6 +37,7 @@ const cases: Array<[TextCase, string, string]> = [
   ['title', 'project manager', 'Project Manager'],
   ['title', 'iPhone app rollout', 'iPhone App Rollout'],
   ['title', 'what to look for', 'What to Look For'],
+  ['title', 'set up your company', 'Set Up Your Company'],
   // sentences
   ['sentence', 'crew arrived late. i called the gc at 9am.', 'Crew arrived late. I called the gc at 9am.'],
   ['sentence', 'see https://example.com/a and email bob@x.co', 'See https://example.com/a and email bob@x.co'],

@@ -8,7 +8,7 @@
 export type TextCase = 'person' | 'company' | 'place' | 'title' | 'sentence';
 
 /** Short words kept lowercase inside titles, company names and places (never as the first or last word). */
-const MINOR = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'as', 'at', 'by', 'in', 'of', 'off', 'on', 'per', 'to', 'up', 'via', 'vs', 'with', 'from', 'into', 'over']);
+const MINOR = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'as', 'at', 'by', 'in', 'of', 'on', 'per', 'to', 'via', 'vs', 'with', 'from', 'into']);
 /** Written in capitals when typed in lowercase. Kept to unambiguous business and fiber-industry terms. */
 const ACRONYMS = new Set([
   'llc', 'llp', 'lp', 'pllc', 'usa', 'at&t', 'b&o',

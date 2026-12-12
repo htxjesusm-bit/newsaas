@@ -41,7 +41,7 @@ export function SignUp() {
     setErrors(er); setError(null);
     if (Object.keys(er).length) return;
     setBusy(true);
-    const { error: err } = await sb().auth.signUp({
+    const { data, error: err } = await sb().auth.signUp({
       email: f.email.trim(), password: f.password,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
@@ -49,9 +49,13 @@ export function SignUp() {
       },
     });
     setBusy(false);
-    // An existing address gets the same response as a new one, so account existence is not revealed.
-    if (err && !/already|registered/i.test(err.message)) { setError(friendlyAuthError(err.message, err.code)); return; }
-    setSent(true);
+    if (err && (err.code === 'user_already_exists' || /already (been )?registered|already exists/i.test(err.message))) {
+      setError('An account with this email already exists. Sign in instead, or reset your password.'); return;
+    }
+    if (err) { setError(friendlyAuthError(err.message, err.code)); return; }
+    // Instant sign-up (email confirmation off): Supabase returns a session and the signed-in redirect above takes
+    // the new user straight to company setup. With confirmation on, show "check your email".
+    if (!data.session) setSent(true);
   }
 
   return (
