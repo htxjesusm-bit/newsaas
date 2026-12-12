@@ -43,14 +43,19 @@ export type AccessReason = 'subscription' | 'exempt' | 'developer';
  * Development-only bypass (migration 0003): true when app_config.developer_access_enabled is on and the user is in
  * developer_access. Both live in the database and only the service role can change them. Any error means no bypass.
  */
+/** Last developer-check failure in this server instance (shown on the paywall screen to help diagnose). */
+export let lastAccessCheckError: string | null = null;
+
 export async function isDeveloper(userId: string | undefined): Promise<boolean> {
   if (!userId) return false;
+  lastAccessCheckError = null;
   const [cfg, dev] = await Promise.all([
     db().from('app_config').select('developer_access_enabled').eq('id', true).maybeSingle(),
     db().from('developer_access').select('user_id').eq('user_id', userId).maybeSingle(),
   ]);
   if (cfg.error || dev.error) {
-    console.error('developer access check failed', cfg.error?.message ?? dev.error?.message);
+    lastAccessCheckError = (cfg.error?.message ?? dev.error?.message ?? 'unknown error').slice(0, 160);
+    console.error('developer access check failed', lastAccessCheckError);
     return false;
   }
   return cfg.data?.developer_access_enabled === true && Boolean(dev.data);

@@ -1,4 +1,4 @@
-import { companyAccess, db, handler, requireMember } from '../_lib/db.js';
+import { companyAccess, db, handler, lastAccessCheckError, requireMember } from '../_lib/db.js';
 import { currentSubscription } from '../_lib/customer.js';
 
 export default handler(['GET'], async (req) => {
@@ -18,5 +18,8 @@ export default handler(['GET'], async (req) => {
       cancelAtPeriodEnd: sub.cancel_at_period_end, currentPeriodEnd: sub.current_period_end,
     },
     payments: payments ?? [],
+    // Diagnostics for the paywall screen: which server build answered, and a developer-check failure if one occurred.
+    server: (process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7),
+    accessCheckError: access.hasAccess ? null : lastAccessCheckError,
   };
 });

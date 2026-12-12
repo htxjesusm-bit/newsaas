@@ -12,6 +12,8 @@ export interface StatusResponse {
   role: string; canManage: boolean; hasAccess: boolean; payments: Payment[];
   /** Why access is granted: a paid subscription, a comped company, or the development-only developer bypass. */
   access?: 'subscription' | 'exempt' | 'developer' | null;
+  /** Diagnostics: server build and any access-check failure. */
+  server?: string; accessCheckError?: string | null;
   subscription: null | { status: string; plan: string | null; interval: string | null; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null };
 }
 

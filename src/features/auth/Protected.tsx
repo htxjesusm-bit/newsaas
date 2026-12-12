@@ -57,6 +57,7 @@ function SubscriptionGate() {
       <AuthLayout title={sub ? 'Your subscription is not active' : `Activate ${company.name}`} subtitle={sub ? `Status: ${sub.status.replace('_', ' ')}.` : 'Choose a plan to unlock your workspace.'}>
         {manage ? <ButtonLink to={localStorage.getItem(NEXT_KEY) ?? '/billing'} variant="primary">{sub ? 'Fix billing' : 'Choose a plan'}</ButtonLink> : <p className="notice">Ask your company owner or administrator to activate the subscription.</p>}
         <ButtonLink to="/account">Account settings</ButtonLink>
+        <p className="sub" style={{ marginTop: 16, fontSize: 12 }}>Reference: {state.status.server ?? 'unknown'}{state.status.accessCheckError ? ` · check failed: ${state.status.accessCheckError}` : ''}</p>
       </AuthLayout>
     );
   }
