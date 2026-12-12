@@ -116,3 +116,35 @@ test('unknown routes show a page instead of a blank screen', async ({ page }) =>
   await page.goto('/no-such-page');
   await expect(page.locator('main h1').first()).toBeVisible({ timeout: 15_000 });
 });
+
+test('pricing: toggle, annual math and every plan button @mobile', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/pricing');
+  const card = (name: string) => page.locator('article', { has: page.getByRole('heading', { name, exact: true }) });
+
+  // Annual is the default: list price x10 per year, shown per month.
+  await expect(card('Starter')).toContainText('$133.33');
+  await expect(card('Starter')).toContainText('Billed $1,600 yearly');
+  await expect(card('Starter')).toContainText('save $320');
+  await expect(card('Professional')).toContainText('Billed $2,990 yearly');
+  await expect(card('Business')).toContainText('Billed $6,000 yearly');
+  for (const [name, plan] of [['Starter', 'starter'], ['Professional', 'professional'], ['Business', 'business']]) {
+    await expect(card(name).getByRole('link', { name: `Choose ${name}` })).toHaveAttribute('href', new RegExp(`plan%3D${plan}%26interval%3Dyear|plan=${plan}&interval=year`));
+  }
+
+  await page.getByRole('radio', { name: 'Monthly' }).click();
+  await expect(card('Starter')).toContainText('$160');
+  await expect(card('Professional')).toContainText('$299');
+  await expect(card('Business')).toContainText('$600');
+  await expect(card('Professional').getByRole('link', { name: 'Choose Professional' })).toHaveAttribute('href', /plan(=|%3D)professional(&|%26)interval(=|%3D)month/);
+
+  // Choosing a plan leads into registration (or straight to billing when already signed in).
+  await card('Business').getByRole('link', { name: 'Choose Business' }).click();
+  await expect(page).toHaveURL(/\/(signup|billing)/);
+  await page.goBack();
+
+  await expect(card('Enterprise').getByRole('link', { name: /Contact sales/ })).toHaveAttribute('href', /mailto:|\/contact/);
+  await expect(page.getByRole('table')).toContainText('Team members');
+  await expect(page.getByText(/most popular|testimonial/i)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

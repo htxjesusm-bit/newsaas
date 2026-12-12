@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session, User as SbUser } from '@supabase/supabase-js';
-import { authConfigured, setRemember, supabase } from './supabase';
+import { authConfigured, clearAuthCookie, hasStoredSession, setRemember, supabase } from './supabase';
 import { clearLocalCompanyData } from '@/core/data/sync';
 
 type Status = 'local' | 'loading' | 'signed_out' | 'signed_in';
@@ -38,12 +38,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(authConfigured ? 'loading' : 'local');
   const [expired, setExpired] = useState(false);
   const manual = useRef(false);
-  const had = useRef(false);
+  // A saved session that fails to restore (revoked elsewhere, password changed) counts as "ended", not "never signed in".
+  const had = useRef(authConfigured && hasStoredSession());
 
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
-      had.current = Boolean(data.session);
+      if (data.session) had.current = true;
+      else if (had.current) { setExpired(true); had.current = false; }
       setSession(data.session);
       setStatus(data.session ? 'signed_in' : 'signed_out');
     });
@@ -61,7 +63,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (scope: 'local' | 'global' = 'local') => {
     manual.current = true;
+    // Supabase revokes the session server-side ('global' revokes every device); the cookie endpoint drops the
+    // refresh-token cookie. Clearing again covers the offline case, where Supabase could not be reached.
     await supabase?.auth.signOut({ scope });
+    await clearAuthCookie();
     sessionStorage.clear();
     clearLocalCompanyData(); // shared devices: no company data left behind after sign-out
     manual.current = false;

@@ -1,6 +1,10 @@
 import { HttpError } from './stripe.js';
 
-export const PLAN_KEYS = ['starter', 'professional', 'enterprise'] as const;
+export const PLAN_KEYS = ['starter', 'professional', 'business'] as const;
+
+/** Team members (accepted + pending invitations) allowed per plan. Keep in sync with src/config/plans.ts.
+ *  A subscription whose price is not one of the configured plans (e.g. a custom Enterprise contract) is not capped here. */
+export const PLAN_SEATS: Record<string, number> = { starter: 3, professional: 10, business: 25 };
 export type PlanKey = (typeof PLAN_KEYS)[number];
 export type Interval = 'month' | 'year';
 

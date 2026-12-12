@@ -1,5 +1,7 @@
 import { appUrl, db, handler, rateLimit, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
+import { currentSubscription, seatsUsed } from '../_lib/customer.js';
+import { PLAN_SEATS } from '../_lib/plans.js';
 
 const ROLES = ['owner', 'admin', 'project_manager', 'engineer', 'foreman', 'crew', 'viewer'];
 const ADMINS = ['owner', 'admin'];
@@ -37,6 +39,15 @@ export default handler(['GET', 'POST', 'PATCH', 'DELETE'], async (req) => {
     if (role === 'owner' && m.role !== 'owner') throw new HttpError(403, 'Only an owner can grant the owner role.');
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!EMAIL.test(email) || email.length > 254) throw new HttpError(400, 'Enter a valid email address.');
+    // Plan seat limit: members + open invitations (a re-invite of the same address does not take a new seat).
+    const sub = await currentSubscription(m.companyId);
+    const limit = sub?.plan ? PLAN_SEATS[sub.plan] : undefined;
+    if (limit !== undefined) {
+      const used = await seatsUsed(m.companyId, email);
+      if (used >= limit) {
+        throw new HttpError(409, `Your plan includes ${limit} team members and all seats are in use (including pending invitations). Upgrade your plan on the Billing page or remove a member first.`);
+      }
+    }
     // Replace any open invitation for this address (e.g. a role change before acceptance).
     await db().from('company_invitations').delete().eq('company_id', m.companyId).eq('email', email).is('accepted_at', null);
     const { error } = await db().from('company_invitations').insert({ company_id: m.companyId, email, role, invited_by: m.userId });

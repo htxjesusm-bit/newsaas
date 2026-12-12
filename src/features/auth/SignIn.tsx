@@ -14,7 +14,9 @@ export function SignIn() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const nextParam = params.get('next');
+  const planNext = nextParam?.startsWith('/billing?') ? nextParam : null; // plan chosen on the pricing page
+  const from = planNext ?? (location.state as { from?: string } | null)?.from ?? '/';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
@@ -31,11 +33,11 @@ export function SignIn() {
     setBusy(true); setError(null);
     const err = await signIn(email, password, remember);
     setBusy(false);
-    if (err) setError(err); else navigate(from, { replace: true });
+    if (err) setError(err); else { if (planNext) localStorage.setItem('app.next', planNext); navigate(from, { replace: true }); }
   }
 
   return (
-    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New here? <Link to="/signup" className="link">Create account</Link></>}>
+    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New here? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/signup'} className="link">Create account</Link></>}>
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}
@@ -43,9 +45,12 @@ export function SignIn() {
         <Field label="Work email"><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
         <div className="auth__row">
-          <label className="consent"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this device</label>
+          <label className="consent" title="Stay signed in on this device, even after closing the browser. Untick on shared or public computers.">
+            <input type="checkbox" name="keep-signed-in" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Keep me signed in
+          </label>
           <Link to="/forgot-password" className="link">Forgot password?</Link>
         </div>
+        {!remember && <p className="auth__hint">You'll be signed out when you close your browser. Recommended on shared computers.</p>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
         <Button type="submit" variant="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>

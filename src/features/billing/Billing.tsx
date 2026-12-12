@@ -1,4 +1,4 @@
-import { pageTitle } from '@/config/brand';
+import { BRAND, pageTitle } from '@/config/brand';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
@@ -59,7 +59,9 @@ export function Billing() {
 
   const sub = status?.subscription;
   const wanted = params.get('plan') as PlanKey | null;
-  const wantedInterval = (params.get('interval') as Interval | null) ?? 'month';
+  const wantedInterval: Interval = params.get('interval') === 'year' ? 'year' : 'month';
+  const wantedPlan = PLAN_COPY.find((p) => p.key === wanted) ?? null;
+  const [shownInterval, setShownInterval] = useState<Interval>(wantedInterval);
 
   if (!authConfigured) {
     return (
@@ -109,24 +111,36 @@ export function Billing() {
           </Card>
 
           {status.canManage && plans && (
-            <Card title={status.hasAccess ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Plan changes are prorated by Stripe.">
-              {!plans.stripeConfigured && <p className="notice notice--warn">Stripe is not configured on the server.</p>}
+            <Card title={status.hasAccess ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Upgrades and downgrades are prorated by Stripe."
+              action={<div className="seg" role="radiogroup" aria-label="Billing period">{(['month', 'year'] as const).map((i) => (
+                <button key={i} type="button" role="radio" aria-checked={shownInterval === i} className={`seg__btn${shownInterval === i ? ' is-active' : ''}`} onClick={() => setShownInterval(i)}>{i === 'month' ? 'Monthly' : 'Annual'}</button>))}</div>}>
+              {!plans.stripeConfigured && <p className="notice notice--warn">Payments are not configured yet, so plans cannot be purchased right now.</p>}
+              {wantedPlan && !status.hasAccess && plans.prices[`${wantedPlan.key}:${wantedInterval}`] && (
+                <div className="billing-next">
+                  <div><strong>You selected {wantedPlan.name}, billed {wantedInterval === 'year' ? 'annually' : 'monthly'}</strong>
+                    <span className="sub">{money(plans.prices[`${wantedPlan.key}:${wantedInterval}`].amount, plans.prices[`${wantedPlan.key}:${wantedInterval}`].currency)} per {wantedInterval === 'year' ? 'year' : 'month'}. You will enter payment details on Stripe’s secure checkout page.</span></div>
+                  <Button variant="primary" disabled={busy !== null} onClick={() => void act('checkout', '/api/billing/checkout', { plan: wantedPlan.key, interval: wantedInterval }, true)}>{busy === 'checkout' ? 'Redirecting…' : 'Continue to secure checkout'}</Button>
+                </div>
+              )}
               <div className="pricing__grid">
-                {PLAN_COPY.map((p) => (['month', 'year'] as const).map((i) => {
+                {PLAN_COPY.map((p) => {
+                  const i = shownInterval;
                   const price = plans.prices[`${p.key}:${i}`];
                   const current = sub?.plan === p.key && sub.interval === i && status.hasAccess;
                   return (
-                    <div key={`${p.key}${i}`} className={`card pricing__plan${wanted === p.key && wantedInterval === i ? ' is-highlight' : ''}`}>
-                      <h3>{p.name} · {i === 'month' ? 'Monthly' : 'Annual'}</h3>
-                      <p className="pricing__price">{price ? <strong>{money(price.amount, price.currency)}</strong> : <Badge tone="neutral">Not available</Badge>}</p>
-                      <Button variant="primary" disabled={!price || current || busy !== null}
+                    <div key={p.key} className={`card pricing__plan${(wanted === p.key && wantedInterval === i) || current ? ' is-highlight' : ''}`}>
+                      <h3>{p.name}</h3>
+                      <p className="sub">{p.tagline} Up to {p.seats} team members.</p>
+                      <p className="pricing__price">{price ? <><strong>{money(price.amount, price.currency)}</strong> <span className="sub">/ {i === 'year' ? 'year' : 'month'}</span></> : <Badge tone="neutral">Not available</Badge>}</p>
+                      <Button variant={current ? 'secondary' : 'primary'} disabled={!price || current || busy !== null}
                         onClick={() => (status.hasAccess ? setConfirm({ plan: p.key, interval: i }) : void act('checkout', '/api/billing/checkout', { plan: p.key, interval: i }, true))}>
-                        {current ? 'Current plan' : status.hasAccess ? 'Switch to this plan' : busy === 'checkout' ? 'Redirecting…' : 'Subscribe'}
+                        {current ? 'Current plan' : status.hasAccess ? `Switch to ${p.name}` : busy === 'checkout' ? 'Redirecting…' : `Subscribe to ${p.name}`}
                       </Button>
                     </div>
                   );
-                }))}
+                })}
               </div>
+              <p className="sub">Need more than {Math.max(...PLAN_COPY.map((p) => p.seats))} team members or custom terms? <a className="link" href={BRAND.salesEmail ? `mailto:${BRAND.salesEmail}` : '/contact'}>Contact us about Enterprise</a>.</p>
             </Card>
           )}
 
@@ -150,7 +164,7 @@ export function Billing() {
         <Modal title="Change plan?" onClose={() => setConfirm(null)} footer={<>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Keep current plan</Button>
           <Button variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm)}>{busy === 'change' ? 'Changing…' : 'Confirm change'}</Button></>}>
-          <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). Stripe prorates the difference on your next invoice.</p>
+          <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). Stripe prorates the difference on your next invoice. Downgrades need your team to fit the new plan’s member limit.</p>
         </Modal>
       )}
       {cancelOpen && (

@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * One-time Stripe TEST-MODE setup for Ractify. Run from the repo root in your own terminal:
+ *
+ *   node scripts/setup-stripe.mjs
+ *
+ * It reads your Stripe test secret key from the file .stripe-key (git-ignored, deleted after reading)
+ * or asks for it (input hidden), then:
+ *   1. creates (or reuses) the Starter / Professional / Business products with monthly and annual prices,
+ *      (Enterprise is custom-priced through sales and has no self-serve price),
+ *   2. creates (or reuses) the webhook at https://ractify.vercel.app/api/stripe/webhook,
+ *   3. creates a Customer Portal configuration (plan switching, cancel at period end, invoices, payment methods),
+ *   4. saves STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, the six STRIPE_PRICE_* ids and STRIPE_PORTAL_CONFIGURATION
+ *      to the Vercel project linked in .vercel/ (production + preview) using the Vercel CLI.
+ * Secrets are never printed. Safe to re-run: existing prices are found by lookup key and reused.
+ * Prices default to the official list prices in src/config/plans.ts (USD per month; annual = 10 x monthly):
+ *   --starter 160 --professional 299 --business 600
+ * LIVE mode (real charges): add --live and use an sk_live_ key; you are asked to type "yes" before anything is created.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import readline from 'node:readline';
+
+const APP_URL = 'https://ractify.vercel.app';
+const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated',
+  'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed'];
+
+const args = process.argv.slice(2);
+const LIVE = args.includes('--live');
+const arg = (name, def) => {
+  const i = args.indexOf(`--${name}`);
+  if (i < 0) return def;
+  const n = Number(args[i + 1]);
+  if (!Number.isFinite(n) || n <= 0) { console.error(`--${name} must be a positive number of US dollars per month.`); process.exit(1); }
+  return n;
+};
+const PLANS = [
+  ['starter', 'Starter', arg('starter', 160)],
+  ['professional', 'Professional', arg('professional', 299)],
+  ['business', 'Business', arg('business', 600)],
+];
+
+const project = JSON.parse(readFileSync('.vercel/project.json', 'utf8'));
+if (project.projectName !== 'ractify') { console.error(`This folder is linked to Vercel project "${project.projectName}", not "ractify". Stopping.`); process.exit(1); }
+
+function askHidden(q) {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    rl._writeToOutput = (s) => { if (s.startsWith(q)) rl.output.write(q); };
+    rl.question(q, (a) => { rl.close(); process.stdout.write('\n'); resolve(a.trim()); });
+  });
+}
+
+// Key source, in order: env var, the file .stripe-key in the repo root (deleted after reading), or a hidden prompt.
+let key = process.env.STRIPE_SECRET_KEY || '';
+if (!key && existsSync('.stripe-key')) { key = readFileSync('.stripe-key', 'utf8').trim(); unlinkSync('.stripe-key'); console.log('Read the key from .stripe-key and deleted that file.'); }
+if (!key) key = await askHidden('Paste your Stripe TEST secret key (sk_test_..., hidden), then press Enter: ');
+const want = LIVE ? 'sk_live_' : 'sk_test_';
+if (!key.startsWith(want)) {
+  console.error(LIVE ? 'Live mode needs a live secret key (sk_live_...). Nothing was changed.'
+    : key.startsWith('sk_live_') ? 'That is a LIVE key. To charge real money, re-run with --live and your prices. Nothing was changed.'
+    : 'That is not a secret key (it must start with sk_test_ or, with --live, sk_live_). Nothing was changed.');
+  process.exit(1);
+}
+
+async function stripe(path, params, method) {
+  const body = params ? new URLSearchParams(params.flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, String(x)]) : [[k, String(v)]]))) : undefined;
+  const res = await fetch(`https://api.stripe.com/v1/${path}`, { method: method ?? (body ? 'POST' : 'GET'), body, headers: { Authorization: `Bearer ${key}` } });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`Stripe ${path}: ${json.error?.message ?? res.status}`);
+  return json;
+}
+
+const acct = await stripe('account');
+console.log(`Stripe account: ${acct.settings?.dashboard?.display_name || acct.id} (${LIVE ? 'LIVE: real charges' : 'test mode'})`);
+if (LIVE && !acct.charges_enabled) console.log('Warning: Stripe has not enabled live charges on this account yet. Finish activation in the Stripe dashboard.');
+if (LIVE) {
+  console.log('Live prices to create:');
+  for (const [, name, monthly] of PLANS) console.log(`  ${name}: $${monthly}/month, $${monthly * 10}/year`);
+  const ok = await new Promise((r) => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question('Type "yes" to create these LIVE prices and save them to Vercel: ', (a) => { rl.close(); r(a.trim().toLowerCase() === 'yes'); }); });
+  if (!ok) { console.log('Nothing was changed.'); process.exit(0); }
+}
+
+// 1. Products and prices, reused by lookup key.
+const env = {};
+const lookupKeys = PLANS.flatMap(([k]) => [`ractify_${k}_month`, `ractify_${k}_year`]);
+const existing = await stripe(`prices?active=true&limit=100&${lookupKeys.map((l) => `lookup_keys[]=${l}`).join('&')}`);
+const byLookup = Object.fromEntries(existing.data.map((p) => [p.lookup_key, p]));
+const portalProducts = [];
+for (const [k, name, monthly] of PLANS) {
+  let productId = byLookup[`ractify_${k}_month`]?.product ?? byLookup[`ractify_${k}_year`]?.product;
+  if (!productId) productId = (await stripe('products', [['name', `Ractify ${name}`], ['metadata[plan]', k]])).id;
+  const ids = [];
+  for (const [interval, suffix, amount] of [['month', 'MONTHLY', Math.round(monthly * 100)], ['year', 'ANNUAL', Math.round(monthly * 1000)]]) {
+    let price = byLookup[`ractify_${k}_${interval}`];
+    if (!price || price.unit_amount !== amount) {
+      price = await stripe('prices', [['product', productId], ['currency', 'usd'], ['unit_amount', amount],
+        ['recurring[interval]', interval], ['lookup_key', `ractify_${k}_${interval}`], ['transfer_lookup_key', 'true']]);
+    }
+    env[`STRIPE_PRICE_${k.toUpperCase()}_${suffix}`] = price.id;
+    ids.push(price.id);
+    console.log(`  ${name} ${interval}ly: $${amount / 100}  (${price.id})`);
+  }
+  portalProducts.push([productId, ids]);
+}
+
+// 2. Webhook. Stripe only reveals a signing secret on creation, so an existing Ractify endpoint is replaced.
+const url = `${APP_URL}/api/stripe/webhook`;
+const hooks = await stripe('webhook_endpoints?limit=100');
+for (const h of hooks.data.filter((h) => h.url === url)) await stripe(`webhook_endpoints/${h.id}`, undefined, 'DELETE');
+const hook = await stripe('webhook_endpoints', [['url', url], ['description', 'Ractify'], ...EVENTS.map((e) => ['enabled_events[]', e])]);
+env.STRIPE_WEBHOOK_SECRET = hook.secret;
+console.log(`Webhook: ${url}`);
+
+// 3. Customer Portal configuration.
+const portal = await stripe('billing_portal/configurations', [
+  ['business_profile[headline]', 'Manage your Ractify subscription'],
+  ['features[invoice_history][enabled]', 'true'],
+  ['features[payment_method_update][enabled]', 'true'],
+  ['features[customer_update][enabled]', 'true'],
+  ['features[customer_update][allowed_updates][]', ['email', 'name', 'address']],
+  ['features[subscription_cancel][enabled]', 'true'],
+  ['features[subscription_cancel][mode]', 'at_period_end'],
+  ['features[subscription_update][enabled]', 'true'],
+  ['features[subscription_update][default_allowed_updates][]', ['price']],
+  ['features[subscription_update][proration_behavior]', 'create_prorations'],
+  ...portalProducts.flatMap(([pid, prices], i) => [
+    [`features[subscription_update][products][${i}][product]`, pid],
+    [`features[subscription_update][products][${i}][prices][]`, prices],
+  ]),
+]);
+env.STRIPE_PORTAL_CONFIGURATION = portal.id;
+console.log('Customer portal configured');
+
+// 4. Save to Vercel (production + preview). Secrets are typed "secret"; price ids are not secret.
+env.STRIPE_SECRET_KEY = key;
+const SECRET = new Set(['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']);
+for (const [name, value] of Object.entries(env)) {
+  for (const target of ['production', 'preview']) {
+    execFileSync('vercel', ['env', 'add', name, '--environment', target, '--type', SECRET.has(name) ? 'secret' : 'config',
+      '--value', value, '--yes', '--force'], { stdio: 'ignore' });
+  }
+  console.log(`Saved ${name} to Vercel`);
+}
+console.log('\nDone. Tell Claude "done" so it can redeploy and test checkout.');

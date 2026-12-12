@@ -18,3 +18,12 @@ export async function currentSubscription(companyId: string) {
     billing_interval: string | null; cancel_at_period_end: boolean; current_period_end: string | null;
   };
 }
+
+/** Seats in use: members plus open (unaccepted) invitations, optionally ignoring one invite address being replaced. */
+export async function seatsUsed(companyId: string, replacingEmail?: string): Promise<number> {
+  const { count: members } = await db().from('company_members').select('user_id', { count: 'exact', head: true }).eq('company_id', companyId);
+  let q = db().from('company_invitations').select('id', { count: 'exact', head: true }).eq('company_id', companyId).is('accepted_at', null).gt('expires_at', new Date().toISOString());
+  if (replacingEmail) q = q.neq('email', replacingEmail);
+  const { count: invites } = await q;
+  return (members ?? 0) + (invites ?? 0);
+}

@@ -11,7 +11,12 @@ export default handler(['POST'], async (req) => {
   const customer = data?.stripe_customer_id ?? sub?.stripe_customer_id;
   if (!customer) throw new HttpError(404, 'No billing account yet. Subscribe to a plan first.');
   try {
-    const s = await getStripe().billingPortal.sessions.create({ customer, return_url: `${appUrl(req)}/billing` });
+    const s = await getStripe().billingPortal.sessions.create({
+      customer,
+      return_url: `${appUrl(req)}/billing`,
+      // Created by scripts/setup-stripe.mjs; when unset, Stripe uses the dashboard's default portal configuration.
+      ...(process.env.STRIPE_PORTAL_CONFIGURATION ? { configuration: process.env.STRIPE_PORTAL_CONFIGURATION } : {}),
+    });
     return { url: s.url };
   } catch {
     throw new HttpError(503, 'The Stripe Customer Portal is not configured. Save a portal configuration in the Stripe dashboard (Settings, Billing, Customer portal).');

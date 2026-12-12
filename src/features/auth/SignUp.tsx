@@ -54,7 +54,7 @@ export function SignUp() {
   }
 
   return (
-    <AuthLayout title="Create your account" subtitle="Start with your own company workspace." footer={<>Already have an account? <Link to="/signin" className="link">Sign in</Link></>}>
+    <AuthLayout title="Create your account" subtitle="Start with your own company workspace." footer={<>Already have an account? <Link to={next?.startsWith('/billing?') ? `/signin?next=${encodeURIComponent(next)}` : '/signin'} className="link">Sign in</Link></>}>
       <form onSubmit={submit} className="form" noValidate>
         <div className="form__grid">
           <Field label="First name" error={errors.first}><input value={f.first} onChange={(e) => set('first')(e.target.value)} autoComplete="given-name" required /></Field>

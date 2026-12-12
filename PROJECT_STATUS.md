@@ -28,9 +28,12 @@
 - **Map provider is configurable:** set `VITE_MAPBOX_TOKEN` for Mapbox tiles and geocoding.
 - Removed remaining "not built" roadmap lists, "Soon" labels and stale "session only" wording.
 
+- **Pricing (2026-12-12):** premium `/pricing` page. Starter $160, Professional $299, Business $600 a month; annual = 10× monthly; Enterprise is contact-only. Seat limits (3/10/25) are enforced on invitations and downgrades. Every module is in every plan. Run `node scripts/setup-stripe.mjs --live` to create the matching Stripe prices.
+- **Keep me signed in (2026-12-12):** sessions survive browser restarts. Supabase session calls go through `/api/auth/session`, which keeps the refresh token in an HttpOnly, Secure, SameSite=Strict cookie (180 days, renewed on use; browser-session only if unticked). Browser storage holds only the 1-hour access token. Sign out revokes at Supabase and clears the cookie.
+
 ## 2. Remaining launch blockers
-1. Production environment variables are not set in Vercel (see section 3). Until they are, the live site cannot sign anyone in or take payments.
-2. The Supabase migrations have not been run against a real project, and the email templates have not been switched to token-hash links (`docs/DEPLOYMENT.md` §1).
+1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.
+2. Supabase uses its built-in email sender: it only delivers to members of your Supabase organization and is rate-limited. Configure custom SMTP before real customers. Email templates still use the default links (`docs/DEPLOYMENT.md` §1).
 3. The legal pages are outlines. They need attorney-written text before real customers.
 4. Brand name (Ractify), logo and logo-colored theme are set. Contact emails are not set yet. There are no product screenshots yet; add real ones from your own workspace.
 5. A Mapbox (or other licensed) map token is needed for commercial use.
