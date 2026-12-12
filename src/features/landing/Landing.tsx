@@ -206,23 +206,23 @@ function Platform() {
 }
 
 function Solutions() {
-  const cols: { c: Accent; icon: typeof Route; title: string; pitch: string; points: string[] }[] = [
-    { c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['Route, splice and strand records in one place', 'Screen proposed bores against recorded utilities', 'Test results and closeout packages ready for the customer'] },
-    { c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Keep every crew, permit and work order moving.', points: ['Work orders, daily reports and production tracking', 'Permit and locate requirements with due dates', 'Role-based access for office, engineering and field'] },
-    { c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Inspections, deficiencies and incidents tracked to closeout'] },
+  const cols: { id: string; c: Accent; icon: typeof Route; title: string; pitch: string; points: string[] }[] = [
+    { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['Route, splice and strand records in one place', 'Screen proposed bores against recorded utilities', 'Test results and closeout packages ready for the customer'] },
+    { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Keep every crew, permit and work order moving.', points: ['Work orders, daily reports and production tracking', 'Permit and locate requirements with due dates', 'Role-based access for office, engineering and field'] },
+    { id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Inspections, deficiencies and incidents tracked to closeout'] },
   ];
   return (
     <section id="solutions" className="lp-section lp-green lp-glow-bg" aria-labelledby="solutions-title">
       <div className="lp-wrap">
         <Head color="green" label="Solutions" title="Built for the crews who work underground." sub="Whether you pull fiber, run telecom or open trenches, Ractify fits the way your jobs actually run." />
         <div className="lp-grid lp-grid--3">
-          {cols.map(({ c, icon: Icon, title, pitch, points }, i) => (
+          {cols.map(({ id, c, icon: Icon, title, pitch, points }, i) => (
             <article key={title} className={`lp-card lp-card--top lp-ind lp-${c}`} data-reveal style={{ ['--d' as string]: `${i * 0.1}s` }}>
               <div className="lp-ind__art"><IndustryArt color={c} /></div>
               <h3><Icon size={20} color={`var(--c)`} aria-hidden />{title}</h3>
               <p>{pitch}</p>
               <ul className="lp-checks">{points.map((p) => <li key={p}><Check size={17} aria-hidden />{p}</li>)}</ul>
-              <Link to="/solutions" className="lp-more">Learn more <ArrowRight size={16} aria-hidden /><span className="lp-sr"> about Ractify for {title}</span></Link>
+              <Link to={`/solutions#${id}`} className="lp-more">Learn more <ArrowRight size={16} aria-hidden /><span className="lp-sr"> about Ractify for {title}</span></Link>
             </article>
           ))}
         </div>

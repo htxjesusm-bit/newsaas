@@ -216,3 +216,19 @@ test('landing page: hero, sections, mobile menu, demo form validation, 404 and l
   await expect(page.getByText('Draft for legal review. Not in effect.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('industry "Learn more" opens the matching section of the dark solutions page @mobile', async ({ page }) => {
+  const errors = watchErrors(page);
+  for (const [id, heading] of [['fiber-optic', 'Plan, build and document fiber routes end to end.'], ['telecommunications', 'Keep every crew, permit and work order moving.'], ['underground-construction', "Dig with a clearer picture of what's already there."]]) {
+    await page.goto('/home');
+    await page.locator(`a[href="/solutions#${id}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/solutions#${id}$`));
+    await expect(page.locator('.lp')).toHaveCount(1); // same dark design as the landing page
+    await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+  }
+  for (const path of ['/features', '/faq', '/contact', '/security', '/pricing']) {
+    await page.goto(path);
+    await expect(page.locator('.lp')).toHaveCount(1);
+  }
+  expect(errors).toEqual([]);
+});

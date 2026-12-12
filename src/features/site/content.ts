@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Cable, ClipboardCheck, FolderKanban, HardHat, Landmark, Map, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Cable, ClipboardCheck, FolderKanban, HardHat, Landmark, Map, Sparkles, Users } from 'lucide-react';
 
 /**
  * Public site copy. Every capability listed here exists in the application. Edit freely, but keep claims
@@ -32,19 +32,6 @@ export const FEATURES: Feature[] = [
   { id: 'ai', icon: Sparkles, title: 'Smart checks & AI assistant', shot: '/screenshots/ai.png',
     summary: 'Rule-based alerts on schedule, field, workforce and materials, plus an optional assistant that answers from your records.',
     points: ['Every alert shows the rule and the numbers behind it', 'The optional assistant only sees what your role can see, cites the records it used, and is off until an owner turns it on', 'It never confirms utility locations, certifies tests or approves excavation'] },
-];
-
-export const SECURITY_POINTS = [
-  { icon: ShieldCheck, title: 'Separate company workspaces', text: 'Every record belongs to one company. Database row-level security blocks access across companies, even if someone calls the API directly.' },
-  { icon: Users, title: 'Roles and permissions', text: 'Owners, admins, project managers, engineers, foremen, field crews and read-only viewers each see and change only what their role allows.' },
-  { icon: ClipboardCheck, title: 'Audit trail', text: 'Changes are recorded with who made them and when. History cannot be edited from the application.' },
-];
-
-export const SOLUTIONS = [
-  { title: 'Underground & directional boring contractors', text: 'Plan bore paths, record locate tickets and potholing, track footage per crew per day, and log unexpected utilities with GPS and photos.' },
-  { title: 'Aerial construction crews', text: 'Track make-ready, pole attachment requirements, strand-and-lash progress, and span-by-span production.' },
-  { title: 'Splicing & testing teams', text: 'Document closures, splice records and strand assignments, attach OTDR files, and get results reviewed before closeout.' },
-  { title: 'OSP prime contractors & subcontractors', text: 'Run several crews and projects at once, with readiness checks, job costing, change orders and closeout packages.' },
 ];
 
 export const FAQ: { q: string; a: string }[] = [
