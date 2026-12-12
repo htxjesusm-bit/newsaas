@@ -30,6 +30,7 @@
 
 - **Pricing (2026-12-12):** premium `/pricing` page. Starter $160, Professional $299, Business $600 a month; annual = 10× monthly; Enterprise is contact-only. Seat limits (3/10/25) are enforced on invitations and downgrades. Every module is in every plan. Run `node scripts/setup-stripe.mjs --live` to create the matching Stripe prices.
 - **Keep me signed in (2026-12-12):** sessions survive browser restarts. Supabase session calls go through `/api/auth/session`, which keeps the refresh token in an HttpOnly, Secure, SameSite=Strict cookie (180 days, renewed on use; browser-session only if unticked). Browser storage holds only the 1-hour access token. Sign out revokes at Supabase and clears the cookie.
+- **Smart capitalization (2026-12-12):** `src/core/text/case.ts` (rules) + `core/data/normalize.ts` (which fields, applied in SessionProvider `mutate` to new/edited records only) + `core/text/blur.ts` (one global on-blur listener; `Field` infers the kind from its label, `textCase` prop overrides). Only all-lowercase words change; acronyms, brands, digits, emails and URLs are untouched. Headings and tabs use title case via Card/Modal/TabBar/SectionLayout. Existing saved records were not rewritten.
 
 ## 2. Remaining launch blockers
 1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.

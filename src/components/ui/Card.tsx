@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { headingCase } from '@/core/text/case';
 
 export function Card({ id, title, subtitle, action, children, className = '', flush = false }: {
   id?: string;
@@ -15,7 +16,7 @@ export function Card({ id, title, subtitle, action, children, className = '', fl
       {(title || action) && (
         <header className="card__header">
           <div>
-            <h2 className="card__title">{title}</h2>
+            <h2 className="card__title">{headingCase(title)}</h2>
             {subtitle && <p className="card__subtitle">{subtitle}</p>}
           </div>
           {action}

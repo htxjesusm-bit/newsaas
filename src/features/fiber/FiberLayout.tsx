@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { headingCase } from '@/core/text/case';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { RECORDS_NOTE } from './shared';
@@ -27,7 +28,7 @@ export function FiberLayout() {
         <button className="btn btn--primary btn--md" type="submit">Search</button>
       </form>
       <nav className="fb-tabs" aria-label="Fiber sections">
-        {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{t.label}</NavLink>)}
+        {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{headingCase(t.label)}</NavLink>)}
       </nav>
       <Outlet />
     </div>

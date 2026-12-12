@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { companyCase, personCase } from '@/core/text/case';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Field } from '@/components/ui/Field';
@@ -21,14 +22,14 @@ export function AccountSettings() {
   useEffect(() => { document.title = 'Account settings'; }, []);
 
   if (!authConfigured) return (
-    <div className="stack"><h1>Account settings</h1>
+    <div className="stack"><h1>Account Settings</h1>
       <p className="notice notice--warn">Account settings need sign-in, which isn’t configured in this deployment. Set the Supabase environment variables to enable them.</p></div>
   );
 
   const admin = role === 'owner' || role === 'admin';
   return (
     <div className="stack">
-      <div className="page-head"><div><p className="eyebrow">{company.name}</p><h1>Account settings</h1><p className="lede">Signed in as {authUser?.email}. Your role here: {ROLE_LABELS[role]}.</p></div></div>
+      <div className="page-head"><div><p className="eyebrow">{company.name}</p><h1>Account Settings</h1><p className="lede">Signed in as {authUser?.email}. Your role here: {ROLE_LABELS[role]}.</p></div></div>
       <ProfileCard initialName={user.name} userId={user.id} />
       <EmailCard current={authUser?.email ?? ''} />
       <PasswordCard email={authUser?.email ?? ''} />
@@ -52,7 +53,7 @@ function ProfileCard({ initialName, userId }: { initialName: string; userId: str
     e.preventDefault();
     if (!first.trim() || !last.trim()) { setM({ kind: 'error', text: 'Enter your first and last name.' }); return; }
     setBusy(true);
-    const { error } = await sb().from('profiles').update({ first_name: first.trim(), last_name: last.trim() }).eq('user_id', userId);
+    const { error } = await sb().from('profiles').update({ first_name: personCase(first.trim()), last_name: personCase(last.trim()) }).eq('user_id', userId);
     setBusy(false);
     setM(error ? { kind: 'error', text: 'Could not save your profile.' } : { kind: 'success', text: 'Profile saved. Your name updates everywhere after the next page load.' });
   }
@@ -126,7 +127,7 @@ function CompanyCard() {
     const logoErr = logo ? checkLogo(logo) : null;
     if (logoErr) { setM({ kind: 'error', text: logoErr }); return; }
     setBusy(true);
-    const { error } = await sb().from('companies').update({ name: name.trim() }).eq('id', company.id);
+    const { error } = await sb().from('companies').update({ name: companyCase(name.trim()) }).eq('id', company.id);
     if (error) { setBusy(false); setM({ kind: 'error', text: 'Could not save the company.' }); return; }
     try { if (logo) await uploadLogo(company.id, logo); setM({ kind: 'success', text: 'Company saved. Reload the page to see the change everywhere.' }); }
     catch (err) { setM({ kind: 'error', text: (err as Error).message }); }

@@ -59,7 +59,7 @@ export function Dashboard() {
       <GettingStarted />
 
       <section aria-labelledby="needs-attention" className="attention">
-        <h2 id="needs-attention" className="section-label">Needs your attention</h2>
+        <h2 id="needs-attention" className="section-label">Needs Your Attention</h2>
         {actions.length === 0 ? (
           <div className="attention__clear"><CircleCheck size={20} aria-hidden /> Nothing urgent. All clear.</div>
         ) : (

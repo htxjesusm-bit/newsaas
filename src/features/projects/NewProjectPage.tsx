@@ -46,7 +46,7 @@ export function NewProjectPage() {
     <div className="stack">
       <header className="page-head">
         <p className="eyebrow"><Link to="/projects" className="link">Projects</Link> / New</p>
-        <h1>Create a project</h1>
+        <h1>Create a Project</h1>
         <p className="lede">Start with the basics. A standard readiness checklist is added for you to edit.</p>
       </header>
       <Card>

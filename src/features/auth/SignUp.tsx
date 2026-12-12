@@ -1,4 +1,5 @@
 import { pageTitle } from '@/config/brand';
+import { companyCase, personCase } from '@/core/text/case';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -44,7 +45,7 @@ export function SignUp() {
       email: f.email.trim(), password: f.password,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
-        data: { first_name: f.first.trim(), last_name: f.last.trim(), business_name: f.business.trim(), terms_accepted_at: new Date().toISOString() },
+        data: { first_name: personCase(f.first.trim()), last_name: personCase(f.last.trim()), business_name: companyCase(f.business.trim()), terms_accepted_at: new Date().toISOString() },
       },
     });
     setBusy(false);

@@ -47,7 +47,7 @@ export function FieldApp() {
         {crew && <p className="sub">{crew.headcount} people · {crew.task}</p>}
       </Card>
       {msg && <p className="notice" role="status">{msg}</p>}
-      <h2 className="sub-heading">Today’s assignments</h2>
+      <h2 className="sub-heading">Today’s Assignments</h2>
       {wos.length === 0 && <p className="empty">No open work orders for this crew.</p>}
       {wos.map((w) => (
         <Card key={w.id} title={<><strong>{w.code}</strong> {w.title}</>} subtitle={`${w.location} · due ${formatDue(w.dueDate)}`}>

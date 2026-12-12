@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { companyCase, placeCase } from '@/core/text/case';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -33,7 +34,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
     const logoErr = logo ? checkLogo(logo) : null;
     if (logoErr) { setError(logoErr); return; }
     setBusy(true); setError(null);
-    const { data, error: err } = await sb().rpc('create_company', { p_name: name.trim(), p_settings: { location: location.trim(), timezone, units: 'imperial' } });
+    const { data, error: err } = await sb().rpc('create_company', { p_name: companyCase(name.trim()), p_settings: { location: placeCase(location.trim()), timezone, units: 'imperial' } });
     if (err || typeof data !== 'string') { setBusy(false); setError('Could not create your company. Please try again.'); return; }
     if (logo) { try { await uploadLogo(data, logo); } catch { /* company exists; logo can be added later in Account settings */ } }
     onDone(data);
@@ -42,7 +43,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   return (
     <AuthLayout title="Set up your company" subtitle={`Welcome, ${user.name}. This creates your private workspace, and you become its owner.`} footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
       <section className="stack-sm">
-        <h2 className="h3">Joining your employer’s workspace?</h2>
+        <h2 className="h3">Joining Your Employer’s Workspace?</h2>
         <PendingInvitations onAccepted={onDone} emptyText="No invitations for your email yet. If your company uses this software, ask its owner or administrator to invite this email address. Otherwise, create your own workspace below." />
       </section>
       <hr className="divider" />

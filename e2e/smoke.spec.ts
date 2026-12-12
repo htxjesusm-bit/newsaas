@@ -148,3 +148,31 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
   await expect(page.getByText(/most popular|testimonial/i)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('smart capitalization: on blur, on save, never while typing, never on emails @mobile', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/resources/people');
+  await page.getByRole('button', { name: /add employee/i }).first().click();
+  const name = page.getByLabel('Full name');
+  await name.pressSequentially('patrick mcdonald jr');
+  await expect(name).toHaveValue('patrick mcdonald jr'); // untouched while typing
+  const email = page.getByLabel('Email');
+  await email.fill('patrick.mcd@example.com');
+  await expect(name).toHaveValue('Patrick McDonald Jr'); // tidied once the field is left
+  await page.getByLabel('Job title').fill('lead fiber splicer');
+  await page.getByLabel('Emergency contact').fill('mary o\'neil');
+  await page.getByLabel('Job title').press('Enter'); // saved without leaving the field: the save path formats it
+  await expect(email).toHaveCount(0);
+  await expect(page.getByText('Patrick McDonald Jr').first()).toBeVisible();
+  await expect(page.getByText('Lead Fiber Splicer').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Patrick McDonald Jr' }).first().click();
+  await expect(page.getByRole('dialog').getByText('patrick.mcd@example.com')).toBeVisible(); // emails never change
+  await expect(page.getByRole('dialog').getByText("Mary O'Neil")).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Headings and navigation labels use title case.
+  await page.goto('/finance');
+  await expect(page.getByRole('link', { name: 'Job Costs', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Billing & Retainage', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -1,4 +1,5 @@
 import type { Company, DashboardData, Membership, User } from './types';
+import { personCase } from '@/core/text/case';
 import type { Repository } from './repository';
 import type { Role } from '@/core/auth/permissions';
 import { sb } from '@/core/auth/supabase';
@@ -30,7 +31,8 @@ export const supabaseRepository: Repository = {
     const { data, error } = await sb().auth.getUser();
     if (error || !data.user) throw new Error('Your session has expired. Please sign in again.');
     const { data: p } = await sb().from('profiles').select('first_name,last_name').eq('user_id', data.user.id).maybeSingle();
-    const name = [p?.first_name, p?.last_name].filter(Boolean).join(' ') || data.user.email || 'User';
+    // Displayed (and stamped on records) with smart capitalization; the stored profile is not rewritten.
+    const name = personCase([p?.first_name, p?.last_name].filter(Boolean).join(' ')) || data.user.email || 'User';
     return { id: data.user.id, name, email: data.user.email ?? '' };
   },
   async listMemberships(userId) {

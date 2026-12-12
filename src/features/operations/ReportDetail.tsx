@@ -19,7 +19,7 @@ export function ReportDetail() {
   const [modal, setModal] = useState<null | 'approved' | 'returned' | 'reopen'>(null);
   if (!r) return <Card title="Report not found"><p className="empty">This report does not exist for this company. <Link className="link" to="/operations/reports">Back to reports</Link></p></Card>;
   const wo = d.ops.workOrders.find((w) => w.id === r.workOrderId);
-  const mine = r.author === user.name;
+  const mine = r.author.toLowerCase() === user.name.toLowerCase(); // names are capitalized on save; older records may not be
   const editable = (r.status === 'draft' || r.status === 'returned') && (mine || can('approvals.decide'));
   const reviewer = can('approvals.decide');
   const text = (label: string, v: string) => <div className="rp-block"><h3 className="sub-heading">{label}</h3><p>{v.trim() || <span className="sub">Nothing recorded.</span>}</p></div>;

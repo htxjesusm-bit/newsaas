@@ -1,4 +1,5 @@
 import { localTestMode } from '@/config/runtime';
+import { normalizeChanged } from '@/core/data/normalize';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActivityEntry, Company, DashboardData, Membership, Project, ProjectPlan, StaffMember, Task, User } from '@/core/data/types';
 import type { FieldCapture, GisFeature } from '@/core/gis/types';
@@ -149,7 +150,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const mutate = useCallback((fn: (d: DashboardData) => DashboardData) => {
-    setLoaded((l) => (l ? { ...l, data: fn(l.data) } : l));
+    // Smart capitalization is applied here, once, to the records this change created or edited (core/data/normalize.ts).
+    setLoaded((l) => (l ? { ...l, data: normalizeChanged(l.data, fn(l.data)) } : l));
   }, []);
 
   /**

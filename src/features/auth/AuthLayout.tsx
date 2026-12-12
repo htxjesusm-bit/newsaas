@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { headingCase } from '@/core/text/case';
 import { Link } from 'react-router-dom';
 import { Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
@@ -16,7 +17,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
       <main className="auth__main" id="main">
         <div className="auth__card">
           <Link to="/home" className="auth__brand"><BrandMark /></Link>
-          <h1>{title}</h1>
+          <h1>{headingCase(title)}</h1>
           {subtitle && <p className="sub">{subtitle}</p>}
           {children}
           {footer && <p className="auth__foot">{footer}</p>}
