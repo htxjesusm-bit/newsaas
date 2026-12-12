@@ -10,6 +10,8 @@ export interface PlansResponse { prices: Record<string, { amount: number; curren
 export interface Payment { id: string; status: string; amount_cents: number; currency: string; description: string | null; hosted_invoice_url: string | null; invoice_pdf: string | null; occurred_at: string }
 export interface StatusResponse {
   role: string; canManage: boolean; hasAccess: boolean; payments: Payment[];
+  /** Why access is granted: a paid subscription, a comped company, or the development-only developer bypass. */
+  access?: 'subscription' | 'exempt' | 'developer' | null;
   subscription: null | { status: string; plan: string | null; interval: string | null; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null };
 }
 
@@ -44,3 +46,7 @@ export const money = (cents: number, currency = 'usd') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 
 export { PLANS as PLAN_COPY } from '@/config/plans';
+
+/** True only when access comes from a real Stripe subscription (not a comped company or developer access). */
+export const isPaid = (s: Pick<StatusResponse, 'hasAccess' | 'access'> | null | undefined) =>
+  Boolean(s && (s.access === undefined ? s.hasAccess : s.access === 'subscription'));

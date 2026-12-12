@@ -66,7 +66,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
   // POST: ask a question
   if (!configured()) throw new HttpError(503, 'The AI assistant is not configured on this server.');
   if (!enabled) throw new HttpError(403, 'The AI assistant is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
-  if (!company.billing_exempt) await requireActiveSubscription(m.companyId);
+  if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   rateLimit(`ai:${m.userId}`, 40, 3600_000);
 
   const body = req.body as { question?: unknown; history?: unknown };

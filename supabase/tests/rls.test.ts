@@ -115,6 +115,41 @@ describe('roles', () => {
   });
 });
 
+describe('developer access (development-only subscription bypass, migration 0003)', () => {
+  const setSwitch = (on: boolean) => as(null, (tx) => tx.query('update app_config set developer_access_enabled = $1', [on]));
+  it('is off by default and grants nothing', async () => {
+    expect((await db.query<{ on: boolean }>('select developer_access_enabled as on from app_config')).rows[0].on).toBe(false);
+    await as(null, (tx) => tx.query('insert into developer_access (user_id, note) values ($1, $2) on conflict do nothing', [U.n, 'test']));
+    await fails(as(U.n, (tx) => put(tx, N, 'projects', 'dev', { id: 'dev', companyId: N })), /row-level security/);
+  });
+  it('a listed developer gets full access to their own company without a subscription while the switch is on', async () => {
+    await setSwitch(true);
+    await as(U.n, (tx) => put(tx, N, 'projects', 'dev', { id: 'dev', companyId: N }));
+    expect(await as(U.n, (tx) => count(tx, N))).toBe(1);
+    // Still no access to companies they do not belong to.
+    expect(await as(U.n, (tx) => count(tx, A))).toBe(0);
+    await fails(as(U.n, (tx) => put(tx, A, 'projects', 'x', { id: 'x', companyId: A })), /row-level security/);
+  });
+  it('people who are not on the list stay behind the paywall, even in the same company', async () => {
+    await as(null, (tx) => tx.query(`insert into company_members (company_id, user_id, role) values ($1, $2, 'viewer') on conflict do nothing`, [N, U.x]));
+    expect(await as(U.x, (tx) => count(tx, N))).toBe(0);
+  });
+  it('turning the switch off restores the paywall immediately', async () => {
+    await setSwitch(false);
+    expect(await as(U.n, (tx) => count(tx, N))).toBe(0);
+    await fails(as(U.n, (tx) => put(tx, N, 'projects', 'dev2', { id: 'dev2', companyId: N })), /row-level security/);
+  });
+  it('customers can neither see nor change the list or the switch', async () => {
+    await fails(as(U.a, (tx) => tx.query('insert into developer_access (user_id) values ($1)', [U.a])), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('update app_config set developer_access_enabled = true')), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('select * from developer_access')), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('select is_developer($1)', [U.a])), /permission denied/);
+    await as(null, (tx) => tx.query('delete from developer_access where user_id = $1', [U.n]));
+    await as(null, (tx) => tx.query('delete from company_members where company_id = $1 and user_id = $2', [N, U.x]));
+    await as(null, (tx) => tx.query(`delete from company_records where company_id = $1 and id = 'dev'`, [N]));
+  });
+});
+
 describe('subscription paywall', () => {
   it('a company without an active subscription cannot read or write records', async () => {
     await fails(as(U.n, (tx) => put(tx, N, 'projects', 'p', { id: 'p' })), /row-level security/);

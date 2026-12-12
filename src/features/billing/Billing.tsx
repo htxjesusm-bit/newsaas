@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { useSession } from '@/core/company/SessionProvider';
-import { api, authConfigured, money, PLAN_COPY, type Interval, type PlanKey, type PlansResponse, type StatusResponse } from './client';
+import { api, authConfigured, isPaid, money, PLAN_COPY, type Interval, type PlanKey, type PlansResponse, type StatusResponse } from './client';
 
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { active: 'success', trialing: 'success', past_due: 'warning', unpaid: 'danger', canceled: 'neutral', incomplete: 'warning', incomplete_expired: 'neutral', paused: 'neutral' };
 const date = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—');
@@ -42,7 +42,7 @@ export function Billing() {
 
   // After a successful redirect, the webhook may land a moment later: poll briefly.
   useEffect(() => {
-    if (checkout !== 'success' || status?.hasAccess) return;
+    if (checkout !== 'success' || isPaid(status)) return;
     const t = setTimeout(() => void load(), 2500);
     return () => clearTimeout(t);
   }, [checkout, status, load]);
@@ -83,8 +83,12 @@ export function Billing() {
         </div>
       </div>
 
-      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {status?.hasAccess ? <>Your subscription is active. <ButtonLink to="/" variant="primary" size="sm">Go to your dashboard</ButtonLink></> : 'Waiting for Stripe to confirm your subscription… this usually takes a few seconds.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {isPaid(status) ? <>Your subscription is active. <ButtonLink to="/" variant="primary" size="sm">Go to your dashboard</ButtonLink></> : 'Waiting for Stripe to confirm your subscription… this usually takes a few seconds.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {checkout === 'cancelled' && <p className="notice" role="status">Checkout was cancelled. You have not been charged. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {status?.access === 'developer' && (
+        <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account while Ractify is in development. Billing below still works for testing. Turn it off before launch: <code>update app_config set developer_access_enabled = false;</code></p>
+      )}
+      {status?.access === 'exempt' && <p className="notice" role="status">This company is billing-exempt, so no subscription is needed.</p>}
       {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error}</p>}
       {sub && (sub.status === 'past_due' || sub.status === 'unpaid') && (
         <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> Your latest payment failed. Update your payment method in the billing portal to avoid losing access.</p>
@@ -111,11 +115,11 @@ export function Billing() {
           </Card>
 
           {status.canManage && plans && (
-            <Card title={status.hasAccess ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Upgrades and downgrades are prorated by Stripe."
+            <Card title={isPaid(status) ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Upgrades and downgrades are prorated by Stripe."
               action={<div className="seg" role="radiogroup" aria-label="Billing period">{(['month', 'year'] as const).map((i) => (
                 <button key={i} type="button" role="radio" aria-checked={shownInterval === i} className={`seg__btn${shownInterval === i ? ' is-active' : ''}`} onClick={() => setShownInterval(i)}>{i === 'month' ? 'Monthly' : 'Annual'}</button>))}</div>}>
               {!plans.stripeConfigured && <p className="notice notice--warn">Payments are not configured yet, so plans cannot be purchased right now.</p>}
-              {wantedPlan && !status.hasAccess && plans.prices[`${wantedPlan.key}:${wantedInterval}`] && (
+              {wantedPlan && !isPaid(status) && plans.prices[`${wantedPlan.key}:${wantedInterval}`] && (
                 <div className="billing-next">
                   <div><strong>You selected {wantedPlan.name}, billed {wantedInterval === 'year' ? 'annually' : 'monthly'}</strong>
                     <span className="sub">{money(plans.prices[`${wantedPlan.key}:${wantedInterval}`].amount, plans.prices[`${wantedPlan.key}:${wantedInterval}`].currency)} per {wantedInterval === 'year' ? 'year' : 'month'}. You will enter payment details on Stripe’s secure checkout page.</span></div>
@@ -126,15 +130,15 @@ export function Billing() {
                 {PLAN_COPY.map((p) => {
                   const i = shownInterval;
                   const price = plans.prices[`${p.key}:${i}`];
-                  const current = sub?.plan === p.key && sub.interval === i && status.hasAccess;
+                  const current = sub?.plan === p.key && sub.interval === i && isPaid(status);
                   return (
                     <div key={p.key} className={`card pricing__plan${(wanted === p.key && wantedInterval === i) || current ? ' is-highlight' : ''}`}>
                       <h3>{p.name}</h3>
                       <p className="sub">{p.tagline} Up to {p.seats} team members.</p>
                       <p className="pricing__price">{price ? <><strong>{money(price.amount, price.currency)}</strong> <span className="sub">/ {i === 'year' ? 'year' : 'month'}</span></> : <Badge tone="neutral">Not available</Badge>}</p>
                       <Button variant={current ? 'secondary' : 'primary'} disabled={!price || current || busy !== null}
-                        onClick={() => (status.hasAccess ? setConfirm({ plan: p.key, interval: i }) : void act('checkout', '/api/billing/checkout', { plan: p.key, interval: i }, true))}>
-                        {current ? 'Current plan' : status.hasAccess ? `Switch to ${p.name}` : busy === 'checkout' ? 'Redirecting…' : `Subscribe to ${p.name}`}
+                        onClick={() => (isPaid(status) ? setConfirm({ plan: p.key, interval: i }) : void act('checkout', '/api/billing/checkout', { plan: p.key, interval: i }, true))}>
+                        {current ? 'Current plan' : isPaid(status) ? `Switch to ${p.name}` : busy === 'checkout' ? 'Redirecting…' : `Subscribe to ${p.name}`}
                       </Button>
                     </div>
                   );

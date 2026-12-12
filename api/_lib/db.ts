@@ -37,12 +37,40 @@ export async function requireMember(req: VercelRequest, companyId: unknown, role
 
 export const BILLING_ROLES = ['owner', 'admin'];
 
-/** Server-side subscription gate: throws 402 unless the company has an active, trialing or grace-period subscription. */
-export async function requireActiveSubscription(companyId: string) {
-  const { data, error } = await db().from('subscriptions').select('status, plan, current_period_end').eq('company_id', companyId).maybeSingle();
+export type AccessReason = 'subscription' | 'exempt' | 'developer';
+
+/**
+ * Development-only bypass (migration 0003): true when app_config.developer_access_enabled is on and the user is in
+ * developer_access. Both live in the database and only the service role can change them. Any error means no bypass.
+ */
+export async function isDeveloper(userId: string | undefined): Promise<boolean> {
+  if (!userId) return false;
+  const { data, error } = await db().rpc('is_developer', { uid: userId });
+  return !error && data === true;
+}
+
+/**
+ * Who may use the paid application, mirroring the database's company_has_access(): an active, trialing or
+ * grace-period subscription, a billing-exempt company, or (development only) a listed developer.
+ */
+export async function companyAccess(companyId: string, userId?: string) {
+  const { data: sub, error } = await db().from('subscriptions').select('status, plan, current_period_end').eq('company_id', companyId).maybeSingle();
   if (error) throw new HttpError(500, 'Could not read subscription.');
-  if (!data || !(ACTIVE_STATUSES as readonly string[]).includes(data.status)) throw new HttpError(402, 'An active subscription is required.');
-  return data;
+  let reason: AccessReason | null = null;
+  if (sub && (ACTIVE_STATUSES as readonly string[]).includes(sub.status)) reason = 'subscription';
+  else {
+    const { data: co } = await db().from('companies').select('billing_exempt').eq('id', companyId).maybeSingle();
+    if (co?.billing_exempt) reason = 'exempt';
+    else if (await isDeveloper(userId)) reason = 'developer';
+  }
+  return { hasAccess: reason !== null, reason, subscription: sub as null | { status: string; plan: string | null; current_period_end: string | null } };
+}
+
+/** Server-side subscription gate: throws 402 unless companyAccess() allows the caller. */
+export async function requireActiveSubscription(companyId: string, userId?: string) {
+  const a = await companyAccess(companyId, userId);
+  if (!a.hasAccess) throw new HttpError(402, 'An active subscription is required.');
+  return { status: a.subscription?.status ?? a.reason, plan: a.subscription?.plan ?? null, current_period_end: a.subscription?.current_period_end ?? null, access: a.reason };
 }
 
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
