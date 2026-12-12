@@ -36,6 +36,12 @@ import { Schedule } from '@/features/resources/Schedule';
 import { EquipmentPage, FleetPage } from '@/features/resources/Equipment';
 import { MaterialsPage, RequestsPage } from '@/features/resources/Materials';
 import { Allocation } from '@/features/resources/Allocation';
+import { AiLayout } from '@/features/ai/AiLayout';
+import { SmartChecks } from '@/features/ai/SmartChecks';
+import { Automations } from '@/features/ai/Automations';
+import { AiNotifications } from '@/features/ai/Notifications';
+import { AiActivity } from '@/features/ai/Activity';
+import { AiSetup } from '@/features/ai/Setup';
 import { FieldApp } from '@/features/operations/FieldApp';
 import { Foreman } from '@/features/operations/Foreman';
 import { AuthProvider } from '@/core/auth/AuthProvider';
@@ -120,6 +126,13 @@ export default function App() {
               <Route path="materials" element={<MaterialsPage />} />
               <Route path="requests" element={<RequestsPage />} />
               <Route path="allocation" element={<Allocation />} />
+            </Route>
+            <Route path="ai" element={<AiLayout />}>
+              <Route index element={<SmartChecks />} />
+              <Route path="automations" element={<Automations />} />
+              <Route path="notifications" element={<AiNotifications />} />
+              <Route path="activity" element={<AiActivity />} />
+              <Route path="setup" element={<AiSetup />} />
             </Route>
             {SECTIONS.filter((s) => s.status === 'planned').map((s) => (
               <Route key={s.id} path={s.path} element={<SectionPlaceholder />} />

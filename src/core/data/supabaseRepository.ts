@@ -10,6 +10,7 @@ export const emptyDashboard = (): DashboardData => ({
   fiber: { cables: [], nodes: [], splices: [], strands: [], tests: [] },
   ops: { workOrders: [], reports: [], issues: [], logs: [] },
   resources: { employees: [], crews: [], shifts: [], equipment: [], vehicles: [], materials: [], requests: [] },
+  ai: { reviews: [], rules: [], activity: [] },
   staff: [], deadlines: [], crews: [], tasks: [], alerts: [], shortages: [], approvals: [], performance: [],
   backlogUsd: 0, receivablesUsd: 0,
 });

@@ -1,6 +1,7 @@
 import type { GisData } from '@/core/gis/types';
 import type { FiberData } from '@/core/fiber/types';
 import type { OpsData } from '@/core/ops/types';
+import type { AiData } from '@/core/ai/types';
 import type { ResourceData } from '@/core/resources/types';
 /**
  * Core domain models. Every tenant-owned record carries `companyId`; the data layer
@@ -206,6 +207,7 @@ export interface DashboardData {
   fiber: FiberData;
   ops: OpsData;
   resources: ResourceData;
+  ai: AiData;
   staff: StaffMember[];
   deadlines: Deadline[];
   crews: CrewActivity[];

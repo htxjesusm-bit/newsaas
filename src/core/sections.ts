@@ -83,7 +83,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: 'ai', number: 7, path: '/ai', label: 'AI & Automation', icon: Sparkles, status: 'planned',
+    id: 'ai', number: 7, path: '/ai', label: 'AI & Automation', icon: Sparkles, status: 'available',
     title: 'AI Intelligence, Automation & Smart Tools',
     summary: 'Assistive tools that summarize, flag risk and automate repetitive paperwork.',
     planned: [
