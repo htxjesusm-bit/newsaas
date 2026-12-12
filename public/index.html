@@ -1,26 +1,553 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ractify</title>
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#000000" />
-    <style>
-      html, body { margin: 0; height: 100%; background: #000; color: #fff;
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-      main { min-height: 100%; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 1rem; }
-      img { width: min(60vw, 320px); height: auto; }
-      h1 { margin: 0; font-size: 2.5rem; letter-spacing: 0.04em; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <img src="/logo-512.png" alt="Ractify logo" width="512" height="512" />
-      <h1>Ractify</h1>
-    </main>
-  </body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ractify | Underground infrastructure intelligence</title>
+  <meta name="description" content="Ractify brings underground infrastructure data together in one intelligent workspace: AI-powered research, smart mapping and clear analysis for fiber, telecom and underground construction crews." />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#07070b" />
+  <meta property="og:title" content="Ractify | See what's beneath before you dig." />
+  <meta property="og:description" content="Underground infrastructure intelligence for fiber, telecom and underground construction crews." />
+  <meta property="og:image" content="/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07070b;
+      --bg-2: #0d0d14;
+      --panel: rgba(255, 255, 255, 0.04);
+      --line: rgba(255, 255, 255, 0.10);
+      --text: #f4f4f7;
+      --muted: #a5a7b4;
+      --red: #e5262b;
+      --red-2: #ff4d4f;
+      --blue: #2f6fe0;
+      --green: #22c55e;
+      --radius: 14px;
+      --max: 1200px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    h1, h2, h3 { font-family: "Space Grotesk", Inter, sans-serif; line-height: 1.1; margin: 0; }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+    /* ---------- Nav ---------- */
+    header.nav {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(7, 7, 11, 0.75); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 76px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-family: "Space Grotesk"; font-weight: 700; font-size: 1.2rem; }
+    .brand-mark {
+      width: 48px; height: 48px; border-radius: 12px; background: #000; overflow: hidden;
+      border: 1px solid rgba(229, 38, 43, 0.35);
+      box-shadow: 0 0 22px rgba(229, 38, 43, 0.45);
+      display: grid; place-items: center;
+    }
+    .brand-mark img { width: 100%; height: 100%; object-fit: contain; }
+    .nav-links { display: flex; gap: 36px; font-size: 0.95rem; color: #d6d7de; }
+    .nav-links a:hover { color: #fff; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 10px; border-radius: 999px;
+      padding: 12px 22px; font-weight: 600; font-size: 0.98rem; cursor: pointer;
+      border: 1px solid transparent; transition: transform .15s ease, box-shadow .2s ease, background .2s;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-red { background: var(--red); color: #fff; box-shadow: 0 0 28px rgba(229, 38, 43, 0.45); }
+    .btn-red:hover { background: var(--red-2); box-shadow: 0 0 40px rgba(229, 38, 43, 0.65); }
+    .btn-ghost { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.18); color: #fff; }
+    .btn-ghost:hover { background: rgba(255,255,255,0.08); }
+    .btn-lg { padding: 16px 28px; font-size: 1.05rem; }
+    .menu-toggle { display: none; background: none; border: 0; color: #fff; font-size: 1.6rem; cursor: pointer; }
+
+    /* ---------- Hero ---------- */
+    .hero { position: relative; overflow: hidden; min-height: calc(100vh - 76px); display: flex; align-items: center; padding: 72px 0 64px; }
+    .hero-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+    .hero-bg::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        radial-gradient(60% 70% at 15% 45%, rgba(229, 38, 43, 0.22), transparent 60%),
+        radial-gradient(50% 60% at 85% 30%, rgba(47, 111, 224, 0.22), transparent 65%),
+        radial-gradient(40% 50% at 70% 95%, rgba(34, 197, 94, 0.10), transparent 70%);
+    }
+    .hero-bg::after {
+      content: ""; position: absolute; inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), rgba(0,0,0,.3));
+    }
+    .hero-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .hero-logo {
+      position: absolute; right: -2%; top: 50%; transform: translateY(-46%);
+      width: min(46vw, 620px); mix-blend-mode: screen; opacity: 0.95; z-index: 1;
+      filter: drop-shadow(0 0 40px rgba(229, 38, 43, 0.55));
+      -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+              mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+      animation: glow 5s ease-in-out infinite;
+    }
+    @keyframes glow { 0%,100% { filter: drop-shadow(0 0 30px rgba(229,38,43,.45)); } 50% { filter: drop-shadow(0 0 60px rgba(229,38,43,.75)); } }
+    .hero .wrap { position: relative; z-index: 2; }
+    .hero-copy { max-width: 900px; } .hero p.lead, .cta-row { position: relative; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px;
+      border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,0.03);
+      font-size: 0.78rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #d9dae2;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+    .dot.red { background: var(--red); box-shadow: 0 0 10px var(--red); }
+    .dot.blue { background: var(--blue); box-shadow: 0 0 10px var(--blue); }
+    .dot.green { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .hero h1 { font-size: clamp(2.6rem, 6vw, 5.2rem); letter-spacing: -0.02em; margin: 28px 0 24px; }
+    .hero h1 .accent {
+      background: linear-gradient(90deg, #ff6b6b, var(--red) 55%, #ff2d2d);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      text-shadow: 0 0 40px rgba(229, 38, 43, 0.35);
+    }
+    .hero p.lead { font-size: clamp(1.05rem, 1.6vw, 1.3rem); color: #e2e3ea; max-width: 640px; margin: 0 0 36px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 32px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 10px 22px; color: #d6d7de; font-size: 0.98rem; }
+    .tags span { display: inline-flex; align-items: center; gap: 10px; }
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 56px; max-width: 800px; }
+    .tile {
+      display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 12px;
+      background: rgba(20, 20, 30, 0.65); border: 1px solid var(--line); backdrop-filter: blur(8px);
+      font-weight: 600; font-size: 0.95rem;
+    }
+    .tile svg { flex: none; }
+
+    /* ---------- Signature strip ---------- */
+    .strip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg-2); }
+    .strip-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 26px 24px; flex-wrap: wrap; }
+    .strip-brand { display: flex; align-items: center; gap: 14px; font-weight: 600; color: #d6d7de; }
+    .strip-brand img { width: 40px; height: 40px; border-radius: 10px; }
+    .flow { display: flex; align-items: center; gap: 14px; font-family: "Space Grotesk"; font-weight: 600; font-size: 1.05rem; }
+    .flow .arrow { color: var(--muted); }
+    .flow .r { color: var(--red-2); } .flow .b { color: #5b8ff0; } .flow .g { color: var(--green); }
+
+    /* ---------- Sections ---------- */
+    section.block { padding: 110px 0; position: relative; }
+    .section-head { max-width: 720px; margin-bottom: 56px; }
+    .kicker { font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--red-2); font-weight: 600; margin-bottom: 14px; display: block; }
+    .section-head h2 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.01em; margin-bottom: 16px; }
+    .section-head p { color: var(--muted); font-size: 1.1rem; margin: 0; }
+    .grid { display: grid; gap: 20px; }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid var(--line); border-radius: var(--radius); padding: 28px;
+      transition: border-color .2s, transform .2s;
+    }
+    .card:hover { border-color: rgba(229, 38, 43, 0.45); transform: translateY(-3px); }
+    .card h3 { font-size: 1.25rem; margin: 18px 0 10px; }
+    .card p { color: var(--muted); margin: 0; }
+    .icon {
+      width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
+      background: rgba(229, 38, 43, 0.12); border: 1px solid rgba(229, 38, 43, 0.35);
+    }
+    .icon.blue { background: rgba(47, 111, 224, 0.12); border-color: rgba(47, 111, 224, 0.4); }
+    .icon.green { background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.4); }
+
+    /* How it works */
+    .steps { counter-reset: step; }
+    .step { position: relative; padding-top: 34px; }
+    .step::before {
+      counter-increment: step; content: "0" counter(step);
+      font-family: "Space Grotesk"; font-weight: 700; font-size: 3.2rem; line-height: 1;
+      background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,.04));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .step .bar { height: 3px; border-radius: 3px; margin: 18px 0 6px; width: 64px; }
+
+    /* Solutions */
+    .solution { border-left: 3px solid var(--red); }
+    .solution.blue { border-left-color: var(--blue); }
+    .solution.green { border-left-color: var(--green); }
+    .solution ul { margin: 18px 0 0; padding: 0; list-style: none; color: #cfd0d8; }
+    .solution li { padding: 6px 0 6px 22px; position: relative; }
+    .solution li::before { content: ""; position: absolute; left: 0; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .5; }
+
+    /* Pricing */
+    .price-card { display: flex; flex-direction: column; }
+    .price-card.featured { border-color: rgba(229, 38, 43, 0.6); box-shadow: 0 0 50px rgba(229, 38, 43, 0.18); position: relative; }
+    .badge { position: absolute; top: -12px; left: 28px; background: var(--red); color: #fff; font-size: .75rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; letter-spacing: .05em; }
+    .price { font-family: "Space Grotesk"; font-size: 2.6rem; font-weight: 700; margin: 14px 0 4px; }
+    .price small { font-size: 1rem; color: var(--muted); font-weight: 500; }
+    .price-card ul { list-style: none; padding: 0; margin: 22px 0 28px; color: #d6d7de; flex: 1; }
+    .price-card li { padding: 7px 0 7px 28px; position: relative; }
+    .price-card li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 700; }
+    .price-card .btn { justify-content: center; }
+
+    /* About + CTA */
+    .about { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 64px; align-items: center; }
+    .about p { color: var(--muted); font-size: 1.08rem; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .stat { padding: 24px; }
+    .stat b { display: block; font-family: "Space Grotesk"; font-size: 1.6rem; margin-bottom: 6px; }
+    .stat span { color: var(--muted); font-size: .95rem; }
+    .cta {
+      text-align: center; border-radius: 24px; padding: 80px 24px; position: relative; overflow: hidden;
+      background: radial-gradient(70% 120% at 50% 0%, rgba(229, 38, 43, 0.35), transparent 70%), var(--bg-2);
+      border: 1px solid rgba(229, 38, 43, 0.35);
+    }
+    .cta h2 { font-size: clamp(2rem, 4.5vw, 3.2rem); margin-bottom: 16px; }
+    .cta p { color: #d6d7de; font-size: 1.1rem; max-width: 560px; margin: 0 auto 32px; }
+    .cta form { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; max-width: 520px; margin: 0 auto; }
+    .cta input {
+      flex: 1 1 260px; padding: 15px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.4); color: #fff; font-size: 1rem; font-family: inherit;
+    }
+    .cta input:focus { outline: 2px solid var(--red); outline-offset: 2px; }
+    .form-note { margin-top: 16px; font-size: .9rem; color: var(--green); min-height: 1.4em; }
+
+    footer { border-top: 1px solid var(--line); padding: 40px 0; color: var(--muted); font-size: .92rem; }
+    .foot { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .foot nav { display: flex; gap: 24px; flex-wrap: wrap; }
+    .foot a:hover { color: #fff; }
+
+    /* Line animation */
+    .flow-line { stroke-dasharray: 10 14; animation: dash 6s linear infinite; }
+    .flow-line.slow { animation-duration: 10s; }
+    @keyframes dash { to { stroke-dashoffset: -240; } }
+    .pulse { animation: pulse 2.6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+    @keyframes pulse { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.35); } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 980px) {
+      .nav-links, .nav-cta { display: none; }
+      .menu-toggle { display: block; }
+      header.nav.open .nav-links {
+        display: flex; flex-direction: column; gap: 0; position: absolute; top: 76px; left: 0; right: 0;
+        background: rgba(7,7,11,.97); border-bottom: 1px solid var(--line); padding: 8px 24px 20px;
+      }
+      header.nav.open .nav-links a { padding: 14px 0; border-bottom: 1px solid var(--line); }
+      .hero-logo { width: 80vw; right: -25%; top: 20%; opacity: .35; }
+      .tiles, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: 1fr; }
+      .about { grid-template-columns: 1fr; gap: 40px; }
+    }
+    @media (max-width: 560px) {
+      .tiles, .grid-4, .stats { grid-template-columns: 1fr; }
+      .hero { padding-top: 48px; }
+      .cta-row .btn { width: 100%; justify-content: center; }
+      section.block { padding: 80px 0; }
+      .flow { font-size: .95rem; gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand" aria-label="Ractify home">
+        <span class="brand-mark"><img src="/icon-192.png" alt="" /></span>
+        <span>Ractify</span>
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#platform">Platform</a>
+        <a href="#solutions">Solutions</a>
+        <a href="#how">How It Works</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#about">About</a>
+      </nav>
+      <a href="#demo" class="btn btn-red nav-cta">Request a Demo <span aria-hidden="true">↗</span></a>
+      <button class="menu-toggle" aria-label="Open menu" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ---------- Hero ---------- -->
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true">
+        <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" /></filter>
+            <linearGradient id="fadeR" x1="0" x2="1"><stop offset="0" stop-color="#e5262b" stop-opacity="0.9"/><stop offset="1" stop-color="#e5262b" stop-opacity="0.6"/></linearGradient>
+          </defs>
+          <!-- faint survey grid -->
+          <g stroke="rgba(255,255,255,0.05)" stroke-width="1">
+            <line x1="1000" y1="0" x2="1000" y2="900"/><line x1="1220" y1="0" x2="1220" y2="900"/>
+            <line x1="0" y1="560" x2="1440" y2="560"/><line x1="0" y1="760" x2="1440" y2="760"/>
+          </g>
+          <!-- blue light rays -->
+          <g stroke="#2f6fe0" stroke-width="1.5" opacity="0.35" filter="url(#soft)">
+            <path d="M1440 120 L760 900"/><path d="M1300 0 L820 900"/><path d="M1440 300 L980 900"/><path d="M1180 0 L1020 900"/>
+          </g>
+          <!-- red main line -->
+          <path d="M0 700 C 240 640, 420 560, 640 640 S 960 760, 1160 690 S 1360 600, 1440 620"
+                fill="none" stroke="url(#fadeR)" stroke-width="5" filter="url(#soft)" opacity="0.7"/>
+          <path class="flow-line" d="M0 700 C 240 640, 420 560, 640 640 S 960 760, 1160 690 S 1360 600, 1440 620"
+                fill="none" stroke="#ff4d4f" stroke-width="3"/>
+          <!-- green dashed line -->
+          <path class="flow-line slow" d="M360 900 L 860 760 L 1440 470" fill="none" stroke="#22c55e" stroke-width="3" opacity="0.8"/>
+          <!-- blue dashed line -->
+          <path class="flow-line" d="M720 890 C 960 860, 1180 830, 1440 800" fill="none" stroke="#2f6fe0" stroke-width="3" opacity="0.8"/>
+          <!-- nodes -->
+          <g>
+            <circle class="pulse" cx="275" cy="652" r="10" fill="#fff" opacity=".8"/>
+            <circle class="pulse" cx="640" cy="640" r="9" fill="#fff" style="animation-delay:.6s"/>
+            <circle class="pulse" cx="1160" cy="690" r="10" fill="#fff" style="animation-delay:1.2s"/>
+            <circle class="pulse" cx="860" cy="760" r="11" fill="#22c55e" style="animation-delay:.3s"/>
+            <circle class="pulse" cx="1280" cy="812" r="10" fill="#2f6fe0" style="animation-delay:.9s"/>
+            <circle cx="1040" cy="210" r="16" fill="#e5262b" opacity=".35" filter="url(#soft)"/>
+            <circle cx="1350" cy="140" r="12" fill="#2f6fe0" opacity=".35" filter="url(#soft)"/>
+            <circle cx="1280" cy="420" r="14" fill="#e5262b" opacity=".3" filter="url(#soft)"/>
+          </g>
+        </svg>
+      </div>
+      <img class="hero-logo" src="/logo.png" alt="" aria-hidden="true" />
+
+      <div class="wrap">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="dot red"></span> AI Infrastructure Intelligence</span>
+          <h1>See what’s beneath<br /><span class="accent">before you dig.</span></h1>
+          <p class="lead">Ractify brings underground infrastructure data together in one intelligent workspace. AI-powered research, smart mapping and clear analysis help fiber, telecom and construction crews plan excavation with confidence instead of guesswork.</p>
+          <div class="cta-row">
+            <a href="#demo" class="btn btn-red btn-lg">Request a Demo <span aria-hidden="true">→</span></a>
+            <a href="#platform" class="btn btn-ghost btn-lg">Explore the Platform <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="tags">
+            <span><i class="dot red"></i> Fiber Optic</span>
+            <span><i class="dot blue"></i> Telecommunications</span>
+            <span><i class="dot green"></i> Underground Construction</span>
+          </div>
+        </div>
+        <div class="tiles">
+          <div class="tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+            Intelligent Mapping
+          </div>
+          <div class="tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><path d="M12 3l1.8 4.7L18 9l-4.2 1.3L12 15l-1.8-4.7L6 9l4.2-1.3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+            AI Research
+          </div>
+          <div class="tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+            Data Analysis
+          </div>
+          <div class="tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><path d="M2 12h4l3-8 6 16 3-8h4"/></svg>
+            Underground Visibility
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Signature strip ---------- -->
+    <div class="strip">
+      <div class="wrap strip-inner">
+        <div class="strip-brand"><img src="/icon-192.png" alt="" /> Infrastructure Intelligence</div>
+        <div class="flow">
+          <span class="r">Discover</span><span class="arrow">→</span>
+          <span class="b">Map</span><span class="arrow">→</span>
+          <span class="g">Understand</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- Platform ---------- -->
+    <section class="block" id="platform">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Platform</span>
+          <h2>Every buried asset, one workspace.</h2>
+          <p>Stop stitching together utility maps, permit records and field notes. Ractify pulls it all into one view your whole crew can trust.</p>
+        </div>
+        <div class="grid grid-4">
+          <article class="card">
+            <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></div>
+            <h3>Intelligent Mapping</h3>
+            <p>Layer fiber, telecom, power, gas and water lines on one live map, with depth and confidence for every segment.</p>
+          </article>
+          <article class="card">
+            <div class="icon blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b8ff0" stroke-width="2"><path d="M12 3l1.8 4.7L18 9l-4.2 1.3L12 15l-1.8-4.7L6 9l4.2-1.3z"/></svg></div>
+            <h3>AI Research</h3>
+            <p>Ask about any site in plain language. Ractify reads records, as-builts and permits and gives you sourced answers.</p>
+          </article>
+          <article class="card">
+            <div class="icon green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg></div>
+            <h3>Data Analysis</h3>
+            <p>Spot conflicts, gaps and high-risk crossings before the crew arrives, with clear reports for every route.</p>
+          </article>
+          <article class="card">
+            <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff4d4f" stroke-width="2"><path d="M2 12h4l3-8 6 16 3-8h4"/></svg></div>
+            <h3>Underground Visibility</h3>
+            <p>See what’s beneath each dig zone from the office or the field, on desktop, tablet or phone.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- How it works ---------- -->
+    <section class="block" id="how" style="background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">How it works</span>
+          <h2>From guesswork to a clear dig plan.</h2>
+          <p>Three steps, the same three colors as the Ractify mark.</p>
+        </div>
+        <div class="grid grid-3 steps">
+          <div class="step">
+            <div class="bar" style="background: var(--red); box-shadow: 0 0 12px var(--red);"></div>
+            <h3>Discover</h3>
+            <p style="color: var(--muted)">Drop in a project area. Ractify gathers utility records, permits and past locates for that footprint automatically.</p>
+          </div>
+          <div class="step">
+            <div class="bar" style="background: var(--blue); box-shadow: 0 0 12px var(--blue);"></div>
+            <h3>Map</h3>
+            <p style="color: var(--muted)">Everything lands on one intelligent map, so you can see every line, crossing and depth along your route.</p>
+          </div>
+          <div class="step">
+            <div class="bar" style="background: var(--green); box-shadow: 0 0 12px var(--green);"></div>
+            <h3>Understand</h3>
+            <p style="color: var(--muted)">AI analysis flags risks and suggests safer paths, and your crew gets a plan they can act on with confidence.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Solutions ---------- -->
+    <section class="block" id="solutions">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Solutions</span>
+          <h2>Built for the crews who dig.</h2>
+          <p>Whether you’re pulling fiber, extending a network or breaking ground, Ractify fits the way you plan.</p>
+        </div>
+        <div class="grid grid-3">
+          <article class="card solution">
+            <span class="eyebrow" style="padding:6px 12px"><span class="dot red"></span> Fiber Optic</span>
+            <h3>Fiber deployment</h3>
+            <p>Plan long-haul and last-mile routes around existing utilities.</p>
+            <ul style="color:#ff8a8c"><li><span style="color:#cfd0d8">Route conflict detection</span></li><li><span style="color:#cfd0d8">Boring and trenching plans</span></li><li><span style="color:#cfd0d8">As-built capture</span></li></ul>
+          </article>
+          <article class="card solution blue">
+            <span class="eyebrow" style="padding:6px 12px"><span class="dot blue"></span> Telecommunications</span>
+            <h3>Network expansion</h3>
+            <p>Grow your network faster with a clear picture of the right-of-way.</p>
+            <ul style="color:#7aa6f5"><li><span style="color:#cfd0d8">Right-of-way research</span></li><li><span style="color:#cfd0d8">Permit and record search</span></li><li><span style="color:#cfd0d8">Shared project maps</span></li></ul>
+          </article>
+          <article class="card solution green">
+            <span class="eyebrow" style="padding:6px 12px"><span class="dot green"></span> Underground Construction</span>
+            <h3>Safer excavation</h3>
+            <p>Give every crew the same view of what’s below before work starts.</p>
+            <ul style="color:#5fdc8c"><li><span style="color:#cfd0d8">Pre-dig risk reports</span></li><li><span style="color:#cfd0d8">Field-ready mobile maps</span></li><li><span style="color:#cfd0d8">Fewer utility strikes</span></li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Pricing ---------- -->
+    <section class="block" id="pricing" style="background: var(--bg-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Pricing</span>
+          <h2>Plans that scale with your crews.</h2>
+          <p>Start small and grow. Every plan includes mapping, AI research and support.</p>
+        </div>
+        <div class="grid grid-3">
+          <article class="card price-card">
+            <h3>Starter</h3>
+            <p>For small crews and single projects.</p>
+            <div class="price">$99<small> / month</small></div>
+            <ul><li>Up to 3 users</li><li>5 active project areas</li><li>Intelligent mapping</li><li>Email support</li></ul>
+            <a href="#demo" class="btn btn-ghost">Get started</a>
+          </article>
+          <article class="card price-card featured">
+            <span class="badge">MOST POPULAR</span>
+            <h3>Pro</h3>
+            <p>For growing contractors running many jobs.</p>
+            <div class="price">$299<small> / month</small></div>
+            <ul><li>Up to 15 users</li><li>Unlimited project areas</li><li>AI research and risk reports</li><li>Mobile field maps</li><li>Priority support</li></ul>
+            <a href="#demo" class="btn btn-red">Request a Demo</a>
+          </article>
+          <article class="card price-card">
+            <h3>Enterprise</h3>
+            <p>For carriers and large construction firms.</p>
+            <div class="price">Custom</div>
+            <ul><li>Unlimited users</li><li>Custom data integrations</li><li>SSO and admin controls</li><li>Dedicated success manager</li></ul>
+            <a href="#demo" class="btn btn-ghost">Talk to sales</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- About ---------- -->
+    <section class="block" id="about">
+      <div class="wrap about">
+        <div>
+          <span class="kicker">About</span>
+          <h2 style="font-size: clamp(2rem, 4vw, 3rem); margin-bottom: 20px;">We make the ground beneath us readable.</h2>
+          <p>Every year, crews lose time and money to buried lines nobody knew were there. Ractify was built to fix that, by turning scattered underground data into one clear picture that anyone on the project can understand.</p>
+          <p>The red, blue and green lines in our mark stand for the networks we help you find: fiber, telecom and everything else running beneath the surface.</p>
+        </div>
+        <div class="stats">
+          <div class="card stat"><b style="color: var(--red-2)">One view</b><span>for every buried utility on your route</span></div>
+          <div class="card stat"><b style="color: #5b8ff0">Minutes</b><span>to research a site, not days</span></div>
+          <div class="card stat"><b style="color: var(--green)">Fewer strikes</b><span>with risks flagged before the dig</span></div>
+          <div class="card stat"><b>Any device</b><span>in the office or in the field</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- CTA ---------- -->
+    <section class="block" id="demo" style="padding-top: 0;">
+      <div class="wrap">
+        <div class="cta">
+          <h2>Ready to see what’s beneath?</h2>
+          <p>Tell us where you dig and we’ll show you Ractify on your own project area.</p>
+          <form id="demo-form">
+            <label for="email" style="position:absolute;left:-9999px">Work email</label>
+            <input id="email" type="email" name="email" placeholder="Work email" required />
+            <button class="btn btn-red btn-lg" type="submit">Request a Demo <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="form-note" id="form-note" role="status"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <a href="#top" class="brand"><span class="brand-mark" style="width:36px;height:36px;border-radius:9px"><img src="/icon-192.png" alt="" /></span><span>Ractify</span></a>
+      <nav aria-label="Footer">
+        <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#how">How It Works</a><a href="#pricing">Pricing</a><a href="#about">About</a>
+      </nav>
+      <span>© <span id="year"></span> Ractify. All rights reserved.</span>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+    const nav = document.querySelector('header.nav');
+    const toggle = document.querySelector('.menu-toggle');
+    toggle.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', open);
+    });
+    nav.querySelectorAll('.nav-links a').forEach(a => a.addEventListener('click', () => {
+      nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false');
+    }));
+    // Demo form: no backend yet, so just confirm on the page.
+    document.getElementById('demo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      document.getElementById('form-note').textContent = "Thanks! We'll be in touch shortly to set up your demo.";
+      e.target.reset();
+    });
+  </script>
+</body>
 </html>
