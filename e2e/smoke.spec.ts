@@ -149,17 +149,19 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('smart capitalization: on blur, on save, never while typing, never on emails @mobile', async ({ page }) => {
+test('smart capitalization: on blur, on save, names as typed, never on emails @mobile', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/resources/people');
   await page.getByRole('button', { name: /add employee/i }).first().click();
   const name = page.getByLabel('Full name');
   await name.pressSequentially('patrick mcdonald jr');
-  await expect(name).toHaveValue('patrick mcdonald jr'); // untouched while typing
+  await expect(name).toHaveValue('Patrick Mcdonald Jr'); // names: only first letters while typing, nothing rewritten
+  const title = page.getByLabel('Job title');
+  await title.pressSequentially('lead fiber splicer');
+  await expect(title).toHaveValue('lead fiber splicer'); // other fields: untouched while typing
   const email = page.getByLabel('Email');
   await email.fill('patrick.mcd@example.com');
   await expect(name).toHaveValue('Patrick McDonald Jr'); // tidied once the field is left
-  await page.getByLabel('Job title').fill('lead fiber splicer');
   await page.getByLabel('Emergency contact').fill('mary o\'neil');
   await page.getByLabel('Job title').press('Enter'); // saved without leaving the field: the save path formats it
   await expect(email).toHaveCount(0);

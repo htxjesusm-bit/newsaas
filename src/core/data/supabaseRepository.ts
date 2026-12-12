@@ -1,5 +1,5 @@
 import type { Company, DashboardData, Membership, User } from './types';
-import { personCase } from '@/core/text/case';
+import { companyCase, personCase, placeCase } from '@/core/text/case';
 import type { Repository } from './repository';
 import type { Role } from '@/core/auth/permissions';
 import { sb } from '@/core/auth/supabase';
@@ -41,7 +41,9 @@ export const supabaseRepository: Repository = {
     return (data ?? []).flatMap((row) => {
       const c = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as { id: string; name: string; logo_url: string | null; settings: { location?: string } | null } | null;
       if (!c) return [];
-      const company: Company = { id: c.id, name: c.name, logoUrl: c.logo_url ?? undefined, location: c.settings?.location ?? '', accentInitials: initials(c.name) };
+      // Shown with smart capitalization (new names are already saved that way); the stored row is not rewritten.
+      const name = companyCase(c.name);
+      const company: Company = { id: c.id, name, logoUrl: c.logo_url ?? undefined, location: placeCase(c.settings?.location ?? ''), accentInitials: initials(name) };
       const m: Membership = { userId, companyId: c.id, role: row.role as Role };
       return [{ ...m, company }];
     });

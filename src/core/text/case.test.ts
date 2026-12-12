@@ -11,6 +11,11 @@ const cases: Array<[TextCase, string, string]> = [
   ['person', 'JOHN SMITH', 'JOHN SMITH'],
   ['person', 'john, mike and sara', 'John, Mike and Sara'],
   ['person', 'd\'angelo russell iii', 'D\'Angelo Russell III'],
+  ['person', 'John Mcdonald', 'John McDonald'],
+  ['person', "O'neil", "O'Neil"],
+  ['person', 'Mary-jane', 'Mary-Jane'],
+  ['person', 'Macy Smith', 'Macy Smith'],
+  ['person', 'Ludwig Van Beethoven', 'Ludwig Van Beethoven'],
   // companies
   ['company', 'american communications', 'American Communications'],
   ['company', 'lone star fiber llc', 'Lone Star Fiber LLC'],

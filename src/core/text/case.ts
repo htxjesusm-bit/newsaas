@@ -24,6 +24,8 @@ const ROAD_PREFIXES = new Set(['fm', 'cr', 'sh', 'us', 'rm', 'sr', 'hwy']);
 
 /** A word we may change: lowercase letters, optionally joined by ' ’ - or &. */
 const PLAIN = /^[a-z]+(?:['’&-][a-z]+)*$/;
+/** A name word with only its first letter capitalized, as typing or a phone keyboard leaves it. */
+const STARTED_NAME = /^[A-Z][a-z]*(?:['’-][a-z]+)*$/;
 
 const cap = (w: string) => (w ? w[0].toUpperCase() + w.slice(1) : w);
 const capParts = (w: string, each: (p: string, i: number) => string) => w.split('-').map(each).join('-');
@@ -71,6 +73,11 @@ function words(value: string, kind: Exclude<TextCase, 'sentence'>): string {
   const n = toks.length;
   toks.forEach((t, i) => {
     const w = t.core;
+    if (kind === 'person' && STARTED_NAME.test(w) && !PLAIN.test(w)) {
+      // "Mcdonald", "O'neil", "Mary-jane" (first letter capitalized while typing): finish the name pattern only.
+      t.core = capParts(w, (p) => (/^Mc[a-z]{2,}$/.test(p) ? `Mc${cap(p.slice(2))}` : /^[A-Z]['’][a-z]+$/.test(p) ? p.slice(0, 2) + cap(p.slice(2)) : cap(p)));
+      return;
+    }
     if (!PLAIN.test(w)) return;
     const next = toks[i + 1]?.core ?? '';
     const prev = toks[i - 1];
