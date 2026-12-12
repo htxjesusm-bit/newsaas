@@ -5,7 +5,7 @@ import { useAuth } from '@/core/auth/AuthProvider';
 import { authConfigured } from '@/core/auth/supabase';
 import { misconfigured } from '@/config/runtime';
 import { NotConfigured } from './NotConfigured';
-import { Home } from '@/features/site/Pages';
+import { Landing } from '@/features/landing/Landing';
 import { BootScreen } from '@/components/ui/BrandMark';
 
 export const NEXT_KEY = 'app.next';
@@ -19,7 +19,7 @@ export function RequireAuth() {
   const { status, verified, user } = useAuth();
   const location = useLocation();
   // Signed-out visitors (and deployments without sign-in configured) get the public home page at '/'.
-  if (location.pathname === '/' && (misconfigured || status === 'signed_out')) return <Home />;
+  if (location.pathname === '/' && (misconfigured || status === 'signed_out')) return <Landing />;
   if (misconfigured) return <NotConfigured />;
   if (!authConfigured) return <SessionProvider><Outlet /></SessionProvider>;
   if (status === 'loading') return <BootScreen>Loading…</BootScreen>;

@@ -1,5 +1,5 @@
 import { BRAND } from '@/config/brand';
-import { SiteLayout } from './SiteLayout';
+import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
 
 type Kind = 'terms' | 'privacy' | 'acceptable-use';
 
@@ -50,16 +50,18 @@ const DOCS: Record<Kind, { title: string; sections: [string, string][] }> = {
 
 export function LegalPage({ kind }: { kind: Kind }) {
   const doc = DOCS[kind];
+  useMeta(`${doc.title} | Ractify`, `${doc.title} for Ractify.`);
   return (
-    <SiteLayout title={doc.title}>
-      <section className="site__section">
-        <div className="site__wrap site__narrow legal">
-          <p className="notice notice--warn" role="note"><strong>Draft for legal review. Not in effect.</strong> This page is an outline with placeholders. It must be written or approved by qualified counsel before the service is offered to customers.</p>
+    <LandingLayout>
+      <section className="lp-page">
+        <div className="lp-wrap lp-page__in">
+          <Pill color={kind === 'privacy' ? 'blue' : kind === 'terms' ? 'red' : 'green'}>Legal</Pill>
           <h1>{doc.title}</h1>
-          <p className="sub">Last updated: [date]</p>
+          <p className="lp-note" role="note"><strong>Draft for legal review. Not in effect.</strong> This page is an outline with placeholders. It must be written or approved by qualified counsel before the service is offered to customers.</p>
+          <p style={{ color: '#8a8d99' }}>Last updated: [date]</p>
           {doc.sections.map(([h, t]) => <section key={h}><h2>{h}</h2><p>{t}</p></section>)}
         </div>
       </section>
-    </SiteLayout>
+    </LandingLayout>
   );
 }

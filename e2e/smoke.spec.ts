@@ -178,3 +178,41 @@ test('smart capitalization: on blur, on save, names as typed, never on emails @m
   await expect(page.getByRole('link', { name: 'Billing & Retainage', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('landing page: hero, sections, mobile menu, demo form validation, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
+  const errors = watchErrors(page);
+  await page.goto('/home');
+  await expect(page.locator('h1')).toContainText("See what's beneath");
+  await expect(page).toHaveTitle("Ractify | See what's beneath before you dig");
+  for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about', 'demo']) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  // No placeholder testimonials or invented numbers on the live page.
+  await expect(page.getByText(/TODO|lorem|\[placeholder/i)).toHaveCount(0);
+  await expect(page.getByText('Always call 811', { exact: false }).first()).toBeAttached();
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await expect(page.locator('#lp-menu')).toBeVisible();
+    await page.locator('#lp-menu').getByRole('link', { name: 'Pricing' }).click();
+    await expect(page.locator('#lp-menu')).toBeHidden();
+    await expect(page.locator('#pricing h2')).toBeInViewport();
+  }
+  // Demo form: everything required, focus goes to the first problem.
+  await page.locator('#demo').scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: /^Request a Demo/ }).last().click();
+  await expect(page.locator('.lp-err')).toHaveCount(5);
+  await expect(page.locator('#demo-name')).toBeFocused();
+  await page.fill('#demo-name', 'Jo Field');
+  await page.fill('#demo-company', 'Acme Boring');
+  await page.fill('#demo-email', 'not-an-email');
+  await page.selectOption('#demo-industry', 'Fiber optic');
+  await page.selectOption('#demo-crew', '6–15 people');
+  await page.getByRole('button', { name: /^Request a Demo/ }).last().click();
+  await expect(page.locator('.lp-err')).toHaveText(['Enter a valid work email.']);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1);
+
+  await page.goto('/nothing-buried-here');
+  await expect(page.getByRole('heading', { name: 'Nothing buried here.' })).toBeVisible();
+  await page.goto('/privacy');
+  await expect(page.getByText('Draft for legal review. Not in effect.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
