@@ -1,0 +1,55 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Button } from '@/components/ui/Button';
+import { Field } from '@/components/ui/Field';
+import { useAuth } from '@/core/auth/AuthProvider';
+import { authConfigured } from '@/core/auth/supabase';
+import { isEmail } from '@/core/auth/passwords';
+import { AuthLayout, FormMessage, PasswordField } from './AuthLayout';
+import { NotConfigured } from './NotConfigured';
+
+export function SignIn() {
+  const { status, signIn, expired } = useAuth();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { document.title = 'Sign in · FiberOps'; }, []);
+
+  if (!authConfigured) return <NotConfigured />;
+  if (status === 'signed_in') return <Navigate to={from} replace />;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!isEmail(email)) { setError('Enter a valid email address.'); return; }
+    setBusy(true); setError(null);
+    const err = await signIn(email, password, remember);
+    setBusy(false);
+    if (err) setError(err); else navigate(from, { replace: true });
+  }
+
+  return (
+    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New to FiberOps? <Link to="/signup" className="link">Create account</Link></>}>
+      {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
+      {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
+      {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}
+      <form onSubmit={submit} className="form" noValidate>
+        <Field label="Work email"><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+        <div className="auth__row">
+          <label className="consent"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this device</label>
+          <Link to="/forgot-password" className="link">Forgot password?</Link>
+        </div>
+        {error && <FormMessage kind="error">{error}</FormMessage>}
+        {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
+        <Button type="submit" variant="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <Link to="/forgot-username" className="link">Forgot username?</Link>
+      </form>
+    </AuthLayout>
+  );
+}

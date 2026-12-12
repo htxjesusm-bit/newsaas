@@ -1,0 +1,96 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/core/auth/AuthProvider';
+import { Bell, CircleUserRound, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { useSession } from '@/core/company/SessionProvider';
+import { ROLE_LABELS } from '@/core/auth/permissions';
+import { timeAgo } from '@/core/format';
+import { Popover } from '@/components/ui/Popover';
+import { PlaceholderTag } from '@/components/ui/Badge';
+
+export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; onSearch: () => void; onAssistant: () => void }) {
+  const { user, company, role, data, isDemo } = useSession();
+  const { status, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [read, setRead] = useState<Set<string>>(new Set());
+
+  const notifications = data.alerts.filter((a) => a.severity !== 'info');
+  const unread = notifications.filter((n) => !read.has(n.id)).length;
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+
+  return (
+    <header className="topbar">
+      <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
+
+      <button className="topbar__search" onClick={onSearch} aria-label="Search">
+        <Search size={16} aria-hidden />
+        <span>Search projects, crews, tasks…</span>
+        <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
+      </button>
+
+      <div className="topbar__spacer" />
+
+      {isDemo && <span className="demo-pill" title="All data shown is fictional demonstration data">Demo data</span>}
+
+      <button className="btn btn--secondary btn--sm" onClick={onAssistant}>
+        <Sparkles size={16} aria-hidden /> <span className="hide-sm">Assistant</span>
+      </button>
+
+      <Popover
+        label="Notifications"
+        trigger={({ toggle }) => (
+          <button className="icon-btn" onClick={toggle} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+            <Bell size={20} />
+            {unread > 0 && <span className="icon-btn__count">{unread}</span>}
+          </button>
+        )}
+      >
+        {(close) => (
+          <div className="notif">
+            <div className="notif__head">
+              <strong>Notifications</strong>
+              <button className="link-btn" disabled={unread === 0} onClick={() => setRead(new Set(notifications.map((n) => n.id)))}>Mark all read</button>
+            </div>
+            {notifications.length === 0 && <p className="empty">You’re all caught up.</p>}
+            <ul>
+              {notifications.map((n) => (
+                <li key={n.id} className={read.has(n.id) ? 'notif__item is-read' : 'notif__item'}>
+                  <Link to="/#alerts" onClick={() => { setRead((r) => new Set(r).add(n.id)); close(); }}>
+                    <span className={`sev-dot sev-dot--${n.severity}`} aria-hidden />
+                    <span>
+                      <span className="notif__title">{n.title}</span>
+                      <span className="notif__time">{timeAgo(n.createdAt)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Popover>
+
+      <Popover
+        label="Account"
+        trigger={({ toggle }) => (
+          <button className="icon-btn icon-btn--avatar" onClick={toggle} aria-label="Account menu">
+            <CircleUserRound size={26} />
+          </button>
+        )}
+      >
+        {() => (
+          <div className="menu menu--wide">
+            <div className="profile">
+              <strong>{user.name}</strong>
+              <span>{user.email}</span>
+              <span>{ROLE_LABELS[role]} · {company.name}</span>
+            </div>
+            <Link className="menu__item" to="/account"><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
+            {status === 'signed_in'
+              ? <button className="menu__item" onClick={() => { void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
+              : <Link className="menu__item" to="/welcome"><LogOut size={16} /> <span className="menu__grow">Sign in / create account</span><PlaceholderTag>Demo mode</PlaceholderTag></Link>}
+          </div>
+        )}
+      </Popover>
+    </header>
+  );
+}

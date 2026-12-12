@@ -1,0 +1,115 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { SECTIONS } from '@/core/sections';
+import { AppShell } from '@/layout/AppShell';
+import { Dashboard } from '@/features/dashboard/Dashboard';
+import { ProjectsPage } from '@/features/projects/ProjectsPage';
+import { NewProjectPage } from '@/features/projects/NewProjectPage';
+import { ProjectDetail } from '@/features/projects/ProjectDetail';
+import { FiberLayout } from '@/features/fiber/FiberLayout';
+import { InventoryTab } from '@/features/fiber/InventoryTab';
+import { CableDetail } from '@/features/fiber/CableDetail';
+import { ClosuresTab } from '@/features/fiber/ClosuresTab';
+import { ClosureDetail } from '@/features/fiber/ClosureDetail';
+import { TraceTab } from '@/features/fiber/TraceTab';
+import { CapacityTab } from '@/features/fiber/CapacityTab';
+import { TestingTab } from '@/features/fiber/TestingTab';
+import { DocsTab } from '@/features/fiber/DocsTab';
+import { SearchPage } from '@/features/fiber/SearchPage';
+import { AiTab } from '@/features/fiber/AiTab';
+import { OpsLayout } from '@/features/operations/OpsLayout';
+import { Overview as OpsOverview } from '@/features/operations/Overview';
+import { WorkOrders } from '@/features/operations/WorkOrders';
+import { WorkOrderDetail } from '@/features/operations/WorkOrderDetail';
+import { Reports } from '@/features/operations/Reports';
+import { ReportForm } from '@/features/operations/ReportForm';
+import { ReportDetail } from '@/features/operations/ReportDetail';
+import { Production } from '@/features/operations/Production';
+import { Issues } from '@/features/operations/Issues';
+import { Progress as OpsProgress } from '@/features/operations/Progress';
+import { FieldDocs } from '@/features/operations/FieldDocs';
+import { FieldApp } from '@/features/operations/FieldApp';
+import { Foreman } from '@/features/operations/Foreman';
+import { AuthProvider } from '@/core/auth/AuthProvider';
+import { Welcome } from '@/features/auth/Welcome';
+import { SignIn } from '@/features/auth/SignIn';
+import { SignUp } from '@/features/auth/SignUp';
+import { VerifyEmail } from '@/features/auth/VerifyEmail';
+import { ForgotPassword, ForgotUsername, ResetPassword } from '@/features/auth/Recovery';
+import { AuthCallback } from '@/features/auth/Callback';
+import { Legal } from '@/features/auth/Legal';
+import { RequireAuth } from '@/features/auth/Protected';
+import { AccountSettings } from '@/features/auth/AccountSettings';
+import { Billing } from '@/features/billing/Billing';
+import { Pricing } from '@/features/billing/Pricing';
+import { SectionPlaceholder } from '@/features/sections/SectionPlaceholder';
+
+/**
+ * Route table. To ship a section, create its feature module and replace the
+ * SectionPlaceholder element for that section's path below.
+ */
+const MappingPage = lazy(() => import('@/features/mapping/MappingPage').then((m) => ({ default: m.MappingPage })));
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="welcome" element={<Welcome />} />
+          <Route path="signin" element={<SignIn />} />
+          <Route path="signup" element={<SignUp />} />
+          <Route path="verify-email" element={<VerifyEmail />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="forgot-username" element={<ForgotUsername />} />
+          <Route path="reset-password" element={<ResetPassword />} />
+          <Route path="auth/callback" element={<AuthCallback />} />
+          <Route path="terms" element={<Legal kind="terms" />} />
+          <Route path="privacy" element={<Legal kind="privacy" />} />
+          <Route path="pricing" element={<Pricing />} />
+          <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route path="account" element={<AccountSettings />} />
+            <Route path="billing" element={<Billing />} />
+            <Route index element={<Dashboard />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route path="projects/new" element={<NewProjectPage />} />
+            <Route path="projects/:id/:tab?" element={<ProjectDetail />} />
+            <Route path="mapping" element={<Suspense fallback={<p className="empty" role="status">Loading map…</p>}><MappingPage /></Suspense>} />
+            <Route path="fiber" element={<FiberLayout />}>
+              <Route index element={<InventoryTab />} />
+              <Route path="cables/:id" element={<CableDetail />} />
+              <Route path="closures" element={<ClosuresTab />} />
+              <Route path="closures/:id" element={<ClosureDetail />} />
+              <Route path="trace" element={<TraceTab />} />
+              <Route path="capacity" element={<CapacityTab />} />
+              <Route path="testing" element={<TestingTab />} />
+              <Route path="docs" element={<DocsTab />} />
+              <Route path="search" element={<SearchPage />} />
+              <Route path="ai" element={<AiTab />} />
+            </Route>
+            <Route path="operations" element={<OpsLayout />}>
+              <Route index element={<OpsOverview />} />
+              <Route path="work-orders" element={<WorkOrders />} />
+              <Route path="work-orders/:id" element={<WorkOrderDetail />} />
+              <Route path="reports" element={<Reports />} />
+              <Route path="reports/new" element={<ReportForm />} />
+              <Route path="reports/:id" element={<ReportDetail />} />
+              <Route path="reports/:id/edit" element={<ReportForm />} />
+              <Route path="production" element={<Production />} />
+              <Route path="issues" element={<Issues />} />
+              <Route path="progress" element={<OpsProgress />} />
+              <Route path="documentation" element={<FieldDocs />} />
+              <Route path="field" element={<FieldApp />} />
+              <Route path="foreman" element={<Foreman />} />
+            </Route>
+            {SECTIONS.filter((s) => s.status === 'planned').map((s) => (
+              <Route key={s.id} path={s.path} element={<SectionPlaceholder />} />
+            ))}
+            <Route path="*" element={<SectionPlaceholder />} />
+          </Route>
+          </Route>
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

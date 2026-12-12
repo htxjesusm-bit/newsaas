@@ -1,0 +1,71 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { Button } from '@/components/ui/Button';
+import { Field } from '@/components/ui/Field';
+import { useAuth, friendlyAuthError } from '@/core/auth/AuthProvider';
+import { authConfigured, sb } from '@/core/auth/supabase';
+import { isEmail, passwordProblems } from '@/core/auth/passwords';
+import { AuthLayout, FormMessage, PasswordField } from './AuthLayout';
+import { NotConfigured } from './NotConfigured';
+import { CheckEmail } from './VerifyEmail';
+
+export function SignUp() {
+  const { status } = useAuth();
+  const [f, setF] = useState({ first: '', last: '', business: '', email: '', password: '', confirm: '' });
+  const [terms, setTerms] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  useEffect(() => { document.title = 'Create account · FiberOps'; }, []);
+  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+
+  if (!authConfigured) return <NotConfigured />;
+  if (status === 'signed_in') return <Navigate to="/" replace />;
+  if (sent) return <CheckEmail email={f.email} />;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const er: Record<string, string> = {};
+    if (!f.first.trim()) er.first = 'Enter your first name.';
+    if (!f.last.trim()) er.last = 'Enter your last name.';
+    if (f.business.trim().length < 2) er.business = 'Enter your business name.';
+    if (!isEmail(f.email)) er.email = 'Enter a valid work email.';
+    if (passwordProblems(f.password).length) er.password = 'Password does not meet all requirements.';
+    if (f.confirm !== f.password) er.confirm = 'Passwords do not match.';
+    if (!terms) er.terms = 'You must accept the terms to continue.';
+    setErrors(er); setError(null);
+    if (Object.keys(er).length) return;
+    setBusy(true);
+    const { error: err } = await sb().auth.signUp({
+      email: f.email.trim(), password: f.password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        data: { first_name: f.first.trim(), last_name: f.last.trim(), business_name: f.business.trim(), terms_accepted_at: new Date().toISOString() },
+      },
+    });
+    setBusy(false);
+    // An existing address gets the same response as a new one, so account existence is not revealed.
+    if (err && !/already|registered/i.test(err.message)) { setError(friendlyAuthError(err.message, err.code)); return; }
+    setSent(true);
+  }
+
+  return (
+    <AuthLayout title="Create your account" subtitle="Start with your own company workspace." footer={<>Already have an account? <Link to="/signin" className="link">Sign in</Link></>}>
+      <form onSubmit={submit} className="form" noValidate>
+        <div className="form__grid">
+          <Field label="First name" error={errors.first}><input value={f.first} onChange={(e) => set('first')(e.target.value)} autoComplete="given-name" required /></Field>
+          <Field label="Last name" error={errors.last}><input value={f.last} onChange={(e) => set('last')(e.target.value)} autoComplete="family-name" required /></Field>
+        </div>
+        <Field label="Business name" error={errors.business}><input value={f.business} onChange={(e) => set('business')(e.target.value)} autoComplete="organization" required /></Field>
+        <Field label="Work email" error={errors.email}><input type="email" value={f.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" required /></Field>
+        <PasswordField label="Password" value={f.password} onChange={set('password')} autoComplete="new-password" showRules error={errors.password} />
+        <PasswordField label="Confirm password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" error={errors.confirm} />
+        <label className="consent"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>I agree to the <Link to="/terms" className="link" target="_blank">Terms of Service</Link> and <Link to="/privacy" className="link" target="_blank">Privacy Policy</Link></span></label>
+        {errors.terms && <span className="field__error" role="alert">{errors.terms}</span>}
+        {error && <FormMessage kind="error">{error}</FormMessage>}
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</Button>
+      </form>
+    </AuthLayout>
+  );
+}

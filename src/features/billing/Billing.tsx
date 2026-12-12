@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ExternalLink } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Modal } from '@/components/ui/Modal';
+import { useSession } from '@/core/company/SessionProvider';
+import { api, authConfigured, money, PLAN_COPY, type Interval, type PlanKey, type PlansResponse, type StatusResponse } from './client';
+
+const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { active: 'success', trialing: 'success', past_due: 'warning', unpaid: 'danger', canceled: 'neutral', incomplete: 'warning', incomplete_expired: 'neutral', paused: 'neutral' };
+const date = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—');
+
+export function Billing() {
+  const { company } = useSession();
+  const [params, setParams] = useSearchParams();
+  const [status, setStatus] = useState<StatusResponse | null>(null);
+  const [plans, setPlans] = useState<PlansResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<null | { plan: PlanKey; interval: Interval }>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const checkout = params.get('checkout');
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [s, p] = await Promise.all([
+        api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(company.id)}`),
+        api<PlansResponse>('/api/billing/plans', { auth: false }),
+      ]);
+      setStatus(s); setPlans(p);
+    } catch (e) { setError((e as Error).message); }
+  }, [company.id]);
+
+  useEffect(() => {
+    document.title = 'Billing · FiberOps';
+  }, []);
+
+  useEffect(() => { if (authConfigured) { setStatus(null); void load(); } }, [load]);
+
+  // After a successful redirect, the webhook may land a moment later: poll briefly.
+  useEffect(() => {
+    if (checkout !== 'success' || status?.hasAccess) return;
+    const t = setTimeout(() => void load(), 2500);
+    return () => clearTimeout(t);
+  }, [checkout, status, load]);
+
+  async function act(name: string, path: string, body: object, redirect = false) {
+    setBusy(name); setError(null);
+    try {
+      const out = await api<{ url?: string }>(path, { method: 'POST', body: { companyId: company.id, ...body } });
+      if (redirect && out.url) { window.location.assign(out.url); return; }
+      await load();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(null); setConfirm(null); setCancelOpen(false); }
+  }
+
+  const sub = status?.subscription;
+  const wanted = params.get('plan') as PlanKey | null;
+  const wantedInterval = (params.get('interval') as Interval | null) ?? 'month';
+
+  if (!authConfigured) {
+    return (
+      <div className="stack">
+        <h1>Billing</h1>
+        <p className="notice notice--warn">Billing sign-in is not configured. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (a Supabase project is required for secure, server-enforced subscriptions), then redeploy.</p>
+        <ButtonLink to="/pricing">View pricing</ButtonLink>
+      </div>
+    );
+  }
+
+  return (
+    <div className="stack">
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">{company.name}</p>
+          <h1>Billing &amp; subscription</h1>
+          <p className="lede">Your FiberOps subscription. This is separate from your project budgets and job costing.</p>
+        </div>
+      </div>
+
+      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {status?.hasAccess ? 'Your subscription is active.' : 'Waiting for Stripe to confirm your subscription…'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'cancelled' && <p className="notice" role="status">Checkout was cancelled. You have not been charged. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error}</p>}
+      {sub && (sub.status === 'past_due' || sub.status === 'unpaid') && (
+        <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> Your latest payment failed. Update your payment method in the billing portal to avoid losing access.</p>
+      )}
+
+      {!status && !error ? <p className="empty" role="status">Loading billing…</p> : status && (
+        <>
+          <Card title="Current plan">
+            {sub ? (
+              <dl className="facts">
+                <div><dt>Plan</dt><dd>{PLAN_COPY.find((p) => p.key === sub.plan)?.name ?? sub.plan ?? 'Unrecognized price'} {sub.interval ? `(${sub.interval === 'year' ? 'annual' : 'monthly'})` : ''}</dd></div>
+                <div><dt>Status</dt><dd><Badge tone={STATUS_TONE[sub.status] ?? 'neutral'}>{sub.status.replace('_', ' ')}</Badge></dd></div>
+                <div><dt>{sub.cancelAtPeriodEnd ? 'Access ends' : 'Renews'}</dt><dd>{date(sub.currentPeriodEnd)}</dd></div>
+              </dl>
+            ) : <p className="sub">No subscription yet. Choose a plan below.</p>}
+            {sub?.cancelAtPeriodEnd && <p className="notice">Cancellation scheduled. You keep access until the date above.</p>}
+            {status.canManage ? (
+              <div className="op-actions">
+                {sub && <Button disabled={busy !== null} onClick={() => void act('portal', '/api/billing/portal', {}, true)} icon={<ExternalLink size={16} />}>{busy === 'portal' ? 'Opening…' : 'Manage payment method & invoices'}</Button>}
+                {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>Cancel subscription</Button>}
+                {sub?.cancelAtPeriodEnd && <Button disabled={busy !== null} onClick={() => void act('resume', '/api/billing/cancel', { resume: true })}>{busy === 'resume' ? 'Resuming…' : 'Resume subscription'}</Button>}
+              </div>
+            ) : <p className="sub">Only company owners and admins can change billing. Your role: {status.role}.</p>}
+          </Card>
+
+          {status.canManage && plans && (
+            <Card title={status.hasAccess ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Plan changes are prorated by Stripe.">
+              {!plans.stripeConfigured && <p className="notice notice--warn">Stripe is not configured on the server.</p>}
+              <div className="pricing__grid">
+                {PLAN_COPY.map((p) => (['month', 'year'] as const).map((i) => {
+                  const price = plans.prices[`${p.key}:${i}`];
+                  const current = sub?.plan === p.key && sub.interval === i && status.hasAccess;
+                  return (
+                    <div key={`${p.key}${i}`} className={`card pricing__plan${wanted === p.key && wantedInterval === i ? ' is-highlight' : ''}`}>
+                      <h3>{p.name} · {i === 'month' ? 'Monthly' : 'Annual'}</h3>
+                      <p className="pricing__price">{price ? <strong>{money(price.amount, price.currency)}</strong> : <Badge tone="neutral">Not available</Badge>}</p>
+                      <Button variant="primary" disabled={!price || current || busy !== null}
+                        onClick={() => (status.hasAccess ? setConfirm({ plan: p.key, interval: i }) : void act('checkout', '/api/billing/checkout', { plan: p.key, interval: i }, true))}>
+                        {current ? 'Current plan' : status.hasAccess ? 'Switch to this plan' : busy === 'checkout' ? 'Redirecting…' : 'Subscribe'}
+                      </Button>
+                    </div>
+                  );
+                }))}
+              </div>
+            </Card>
+          )}
+
+          <Card title="Payment history" subtitle="Invoices for your FiberOps subscription.">
+            {status.payments.length === 0 ? <p className="empty">No payments recorded yet.</p> : (
+              <div className="table-wrap"><table className="table">
+                <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Invoice</th></tr></thead>
+                <tbody>{status.payments.map((p) => (
+                  <tr key={p.id}>
+                    <td>{date(p.occurred_at)}</td><td>{p.description ?? 'Subscription'}</td><td>{money(p.amount_cents, p.currency)}</td>
+                    <td><Badge tone={p.status === 'paid' ? 'success' : p.status === 'failed' ? 'danger' : 'neutral'}>{p.status}</Badge></td>
+                    <td>{p.hosted_invoice_url ? <a className="link" href={p.hosted_invoice_url} target="_blank" rel="noreferrer">View</a> : '—'}</td>
+                  </tr>))}</tbody>
+              </table></div>
+            )}
+          </Card>
+        </>
+      )}
+
+      {confirm && (
+        <Modal title="Change plan?" onClose={() => setConfirm(null)} footer={<>
+          <Button variant="ghost" onClick={() => setConfirm(null)}>Keep current plan</Button>
+          <Button variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm)}>{busy === 'change' ? 'Changing…' : 'Confirm change'}</Button></>}>
+          <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). Stripe prorates the difference on your next invoice.</p>
+        </Modal>
+      )}
+      {cancelOpen && (
+        <Modal title="Cancel subscription?" onClose={() => setCancelOpen(false)} footer={<>
+          <Button variant="ghost" onClick={() => setCancelOpen(false)}>Keep subscription</Button>
+          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel at period end'}</Button></>}>
+          <p>You keep full access until {date(sub?.currentPeriodEnd ?? null)}. You can resume any time before then.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+

@@ -1,0 +1,83 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Session, User as SbUser } from '@supabase/supabase-js';
+import { authConfigured, setRemember, supabase } from './supabase';
+
+type Status = 'demo' | 'loading' | 'signed_out' | 'signed_in';
+
+interface AuthValue {
+  status: Status;
+  user: SbUser | null;
+  session: Session | null;
+  verified: boolean;
+  /** Set when a session ended without the user pressing Sign out (expired or revoked). */
+  expired: boolean;
+  signOut: (scope?: 'local' | 'global') => Promise<void>;
+  signIn: (email: string, password: string, remember: boolean) => Promise<string | null>;
+}
+
+const Ctx = createContext<AuthValue | null>(null);
+export const useAuth = () => {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useAuth must be used inside <AuthProvider>');
+  return v;
+};
+
+export function friendlyAuthError(message: string, code?: string): string {
+  const m = message.toLowerCase();
+  if (code === 'email_not_confirmed' || m.includes('not confirmed')) return 'Please verify your email first. Check your inbox, or resend the verification email.';
+  if (m.includes('invalid login') || code === 'invalid_credentials') return 'Incorrect email or password.';
+  if (m.includes('rate limit') || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') return 'Too many attempts. Wait a few minutes and try again.';
+  if (m.includes('same password')) return 'Choose a password different from your current one.';
+  if (m.includes('fetch') || m.includes('network')) return 'Could not reach the server. Check your connection and try again.';
+  return 'Something went wrong. Please try again.';
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [status, setStatus] = useState<Status>(authConfigured ? 'loading' : 'demo');
+  const [expired, setExpired] = useState(false);
+  const manual = useRef(false);
+  const had = useRef(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      had.current = Boolean(data.session);
+      setSession(data.session);
+      setStatus(data.session ? 'signed_in' : 'signed_out');
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      setStatus(s ? 'signed_in' : 'signed_out');
+      if (s) { had.current = true; setExpired(false); }
+      if (event === 'SIGNED_OUT') {
+        if (had.current && !manual.current) setExpired(true);
+        had.current = false; manual.current = false;
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const signOut = useCallback(async (scope: 'local' | 'global' = 'local') => {
+    manual.current = true;
+    await supabase?.auth.signOut({ scope });
+    sessionStorage.clear();
+    manual.current = false;
+    setExpired(false);
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
+    if (!supabase) return 'Authentication is not configured.';
+    setRemember(remember);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    return error ? friendlyAuthError(error.message, error.code) : null;
+  }, []);
+
+  const value = useMemo<AuthValue>(() => ({
+    status, session, user: session?.user ?? null,
+    verified: Boolean(session?.user?.email_confirmed_at),
+    expired, signOut, signIn,
+  }), [status, session, expired, signOut, signIn]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
