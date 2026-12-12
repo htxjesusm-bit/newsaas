@@ -73,7 +73,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: 'resources', number: 6, path: '/resources', label: 'People & Equipment', icon: Users, status: 'planned',
+    id: 'resources', number: 6, path: '/resources', label: 'People & Equipment', icon: Users, status: 'available',
     title: 'Employees, Crews, Equipment & Materials',
     summary: 'Workforce, certifications, equipment fleet and material inventory.',
     planned: [

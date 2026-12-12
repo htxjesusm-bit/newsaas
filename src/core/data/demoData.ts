@@ -7,9 +7,10 @@ import { opsFor } from './demoOps';
  */
 import type { Company, Membership, User, DashboardData } from './types';
 import { day, ago } from './demoDates';
+import { resourcesFor } from './demoResources';
 import { buildPlan, EXTRA_PROJECTS, PROJECT_DETAILS, STAFF, type BaseProject } from './demoProjects';
 
-type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops'> & { projects: BaseProject[] };
+type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops' | 'resources'> & { projects: BaseProject[] };
 
 export const DEMO_USER: User = { id: 'u1', name: 'Jordan Ellis', email: 'jordan@example.com' };
 
@@ -131,6 +132,7 @@ function finalize(companyId: string, base: BaseDashboard): DashboardData {
     gis: gisFor(companyId),
     fiber: fiberFor(companyId),
     ops: opsFor(companyId),
+    resources: resourcesFor(companyId),
   };
 }
 

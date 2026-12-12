@@ -46,5 +46,8 @@
   .scrim--nav { z-index: 74; }
   .topbar__menu { display: inline-grid; }
   .page { padding: 20px 16px 40px; }
-  .topbar { padding: 0 12px; }
+  .topbar { padding: 0 12px; gap: 6px; }
+  .topbar__search { min-width: 0; flex: 1; }
+  .topbar__search kbd { display: none; }
+  .demo-pill { display: none; }
 }

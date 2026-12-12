@@ -28,6 +28,14 @@ import { Production } from '@/features/operations/Production';
 import { Issues } from '@/features/operations/Issues';
 import { Progress as OpsProgress } from '@/features/operations/Progress';
 import { FieldDocs } from '@/features/operations/FieldDocs';
+import { ResLayout } from '@/features/resources/ResLayout';
+import { ResOverview } from '@/features/resources/Overview';
+import { People } from '@/features/resources/People';
+import { Crews } from '@/features/resources/Crews';
+import { Schedule } from '@/features/resources/Schedule';
+import { EquipmentPage, FleetPage } from '@/features/resources/Equipment';
+import { MaterialsPage, RequestsPage } from '@/features/resources/Materials';
+import { Allocation } from '@/features/resources/Allocation';
 import { FieldApp } from '@/features/operations/FieldApp';
 import { Foreman } from '@/features/operations/Foreman';
 import { AuthProvider } from '@/core/auth/AuthProvider';
@@ -101,6 +109,17 @@ export default function App() {
               <Route path="documentation" element={<FieldDocs />} />
               <Route path="field" element={<FieldApp />} />
               <Route path="foreman" element={<Foreman />} />
+            </Route>
+            <Route path="resources" element={<ResLayout />}>
+              <Route index element={<ResOverview />} />
+              <Route path="people" element={<People />} />
+              <Route path="crews" element={<Crews />} />
+              <Route path="schedule" element={<Schedule />} />
+              <Route path="equipment" element={<EquipmentPage />} />
+              <Route path="fleet" element={<FleetPage />} />
+              <Route path="materials" element={<MaterialsPage />} />
+              <Route path="requests" element={<RequestsPage />} />
+              <Route path="allocation" element={<Allocation />} />
             </Route>
             {SECTIONS.filter((s) => s.status === 'planned').map((s) => (
               <Route key={s.id} path={s.path} element={<SectionPlaceholder />} />

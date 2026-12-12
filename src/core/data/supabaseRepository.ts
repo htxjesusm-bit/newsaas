@@ -9,6 +9,7 @@ export const emptyDashboard = (): DashboardData => ({
   gis: { features: [], captures: [] },
   fiber: { cables: [], nodes: [], splices: [], strands: [], tests: [] },
   ops: { workOrders: [], reports: [], issues: [], logs: [] },
+  resources: { employees: [], crews: [], shifts: [], equipment: [], vehicles: [], materials: [], requests: [] },
   staff: [], deadlines: [], crews: [], tasks: [], alerts: [], shortages: [], approvals: [], performance: [],
   backlogUsd: 0, receivablesUsd: 0,
 });

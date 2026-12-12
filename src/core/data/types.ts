@@ -1,6 +1,7 @@
 import type { GisData } from '@/core/gis/types';
 import type { FiberData } from '@/core/fiber/types';
 import type { OpsData } from '@/core/ops/types';
+import type { ResourceData } from '@/core/resources/types';
 /**
  * Core domain models. Every tenant-owned record carries `companyId`; the data layer
  * (see `repository.ts`) must always query by company so records never mix between
@@ -204,6 +205,7 @@ export interface DashboardData {
   gis: GisData;
   fiber: FiberData;
   ops: OpsData;
+  resources: ResourceData;
   staff: StaffMember[];
   deadlines: Deadline[];
   crews: CrewActivity[];
