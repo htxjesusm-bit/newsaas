@@ -129,6 +129,11 @@ function baseStyle(base: BaseMapId): StyleSpecification {
   return { version: 8, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
 }
 
+/** Tooltip for a public record (built on hover). */
+function refTip(f: GisFeature): string {
+  const r = f.reference!;
+  return `<b>${esc(f.name)}</b><br>${esc(f.label || r.noun)}<br><span style="opacity:.75">${esc(r.provider)} · public record, not verified${r.simplified ? ' · simplified for this zoom' : ''}</span>`;
+}
 /** Outline color: a soft dark halo on light basemaps (lines stand apart from roads and land); on dark and satellite
  * basemaps light lines get a dark outline and the rest a white one. */
 function casingFor(hex: string, darkBase = true): string {
@@ -157,6 +162,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
+  /** Public records on the map, by id: their tooltips are built on hover rather than stored on every line. */
+  const refById = useRef(new Map<string, GisFeature>());
   const [cursor, setCursor] = useState<LatLng | null>(null);
   const [fmt, setFmt] = useState(() => { try { return localStorage.getItem('gis.coordFormat') ?? 'dd'; } catch { return 'dd'; } });
   const cb = useRef(props);
@@ -236,8 +243,10 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const hit = m.getLayer('pins') ? m.queryRenderedFeatures(e.point, { layers: interactive }) : [];
       const busy = cb.current.draft || cb.current.picking;
       m.getCanvas().style.cursor = busy ? 'crosshair' : hit.length ? 'pointer' : '';
-      const f = hit.find((h) => h.properties?.tip);
-      if (f && !busy) hover.setLngLat(e.lngLat).setHTML(String(f.properties.tip)).addTo(m); else hover.remove();
+      // Public records carry no tooltip text on the map (tens of thousands of lines); it is built on hover.
+      const f = hit.find((h) => h.properties?.tip || refById.current.has(String(h.properties?.id)));
+      const tip = f && (f.properties.tip ? String(f.properties.tip) : refTip(refById.current.get(String(f.properties.id))!));
+      if (tip && !busy) hover.setLngLat(e.lngLat).setHTML(tip).addTo(m); else hover.remove();
     });
     m.on('mouseout', () => { hover.remove(); setCursor(null); });
     let dragging = -1;
@@ -260,6 +269,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const order = ['warn', 'pins', 'line-hit', 'actual', 'marks', 'poly-fill'];
       const h = hits.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id))[0];
       if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
+      else if (h && refById.current.has(String(h.properties?.id))) cb.current.onPick({ kind: 'feature', id: String(h.properties.id) });
       else { cb.current.onPick(undefined); cb.current.onMapClick(p); }
     });
     // Vertex dragging for the draft (edit shape / move).
@@ -281,6 +291,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     const report = () => { const b = m.getBounds(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom()); };
+    // Reported on every move (the page's first jump to the saved or default view included) and once the map has loaded.
     m.on('moveend', report); m.on('load', report);
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
@@ -308,15 +319,17 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
     const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
+    refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
-      const tip = f.reference ? `<b>${esc(f.name)}</b><br>${esc(f.label || f.reference.noun)}<br><span style="opacity:.75">${esc(f.reference.provider)} · public record, not verified</span>` : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
+      if (f.reference) refById.current.set(f.id, f);
+      const tip = f.reference ? undefined : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
@@ -325,7 +338,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(centroid(g.ring)) } });
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
-        marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
+        if (!pub) marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
         lines.push({ type: 'Feature', properties: { ...props0, op: showProgress && f.actual ? props0.op * 0.55 : props0.op }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
       }

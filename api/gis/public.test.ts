@@ -94,6 +94,30 @@ describe('/api/gis/public automatic reference data', () => {
     expect(calls.every((u) => u.includes('geometry=') && u.includes('outSR=4326'))).toBe(true);
   });
 
+  it('overview tiles: lines only, simplified by the publisher, joined into routes, never stored as records', async () => {
+    const segs = [[[-95.37, 29.76], [-95.369, 29.76]], [[-95.369, 29.76], [-95.368, 29.76]], [[-95.368, 29.76], [-95.367, 29.7601]]];
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ features: segs.map((p, i) => ({ attributes: { OBJECTID: 100 + i, DIAMETER: 8 }, geometry: { paths: [p] } })) }), { status: 200 });
+    });
+    const z = 14, x = Math.floor(tile.x / 4), y = Math.floor(tile.y / 4);
+    const r = await call({ companyId: 'c1', action: 'tile', z, x, y, overview: true, layers: ['coh-water-main', 'coh-hydrant'] });
+    expect(r.code).toBe(200);
+    const res = (r.body as { results: Record<string, { records: { id: string; s?: number; a: Record<string, string>; g: { t: string; c: number[][] } }[] }> }).results;
+    expect(res['coh-hydrant']).toBeUndefined(); // points load at street level only
+    const recs = res['coh-water-main'].records;
+    expect(recs).toHaveLength(1); // three segments that continue each other: one route
+    expect(recs[0]).toMatchObject({ s: 1, a: { n: '3' }, g: { t: 'l' } });
+    expect(recs[0].id).toBe(`coh-water-main:o${z}/${x}/${y}:0`); // never the id of a source record
+    expect(calls.every((u) => u.includes('maxAllowableOffset='))).toBe(true);
+    // The catalog tells the browser where overview tiles exist (lines from ArcGIS services only).
+    const cat = (await call({ companyId: 'c1', action: 'catalog' })).body as { sources: { layers: { id: string; overviewZoom?: number }[] }[] };
+    const all = cat.sources.flatMap((s) => s.layers);
+    expect(all.find((l) => l.id === 'coh-water-main')?.overviewZoom).toBe(14);
+    expect(all.find((l) => l.id === 'coh-hydrant')?.overviewZoom).toBeUndefined();
+    expect(all.find((l) => l.id === 'osm-utilities')?.overviewZoom).toBeUndefined();
+  });
+
   it('rejects bad tiles and discovered layers pointing at private addresses', async () => {
     expect((await call({ companyId: 'c1', action: 'tile', z: 3, x: 0, y: 0, layers: [] })).code).toBe(400);
     const r = await call({ companyId: 'c1', action: 'tile', ...tile, layers: [], discovered: [{ id: 'd-x', url: 'https://127.0.0.1/arcgis/rest/services/W/MapServer/1', layer: 'water', geometry: 'line', noun: 'Water main' }] });

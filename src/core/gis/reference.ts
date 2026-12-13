@@ -9,6 +9,8 @@ export type BBox = [number, number, number, number]; // west, south, east, north
 export interface CatalogLayer {
   id: string; title: string; layer: LayerId; noun: string; symbol?: string; geometry: 'line' | 'point';
   adapter: 'arcgis' | 'osm'; url?: string; tileZoom: number; minZoom: number; coverage: BBox;
+  /** Zoom of simplified overview tiles (lines shown from this zoom up to minZoom); absent: detail zoom only. */
+  overviewZoom?: number;
 }
 export interface CatalogSource {
   id: string; provider: string; name: string; homepage: string; class: SourceClass; confidence: Confidence;
@@ -24,6 +26,8 @@ export interface Catalog { sources: CatalogSource[]; unconnected: UnconnectedSou
 export interface RefRecord {
   id: string; layer: LayerId; noun: string; name: string; label?: string; symbol?: string;
   g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] }; a: Record<string, string>;
+  /** 1: simplified overview record (no attributes, generalized line). */
+  s?: 1;
 }
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 export interface DiscoveredLayer {
@@ -42,6 +46,8 @@ export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> 
 export const DISCOVERED_TILE_ZOOM = 16;
 export const DISCOVERED_MIN_ZOOM = 15.5;
 export const DISCOVERY_MIN_ZOOM = 13;
+/** Discovered line layers also get simplified overview tiles at this zoom. */
+export const DISCOVERED_OVERVIEW_ZOOM = 14;
 
 // ---------------------------------------------------------------- tiles
 
@@ -83,11 +89,13 @@ export function originOfDiscovered(d: DiscoveredLayer): RefOrigin {
 export function toFeature(r: RefRecord, o: RefOrigin, retrievedAt: string): GisFeature {
   const geometry = r.g.t === 'p' ? { kind: 'point' as const, at: [r.g.c[1], r.g.c[0]] as [number, number] } : { kind: 'line' as const, path: r.g.c.map((c) => [c[1], c[0]] as [number, number]) };
   return {
-    id: `ref:${r.id}`, companyId: '', layer: r.layer, name: r.name, label: r.label || r.noun,
+    id: `ref:${r.id}`, companyId: '', layer: r.layer,
+    name: r.s ? `${r.noun} route (simplified)` : r.name || `${r.noun} ${r.id.split(':').slice(1).join(':')}`,
+    label: r.s ? (Number(r.a.n) > 1 ? `${r.a.n} ${r.noun.toLowerCase()} records joined for this zoom` : `${r.noun}, simplified for this zoom`) : r.label || r.noun,
     confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: 'Public record (not verified)',
-    geometry, details: r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
+    geometry, details: r.s ? { 'Source records in this route': r.a.n ?? '1' } : r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
     collectionMethod: 'public_dataset', attribution: o.attribution,
-    reference: { sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt },
+    reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt },
   };
 }
 

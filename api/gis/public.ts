@@ -2,8 +2,8 @@ import { handler, rateLimit, requireActiveSubscription, requireMember, db } from
 import { HttpError } from '../_lib/stripe.js';
 import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeoJSON, parseBBox, parseSourceUrl, queryArcGIS, queryWFS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
-import { SOURCES, UNCONNECTED } from '../_lib/gisRegistry.js';
-import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
+import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, registryOverviewLayersFor, validTile, type TileResult } from '../_lib/gisFetch.js';
 
 /** Roles that may import map data (matches collection_roles for gis.* in the database). */
 const IMPORT_ROLES = ['owner', 'admin', 'project_manager', 'foreman'];
@@ -13,14 +13,15 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.
 
 /** The registry as sent to the browser (no functions). */
 const CATALOG = {
-  sources: SOURCES.map(({ layers, ...src }) => ({ ...src, layers: layers.map(({ describe: _d, fields: _f, ...l }) => l) })),
+  sources: SOURCES.map(({ layers, ...src }) => ({ ...src, layers: layers.map(({ describe: _d, fields: _f, ...l }) => ({ ...l, overviewZoom: overviewZoomOf(l) })) })),
   unconnected: UNCONNECTED,
 };
 
 /**
  * Automatic public reference data (any member may view; it is the same for every company and cached once):
  *   { action: 'catalog' }                                   registry of connected and unconnected sources
- *   { action: 'tile', z, x, y, layers: [ids], discovered? } records of those layers in one map tile
+ *   { action: 'tile', z, x, y, layers: [ids], discovered?, overview? } records of those layers in one map tile;
+ *                                                            overview: simplified lines for a zoomed-out view
  *   { action: 'discover', at: [lat, lng] }                  further public layers found for the area
  *
  * Manual import (map editors only):
@@ -38,7 +39,7 @@ export default handler(['POST', 'GET'], async (req) => {
     return { checked: results.length, down: results.filter((r) => r.status === 'down').map((r) => r.layerId), degraded: results.filter((r) => r.status === 'degraded').map((r) => r.layerId) };
   }
 
-  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown };
+  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown };
   const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage';
   const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);
   const { data: co } = await db().from('companies').select('billing_exempt').eq('id', m.companyId).maybeSingle();
@@ -61,14 +62,17 @@ export default handler(['POST', 'GET'], async (req) => {
     const disc = Array.isArray(body.discovered) ? body.discovered.slice(0, 15) : [];
     const results: Record<string, TileResult> = {};
     const cache = db();
+    const overview = body.overview === true;
+    const opts = { overview };
     await Promise.all([
-      ...registryLayersFor(ids, z).map(async (l) => { results[l.id] = await layerTile(l, l.source.class, z, x, y, cache); }),
-      ...(z === 16 ? disc.map(async (d) => {
+      ...(overview ? registryOverviewLayersFor(ids, z) : registryLayersFor(ids, z)).map(async (l) => { results[l.id] = await layerTile(l, l.source.class, z, x, y, cache, undefined, opts); }),
+      ...(z === (overview ? 14 : 16) ? disc.map(async (d) => {
         try {
           const v = await checkDiscovered(d);
+          if (overview && v.geometry !== 'line') return;
           const host = new URL(v.url).hostname;
           results[v.id] = await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache,
-            { id: v.id, sourceId: `disc:${v.id}`, agency: v.owner ? `${v.owner} (${host})` : host, url: v.url, cls: 'discovered', confidence: 'unknown' });
+            { id: v.id, sourceId: `disc:${v.id}`, agency: v.owner ? `${v.owner} (${host})` : host, url: v.url, cls: 'discovered', confidence: 'unknown' }, opts);
         } catch (e) { results[String((d as { id?: string })?.id ?? 'discovered')] = { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: e instanceof HttpError ? e.message : 'Layer rejected.' }; }
       }) : []),
     ]);

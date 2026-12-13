@@ -119,6 +119,8 @@ export interface GisFeature {
 
 export type SourceClass = 'official_record' | 'regional_dataset' | 'community' | 'discovered';
 export interface ReferenceInfo {
+  /** Simplified line for a zoomed-out view: display only; the full record (geometry and attributes) loads at street level. */
+  simplified?: boolean;
   sourceId: string;
   layerId: string;
   /** Dataset name, e.g. "Houston Water distribution system". */

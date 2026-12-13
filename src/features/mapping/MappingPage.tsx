@@ -121,9 +121,10 @@ export function MappingPage() {
   const coverageNote = useMemo(() => {
     if (!refPrefs.auto || !view || !ref.catalog) return null;
     const local = ref.status.filter((st) => st.state !== 'outside' && st.state !== 'off' && (st.discovered || ref.catalog!.sources.find((src) => src.id === st.sourceId)?.class === 'official_record'));
-    if (view.zoom < 13) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Zoom in to street level to load local utility lines.' };
+    if (view.zoom < 13 && !local.some((st) => st.count)) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Local utility lines load from neighborhood zoom (about 14) and in full at street level.' };
+    if (local.some((st) => st.simplified) && !local.some((st) => st.state === 'loading')) return { tone: 'info', text: 'Local utility lines are simplified at this zoom. Zoom in to street level for full records and points.' };
     if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for local utility records here…' : 'No street-level utility records are published for this area. Showing regional pipelines, transmission lines and OpenStreetMap only.' };
-    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: 'Local utility records are available here. Zoom in to street level to load them.' };
+    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: local.some((st) => st.count) ? 'Showing local utility lines already loaded. Zoom in to load more of this area.' : 'Local utility records are available here. Zoom in to load them.' };
     return null;
   }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering]);
   const refSources = useMemo(() => { const m = new Map<string, { name: string; cls: string; n: number }>(); for (const f of refShown) { const r = f.reference!; const e = m.get(r.sourceId) ?? { name: r.provider, cls: r.class, n: 0 }; e.n++; m.set(r.sourceId, e); } return [...m.values()].sort((a, b) => b.n - a.n); }, [refShown]);
@@ -169,6 +170,8 @@ export function MappingPage() {
   // company's records; otherwise street level in downtown Houston, where published city utility records load at once.
   const lastViewKey = `gis.lastView.${company.id}`;
   const placed = useRef<string | null>(null);
+  const defaulted = useRef(false);
+  const viewRef = useRef(view); viewRef.current = view;
   useEffect(() => {
     const pts = (traced.length ? traced : scoped).flatMap((f) => geometryPoints(f.geometry));
     const proj = data.projects.find((p) => p.id === projectId);
@@ -176,11 +179,19 @@ export function MappingPage() {
     const t = setTimeout(() => {
       if (traced.length || projectId !== 'all') { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 16); placed.current = key; return; }
       if (placed.current === key) return; // the user is already looking somewhere: never pull the map away
+      if (defaulted.current) {
+        // Opened on the default view: records arriving later bring the map to them, unless the user has moved it since.
+        const v = viewRef.current;
+        const moved = !!v && (Math.abs(v.zoom - DEFAULT_VIEW.z) > 0.05 || Math.abs((v.bounds[1] + v.bounds[3]) / 2 - DEFAULT_VIEW.c[0]) > 1e-4 || Math.abs((v.bounds[0] + v.bounds[2]) / 2 - DEFAULT_VIEW.c[1]) > 1e-4);
+        if (!moved && pts.length) map.current?.fit(pts);
+        if (moved || pts.length) placed.current = key;
+        return;
+      }
       let last: { c: LatLng; z: number } | null = null;
       try { last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null'); } catch { /* none */ }
       if (last && Array.isArray(last.c) && Number.isFinite(last.z)) { map.current?.setView(last.c, last.z); placed.current = key; }
       else if (pts.length) { map.current?.fit(pts); placed.current = key; }
-      else map.current?.setView(DEFAULT_VIEW.c, DEFAULT_VIEW.z); // not marked placed: company records loading later still take over
+      else { map.current?.setView(DEFAULT_VIEW.c, DEFAULT_VIEW.z); defaulted.current = true; } // not marked placed: company records loading later still take over
     }, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,7 +203,7 @@ export function MappingPage() {
     const t = setTimeout(() => { try { localStorage.setItem(lastViewKey, JSON.stringify({ c: [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2], z: Math.round(view.zoom * 10) / 10 })); } catch { /* blocked */ } }, 600);
     return () => clearTimeout(t);
   }, [view, lastViewKey]);
-  useEffect(() => { setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
+  useEffect(() => { defaulted.current = false; setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(null); if (tool.mode !== 'none') setTool({ mode: 'none' }); else if (picking) setPicking(false); } };
     document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k);

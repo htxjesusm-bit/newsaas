@@ -78,8 +78,8 @@ test('every line layer renders, toggles, selects and survives zooming; imports a
   const ALL_LINES = ['aerial', 'bore_path', 'conduit', 'duct_bank', 'electric', 'fiber_route', 'gas', 'sewer', 'telecom', 'trench', 'utility', 'water'];
   for (const [zoom, name] of [[13.5, 'z13'], [15, 'z15'], [17, 'z17'], [19, 'z19']] as const) {
     await view(page, zoom >= 17 ? 29.78585 : 29.7865, zoom >= 17 ? -95.8225 : -95.8240, zoom); // close in: centered on the fiber route and bore
-    const r = await rendered(page);
-    expect(r.layers, `line layers rendered at zoom ${zoom}`).toEqual(expect.arrayContaining(zoom >= 17 ? ['fiber_route', 'bore_path', 'conduit', 'gas'] : ALL_LINES));
+    // Polled: public records for the area can arrive just after 'idle' and redraw the line sources.
+    await expect.poll(async () => (await rendered(page)).layers, { message: `line layers rendered at zoom ${zoom}` }).toEqual(expect.arrayContaining(zoom >= 17 ? ['fiber_route', 'bore_path', 'conduit', 'gas'] : ALL_LINES));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-sample-street-${name}.png` });
   }
   // Zoomed far out the lines are sub-pixel, so each still shows as a marker dot.

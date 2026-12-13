@@ -88,6 +88,13 @@ describe('conflict screening', () => {
     expect(out.find((c) => c.kind === 'inside_area')!.severity).toBe('high');
     expect(out.some((c) => c.kind === 'conflicting_records')).toBe(true);
   });
+  it('public datasets that split one named line into segments are not reported as conflicting records', async () => {
+    const { analyzeConflicts } = await import('./conflicts');
+    const seg = (id: string, lng: number) => ({ id, companyId: '', layer: 'gas', name: 'Example transmission line', label: '', confidence: 'recorded', source: 'Public', status: 'Public record (not verified)',
+      geometry: { kind: 'line', path: [[29.7, lng], [29.7, lng + 0.01]] }, details: {}, connectedTo: [], documents: [], history: [], thirdParty: true,
+      reference: { sourceId: 's', layerId: 'l', sourceName: 'n', provider: 'p', class: 'regional_dataset', noun: 'Pipeline', license: '', accuracy: '', limitations: '', updated: '', retrievedAt: '2026-12-13T00:00:00Z' } }) as unknown as Parameters<typeof analyzeConflicts>[0][number];
+    expect(analyzeConflicts([seg('ref:a', -95.4), seg('ref:b', -95.3), seg('ref:c', -95.2)]).filter((c) => c.kind === 'conflicting_records')).toHaveLength(0);
+  });
 });
 
 describe('profiles', () => {

@@ -62,6 +62,13 @@ export interface UnconnectedSource {
   contents: string; reason: string;
 }
 
+/**
+ * Zoom of a layer's simplified overview tiles, two levels above its detail tiles, so lines stay on screen from
+ * that zoom up to the layer's detail zoom. Lines from ArcGIS services only (the server simplifies them on request);
+ * points and OpenStreetMap load at detail zoom only.
+ */
+export const overviewZoomOf = (l: Pick<RefLayer, 'adapter' | 'geometry' | 'tileZoom'>) => (l.adapter === 'arcgis' && l.geometry === 'line' ? l.tileZoom - 2 : undefined);
+
 const HOUSTON: BBox = [-95.79, 29.51, -94.98, 30.12];
 const TEXAS: BBox = [-106.7, 25.8, -93.5, 36.6];
 const US: BBox = [-179.2, 17.8, -64.5, 71.5];

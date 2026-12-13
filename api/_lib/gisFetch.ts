@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
-import { LAYER_INDEX, SOURCES, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
+import { mergeLines, simplify } from './generalize.js';
+import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
 
 /** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
 export interface RefRecord {
@@ -19,6 +20,8 @@ export interface RefRecord {
   symbol?: string;
   g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] };
   a: Record<string, string>;
+  /** 1 when the geometry was simplified for a zoomed-out view (display only; the full record loads at detail zoom). */
+  s?: 1;
 }
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 /** A layer found by discovery (not in the registry). */
@@ -29,6 +32,9 @@ export interface DiscoveredLayer {
 }
 
 const MAX_PER_LAYER_TILE = 4000;
+/** Overview tiles cover 16 detail tiles, with simplified lines. */
+const MAX_PER_OVERVIEW_TILE = 12000;
+export interface TileOptions { overview?: boolean }
 
 // ---------------------------------------------------------------- tiles
 
@@ -88,20 +94,26 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   return out;
 }
 
-async function queryArcGISRaw(url: string, bbox: BBox): Promise<{ features: EsriFeature[]; truncated: boolean }> {
+/**
+ * Records of an ArcGIS layer in a box, paged. With `simplify` (degrees), the publisher's server generalizes line
+ * geometry to that tolerance before sending it (maxAllowableOffset): for display at a zoomed-out scale only.
+ */
+async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number): Promise<{ features: EsriFeature[]; truncated: boolean }> {
   const features: EsriFeature[] = [];
   let offset = 0; let truncated = false;
-  for (let page = 0; page < 4; page++) {
-    const q = new URLSearchParams({ where: '1=1', geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: '1000' });
+  const max = simplify ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE;
+  for (let page = 0; page < 12; page++) {
+    const q = new URLSearchParams({ where: '1=1', geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: simplify ? '2000' : '1000' });
+    if (simplify) { q.set('maxAllowableOffset', String(simplify)); q.set('geometryPrecision', '6'); }
     const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string } };
     if (r.error) throw new HttpError(502, `The service refused the query: ${r.error.message ?? 'error'}.`);
     const got = r.features ?? [];
     features.push(...got);
     if (!r.exceededTransferLimit || !got.length) break;
     offset += got.length;
-    if (features.length >= MAX_PER_LAYER_TILE) { truncated = true; break; }
+    if (features.length >= max) { truncated = true; break; }
   }
-  return { features: features.slice(0, MAX_PER_LAYER_TILE), truncated };
+  return { features: features.slice(0, max), truncated };
 }
 
 // ---------------------------------------------------------------- OpenStreetMap
@@ -201,10 +213,14 @@ async function dbPut(db: Db | null, key: string, z: number, x: number, y: number
 }
 
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
-export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta): Promise<TileResult> {
+export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
   if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
-  const key = `${layer.id}/${z}/${x}/${y}`;
+  const ov = !!opts.overview && layer.adapter === 'arcgis';
+  // Overview tiles are cached under their own key; their simplified geometry is never written to the PostGIS store,
+  // which keeps only full-resolution records.
+  const cacheId = ov ? `${layer.id}@ov` : layer.id;
+  const key = `${cacheId}/${z}/${x}/${y}`;
   // A tile is fresh while within its time limit and newer than the publisher's last edit (incremental refresh).
   const edited = lastEditOf(layer.id);
   const maxAge = Math.min(ttlFor(cls), edited ? Math.max(0, Date.now() - edited) : Infinity);
@@ -212,17 +228,22 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   if (m && Date.now() - m.at < maxAge) return m;
   if (inflight.has(key)) return inflight.get(key)!;
   const p = (async (): Promise<TileResult> => {
-    const cached = await dbGet(db, layer.id, z, x, y, maxAge);
+    const cached = await dbGet(db, cacheId, z, x, y, maxAge);
     if (cached) { remember(key, cached); return cached; }
     try {
       let records: RefRecord[]; let truncated = false;
       if (layer.adapter === 'osm') records = normalizeOsm(await queryOverpass(bbox));
-      else { const r = await queryArcGISRaw(layer.url!, bbox); records = normalizeArcGIS(layer, r.features); truncated = r.truncated; }
+      else {
+        // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
+        const r = await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined);
+        records = normalizeArcGIS(layer, r.features); truncated = r.truncated;
+        if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
+      }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
       remember(key, { ...res, at: Date.now() });
-      // Durable copies: the tile (fast re-serving) and the normalized records in PostGIS (spatial queries). Bounded wait.
-      const meta = store ?? metaFor(layer.id);
-      await Promise.race([Promise.all([dbPut(db, layer.id, z, x, y, res), meta ? storeRecords(db, meta, records) : null]), new Promise((r) => setTimeout(r, 4000))]);
+      // Durable copies: the tile (fast re-serving) and, for detail tiles, the normalized records in PostGIS. Bounded wait.
+      const meta = ov ? undefined : store ?? metaFor(layer.id);
+      await Promise.race([Promise.all([dbPut(db, cacheId, z, x, y, res), meta ? storeRecords(db, meta, records) : null]), new Promise((r) => setTimeout(r, 4000))]);
       return res;
     } catch (e) {
       const stale = m ?? null;
@@ -233,6 +254,21 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   inflight.set(key, p);
   try { return await p; } finally { inflight.delete(key); }
 }
+/**
+ * Zoomed-out display of a line layer: segments that continue each other are joined into routes and simplified to
+ * under a screen pixel at the most zoomed-in scale the tile is shown at. Display only: each route names how many
+ * source records it joins, and the records themselves (identity, attributes, full geometry) load at street level.
+ */
+export function overviewRoutes(layer: Pick<RefLayer, 'id' | 'layer' | 'noun'>, records: RefRecord[], z: number): RefRecord[] {
+  const lines = records.filter((r): r is RefRecord & { g: { t: 'l' } } => r.g.t === 'l');
+  const tol = 360 / (256 * 2 ** (z + 1.5));
+  // Compact: the browser names routes from the layer; ids are stable for the same tile and data.
+  return mergeLines(lines.map((r) => r.g.c)).map((m, i) => ({
+    id: `${layer.id}:o${z}:${i}`, layer: layer.layer, noun: layer.noun, name: '',
+    g: { t: 'l' as const, c: simplify(m.path, tol) }, a: { n: String(m.parts) }, s: 1 as const,
+  }));
+}
+
 function metaFor(layerId: string): LayerMeta | undefined {
   const l = LAYER_INDEX.get(layerId);
   return l && { id: l.id, sourceId: l.source.id, agency: l.source.provider, url: l.url, cls: l.source.class, confidence: l.source.confidence, license: l.source.license };
@@ -246,6 +282,11 @@ function remember(key: string, row: CacheRow) {
 export function registryLayersFor(ids: string[], z: number) {
   return ids.map((id) => LAYER_INDEX.get(id)).filter((l): l is NonNullable<typeof l> => !!l && l.tileZoom === z);
 }
+/** Registry layers that have simplified overview tiles at this zoom. */
+export function registryOverviewLayersFor(ids: string[], z: number) {
+  return ids.map((id) => LAYER_INDEX.get(id)).filter((l): l is NonNullable<typeof l> => !!l && overviewZoomOf(l) === z);
+}
+export { overviewZoomOf };
 
 // ---------------------------------------------------------------- discovery
 

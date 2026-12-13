@@ -43,8 +43,8 @@ export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, 
               <Badge tone={CLASS_TONE[cls]}>{SOURCE_CLASS[cls].label}</Badge>
               {off ? <span className="gsub">Hidden</span>
                 : loading ? <span className="gsub"><Loader2 size={12} className="spin" /> Loading…</span>
-                : needZoom.length === ls.length ? <span className="gsub">Zoom in to load (street level{zoom ? `; now ${zoom.toFixed(1)}` : ''})</span>
-                : <span className="gsub">{n.toLocaleString()} in view{needZoom.length ? ` · ${needZoom.map((l) => l.title).join(', ')}: zoom in` : ''}{ls.some((l) => l.truncated) ? ' · area has more than one request returns; zoom in for all' : ''}</span>}
+                : needZoom.length === ls.length && !n ? <span className="gsub">Zoom in to load (street level{zoom ? `; now ${zoom.toFixed(1)}` : ''})</span>
+                : <span className="gsub">{n.toLocaleString()} in view{ls.some((l) => l.simplified) ? ' · simplified for this zoom; full records at street level' : ''}{needZoom.some((l) => l.count) ? ' · showing lines already loaded; zoom in to load more' : ''}{needZoom.some((l) => !l.count) ? ` · ${needZoom.filter((l) => !l.count).map((l) => l.title).join(', ')}: zoom in` : ''}{ls.some((l) => l.truncated) ? ' · area has more than one request returns; zoom in for all' : ''}</span>}
             </div>
             {!off && errs.length > 0 && <p className="gwarn">{errs[0].title}: {errs[0].error} Other sources are unaffected.</p>}
           </div>
@@ -69,12 +69,13 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }:
       <div><p className="geyebrow">Public record · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
       <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{SOURCE_CLASS[r.class].label}</Badge><Badge tone="neutral">Not verified</Badge></div>
       <p className="gsub">{SOURCE_CLASS[r.class].hint}</p>
+      {r.simplified && <p className="gnote">Simplified for this zoom level: the line is generalized for display and the source attributes are not loaded yet. Use Zoom to for the full record.</p>}
       <dl className="gfacts">
         <div><dt>What it is</dt><dd>{r.noun}</dd></div>
         <div><dt>Published by</dt><dd>{r.provider}</dd></div>
         <div><dt>Dataset</dt><dd>{r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</dd></div>
         <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at ? `${at[0].toFixed(6)}, ${at[1].toFixed(6)}` : '—'} (WGS 84)</dd></div>
-        {g.kind === 'line' && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
+        {g.kind === 'line' && !r.simplified && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
         <div><dt>Source updated</dt><dd>{r.updated}</dd></div>
         <div><dt>Retrieved</dt><dd>{new Date(r.retrievedAt).toLocaleString()}</dd></div>
         <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>
@@ -87,7 +88,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }:
         <button className="btn btn--secondary btn--sm" onClick={() => onZoom(f)}><Crosshair size={14} /> Zoom to</button>
         <button className="btn btn--secondary btn--sm" onClick={() => onAsk(`Explain this public record (${f.name}, ${r.noun} from ${r.provider}) and how far it can be relied on for planning work here.`)}><Sparkles size={14} /> Ask AI</button>
       </div>
-      {canCopy && (
+      {canCopy && !r.simplified && (
         <details className="gsrc__why"><summary>Save a copy to company records</summary>
           <form className="gstack" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('project') as string; onCopy(v || undefined); }}>
             <p className="gsub">The copy keeps this source, its attributes and the retrieval date, and is marked unverified. It can then be edited, verified or rated like your own records.</p>

@@ -79,7 +79,7 @@ export function analyzeConflicts(features: GisFeature[], s: ConflictSettings = D
   const out: Conflict[] = [];
   const designs = features.filter(isPlannedWork);
   const designIds = new Set(designs.map((d) => d.id));
-  const others = features.filter((f) => !designIds.has(f.id) && f.layer !== 'boundary' && f.layer !== 'excavation' && (isUtilityLayer(f.layer) || f.layer !== 'aerial'));
+  const others = designs.length ? features.filter((f) => !designIds.has(f.id) && f.layer !== 'boundary' && f.layer !== 'excavation' && (isUtilityLayer(f.layer) || f.layer !== 'aerial')) : [];
   const boxes = new Map(others.map((o) => [o.id, bbox(geometryPoints(o.geometry))]));
 
   for (const d of designs) {
@@ -148,9 +148,14 @@ export function analyzeConflicts(features: GisFeature[], s: ConflictSettings = D
     }
   }
 
-  // Conflicting records: the same asset ID recorded at different positions.
+  // Conflicting records: the same asset ID recorded at different positions in the company's own records. Public
+  // datasets are not checked: they split one named line into many segments, which is not a conflict to reconcile.
   const byName = new Map<string, GisFeature[]>();
-  for (const f of features) { const k = `${f.layer}:${f.name.trim().toLowerCase()}`; byName.set(k, [...(byName.get(k) ?? []), f]); }
+  for (const f of features) {
+    if (f.reference) continue;
+    const k = `${f.layer}:${f.name.trim().toLowerCase()}`;
+    const g = byName.get(k); if (g) g.push(f); else byName.set(k, [f]);
+  }
   for (const group of byName.values()) {
     if (group.length < 2) continue;
     for (let i = 1; i < group.length; i++) {

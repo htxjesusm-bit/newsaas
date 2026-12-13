@@ -27,7 +27,8 @@ async function view(page: Page, lat: number, lng: number, zoom: number) {
     m.once('idle', check);
   }), [lat, lng, zoom] as const);
 }
-const drawnNames = (page: Page) => page.evaluate(() => [...new Set(window.__ractifyMap!.queryRenderedFeatures({ layers: ['line-solid', 'line-dash', 'line-dot', 'line-dashdot', 'pins'] }).map((f) => /<b>([^<]+)<\/b>/.exec(String(f.properties.tip ?? ''))?.[1] ?? ''))]);
+const drawnNames = (page: Page) => page.evaluate(() => [...new Set(window.__ractifyMap!.queryRenderedFeatures({ layers: ['line-solid', 'line-dash', 'line-dot', 'line-dashdot', 'pins'] }).map((f) => /<b>([^<]+)<\/b>/.exec(String(f.properties.tip ?? ''))?.[1] ?? String(f.properties.id ?? '')))]);
+// Public records carry no stored tooltip (it is built on hover), so they are listed by record id (ref:<layer>:<key>).
 /** Screen position (page coordinates) of a longitude/latitude on the map canvas. */
 async function screenOf(page: Page, lng: number, lat: number) {
   const box = (await page.locator('.map-canvas canvas').boundingBox())!;
@@ -220,10 +221,13 @@ test('public records load automatically for the area on screen, with their sourc
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await openPanel(page, 'Layers');
 
-  // Neighborhood zoom: the source covers the area but needs street level. Nothing is requested yet.
+  // Neighborhood zoom: the source covers the area but needs street level. Nothing more is requested here.
   await view(page, 29.76, -95.37, 13);
   await expect(panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' })).toContainText('Zoom in to load');
-  expect(tileCalls).toHaveLength(0);
+  // (The opening street-level view may already have asked for tiles; nothing more is requested at this zoom.)
+  const atNeighborhood = tileCalls.length;
+  await page.waitForTimeout(800);
+  expect(tileCalls).toHaveLength(atNeighborhood);
 
   // Street level: records arrive with no button, the failing layer is reported, the other still draws.
   await view(page, 29.76, -95.37, 16.5);
@@ -232,7 +236,7 @@ test('public records load automatically for the area on screen, with their sourc
   await expect(src).toContainText('in view');
   await expect(src).toContainText('Valves: The service did not answer. Other sources are unaffected.');
   await expect(page.locator('.glegend')).toContainText('Test City Public Works (fictional)');
-  await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^Main /)]));
+  await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^ref:t-main:/)]));
 
   // Moving a little re-uses retrieved tiles instead of asking again for them.
   const before = tileCalls.length;
@@ -241,8 +245,8 @@ test('public records load automatically for the area on screen, with their sourc
   expect(tileCalls.length).toBe(before);
 
   // Selecting a public record shows its source, status and limits, read-only.
-  const name = (await drawnNames(page)).find((x) => x.startsWith('Main '))!;
-  const [x, y] = name.slice(5).split('-').map(Number);
+  const name = (await drawnNames(page)).find((x) => x.startsWith('ref:t-main:'))!;
+  const [x, y] = name.slice('ref:t-main:'.length).split('-').map(Number);
   const [w, s2, e, n] = tileBox(16, x, y);
   await view(page, (s2 + n) / 2, (w + e) / 2, 17);
   const hit = await screenOf(page, (w + e) / 2, (s2 + n) / 2);
