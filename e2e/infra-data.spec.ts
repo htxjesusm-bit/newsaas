@@ -261,3 +261,26 @@ test('public records load automatically for the area on screen, with their sourc
   await expect(panel(page)).toContainText('Connected public sources (1)');
   await expect(panel(page)).toContainText('Released only to officials and operators.');
 });
+
+test('a GeoPackage in Texas State Plane feet imports per table and lands at the right place', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await openPanel(page, 'Import');
+  await panel(page).locator('input[type=file]').setInputFiles(fixture('test-network.gpkg'));
+  await expect(panel(page)).toContainText('GeoPackage');
+  await expect(panel(page)).toContainText('Read 2 tables: water_mains (300), hydrants (4)');
+  await expect(panel(page)).toContainText('Not imported: survey_tiles (tiles');
+  // Asset types per table, like a ZIP of several shapefiles.
+  await expect(panel(page).getByLabel('Type field')).toHaveValue('source_layer');
+  await expect(panel(page).getByLabel('Import "water_mains" as')).toHaveValue('water');
+  await panel(page).getByLabel('Import "hydrants" as').selectOption('water');
+  await panel(page).getByLabel('Source description *').fill('Test GeoPackage (fictional)');
+  await panel(page).getByLabel('How the positions were collected *').selectOption('owner_record');
+  await panel(page).getByRole('button', { name: /^Import 303 records/ }).click();
+  await expect(panel(page).getByRole('status')).toContainText('Imported 303 records');
+  await view(page, 29.75, -95.3695, 18);
+  await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining(['TEST-WM-1']));
+});

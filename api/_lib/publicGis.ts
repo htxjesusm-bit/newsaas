@@ -68,16 +68,29 @@ export async function assertPublicHost(host: string) {
 }
 
 /** GET with a timeout, no redirects (they could lead to internal hosts) and a size cap. */
-export async function fetchJson(url: string, init: RequestInit = {}, maxBytes = 15_000_000, timeoutMs = 20_000): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'Ractify/1.0 (infrastructure map; public reference data)', Accept: 'application/json', ...(init.headers ?? {}) } });
-  } catch { throw new HttpError(502, 'The data service did not answer in time. Try again or zoom in.'); }
-  if (res.status === 429 || res.status === 504) throw new HttpError(503, 'The data service is busy. Wait a minute and try again.');
-  if (!res.ok) throw new HttpError(502, `The data service answered with an error (${res.status}).`);
-  const text = await res.text();
-  if (text.length > maxBytes) throw new HttpError(413, 'The data service returned too much data. Zoom in and try again.');
-  try { return JSON.parse(text); } catch { throw new HttpError(502, 'The data service did not return JSON.'); }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Retries per request on busy or unreachable services (429, 502, 503, 504, timeouts), with growing waits. */
+export const RETRY_DEFAULT = 2;
+
+export async function fetchJson(url: string, init: RequestInit = {}, maxBytes = 15_000_000, timeoutMs = 20_000, retries = RETRY_DEFAULT): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | null = null;
+    try {
+      res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'Ractify/1.0 (infrastructure map; public reference data)', Accept: 'application/json', ...(init.headers ?? {}) } });
+    } catch { res = null; }
+    const transient = !res || [429, 502, 503, 504].includes(res.status);
+    if (transient && attempt < retries) {
+      const after = Number(res?.headers.get('retry-after'));
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 5) * 1000 : 400 * 3 ** attempt);
+      continue;
+    }
+    if (!res) throw new HttpError(502, 'The data service did not answer in time. Try again or zoom in.');
+    if (res.status === 429 || res.status === 504) throw new HttpError(503, 'The data service is busy. Wait a minute and try again.');
+    if (!res.ok) throw new HttpError(502, `The data service answered with an error (${res.status}).`);
+    const text = await res.text();
+    if (text.length > maxBytes) throw new HttpError(413, 'The data service returned too much data. Zoom in and try again.');
+    try { return JSON.parse(text); } catch { throw new HttpError(502, 'The data service did not return JSON.'); }
+  }
 }
 
 // ---------- ArcGIS JSON → GeoJSON ----------
@@ -133,3 +146,85 @@ export function overpassToGeoJSON(json: { elements?: OsmWay[] }): GeoJSON.Featur
   });
 }
 export const overpassQuery = ([w, s, e, n]: BBox) => `[out:json][timeout:25];(way["power"~"^(line|minor_line|cable)$"](${s},${w},${n},${e});way["man_made"="pipeline"](${s},${w},${n},${e}););out tags geom;`;
+
+// ---------- WFS and GeoJSON URL sources ----------
+
+export type UrlKind = 'arcgis' | 'wfs' | 'geojson';
+/**
+ * Validates a public data URL and says what it is: an ArcGIS REST layer, an OGC WFS endpoint with a feature type
+ * (typeName / typeNames parameter), or a GeoJSON file. Same safety rules as layer URLs (https, public host, no keys).
+ */
+export function parseSourceUrl(raw: unknown): { kind: UrlKind; url: URL; typeName?: string } {
+  if (typeof raw !== 'string' || raw.length > 800) throw new HttpError(400, 'Enter the data URL.');
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { throw new HttpError(400, 'That is not a valid URL.'); }
+  if (LAYER_PATH.test(u.pathname)) return { kind: 'arcgis', url: parseLayerUrl(raw) };
+  if (u.protocol !== 'https:') throw new HttpError(400, 'Only https:// URLs are allowed.');
+  if (u.username || u.password) throw new HttpError(400, 'URLs must not contain a user name or password.');
+  if (u.port && u.port !== '443') throw new HttpError(400, 'Only the standard https port is allowed.');
+  if ([...u.searchParams.keys()].some((k) => /token|key|auth|pass/i.test(k))) throw new HttpError(400, 'Only public data can be used: remove the key or token from the URL.');
+  if (isIP(u.hostname) || /^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname)) throw new HttpError(400, 'Use the public host name of the server.');
+  u.hash = '';
+  const q = new Map([...u.searchParams.entries()].map(([k, v]) => [k.toLowerCase(), v]));
+  if (q.get('service')?.toUpperCase() === 'WFS' || /\/(wfs|ows)\/?$/i.test(u.pathname)) {
+    const typeName = q.get('typenames') ?? q.get('typename');
+    if (!typeName || !/^[\w.:-]{1,120}$/.test(typeName)) throw new HttpError(400, 'Add the feature type to the WFS address, e.g. ?service=WFS&typeNames=utilities:water_mains.');
+    const base = new URL(u.origin + u.pathname);
+    return { kind: 'wfs', url: base, typeName };
+  }
+  if (/\.(geo)?json$/i.test(u.pathname) || q.get('f') === 'geojson' || q.get('outputformat')?.includes('json')) return { kind: 'geojson', url: u };
+  throw new HttpError(400, 'Use an ArcGIS REST layer (…/FeatureServer/0), a WFS address with typeNames, or a .geojson file.');
+}
+
+type Gj = { type?: string; features?: GeoJSON.Feature[]; crs?: { properties?: { name?: string } } };
+const isWgs84Name = (n?: string) => !n || /CRS84|EPSG::?4326$|EPSG:4326$/i.test(n);
+function coordsOf(g: GeoJSON.Geometry | null): number[][] {
+  if (!g) return [];
+  switch (g.type) {
+    case 'Point': return [g.coordinates as number[]];
+    case 'MultiPoint': case 'LineString': return g.coordinates as number[][];
+    case 'MultiLineString': case 'Polygon': return (g.coordinates as number[][][]).flat();
+    case 'MultiPolygon': return (g.coordinates as number[][][][]).flat(2);
+    case 'GeometryCollection': return g.geometries.flatMap(coordsOf);
+  }
+}
+const inBox = (c: number[], b: BBox) => c[0] >= b[0] && c[0] <= b[2] && c[1] >= b[1] && c[1] <= b[3];
+function swapAxes(g: GeoJSON.Geometry): GeoJSON.Geometry {
+  const sw = (v: unknown): unknown => (Array.isArray(v) && typeof v[0] === 'number' ? [v[1], v[0], ...v.slice(2)] : Array.isArray(v) ? v.map(sw) : v);
+  return g.type === 'GeometryCollection' ? { ...g, geometries: g.geometries.map(swapAxes) } : { ...g, coordinates: sw((g as { coordinates: unknown }).coordinates) } as GeoJSON.Geometry;
+}
+
+/**
+ * Keeps features of a WGS 84 GeoJSON collection that touch the box (any vertex inside, or spanning it). Rejects other
+ * coordinate systems instead of guessing. Repairs latitude/longitude order when every vertex is swapped (a common
+ * WFS 2.0 EPSG:4326 behavior). Cleans attributes.
+ */
+export function geojsonInBox(json: unknown, bbox: BBox, max = MAX_FEATURES): { features: GeoJSON.Feature[]; truncated: boolean; swapped: boolean } {
+  const fc = json as Gj;
+  if (fc?.type !== 'FeatureCollection' || !Array.isArray(fc.features)) throw new HttpError(502, 'The address did not return a GeoJSON FeatureCollection.');
+  if (!isWgs84Name(fc.crs?.properties?.name)) throw new HttpError(400, `The data is in ${fc.crs?.properties?.name}; ask the server for EPSG:4326 (WGS 84) output or download the file and import it.`);
+  const all = fc.features.filter((f) => f?.geometry);
+  const sample = all.slice(0, 200).flatMap((f) => coordsOf(f.geometry).slice(0, 3));
+  const valid = (c: number[]) => Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+  if (sample.some((c) => !valid(c) && !valid([c[1], c[0]]))) throw new HttpError(400, 'The coordinates are not longitude/latitude degrees; the data must be in WGS 84 (EPSG:4326).');
+  const near = (c: number[]) => inBox(c, [bbox[0] - 1, bbox[1] - 1, bbox[2] + 1, bbox[3] + 1]);
+  const swapped = sample.length > 0 && !sample.some(near) && sample.every((c) => near([c[1], c[0]]));
+  const out: GeoJSON.Feature[] = [];
+  for (const f of all) {
+    const g = swapped ? swapAxes(f.geometry) : f.geometry;
+    const cs = coordsOf(g);
+    if (!cs.length) continue;
+    const xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]);
+    if (!(cs.some((c) => inBox(c, bbox)) || (Math.min(...xs) <= bbox[2] && Math.max(...xs) >= bbox[0] && Math.min(...ys) <= bbox[3] && Math.max(...ys) >= bbox[1]))) continue;
+    out.push({ type: 'Feature', properties: cleanProps(f.properties as Record<string, unknown>), geometry: g });
+    if (out.length >= max) return { features: out, truncated: true, swapped };
+  }
+  return { features: out, truncated: false, swapped };
+}
+
+/** One page of a WFS feature type inside a box, as WGS 84 GeoJSON. */
+export async function queryWFS(base: URL, typeName: string, bbox: BBox) {
+  const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: typeName, outputFormat: 'application/json', srsName: 'EPSG:4326', bbox: `${bbox.join(',')},EPSG:4326`, count: String(MAX_FEATURES) });
+  const json = await fetchJson(`${base}?${q}`);
+  return geojsonInBox(json, bbox);
+}

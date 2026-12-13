@@ -53,6 +53,7 @@
 .gisx__chip[role='button'], button.gisx__chip { cursor: pointer; }
 .gisx__chip.is-red { border-color: rgba(229, 38, 42, .6); color: #fecaca; background: rgba(60, 12, 14, .88); }
 .gisx__chip.is-blue { border-color: rgba(47, 111, 208, .55); color: #bfdbfe; }
+.gisx__chip.is-amber { border-color: rgba(245, 158, 11, .6); color: #fde68a; background: rgba(50, 34, 6, .9); }
 .gisx__tools { position: absolute; right: 10px; top: 172px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } /* below the zoom, compass and location controls */
 .gisx__tool { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font: inherit; font-size: 12px; color: var(--text); background: rgba(20, 20, 23, .9); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .gisx__tool:hover { border-color: #44444d; }

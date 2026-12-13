@@ -98,6 +98,15 @@ export function MappingPage() {
   const shownCaptures = useMemo(() => (on.has('captures') && levelAtLeast(level, 'field') ? captures.filter((c) => matchCapture(c, filters)) : []), [captures, on, level, filters]);
   const counts = useMemo(() => { const c: Record<string, number> = { captures: captures.length, progress: scoped.filter((f) => f.actual?.length).length }; for (const f of scoped) c[f.layer] = (c[f.layer] ?? 0) + 1; for (const f of ref.features) c[f.layer] = (c[f.layer] ?? 0) + 1; return c; }, [scoped, captures, ref.features]);
   const choices = useMemo(() => filterChoices(ref.features.length ? [...scoped, ...ref.features] : scoped), [scoped, ref.features]);
+  // Where street-level public records exist (official or discovered layers covering the view), and where they do not.
+  const coverageNote = useMemo(() => {
+    if (!refPrefs.auto || !view || !ref.catalog) return null;
+    const local = ref.status.filter((st) => st.state !== 'outside' && st.state !== 'off' && (st.discovered || ref.catalog!.sources.find((src) => src.id === st.sourceId)?.class === 'official_record'));
+    if (view.zoom < 13) return null;
+    if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for local utility records here…' : 'No street-level utility records are published for this area. Showing regional pipelines, transmission lines and OpenStreetMap only.' };
+    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: 'Local utility records are available here. Zoom in to street level to load them.' };
+    return null;
+  }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering]);
   const refSources = useMemo(() => { const m = new Map<string, { name: string; cls: string; n: number }>(); for (const f of refShown) { const r = f.reference!; const e = m.get(r.sourceId) ?? { name: r.provider, cls: r.class, n: 0 }; e.n++; m.set(r.sourceId, e); } return [...m.values()].sort((a, b) => b.n - a.n); }, [refShown]);
   // Why a layer shows nothing, so "empty" is never ambiguous: not connected, nothing added, other projects, bad coordinates, or hidden.
   const layerWhy = useMemo(() => {
@@ -292,7 +301,7 @@ export function MappingPage() {
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
                 notDrawn={notDrawn} onSelect={selectFeature} why={layerWhy} />}
               {panel === 'layers' && <PublicDataSection enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
-                hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
+                folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected?.reference
                 ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit}
@@ -315,7 +324,7 @@ export function MappingPage() {
                 onShow={(imp, ids) => { const set = new Set(ids); if (imp.projectId && projectId !== 'all' && imp.projectId !== projectId) setParams({ project: imp.projectId }); else if (projectId !== 'all' && all.some((f) => set.has(f.id) && f.projectId !== projectId)) setParams({}); setOn((s) => new Set([...s, ...(Object.keys(imp.layers) as LayerId[])])); const pts = all.filter((f) => set.has(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }}
                 onRemove={(imp) => { const n = all.filter((f) => f.importId === imp.id).length; removeImport(imp.id); say(`${n} imported record${n === 1 ? '' : 's'} removed. The import stays in the list as removed.`); }}
                 onIncoming={(d) => { setIncoming(d); open('import'); }} />}
-              {panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} />}
+              {panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} />}
               {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...ref.features].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
               {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
@@ -333,6 +342,7 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {coverageNote && <button className={`gisx__chip${coverageNote.tone === 'warn' ? ' is-amber' : ' is-blue'}`} onClick={() => open('layers')} role="status">{coverageNote.text}</button>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Public reference records in view: read-only, not verified">{refShown.length.toLocaleString()} public record{refShown.length === 1 ? '' : 's'} in view</button>}
             {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
             {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}

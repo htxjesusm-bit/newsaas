@@ -148,7 +148,7 @@ export function planImport(records: RawRecord[], o: ImportOptions): ImportRow[] 
       if (coords.length < 3) return { ...base, status: 'error', issues: ['An area needs at least 3 distinct points.'] };
       geometry = { kind: 'polygon', ring: coords };
     }
-    const allowed = def.geometry === 'point' ? ['point'] : def.geometry === 'polygon' ? ['polygon'] : isUtilityLayer(o.layer) ? ['line', 'point'] : ['line'];
+    const allowed = def.geometry === 'point' ? ['point'] : def.geometry === 'polygon' ? ['polygon'] : isUtilityLayer(layer) ? ['line', 'point'] : ['line'];
     if (!allowed.includes(geometry.kind)) return { ...base, geometry, status: 'error', issues: [`${def.label} take ${allowed.join(' or ')} geometry; this record is a ${geometry.kind}. Choose another layer or split the file.`] };
     if (geometry.kind === 'line' && geometry.path.some((p, k) => k > 0 && haversine(p, geometry.path[k - 1]) > 20_000)) issues.push('A segment is longer than 20 km: check the coordinates.');
     if (Object.keys(r.props).length === 0) issues.push('No attributes in the source record.');

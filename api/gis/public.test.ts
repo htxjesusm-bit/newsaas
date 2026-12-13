@@ -102,3 +102,18 @@ describe('/api/gis/public automatic reference data', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('/api/gis/public scheduled job', () => {
+  const get = async (auth?: string) => {
+    const res = { code: 0, body: null as unknown, writableEnded: false, setHeader() {}, status(c: number) { this.code = c; return this; }, json(b: unknown) { this.body = b; this.writableEnded = true; return this; } };
+    await route({ method: 'GET', body: null, query: { job: 'health' }, headers: auth ? { authorization: auth } : {} } as never, res as never);
+    return res;
+  };
+  it('runs only with the cron secret, and never when none is configured', async () => {
+    process.env.CRON_SECRET = 'test-secret';
+    expect((await get('Bearer wrong')).code).toBe(401);
+    expect((await get()).code).toBe(401);
+    delete process.env.CRON_SECRET;
+    expect((await get('Bearer undefined')).code).toBe(401);
+  });
+});

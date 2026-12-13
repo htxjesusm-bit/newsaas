@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/features/billing/client';
 import type { GisFeature } from '@/core/gis/types';
 import {
-  DISCOVERED_MIN_ZOOM, DISCOVERED_TILE_ZOOM, DISCOVERY_MIN_ZOOM, cellKey, intersects, originOf, originOfDiscovered, tileBBox, tilesFor, toFeature,
+  DISCOVERED_MIN_ZOOM, DISCOVERED_TILE_ZOOM, DISCOVERY_MIN_ZOOM, cellKey, foldDuplicates, intersects, originOf, originOfDiscovered, tileBBox, tilesFor, toFeature,
   type BBox, type Catalog, type DiscoveredLayer, type RefOrigin, type TileResult,
 } from '@/core/gis/reference';
 
@@ -122,11 +122,11 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
   }, [enabled, debounced, layers, hidden, companyId]);
 
   // Features and per-layer status for the current view.
-  const { features, status } = useMemo(() => {
+  const { features, status, folded } = useMemo(() => {
     const features: GisFeature[] = [];
     const status: RefLayerStatus[] = [];
     const seen = new Set<string>();
-    if (!enabled) return { features, status };
+    if (!enabled) return { features, status, folded: 0 };
     for (const l of layers) {
       const st: RefLayerStatus = { id: l.id, title: l.title, sourceId: l.origin.sourceId, layer: l.mapLayer, state: 'ok', count: 0, minZoom: l.minZoom, discovered: l.discovered };
       status.push(st);
@@ -157,9 +157,10 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
       st.state = loading ? 'loading' : errors.length ? (st.count ? 'ok' : 'error') : 'ok';
       if (errors.length) st.error = errors[0];
     }
-    return { features, status };
+    const { kept, folded } = foldDuplicates(features);
+    return { features: kept, status, folded };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, layers, view, hidden, version]);
 
-  return { catalog, catalogError, features, status, discovering };
+  return { catalog, catalogError, features, status, discovering, folded };
 }

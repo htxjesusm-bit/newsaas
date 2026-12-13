@@ -1,4 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { GpkgError, readGeoPackage } from './gpkg';
+import { CRS_PRESETS } from './importPlan';
 
 /**
  * File parsers for map imports. Every parser returns ALL records it finds, including ones it cannot use
@@ -8,7 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 export type RawGeom = { kind: 'point'; coords: [number, number][] } | { kind: 'line'; coords: [number, number][] } | { kind: 'polygon'; coords: [number, number][] };
 export interface RawRecord { index: number; props: Record<string, string>; geom: RawGeom | null; issue?: string; z?: number }
 export interface ParseResult {
-  format: 'GeoJSON' | 'KML' | 'KMZ' | 'CSV' | 'Shapefile' | 'GPX';
+  format: 'GeoJSON' | 'KML' | 'KMZ' | 'CSV' | 'Shapefile' | 'GPX' | 'GeoPackage';
   records: RawRecord[];
   /** proj4 definition or EPSG code of the source coordinates, when the file states it. */
   crs?: string;
@@ -279,9 +281,9 @@ export async function parseFiles(list: File[]): Promise<ParseResult> {
       if (inner) { const t = strFromU8(files[inner]); return /\.kml$/i.test(inner) ? parseKML(t) : /\.csv$/i.test(inner) ? parseCSV(t) : parseGeoJSON(t); }
       throw new ImportError('The ZIP file holds no shapefile, GeoJSON, KML or CSV.');
     }
-    case 'gpkg': throw new ImportError('GeoPackage (.gpkg) files cannot be read in the browser yet. Export the layers to Shapefile (zipped) or GeoJSON from QGIS or ArcGIS and import that.');
+    case 'gpkg': return parseGeoPackage(await main.arrayBuffer());
     case 'dxf': case 'dwg': throw new ImportError('CAD drawings (DXF/DWG) cannot be imported directly yet: their coordinates and layers need a georeference that the file does not carry. Export the layers to Shapefile or GeoJSON from your CAD or GIS software (with the coordinate system set) and import that.');
-    default: throw new ImportError(`".${ext(main)}" files are not supported. Use GeoJSON, KML/KMZ, GPX, CSV with coordinates, or a zipped Shapefile.`);
+    default: throw new ImportError(`".${ext(main)}" files are not supported. Use GeoJSON, GeoPackage, KML/KMZ, GPX, CSV with coordinates, or a zipped Shapefile.`);
   }
 }
 
@@ -319,4 +321,39 @@ export function parseGPX(text: string): ParseResult {
   for (const r of [...doc.getElementsByTagName('rte')]) out.push({ index: out.length + 1, props: props(r, 'route'), geom: { kind: 'line', coords: [...r.getElementsByTagName('rtept')].map(pt) } });
   if (!out.length) throw new ImportError('The GPX file has no waypoints, tracks or routes.');
   return { format: 'GPX', records: out, crs: 'EPSG:4326', crsLabel: 'WGS 84 (GPX standard)', warnings: [] };
+}
+
+// ---------------------------------------------------------------- GeoPackage
+
+/**
+ * Reads every feature table of a GeoPackage. Each record gets a `source_layer` attribute (the table name), so asset
+ * types can be assigned per table. The coordinate system comes from the file; all tables must share one.
+ */
+export function parseGeoPackage(buf: ArrayBuffer): ParseResult {
+  let gp: ReturnType<typeof readGeoPackage>;
+  try { gp = readGeoPackage(buf); } catch (e) { throw new ImportError(e instanceof GpkgError ? e.message : 'The GeoPackage file could not be read.'); }
+  if (!gp.layers.length) throw new ImportError(`The GeoPackage holds no feature tables${gp.skipped.length ? ` (found: ${gp.skipped.join(', ')})` : ''}.`);
+  const crs = [...new Set(gp.layers.map((l) => l.crs ?? ''))];
+  if (crs.length > 1) throw new ImportError(`The tables in this GeoPackage use different coordinate systems (${gp.layers.map((l) => `${l.table}: ${l.crsLabel}`).join('; ')}). Export them separately.`);
+  const multi = gp.layers.length > 1;
+  const records: RawRecord[] = []; let index = 0;
+  for (const l of gp.layers) for (const f of l.features) {
+    index++;
+    const props = multi ? { source_layer: l.table, ...f.props } : f.props;
+    if (!f.geometry) { records.push({ index, props, geom: null, issue: f.issue ?? 'The feature has no geometry.' }); continue; }
+    const notes: string[] = [];
+    try { expand(index, props, splitGeom(f.geometry as GJGeom, notes), notes, records); } catch (e) { records.push({ index, props, geom: null, issue: (e as Error).message }); }
+  }
+  const code = /^EPSG:(\d+)$/.exec(gp.layers[0].crs ?? '')?.[1];
+  // EPSG codes without a built-in definition are converted with the definition stored in the file (OGC WKT).
+  const useDef = code && code !== '4326' && !CRS_PRESETS.some((p) => p.id === `EPSG:${code}`) && gp.layers[0].definition;
+  return {
+    format: 'GeoPackage', records, crs: useDef ? gp.layers[0].definition : gp.layers[0].crs, crsLabel: gp.layers[0].crsLabel,
+    warnings: [
+      ...(multi ? [`Read ${gp.layers.length} tables: ${gp.layers.map((l) => `${l.table} (${l.features.length})`).join(', ')}. Set the asset type for each under "Asset types".`] : []),
+      ...(gp.skipped.length ? [`Not imported: ${gp.skipped.join(', ')}.`] : []),
+      ...(!gp.layers[0].crs ? ['The coordinate system is not stated in the file. Choose it before importing.'] : []),
+      ...(code && code !== '4326' ? [`Coordinates are in EPSG:${code} and are converted to WGS 84.`] : []),
+    ],
+  };
 }

@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
+import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { LAYER_INDEX, SOURCES, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
 
 /** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
@@ -23,6 +24,8 @@ export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedA
 /** A layer found by discovery (not in the registry). */
 export interface DiscoveredLayer {
   id: string; url: string; title: string; service: string; owner: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
+  /** Coordinate system the publisher stores, license / credit text, and last data edit, as the service states them. */
+  crs?: string; copyright?: string; lastEdit?: string;
 }
 
 const MAX_PER_LAYER_TILE = 4000;
@@ -159,7 +162,7 @@ export function normalizeOsm(els: OsmEl[]): RefRecord[] {
 async function queryOverpass(bbox: BBox): Promise<OsmEl[]> {
   for (const endpoint of OVERPASS) {
     try {
-      const r = await fetchJson(endpoint, { method: 'POST', body: new URLSearchParams({ data: overpassTileQuery(bbox) }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 15_000_000, 12_000) as { elements?: OsmEl[] };
+      const r = await fetchJson(endpoint, { method: 'POST', body: new URLSearchParams({ data: overpassTileQuery(bbox) }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 15_000_000, 12_000, 0) as { elements?: OsmEl[] };
       if (Array.isArray(r.elements)) return r.elements;
     } catch { /* next instance */ }
   }
@@ -174,7 +177,7 @@ const inflight = new Map<string, Promise<TileResult>>();
 const MAX_MEMORY = 1500;
 const ttlFor = (cls: RefSource['class']) => (cls === 'official_record' || cls === 'discovered' ? 24 : 24 * 7) * 3600_000;
 
-type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Db = StoreDb;
 let dbCacheOk = true; // turned off after the first error (table not created yet)
 
 async function dbGet(db: Db | null, key: string, z: number, x: number, y: number, maxAge: number): Promise<CacheRow | null> {
@@ -198,11 +201,13 @@ async function dbPut(db: Db | null, key: string, z: number, x: number, y: number
 }
 
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
-export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null): Promise<TileResult> {
+export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
   if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
   const key = `${layer.id}/${z}/${x}/${y}`;
-  const maxAge = ttlFor(cls);
+  // A tile is fresh while within its time limit and newer than the publisher's last edit (incremental refresh).
+  const edited = lastEditOf(layer.id);
+  const maxAge = Math.min(ttlFor(cls), edited ? Math.max(0, Date.now() - edited) : Infinity);
   const m = memory.get(key);
   if (m && Date.now() - m.at < maxAge) return m;
   if (inflight.has(key)) return inflight.get(key)!;
@@ -215,7 +220,9 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       else { const r = await queryArcGISRaw(layer.url!, bbox); records = normalizeArcGIS(layer, r.features); truncated = r.truncated; }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
       remember(key, { ...res, at: Date.now() });
-      void dbPut(db, layer.id, z, x, y, res);
+      // Durable copies: the tile (fast re-serving) and the normalized records in PostGIS (spatial queries). Bounded wait.
+      const meta = store ?? metaFor(layer.id);
+      await Promise.race([Promise.all([dbPut(db, layer.id, z, x, y, res), meta ? storeRecords(db, meta, records) : null]), new Promise((r) => setTimeout(r, 4000))]);
       return res;
     } catch (e) {
       const stale = m ?? null;
@@ -225,6 +232,10 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   })();
   inflight.set(key, p);
   try { return await p; } finally { inflight.delete(key); }
+}
+function metaFor(layerId: string): LayerMeta | undefined {
+  const l = LAYER_INDEX.get(layerId);
+  return l && { id: l.id, sourceId: l.source.id, agency: l.source.provider, url: l.url, cls: l.source.class, confidence: l.source.confidence, license: l.source.license };
 }
 function remember(key: string, row: CacheRow) {
   if (memory.size >= MAX_MEMORY) memory.delete(memory.keys().next().value!);
@@ -290,10 +301,13 @@ const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_re
  * local layers, reads each layer's metadata, classifies it, and keeps only layers that actually have records inside
  * the area. Where an official registry source already covers a utility type, copies of it are skipped.
  */
-export async function discoverCell(cell: BBox): Promise<DiscoveredLayer[]> {
+export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
   const key = cell.join(',');
+  const WEEK = 7 * 24 * 3600_000;
   const hit = discoverMemory.get(key);
-  if (hit && Date.now() - hit.at < 7 * 24 * 3600_000) return hit.layers;
+  if (hit && Date.now() - hit.at < WEEK) return hit.layers;
+  const stored = await loadDiscoveredCell(db, key, WEEK);
+  if (stored) { const ls = stored as DiscoveredLayer[]; discoverMemory.set(key, { at: Date.now(), layers: ls }); return ls; }
   const cands = new Map<string, { title: string; owner: string }>();
   await Promise.all(DISCOVERY_TERMS.map(async (q) => {
     try {
@@ -317,19 +331,23 @@ export async function discoverCell(cell: BBox): Promise<DiscoveredLayer[]> {
       const layerUrls = /\/\d+$/.test(u) ? [u] : (svc.layers ?? []).slice(0, 10).map((l) => `${u}/${l.id}`);
       for (const lu of layerUrls) {
         if (curatedUrls.has(lu.toLowerCase())) continue;
-        const li = (/\/\d+$/.test(u) && lu === u ? svc : await fetchJson(`${lu}?f=json`)) as { name?: string; geometryType?: string; type?: string; fields?: { name?: string }[] };
+        const li = (/\/\d+$/.test(u) && lu === u ? svc : await fetchJson(`${lu}?f=json`)) as { name?: string; geometryType?: string; type?: string; fields?: { name?: string }[]; copyrightText?: string; editingInfo?: { lastEditDate?: number; dataLastEditDate?: number }; sourceSpatialReference?: { wkid?: number; latestWkid?: number }; extent?: { spatialReference?: { wkid?: number; latestWkid?: number } } };
         const geometry = li.geometryType === 'esriGeometryPolyline' ? 'line' : li.geometryType === 'esriGeometryPoint' ? 'point' : null;
         if (!geometry) continue;
         const c = classifyLayer(li.name ?? '', meta.title, geometry, (li.fields ?? []).map((f) => String(f.name ?? '')).filter((n) => !/^(objectid|globalid|shape|fid)/i.test(n)).slice(0, 60));
         if (!c || officialCovers(cell, c.layer)) continue;
         const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
         if (!cnt.count) continue;
-        found.push({ id: `d-${createHash('sha1').update(lu.toLowerCase()).digest('hex').slice(0, 12)}`, url: lu, title: li.name ?? meta.title, service: meta.title, owner: meta.owner, ...c, geometry, countInCell: cnt.count });
+        const sr = li.sourceSpatialReference ?? li.extent?.spatialReference; const wk = sr?.latestWkid ?? sr?.wkid;
+        const edit = li.editingInfo?.dataLastEditDate ?? li.editingInfo?.lastEditDate;
+        found.push({ id: `d-${createHash('sha1').update(lu.toLowerCase()).digest('hex').slice(0, 12)}`, url: lu, title: li.name ?? meta.title, service: meta.title, owner: meta.owner, ...c, geometry, countInCell: cnt.count,
+          crs: wk ? `EPSG:${wk}` : undefined, copyright: li.copyrightText?.trim().slice(0, 300) || undefined, lastEdit: edit ? new Date(edit).toISOString() : undefined });
       }
     } catch { /* unreachable or private layer: skipped */ }
   }));
   const layers = [...new Map(found.map((f) => [f.id, f])).values()].sort((a, b) => b.countInCell - a.countInCell).slice(0, 15);
   discoverMemory.set(key, { at: Date.now(), layers });
+  await saveDiscoveredCell(db, key, layers);
   return layers;
 }
 

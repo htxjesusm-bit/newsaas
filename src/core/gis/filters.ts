@@ -47,7 +47,7 @@ export function matchFeature(f: GisFeature, x: MapFilters): boolean {
     if (!x.verification.includes(v)) return false;
   }
   if (x.sources.length && !x.sources.includes(sourceKey(f.source))) return false;
-  if (x.origins?.length && !x.origins.includes(f.reference?.class ?? 'company')) return false;
+  if (x.origins?.length && !x.origins.includes(recordOrigin(f))) return false;
   if (x.crews.length && !x.crews.includes(f.crewId ?? '')) return false;
   if (x.from || x.to) {
     const d = lastActivity(f).slice(0, 10);
@@ -78,4 +78,17 @@ export function filterChoices(features: GisFeature[]) {
     layers.add(f.layer);
   }
   return { sources: [...sources.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ k, n })), crews: [...crews], layers };
+}
+
+/**
+ * Where a record comes from, for filtering and labels: a class of public source, or for company records whether it
+ * is field verified, from as-built drawings, provided by the customer / utility owner, inferred, or other company data.
+ */
+export function recordOrigin(f: GisFeature): string {
+  if (f.reference) return f.reference.class;
+  if (f.confidence === 'field_verified') return 'field_verified';
+  if (f.collectionMethod === 'asbuilt') return 'asbuilt';
+  if (f.collectionMethod === 'owner_record') return 'customer';
+  if (f.evidence?.some((e) => e.kind === 'inferred') && !f.evidence.some((e) => e.kind !== 'inferred')) return 'inferred';
+  return 'company';
 }

@@ -1,6 +1,7 @@
 import { handler, rateLimit, requireActiveSubscription, requireMember, db } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
-import { assertPublicHost, fetchJson, overpassQuery, overpassToGeoJSON, parseBBox, parseLayerUrl, queryArcGIS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
+import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeoJSON, parseBBox, parseSourceUrl, queryArcGIS, queryWFS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
+import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED } from '../_lib/gisRegistry.js';
 import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, validTile, type TileResult } from '../_lib/gisFetch.js';
 
@@ -27,14 +28,32 @@ const CATALOG = {
  * Returns public reference data for the visible map area as GeoJSON for the import review. Nothing is saved
  * here: the user reviews the records and imports them like a file, under their own company and permissions.
  */
-export default handler(['POST'], async (req) => {
+export default handler(['POST', 'GET'], async (req) => {
+  // Scheduled background job (Vercel Cron, daily): source health, publisher edit dates, failure logging.
+  if (req.method === 'GET') {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new HttpError(401, 'Not authorized.');
+    if (req.query?.job !== 'health') throw new HttpError(400, 'Unknown job.');
+    const results = await checkSources(db());
+    return { checked: results.length, down: results.filter((r) => r.status === 'down').map((r) => r.layerId), degraded: results.filter((r) => r.status === 'degraded').map((r) => r.layerId) };
+  }
+
   const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown };
-  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover';
+  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage';
   const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);
   const { data: co } = await db().from('companies').select('billing_exempt').eq('id', m.companyId).maybeSingle();
   if (!co?.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
 
-  if (body.action === 'catalog') { rateLimit(`gis-catalog:${m.userId}`, 120, 3600_000); return CATALOG; }
+  if (body.action === 'catalog') {
+    rateLimit(`gis-catalog:${m.userId}`, 120, 3600_000);
+    await loadHealth(db());
+    return { ...CATALOG, health: sourceHealthList() };
+  }
+  if (body.action === 'coverage') {
+    rateLimit(`gis-coverage:${m.userId}`, 300, 3600_000);
+    const b = parseBBox(body.bbox, 'arcgis');
+    return { stored: await coverage(db(), b) };
+  }
   if (body.action === 'tile') {
     rateLimit(`gis-tile:${m.userId}`, 4000, 3600_000);
     const [z, x, y] = validTile(body.z, body.x, body.y);
@@ -47,7 +66,9 @@ export default handler(['POST'], async (req) => {
       ...(z === 16 ? disc.map(async (d) => {
         try {
           const v = await checkDiscovered(d);
-          results[v.id] = await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache);
+          const host = new URL(v.url).hostname;
+          results[v.id] = await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache,
+            { id: v.id, sourceId: `disc:${v.id}`, agency: v.owner ? `${v.owner} (${host})` : host, url: v.url, cls: 'discovered', confidence: 'unknown' });
         } catch (e) { results[String((d as { id?: string })?.id ?? 'discovered')] = { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: e instanceof HttpError ? e.message : 'Layer rejected.' }; }
       }) : []),
     ]);
@@ -58,7 +79,7 @@ export default handler(['POST'], async (req) => {
     const at = body.at;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
     const cell = cellOf(at[0], at[1]);
-    return { cell, layers: await discoverCell(cell) };
+    return { cell, layers: await discoverCell(cell, db()) };
   }
 
   rateLimit(`gis-public:${m.userId}`, 30, 3600_000);
@@ -96,9 +117,18 @@ export default handler(['POST'], async (req) => {
     };
   }
 
-  // Public ArcGIS REST layer chosen by the user.
-  const layer = parseLayerUrl(body.url);
-  await assertPublicHost(layer.hostname);
+  // Public data URL chosen by the user: an ArcGIS REST layer, a WFS feature type, or a GeoJSON file.
+  const src = parseSourceUrl(body.url);
+  await assertPublicHost(src.url.hostname);
+  if (src.kind !== 'arcgis') {
+    const r = src.kind === 'wfs' ? await queryWFS(src.url, src.typeName!, bbox) : geojsonInBox(await fetchJson(src.url.toString()), bbox);
+    return {
+      name: src.kind === 'wfs' ? src.typeName : decodeURIComponent(src.url.pathname.split('/').pop() ?? 'GeoJSON'), features: r.features, truncated: r.truncated, url: src.url.toString(),
+      attribution: `${src.url.hostname} (publisher did not state a credit line)`, license: 'As published by the data owner; check their terms of use',
+      note: `Published by ${src.url.hostname} as ${src.kind === 'wfs' ? 'an OGC WFS service' : 'a GeoJSON file'} (accessed ${accessed})${r.swapped ? '; latitude/longitude order was corrected' : ''}. Treat as a reference record until verified.`,
+    };
+  }
+  const layer = src.url;
   const info = await fetchJson(`${layer}?f=json`) as { name?: string; type?: string; geometryType?: string; copyrightText?: string; error?: { code?: number; message?: string } };
   if (info.error) throw new HttpError(400, info.error.code === 499 || info.error.code === 498 ? 'This layer needs a login; only public layers can be used.' : `The layer could not be read: ${info.error.message ?? 'error'}.`);
   if (info.type && !/Feature Layer|Table/i.test(info.type)) throw new HttpError(400, `This is a ${info.type}, not a feature layer. Use the address of a layer that holds features.`);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { copyForCompany, originOfDiscovered, tileBBox, tilesFor, toFeature, type CatalogSource, type RefRecord } from './reference';
+import { copyForCompany, foldDuplicates, originOfDiscovered, tileBBox, tilesFor, toFeature, type CatalogSource, type RefRecord } from './reference';
 import { originOf } from './reference';
-import { matchFeature, EMPTY_FILTERS } from './filters';
+import { matchFeature, recordOrigin, EMPTY_FILTERS } from './filters';
 
 const src: CatalogSource = {
   id: 'coh-water', provider: 'City of Houston, Houston Public Works', name: 'Houston Water distribution system', homepage: 'https://example.invalid', class: 'official_record', confidence: 'recorded',
@@ -37,5 +37,30 @@ describe('public reference data in the browser', () => {
     expect(c.details['Public source']).toContain('City of Houston');
     expect(c.evidence?.[0].method).toMatch(/not verified/);
     expect(c.confidence).not.toBe('field_verified');
+  });
+});
+
+describe('duplicates and record origin', () => {
+  const pt = (id: string, cls: 'official_record' | 'community', at: [number, number], layer: 'water' | 'sewer' = 'water') =>
+    toFeature({ id, layer, noun: 'Hydrant', name: id, g: { t: 'p', c: [at[1], at[0]] }, a: {} }, { ...originOf(src, 'x'), class: cls }, '2026-12-13T00:00:00Z');
+  it('folds an OpenStreetMap point into the same kind of official record a few meters away, never anything else', () => {
+    const r = foldDuplicates([
+      pt('city', 'official_record', [29.76, -95.37]),
+      pt('osm-same', 'community', [29.76002, -95.37001]),      // ~2.4 m: folded
+      pt('osm-far', 'community', [29.7602, -95.37]),           // ~22 m: kept
+      pt('osm-other-kind', 'community', [29.76001, -95.37], 'sewer'), // different layer: kept
+    ]);
+    expect(r.folded).toBe(1);
+    expect(r.kept.map((f) => f.name)).toEqual(['city', 'osm-far', 'osm-other-kind']);
+  });
+  it('tells company record origins apart and never treats inferred as confirmed', () => {
+    const base = toFeature(rec, originOf(src, 'coh-water-main'), '2026-12-13T00:00:00Z');
+    const { reference: _r, ...own } = base;
+    expect(recordOrigin(base)).toBe('official_record');
+    expect(recordOrigin({ ...own, confidence: 'field_verified' })).toBe('field_verified');
+    expect(recordOrigin({ ...own, collectionMethod: 'asbuilt' })).toBe('asbuilt');
+    expect(recordOrigin({ ...own, collectionMethod: 'owner_record' })).toBe('customer');
+    expect(recordOrigin({ ...own, collectionMethod: 'design', evidence: [{ id: 'e', kind: 'inferred', at: '', by: 'x', method: 'AI suggestion' }] })).toBe('inferred');
+    expect(recordOrigin({ ...own, collectionMethod: 'drawn' })).toBe('company');
   });
 });

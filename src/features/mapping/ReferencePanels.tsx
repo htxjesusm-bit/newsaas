@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
@@ -11,8 +13,8 @@ const CLASS_TONE = { official_record: 'success', regional_dataset: 'warning', co
 const STATUS_NAME = { restricted: 'Restricted', not_physical: 'Not a physical route', not_utility: 'Not utility data', download_only: 'Bulk download only', requires_agreement: 'Owner agreement needed' } as const;
 
 /** Layers panel section: automatic public data on or off, and what each source is doing in this view. */
-export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, status, discovering, hidden, toggleHidden, zoom }: {
-  enabled: boolean; setEnabled: (v: boolean) => void; catalog: Catalog | null; catalogError: string; status: RefLayerStatus[]; discovering: boolean;
+export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, status, discovering, hidden, toggleHidden, zoom, folded = 0 }: {
+  enabled: boolean; setEnabled: (v: boolean) => void; catalog: Catalog | null; catalogError: string; status: RefLayerStatus[]; discovering: boolean; folded?: number;
   hidden: Set<string>; toggleHidden: (id: string) => void; zoom: number;
 }) {
   const bySource = new Map<string, RefLayerStatus[]>();
@@ -49,6 +51,7 @@ export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, 
         );
       })}
       {enabled && discovering && <p className="gsub"><Loader2 size={12} className="spin" /> Searching public GIS catalogs for this area…</p>}
+      {enabled && folded > 0 && <p className="gsub">{folded} OpenStreetMap point{folded === 1 ? '' : 's'} within 4 m of the same kind of official city record {folded === 1 ? 'is' : 'are'} shown once, as the official record.</p>}
     </section>
   );
 }
@@ -98,7 +101,24 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }:
 }
 
 /** Data sources panel: every connected public source, and researched sources that cannot be connected, with why. */
-export function SourceCatalog({ catalog, catalogError }: { catalog: Catalog | null; catalogError: string }) {
+const HEALTH_TONE = { ok: 'success', degraded: 'warning', down: 'danger', unknown: 'neutral' } as const;
+const HEALTH_TEXT = { ok: 'Answering', degraded: 'Partly answering', down: 'Not answering', unknown: 'Not checked yet' } as const;
+
+export function SourceCatalog({ catalog, catalogError, companyId, viewBounds }: { catalog: Catalog | null; catalogError: string; companyId?: string; viewBounds?: () => [number, number, number, number] | null }) {
+  const [cov, setCov] = useState<{ busy?: boolean; text?: string; rows?: { layer_id: string; category: string; records: number; last_retrieved: string }[] }>({});
+  const checkCoverage = async () => {
+    const b = viewBounds?.();
+    if (!b || !companyId) return;
+    const span = Math.max(b[2] - b[0], b[3] - b[1]);
+    const c = span > 0.5 ? [((b[0] + b[2]) / 2) - 0.25, ((b[1] + b[3]) / 2) - 0.25, ((b[0] + b[2]) / 2) + 0.25, ((b[1] + b[3]) / 2) + 0.25] : b;
+    setCov({ busy: true });
+    try {
+      const r = await api<{ stored: { layer_id: string; category: string; records: number; last_retrieved: string }[] | null }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'coverage', bbox: c } });
+      setCov(r.stored === null ? { text: 'The shared database store is not set up yet, so records are kept in server memory only. Run the migration 20261213000006_public_gis_store.sql in Supabase.' } : { rows: r.stored, text: r.stored.length ? undefined : 'No public records stored for this area yet. They are stored as soon as someone views the area at street level.' });
+    } catch (e) { setCov({ text: (e as Error).message }); }
+  };
+  const health = new Map((catalog?.health ?? []).map((h) => [h.layerId, h]));
+  const titles = new Map((catalog?.sources ?? []).flatMap((s) => s.layers.map((l) => [l.id, `${s.name}: ${l.title}`] as const)));
   if (catalogError) return <p className="gwarn">Public source list unavailable: {catalogError}</p>;
   if (!catalog) return <p className="gsub"><Loader2 size={13} className="spin" /> Loading public source list…</p>;
   return (
@@ -110,7 +130,9 @@ export function SourceCatalog({ catalog, catalogError }: { catalog: Catalog | nu
           <summary><b>{s.name}</b> <Badge tone={CLASS_TONE[s.class]}>{SOURCE_CLASS[s.class].label}</Badge><br /><span className="gsub">{s.provider} · {s.coverageLabel}</span></summary>
           <dl className="gfacts">
             <div><dt>Contains</dt><dd>{s.contents}</dd></div>
-            <div><dt>Layers</dt><dd>{s.layers.map((l) => `${l.title} (from zoom ${l.minZoom})`).join('; ')}</dd></div>
+            <div><dt>Layers</dt><dd><ul className="gplain">{s.layers.map((l) => { const h = health.get(l.id); return (
+              <li key={l.id}>{l.title} (from zoom {l.minZoom}) <Badge tone={HEALTH_TONE[h?.status ?? 'unknown']}>{HEALTH_TEXT[h?.status ?? 'unknown']}</Badge>
+                {h && <span className="gsub">{h.recordCount !== undefined ? ` · ${h.recordCount.toLocaleString()} records published` : ''}{h.lastEdit ? ` · publisher last edited ${h.lastEdit.slice(0, 10)}` : ''}{h.crs ? ` · stored in ${h.crs}` : ''}{h.lastChecked ? ` · checked ${new Date(h.lastChecked).toLocaleDateString()}` : ''}{h.status === 'down' && h.lastError ? ` · ${h.lastError}` : ''}</span>}</li>); })}</ul></dd></div>
             <div><dt>Geometry</dt><dd>{s.geometry}</dd></div>
             <div><dt>Updated</dt><dd>{s.updated}</dd></div>
             <div><dt>Accuracy</dt><dd>{s.accuracy}</dd></div>
@@ -123,6 +145,11 @@ export function SourceCatalog({ catalog, catalogError }: { catalog: Catalog | nu
           <a className="glink" href={s.homepage} target="_blank" rel="noreferrer">Publisher page <ExternalLink size={11} /></a>
         </details>
       ))}
+      <h4 className="gh">Stored for the area on screen</h4>
+      <p className="gsub">Public records are kept once for all companies in a spatially indexed store, refreshed when a publisher edits its data (checked daily).</p>
+      <button className="btn btn--secondary btn--sm" disabled={cov.busy || !viewBounds} onClick={() => void checkCoverage()}>{cov.busy ? 'Checking…' : 'Check stored records here'}</button>
+      {cov.text && <p className="gsub">{cov.text}</p>}
+      {cov.rows && cov.rows.length > 0 && <ul className="gplain">{cov.rows.map((r) => <li key={r.layer_id}>{titles.get(r.layer_id) ?? r.layer_id}: {Number(r.records).toLocaleString()} records, last retrieved {new Date(r.last_retrieved).toLocaleDateString()}</li>)}</ul>}
       <h4 className="gh">Researched, not connected ({catalog.unconnected.length})</h4>
       {catalog.unconnected.map((u) => (
         <div key={u.id} className="gcard gsrc">

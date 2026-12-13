@@ -19,7 +19,8 @@ export interface UnconnectedSource {
   id: string; provider: string; name: string; homepage: string;
   status: 'restricted' | 'not_physical' | 'not_utility' | 'download_only' | 'requires_agreement'; contents: string; reason: string;
 }
-export interface Catalog { sources: CatalogSource[]; unconnected: UnconnectedSource[] }
+export interface SourceHealth { layerId: string; status: 'ok' | 'degraded' | 'down' | 'unknown'; lastChecked?: string; lastOk?: string; lastError?: string; lastEdit?: string; recordCount?: number; crs?: string; failures: number }
+export interface Catalog { sources: CatalogSource[]; unconnected: UnconnectedSource[]; health?: SourceHealth[] }
 export interface RefRecord {
   id: string; layer: LayerId; noun: string; name: string; label?: string; symbol?: string;
   g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] }; a: Record<string, string>;
@@ -27,6 +28,7 @@ export interface RefRecord {
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 export interface DiscoveredLayer {
   id: string; url: string; title: string; service: string; owner: string; layer: LayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
+  crs?: string; copyright?: string; lastEdit?: string;
 }
 
 export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> = {
@@ -73,7 +75,8 @@ export function originOfDiscovered(d: DiscoveredLayer): RefOrigin {
   return {
     sourceId: `disc:${d.id}`, layerId: d.id, sourceName: `${d.service || d.title} (${d.title})`, provider: d.owner ? `${d.owner} on ${host}` : host, class: 'discovered', confidence: 'unknown',
     license: 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.', limitations: 'Found automatically; the publisher, completeness and currency have not been reviewed.',
-    updated: 'Unknown', homepage: d.url, owner: d.owner, attribution: d.owner ? `${d.owner} (${host})` : host,
+    updated: d.lastEdit ? `Publisher’s last edit ${d.lastEdit.slice(0, 10)}` : 'Not stated by the publisher', homepage: d.url, owner: d.owner,
+    attribution: d.copyright || (d.owner ? `${d.owner} (${host})` : host),
   };
 }
 
@@ -98,4 +101,32 @@ export function copyForCompany(f: GisFeature, projectId: string | undefined, by:
     evidence: [{ id: `ev-${Date.now().toString(36)}`, kind: 'documented', at: new Date().toISOString(), by, method: `Copied from ${ref.provider} (${ref.sourceName}), retrieved ${ref.retrievedAt.slice(0, 10)}; not verified` }],
     createdAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Folds community (OpenStreetMap) points into an official record of the same layer within `meters` (the same hydrant
+ * or manhole mapped twice). Lines are never merged: two parallel mains a few feet apart are both real. Returns the kept
+ * features and how many were folded.
+ */
+export function foldDuplicates(fs: GisFeature[], meters = 4): { kept: GisFeature[]; folded: number } {
+  const cell = (lat: number, lng: number) => `${Math.round(lat * 4000)}:${Math.round(lng * 4000)}`; // ~28 m cells
+  const official = new Map<string, { at: [number, number]; layer: string }[]>();
+  for (const f of fs) {
+    if (f.reference?.class !== 'official_record' || f.geometry.kind !== 'point') continue;
+    const [la, ln] = f.geometry.at; const k = cell(la, ln);
+    official.set(k, [...(official.get(k) ?? []), { at: f.geometry.at, layer: f.layer }]);
+  }
+  if (!official.size) return { kept: fs, folded: 0 };
+  let folded = 0;
+  const kept = fs.filter((f) => {
+    if (f.reference?.class !== 'community' || f.geometry.kind !== 'point') return true;
+    const [la, ln] = f.geometry.at; const ci = Math.round(la * 4000), cj = Math.round(ln * 4000);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of official.get(`${ci + i}:${cj + j}`) ?? []) {
+      if (o.layer !== f.layer) continue;
+      const dy = (o.at[0] - la) * 111_320, dx = (o.at[1] - ln) * 111_320 * Math.cos((la * Math.PI) / 180);
+      if (Math.hypot(dx, dy) <= meters) { folded++; return false; }
+    }
+    return true;
+  });
+  return { kept, folded };
 }

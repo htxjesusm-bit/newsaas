@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { postgis } from '@electric-sql/pglite-postgis';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { collectionRoles } from '../../src/core/data/permissions';
 
@@ -33,7 +34,7 @@ const count = async (tx: Transaction, company: string, collection?: string) =>
   Number(((await tx.query<{ n: number }>(`select count(*)::int as n from company_records where company_id = $1 ${collection ? 'and collection = $2' : ''}`, collection ? [company, collection] : [company])).rows[0]).n);
 
 beforeAll(async () => {
-  db = new PGlite();
+  db = new PGlite({ extensions: { postgis } });
   await db.exec(readFileSync(join(__dirname, 'stubs.sql'), 'utf8'));
   for (const m of migrations) await db.exec(m);
   for (const [k, id] of Object.entries(U)) {
@@ -228,5 +229,47 @@ describe('storage', () => {
     const b = (await db.query<{ public: boolean; file_size_limit: number }>(`select public, file_size_limit from storage.buckets where id = 'company-files'`)).rows[0];
     expect(b.public).toBe(false);
     expect(Number(b.file_size_limit)).toBe(26214400);
+  });
+});
+
+describe('public infrastructure store (PostGIS)', () => {
+  const row = (id: string, geojson: object, extra: object = {}) => ({ layer_id: 'coh-water-main', source_record_id: id, source_id: 'coh-water', category: 'water', noun: 'Water main', name: `Main ${id}`,
+    agency: 'City of Houston', source_class: 'official_record', confidence: 'recorded', attributes: { Diameter: '8 in' }, source_updated: '2025-02-06', geojson: JSON.stringify(geojson), ...extra });
+  const upsert = (tx: Transaction, rows: object[]) => tx.query<{ n: number }>('select public_gis_upsert_features($1::jsonb) as n', [JSON.stringify(rows)]);
+
+  it('stores valid geometry, skips invalid or out-of-range geometry, and refreshes on repeat', async () => {
+    const n = await as(null, (tx) => upsert(tx, [
+      row('1', { type: 'LineString', coordinates: [[-95.37, 29.76], [-95.369, 29.761]] }),
+      row('2', { type: 'Point', coordinates: [-95.368, 29.7605] }),
+      row('bad', { type: 'Point', coordinates: [500, 29.76] }),
+      row('empty', { type: 'LineString', coordinates: [] }),
+    ]));
+    expect(n.rows[0].n).toBe(2);
+    await as(null, (tx) => upsert(tx, [row('1', { type: 'LineString', coordinates: [[-95.37, 29.76], [-95.368, 29.762]] }, { name: 'Main 1 renamed' })]));
+    const r = await as(null, (tx) => tx.query<{ name: string; n: number }>(`select name, (select count(*)::int from public_gis_features) n from public_gis_features where source_record_id = '1'`));
+    expect(r.rows[0]).toEqual({ name: 'Main 1 renamed', n: 2 });
+  });
+
+  it('answers box and distance queries with the spatial index, and reports coverage', async () => {
+    const box = await as(null, (tx) => tx.query<{ source_record_id: string; geojson: string }>('select * from public_gis_features_in_bbox(-95.3705, 29.7595, -95.3695, 29.7605)'));
+    expect(box.rows.map((r) => r.source_record_id)).toEqual(['1']);
+    expect(JSON.parse(box.rows[0].geojson).type).toBe('LineString');
+    const far = await as(null, (tx) => tx.query('select * from public_gis_features_in_bbox(-96, 30, -95.9, 30.1)'));
+    expect(far.rows).toHaveLength(0);
+    const near = await as(null, (tx) => tx.query<{ source_record_id: string; distance_m: number }>('select * from public_gis_features_near(29.7605, -95.3681, 50)'));
+    expect(near.rows[0].source_record_id).toBe('2');
+    expect(near.rows[0].distance_m).toBeGreaterThan(5);
+    expect(near.rows[0].distance_m).toBeLessThan(15);
+    const cov = await as(null, (tx) => tx.query<{ layer_id: string; records: number }>('select layer_id, records::int from public_gis_coverage(-96, 29, -95, 30)'));
+    expect(cov.rows).toEqual([{ layer_id: 'coh-water-main', records: 2 }]);
+    const plan = await as(null, async (tx) => { await tx.exec('set local enable_seqscan = off; set local search_path = public, extensions'); return tx.query('explain select 1 from public_gis_features where geom && ST_MakeEnvelope(-95.4, 29.7, -95.3, 29.8, 4326)'); });
+    expect(JSON.stringify(plan.rows)).toMatch(/public_gis_features_geom/);
+  });
+
+  it('is invisible to signed-in users and visitors, shared or not', async () => {
+    await fails(as(U.a, (tx) => tx.query('select * from public_gis_features')), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('select * from public_gis_features_in_bbox(-96, 29, -95, 30)')), /permission denied/);
+    await fails(as(U.a, (tx) => upsert(tx, [row('x', { type: 'Point', coordinates: [-95, 29] })])), /permission denied/);
+    await fails(as(U.a, (tx) => tx.query('select * from public_gis_sources')), /permission denied/);
   });
 });
