@@ -109,6 +109,21 @@ describe('roles', () => {
     await fails(as(U.crew, (tx) => put(tx, A, 'gis.imports', 'i1', { id: 'i1', companyId: A, status: 'complete' })), /row-level security/);
     await as(U.a, (tx) => put(tx, A, 'gis.imports', 'i1', { id: 'i1', companyId: A, status: 'complete' }));
   });
+  it('crew remove only their own unapproved field records; managers remove any; other companies and viewers none', async () => {
+    const del = (u: string, id: string) => as(u, (tx) => tx.query(`delete from company_records where company_id = $1 and collection = 'gis.captures' and id = $2`, [A, id]));
+    await as(U.crew, (tx) => put(tx, A, 'gis.captures', 'd1', { id: 'd1', companyId: A, type: 'note', review: 'pending', byUserId: U.crew }));
+    await as(U.a, (tx) => put(tx, A, 'gis.captures', 'd2', { id: 'd2', companyId: A, type: 'note', review: 'pending', byUserId: U.a }));
+    await as(U.crew, (tx) => put(tx, A, 'gis.captures', 'd3', { id: 'd3', companyId: A, type: 'depth', review: 'pending', byUserId: U.crew }));
+    await as(U.a, (tx) => put(tx, A, 'gis.captures', 'd3', { id: 'd3', companyId: A, type: 'depth', review: 'approved', byUserId: U.crew }));
+    expect((await del(U.b, 'd1')).affectedRows).toBe(0); // another company: invisible
+    expect((await del(U.viewer, 'd1')).affectedRows).toBe(0); // viewers cannot delete
+    await fails(del(U.crew, 'd2'), /only remove field records you captured/);
+    await fails(del(U.crew, 'd3'), /only be removed by a manager/);
+    expect((await del(U.crew, 'd1')).affectedRows).toBe(1);
+    expect((await del(U.a, 'd2')).affectedRows).toBe(1);
+    expect((await del(U.a, 'd3')).affectedRows).toBe(1);
+    expect(await as(U.a, (tx) => tx.query(`select id from company_records where collection = 'gis.captures' and id in ('d1','d2','d3')`)).then((r) => r.rows.length)).toBe(0);
+  });
   it('voice notes can be uploaded as audio', async () => {
     const r = await as(null, (tx) => tx.query<{ ok: boolean }>(`select 'audio/mp4' = any (allowed_mime_types) as ok from storage.buckets where id = 'company-files'`));
     expect(r.rows[0]?.ok).toBe(true);

@@ -17,7 +17,8 @@ import { MapCanvas, type ColorMode, type MapHandle, type Pick } from './MapCanva
 import { MapSearch, type SearchHit } from './MapSearch';
 import { AssetPanel } from './AssetPanel';
 import { ToolsPanel, isClosed, type DrawResult, type Tool } from './ToolsPanel';
-import { CapturePanel, captureLabel, type CaptureDraft } from './CapturePanel';
+import { CapturePanel, RemoveCapture, captureLabel, type CaptureDraft } from './CapturePanel';
+import { removeStoredFile } from '@/core/files/storage';
 import { ReviewPanel } from './ReviewPanel';
 import { ImportPanel, type IncomingData } from './ImportPanel';
 import { SourcesPanel } from './SourcesPanel';
@@ -29,6 +30,9 @@ import { AnalysisPanel, ExportSection, OverlaysSection } from './GisPanels';
 import type { MapOverlay } from '@/core/gis/overlays';
 import type { Geometry } from '@/core/gis/types';
 import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, LimitsPanel, ViewsPanel } from './Panels';
+
+/** Downtown Houston at street level: City of Houston water, wastewater and storm records are published here. */
+const DEFAULT_VIEW: { c: LatLng; z: number } = { c: [29.7589, -95.3677], z: 16.2 };
 
 type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'ai' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
@@ -54,7 +58,7 @@ function useStored<T>(key: string, init: T): [T, (v: T) => void] {
 }
 
 export function MappingPage() {
-  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture, recordImport, removeImport, sync } = useSession();
+  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture, deleteCapture, recordImport, removeImport, sync } = useSession();
   const [params, setParams] = useSearchParams();
   const map = useRef<MapHandle>(null);
   const projectId = params.get('project') ?? 'all';
@@ -117,7 +121,7 @@ export function MappingPage() {
   const coverageNote = useMemo(() => {
     if (!refPrefs.auto || !view || !ref.catalog) return null;
     const local = ref.status.filter((st) => st.state !== 'outside' && st.state !== 'off' && (st.discovered || ref.catalog!.sources.find((src) => src.id === st.sourceId)?.class === 'official_record'));
-    if (view.zoom < 13) return null;
+    if (view.zoom < 13) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Zoom in to street level to load local utility lines.' };
     if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for local utility records here…' : 'No street-level utility records are published for this area. Showing regional pipelines, transmission lines and OpenStreetMap only.' };
     if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: 'Local utility records are available here. Zoom in to street level to load them.' };
     return null;
@@ -161,14 +165,33 @@ export function MappingPage() {
   const selectedConflict = sel?.kind === 'conflict' ? conflictsAll.find((c) => c.id === sel.id) : undefined;
   const pendingReview = data.gis.captures.filter((c) => (c.review ?? 'pending') === 'pending').length;
 
+  // Where the map opens: traced assets or the chosen project; otherwise where this user last looked; otherwise the
+  // company's records; otherwise street level in downtown Houston, where published city utility records load at once.
+  const lastViewKey = `gis.lastView.${company.id}`;
+  const placed = useRef<string | null>(null);
   useEffect(() => {
     const pts = (traced.length ? traced : scoped).flatMap((f) => geometryPoints(f.geometry));
     const proj = data.projects.find((p) => p.id === projectId);
-    const t = setTimeout(() => { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 15); }, 120);
+    const key = `${company.id}|${projectId}|${highlightParam}`;
+    const t = setTimeout(() => {
+      if (traced.length || projectId !== 'all') { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 16); placed.current = key; return; }
+      if (placed.current === key) return; // the user is already looking somewhere: never pull the map away
+      let last: { c: LatLng; z: number } | null = null;
+      try { last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null'); } catch { /* none */ }
+      if (last && Array.isArray(last.c) && Number.isFinite(last.z)) { map.current?.setView(last.c, last.z); placed.current = key; }
+      else if (pts.length) { map.current?.fit(pts); placed.current = key; }
+      else map.current?.setView(DEFAULT_VIEW.c, DEFAULT_VIEW.z); // not marked placed: company records loading later still take over
+    }, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, company.id, highlightParam, scoped.length > 0]);
   useEffect(() => { setCapDraft((d) => ({ ...d, projectId: projectId === 'all' ? undefined : projectId })); }, [projectId]);
+  // Remember where the user looks (per company), so the map reopens there with its records.
+  useEffect(() => {
+    if (!view) return;
+    const t = setTimeout(() => { try { localStorage.setItem(lastViewKey, JSON.stringify({ c: [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2], z: Math.round(view.zoom * 10) / 10 })); } catch { /* blocked */ } }, 600);
+    return () => clearTimeout(t);
+  }, [view, lastViewKey]);
   useEffect(() => { setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(null); if (tool.mode !== 'none') setTool({ mode: 'none' }); else if (picking) setPicking(false); } };
@@ -274,6 +297,18 @@ export function MappingPage() {
   };
   const reject = (c: FieldCapture, note: string) => { updateCapture(c.id, { review: 'rejected', reviewedBy: user.name, reviewedAt: new Date().toISOString(), reviewNote: note.trim() }); say('Field record rejected. The map was not changed.'); };
 
+  const me = { id: user.id, isManager };
+  const removeCapture = async (c: FieldCapture) => {
+    deleteCapture(c.id);
+    if (sel?.kind === 'capture' && sel.id === c.id) setSel(undefined);
+    // Attachments belong to this record only; storage lets managers delete them.
+    const refs = [c.photoUrl, c.videoUrl, c.audioUrl].filter((x): x is string => !!x);
+    if (refs.length && isManager) {
+      const done = await Promise.all(refs.map(removeStoredFile));
+      const failed = done.filter((x) => !x).length;
+      say(failed ? `Field record removed. ${failed} attachment${failed === 1 ? '' : 's'} could not be deleted from storage.` : 'Field record and its attachments removed.');
+    } else say('Field record removed.');
+  };
   const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.fit(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
 
   const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
@@ -328,14 +363,14 @@ export function MappingPage() {
                 : selected
                 ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
                     onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} onReshape={startReshape} />
-                : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} />
+                : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={conflicts} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
               {panel === 'analyze' && <AnalysisPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} selected={selected} shown={drawn} loaded={ref.features.length ? [...scoped, ...ref.features] : scoped}
                 onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...ref.features].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'tools' && <ToolsPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} canDraw={canEdit} projects={activeProjects} defaultProject={projectId === 'all' ? undefined : projectId} onSave={saveDrawn} />}
               {panel === 'capture' && <CapturePanel projects={activeProjects} features={all} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} canReview={isManager}
-                setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} />}
+                setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} me={me} onRemove={(c) => void removeCapture(c)} />}
               {panel === 'review' && <ReviewPanel captures={captures} features={all} canReview={isManager} reviewer={user.name} onApprove={approve} onReject={reject} onFocus={focusCapture} />}
               {panel === 'import' && <ImportPanel projects={activeProjects} existing={all} canImport={canEdit} userName={user.name} defaultProject={projectId === 'all' ? undefined : projectId}
                 incoming={incoming} onIncomingUsed={() => setIncoming(null)} onOpenSources={() => open('sources')}
@@ -363,6 +398,7 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading public records for this area…</span>}
             {coverageNote && <button className={`gisx__chip${coverageNote.tone === 'warn' ? ' is-amber' : ' is-blue'}`} onClick={() => open('layers')} role="status">{coverageNote.text}</button>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Public reference records in view: read-only, not verified">{refShown.length.toLocaleString()} public record{refShown.length === 1 ? '' : 's'} in view</button>}
             {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
@@ -428,7 +464,7 @@ export function MappingPage() {
   );
 }
 
-function CaptureDetail({ c, features, onOpenReview, onSelect }: { c: FieldCapture; features: GisFeature[]; onOpenReview: () => void; onSelect: (id: string) => void }) {
+function CaptureDetail({ c, features, onOpenReview, onSelect, me, onRemove }: { c: FieldCapture; features: GisFeature[]; onOpenReview: () => void; onSelect: (id: string) => void; me: { id: string; isManager: boolean }; onRemove: (c: FieldCapture) => void }) {
   const f = features.find((x) => x.id === c.featureId);
   return (
     <div className="gstack">
@@ -441,6 +477,7 @@ function CaptureDetail({ c, features, onOpenReview, onSelect }: { c: FieldCaptur
         {typeof c.depthM === 'number' && <div><dt>Depth</dt><dd>{(c.depthM * 3.2808).toFixed(2)} ft ({c.depthMethod ?? 'method not stated'})</dd></div>}
       </dl>
       {(c.review ?? 'pending') === 'pending' && <button className="btn btn--secondary btn--sm" onClick={onOpenReview}>Open review queue</button>}
+      <RemoveCapture c={c} me={me} onRemove={onRemove} />
     </div>
   );
 }

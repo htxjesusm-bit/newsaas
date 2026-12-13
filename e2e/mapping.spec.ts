@@ -196,3 +196,44 @@ test('map: right-click menu and coordinate search', async ({ page }) => {
   await expect(page.locator('.gsearch__list')).toContainText('29.760000, -95.370000');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/map-empty.png` });
 });
+
+test('a saved field record can be removed after confirming which one, and the map opens with public records automatically', async ({ page }) => {
+  test.setTimeout(90_000);
+  const tiles: string[] = [];
+  await page.route('**/api/gis/public', (r) => {
+    const b = r.request().postDataJSON();
+    if (b.action === 'catalog') return r.fulfill({ json: { sources: [{ id: 'tc', provider: 'Test City (fictional)', name: 'Test City water (fictional)', homepage: 'https://example.invalid', class: 'official_record', confidence: 'recorded', contents: 'Water mains', coverageLabel: 'Test City', geometry: 'Lines', license: 'Test', attribution: 'Test', updated: '2025', crs: 'WGS 84', accuracy: 'Not stated', limitations: 'Reference only.', access: 'Public', layers: [{ id: 'tc-main', title: 'Water mains', layer: 'water', noun: 'Water main', geometry: 'line', adapter: 'arcgis', url: 'https://example.invalid/0', tileZoom: 16, minZoom: 15.5, coverage: [-96, 29, -95, 30] }] }], unconnected: [] } });
+    if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: [] } });
+    if (b.action === 'tile') { tiles.push(`${b.z}/${b.x}/${b.y}`); return r.fulfill({ json: { z: b.z, x: b.x, y: b.y, results: { 'tc-main': { truncated: false, fetchedAt: '2026-12-13T10:00:00Z', records: [] } } } }); }
+    return r.fulfill({ status: 400, json: {} });
+  });
+  await page.goto('/');
+  await openMap(page);
+  // With no records and no saved view, the map opens at street level in downtown Houston and requests records itself.
+  await expect.poll(() => tiles.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const z = await page.evaluate(() => (window as unknown as { __ractifyMap: { getZoom: () => number; getCenter: () => { lat: number; lng: number } } }).__ractifyMap.getZoom());
+  expect(z).toBeGreaterThan(15.5);
+
+  await rail(page, 'Capture').click();
+  await panel(page).getByLabel('What are you recording?').selectOption('note');
+  await panel(page).getByLabel('Observation *').fill('Test observation A (fictional)');
+  await panel(page).getByRole('button', { name: 'Save field record' }).click();
+  await panel(page).getByLabel('What are you recording?').selectOption('note');
+  await panel(page).getByLabel('Observation *').fill('Test observation B (fictional)');
+  await panel(page).getByRole('button', { name: 'Save field record' }).click();
+  await expect(rail(page, 'Review').locator('.gisx__badge')).toHaveText('2');
+
+  const recent = panel(page).locator('li', { hasText: 'Test observation A (fictional)' });
+  await recent.getByRole('button', { name: /^Remove Written observation/ }).click();
+  const dialog = panel(page).getByRole('alertdialog', { name: 'Confirm removal' });
+  await expect(dialog).toContainText('Remove this field record?');
+  await expect(dialog).toContainText('Test observation A (fictional)');
+  await dialog.getByRole('button', { name: 'Keep' }).click(); // nothing removed by accident
+  await expect(panel(page).getByText('Test observation A (fictional)')).toBeVisible();
+  await recent.getByRole('button', { name: /^Remove Written observation/ }).click();
+  await dialog.getByRole('button', { name: 'Remove field record' }).click();
+  await expect(page.locator('.gisx__toast')).toHaveText('Field record removed.');
+  await expect(panel(page).getByText('Test observation A (fictional)')).toHaveCount(0);
+  await expect(panel(page).getByText('Test observation B (fictional)')).toBeVisible(); // only the chosen one
+  await expect(rail(page, 'Review').locator('.gisx__badge')).toHaveText('1');
+});

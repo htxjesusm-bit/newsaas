@@ -224,7 +224,8 @@ export function Legend({ on, level, colorMode, conflicts, counts = {}, publicSou
       <button className="glegend__t" onClick={() => setOpen(!open)} aria-expanded={open}>Legend {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
       {open && (
         <div className="glegend__b">
-          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className={`glegend__r${counts[l.id] ? '' : ' is-empty'}`}><Swatch l={l} /> {l.label}{counts[l.id] ? <em> · {counts[l.id].toLocaleString()}</em> : <em> · no data</em>}</div>)}
+          {colorMode === 'layer' && shown.filter((l) => counts[l.id]).map((l) => <div key={l.id} className="glegend__r"><Swatch l={l} /> {l.label}<em> · {counts[l.id].toLocaleString()}</em></div>)}
+          {colorMode === 'layer' && shown.some((l) => !counts[l.id]) && <p className="gsub">{shown.filter((l) => !counts[l.id]).length} layer{shown.filter((l) => !counts[l.id]).length === 1 ? '' : 's'} on with no records here.</p>}
           {colorMode === 'status' && <>{CONSTRUCTION_ORDER.map((s) => <div key={s} className="glegend__r"><i className="gsw gsw--line" style={{ background: CONSTRUCTION[s].color }} /> {CONSTRUCTION[s].label}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> Not set / third-party</div></>}
           {colorMode === 'quality' && <>{QUALITY_ORDER.map((q) => <div key={q} className="glegend__r"><i className="gsw gsw--line" style={{ background: QUALITY[q].color }} /> {q}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> No quality level</div></>}
           {shown.length === 0 && colorMode === 'layer' && <p className="gsub">No layers shown.</p>}

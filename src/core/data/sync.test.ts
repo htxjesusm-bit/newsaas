@@ -33,6 +33,15 @@ describe('collections', () => {
     expect(d.upserts.map((r) => `${r.collection}:${r.id}`)).toEqual([`projects:${p.id}`]);
     expect(d.deletes).toEqual([{ collection: 'projects', id: demo.projects[1].id }]);
   });
+  it('a removed field record is sent as a delete of that record only', () => {
+    const cap = (id: string) => ({ id, companyId: 'c1', type: 'note' as const, at: '2026-12-13T10:00:00Z', by: 'Test', note: id });
+    const [a, b] = [cap('cap-a'), cap('cap-b')];
+    const prev = { ...demo, gis: { ...demo.gis, captures: [a, b] } };
+    const next = { ...prev, gis: { ...prev.gis, captures: [b] } };
+    const d = diff(prev, next);
+    expect(d.deletes).toEqual([{ collection: 'gis.captures', id: 'cap-a' }]);
+    expect(d.upserts).toEqual([]);
+  });
   it('diff handles nested and map collections', () => {
     const next = { ...demo, finance: { ...demo.finance, retainagePct: { ...demo.finance.retainagePct, p1: 7.5 } } };
     expect(diff(demo, next).upserts).toEqual([{ collection: 'finance.retainagePct', id: 'p1', data: 7.5 }]);

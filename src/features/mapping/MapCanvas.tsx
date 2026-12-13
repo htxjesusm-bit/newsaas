@@ -4,7 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { TILES, type BaseMapId, type TileSource } from '@/config/map';
+import { BASEMAPS, TILES, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
@@ -87,7 +87,7 @@ function colorFor(f: GisFeature, mode: ColorMode): string {
 function drawImage(id: string): { width: number; height: number; data: Uint8ClampedArray } | null {
   const [kind, a, b, c, d] = id.split('|');
   const ratio = 2;
-  const size = (kind === 'cl' ? 40 : kind === 'warn' ? 30 : 26) * ratio;
+  const size = (kind === 'cl' ? 30 : kind === 'warn' ? 30 : 26) * ratio;
   const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
   const g = cv.getContext('2d'); if (!g) return null;
   const r = size / 2;
@@ -103,10 +103,10 @@ function drawImage(id: string): { width: number; height: number; data: Uint8Clam
     g.fillStyle = a; g.beginPath(); g.arc(r, r, r - 3 * ratio, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; g.font = `800 ${14 * ratio}px Inter, system-ui, sans-serif`; g.fillText(b === 'i' ? 'i' : '!', r, r + ratio);
   } else if (kind === 'cl') {
-    g.fillStyle = 'rgba(47,111,208,.28)'; g.beginPath(); g.arc(r, r, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#111827'; g.beginPath(); g.arc(r, r, r - 5 * ratio, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#2f6fd0'; g.lineWidth = 2 * ratio; g.stroke();
-    g.fillStyle = '#fff'; g.font = `700 ${12 * ratio}px Inter, system-ui, sans-serif`; g.fillText(a, r, r + ratio * 0.5);
+    // Light, small count bubble: says "several assets here" without covering the land.
+    g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); g.arc(r, r, r - 3 * ratio, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(24,24,27,.55)'; g.lineWidth = 1.2 * ratio; g.stroke();
+    g.fillStyle = '#27272a'; g.font = `600 ${11 * ratio}px Inter, system-ui, sans-serif`; g.fillText(a, r, r + ratio * 0.5);
   } else return null;
   const img = g.getImageData(0, 0, size, size);
   return { width: size, height: size, data: img.data };
@@ -129,8 +129,10 @@ function baseStyle(base: BaseMapId): StyleSpecification {
   return { version: 8, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
 }
 
-/** Light line colors (white trench, yellow gas, gray utilities) get a dark outline; the rest a white one. */
-function casingFor(hex: string): string {
+/** Outline color: a soft dark halo on light basemaps (lines stand apart from roads and land); on dark and satellite
+ * basemaps light lines get a dark outline and the rest a white one. */
+function casingFor(hex: string, darkBase = true): string {
+  if (!darkBase) return '#18181b';
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) return '#ffffff';
   const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
@@ -139,13 +141,13 @@ function casingFor(hex: string): string {
 /** Draw order: other owners' utilities at the bottom, then construction, then the company network on top. */
 const ORDER: Record<string, number> = { utility: 0, construction: 1, fiber: 2, field: 3 };
 
-// Line widths grow with zoom so routes stay visible from a whole-city view down to street level.
-const STOPS: [number, number, number][] = [[4, 1.6, 2.2], [10, 2.4, 3.2], [14, 3.2, 4.4], [17, 4.6, 6.4], [20, 6.5, 9]]; // zoom, utility width, own width
+// Thin, zoom-scaled lines: hairlines over a city, a few pixels at street level, so the land stays readable.
+const STOPS: [number, number, number][] = [[4, 1.1, 1.2], [10, 1.4, 1.6], [13, 1.5, 1.9], [16, 1.8, 2.4], [18, 2.4, 3.3], [20, 3.4, 4.6]]; // zoom, utility width, own width
 /** Zoom-scaled line width; `pad` widens it for outlines and halos (zoom must stay the top-level input). */
 const widthExpr = (pad = 0, scale = 1): maplibregl.ExpressionSpecification =>
   ['interpolate', ['linear'], ['zoom'], ...STOPS.flatMap(([z, u, o]) => [z, ['case', ['get', 'util'], u * scale + pad, o * scale + pad]])] as maplibregl.ExpressionSpecification;
 const W = widthExpr();
-const W_CASE = widthExpr(2, 1.1);
+const W_CASE = widthExpr(1.4);
 /** Below this zoom every line and area also gets a dot at its middle, so short routes never vanish. */
 const MARK_MAX_ZOOM = 13;
 
@@ -190,30 +192,30 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addSource('polys', { type: 'geojson', data: EMPTY });
       m.addSource('lines', { type: 'geojson', data: EMPTY });
       m.addSource('actual', { type: 'geojson', data: EMPTY });
-      m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44, clusterMaxZoom: 16 });
+      m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 16 });
       m.addSource('warn', { type: 'geojson', data: EMPTY });
       m.addSource('draft', { type: 'geojson', data: EMPTY });
       m.addSource('marks', { type: 'geojson', data: EMPTY });
-      m.addLayer({ id: 'poly-fill', type: 'fill', source: 'polys', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['*', 0.12, ['get', 'op']] } });
-      m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 18, 6], 'line-opacity': ['*', 0.7, ['get', 'op']] } });
-      m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'sel'], 3, 2], 18, ['case', ['get', 'sel'], 5, 3.5]], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
+      m.addLayer({ id: 'poly-fill', type: 'fill', source: 'polys', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['*', 0.08, ['get', 'op']] } });
+      m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 18, 3], 'line-opacity': ['*', 0.4, ['get', 'op']] } });
+      m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'sel'], 2.2, 1], 18, ['case', ['get', 'sel'], 3.5, 1.8]], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
       const sortKey: maplibregl.DataDrivenPropertyValueSpecification<number> = ['get', 'z'];
-      m.addLayer({ id: 'line-hl', type: 'line', source: 'lines', filter: ['==', ['get', 'hl'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': HL, 'line-width': widthExpr(10, 1.1), 'line-opacity': 0.55 } });
+      m.addLayer({ id: 'line-hl', type: 'line', source: 'lines', filter: ['==', ['get', 'hl'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': HL, 'line-width': widthExpr(6), 'line-opacity': 0.5 } });
       // Selection: dark outer and white inner halo, visible on light, dark and imagery basemaps alike.
-      m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111114', 'line-width': widthExpr(16, 1.1), 'line-opacity': 0.7 } });
-      m.addLayer({ id: 'line-sel2', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': widthExpr(11, 1.1), 'line-opacity': 1 } });
-      m.addLayer({ id: 'line-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'casing'], 'line-width': W_CASE, 'line-opacity': ['*', 0.9, ['get', 'op']] } });
-      for (const [k, dash] of [['solid', undefined], ['dash', [2.5, 1.6]], ['dot', [0.6, 1.6]], ['dashdot', [3, 1.2, 0.6, 1.2]]] as const) {
+      m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111114', 'line-width': widthExpr(8), 'line-opacity': 0.65 } });
+      m.addLayer({ id: 'line-sel2', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': widthExpr(5), 'line-opacity': 1 } });
+      m.addLayer({ id: 'line-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'casing'], 'line-width': W_CASE, 'line-opacity': ['*', 0.32, ['get', 'op']], 'line-blur': 0.6 } });
+      for (const [k, dash] of [['solid', undefined], ['dash', [4, 2.5]], ['dot', [1.6, 2]], ['dashdot', [5, 2, 1.6, 2]]] as const) {
         m.addLayer({ id: `line-${k}`, type: 'line', source: 'lines', filter: ['==', ['get', 'dash'], k], layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'color'], 'line-width': W, 'line-opacity': ['get', 'op'], ...(dash ? { 'line-dasharray': [...dash] } : {}) } });
       }
       // Other owners' utilities carry a thin light center stripe so they read apart from the company's own lines.
-      m.addLayer({ id: 'line-util', type: 'line', source: 'lines', filter: ['all', ['==', ['get', 'util'], true], ['==', ['get', 'dash'], 'solid']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 17, 1.4, 20, 2], 'line-opacity': ['*', 0.85, ['get', 'op']] } });
+      m.addLayer({ id: 'line-util', type: 'line', source: 'lines', minzoom: 17, filter: ['all', ['==', ['get', 'util'], true], ['==', ['get', 'dash'], 'solid']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 0.5, 20, 1.2], 'line-opacity': ['*', 0.75, ['get', 'op']] } });
       m.addLayer({ id: 'line-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 } });
-      m.addLayer({ id: 'marks', type: 'circle', source: 'marks', maxzoom: MARK_MAX_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 3.5, 12, 5.5], 'circle-stroke-color': ['get', 'casing'], 'circle-stroke-width': 1.5, 'circle-opacity': ['get', 'op'], 'circle-stroke-opacity': ['get', 'op'] } });
-      m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 18, 6], 'line-opacity': 0.95 } });
-      m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true } });
-      m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
-      m.addLayer({ id: 'warn', type: 'symbol', source: 'warn', layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      m.addLayer({ id: 'marks', type: 'circle', source: 'marks', maxzoom: MARK_MAX_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.8, 12, 3], 'circle-stroke-color': ['get', 'casing'], 'circle-stroke-width': 0.8, 'circle-opacity': ['get', 'op'], 'circle-stroke-opacity': ['get', 'op'] } });
+      m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 18, 3.4], 'line-opacity': 0.95 } });
+      m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.62, 16, 0.75] } });
+      m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 0.66, 19, 0.85], 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
+      m.addLayer({ id: 'warn', type: 'symbol', source: 'warn', layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': 0.72 } });
       // Spatial query: buffer (width/radius set from meters per zoom) and the query outline.
       m.addSource('qbuf', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'qbuf-fill', type: 'fill', source: 'qbuf', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.14 } });
@@ -304,6 +306,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     if (!m || !ready) return;
     const { features, captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
     const op = (layer: string) => opacity[layer] ?? 1;
+    const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
     const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
@@ -313,7 +316,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.8 : 1), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
@@ -343,7 +346,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
     (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
-  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank]);
+  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base]);
 
   // Map service layers: rebuilt in order above the basemap (also after a basemap change, which re-adds the basemap).
   useEffect(() => {

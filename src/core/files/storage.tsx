@@ -40,6 +40,16 @@ export async function storeFile(companyId: string, folder: string, file: File): 
   return PREFIX + path;
 }
 
+/** Deletes a stored company file. Resolves false when the role may not delete files (storage policy) or it failed. */
+export async function removeStoredFile(ref: string): Promise<boolean> {
+  if (!isStoredRef(ref)) return false;
+  try {
+    const { data, error } = await sb().storage.from(BUCKET).remove([ref.slice(PREFIX.length)]);
+    cache.delete(ref);
+    return !error && (data?.length ?? 0) > 0;
+  } catch { return false; }
+}
+
 const cache = new Map<string, { url: string; exp: number }>();
 
 export async function signedUrl(ref: string): Promise<string> {

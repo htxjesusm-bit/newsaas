@@ -53,10 +53,37 @@ function useRecorder() {
   return { recording: !!rec, blob, secs, err, start, stop, clear: () => setBlob(null) };
 }
 
-export function CapturePanel({ projects, features, captures, draft, setDraft, picking, setPicking, onSubmit, onFocus, canReview }: {
+/** Why the current user may not remove a field record, or null when they may. Mirrors the database rule (migration 0007). */
+export function removeBlock(c: FieldCapture, me: { id: string; isManager: boolean }): string | null {
+  if (me.isManager) return null;
+  if ((c.review ?? 'pending') === 'approved') return 'Approved field records are evidence for the map. Only a manager can remove them.';
+  if (c.byUserId !== me.id) return 'You can remove only field records you captured.';
+  return null;
+}
+
+/** A Remove button with a confirmation that names the record. */
+export function RemoveCapture({ c, me, onRemove }: { c: FieldCapture; me: { id: string; isManager: boolean }; onRemove: (c: FieldCapture) => void }) {
+  const [ask, setAsk] = useState(false);
+  const block = removeBlock(c, me);
+  if (block) return null;
+  const files = [c.photoUrl, c.videoUrl, c.audioUrl].filter(Boolean).length;
+  if (!ask) return <button className="gcap__rm" onClick={() => setAsk(true)} aria-label={`Remove ${captureLabel(c.type)} by ${c.by}, ${new Date(c.at).toLocaleString()}`}><Trash2 size={13} /> Remove</button>;
+  return (
+    <div className="gcap__confirm" role="alertdialog" aria-label="Confirm removal">
+      <p><b>Remove this field record?</b> {captureLabel(c.type)} by {c.by}, {new Date(c.at).toLocaleString()}{c.note ? `: “${c.note.slice(0, 80)}${c.note.length > 80 ? '…' : ''}”` : ''}.</p>
+      {c.review === 'approved' && <p className="gwarn">It was approved and changed a map record. That record keeps the evidence and its history notes the removal.</p>}
+      {files > 0 && <p className="gsub">{me.isManager ? `Its ${files === 1 ? 'attachment is' : `${files} attachments are`} deleted too.` : 'Its attachment stays stored until a manager cleans it up.'}</p>}
+      <p className="gsub">This cannot be undone.</p>
+      <div className="gbtns"><Button size="sm" variant="danger" onClick={() => { setAsk(false); onRemove(c); }}>Remove field record</Button><Button size="sm" onClick={() => setAsk(false)}>Keep</Button></div>
+    </div>
+  );
+}
+
+export function CapturePanel({ projects, features, captures, draft, setDraft, picking, setPicking, onSubmit, onFocus, canReview, me, onRemove }: {
   projects: Project[]; features: GisFeature[]; captures: FieldCapture[]; draft: CaptureDraft; setDraft: (d: CaptureDraft) => void;
   picking: Pick; setPicking: (p: Pick) => void; canReview: boolean;
   onSubmit: (c: Omit<FieldCapture, 'id' | 'companyId' | 'at' | 'by' | 'sync'>) => void; onFocus: (c: FieldCapture) => void;
+  me: { id: string; isManager: boolean }; onRemove: (c: FieldCapture) => void;
 }) {
   const [type, setType] = useState<CaptureType>('progress');
   const [note, setNote] = useState('');
@@ -209,7 +236,7 @@ export function CapturePanel({ projects, features, captures, draft, setDraft, pi
             <li key={c.id}>
               <b>{captureLabel(c.type)}</b> · {c.by} · {timeAgo(c.at)} <Badge tone={c.review === 'approved' ? 'success' : c.review === 'rejected' ? 'neutral' : 'warning'}>{c.review ?? 'pending'}</Badge>
               {c.note && <span className="gsub block">{c.note}</span>}
-              {(c.position || c.path?.length) && <button className="glink" onClick={() => onFocus(c)}>Show on map</button>}
+              <span className="grow-row">{(c.position || c.path?.length) && <button className="glink" onClick={() => onFocus(c)}>Show on map</button>}<RemoveCapture c={c} me={me} onRemove={onRemove} /></span>
             </li>
           ))}</ul>
         )}

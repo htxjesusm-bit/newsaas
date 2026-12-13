@@ -55,6 +55,8 @@ interface SessionValue {
   /** Deletes the records an import created (records edited since are deleted too) and marks the import removed. */
   removeImport: (id: string) => void;
   updateCapture: (id: string, patch: Partial<FieldCapture>) => void;
+  /** Removes a field record. Map records that cite it as evidence keep the evidence and get a history note. */
+  deleteCapture: (id: string) => void;
   updateFiber: (fn: (f: FiberData) => FiberData) => void;
   /** Applies any change to this company's data; changes are saved automatically. Prefer the typed section hooks. */
   update: (fn: (d: DashboardData) => DashboardData) => void;
@@ -241,6 +243,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       removeImport: (id) => mutate((d) => ({ ...d, gis: { ...d.gis, features: d.gis.features.filter((x) => x.importId !== id),
         imports: (d.gis.imports ?? []).map((x) => (x.id === id ? { ...x, status: 'removed' as const, removedAt: new Date().toISOString(), removedBy: boot.user.name } : x)) } })),
       updateCapture: (id, patch) => mutate((d) => ({ ...d, gis: { ...d.gis, captures: d.gis.captures.map((x) => (x.id === id ? { ...x, ...patch } : x)) } })),
+      deleteCapture: (id) => mutate((d) => {
+        const c = d.gis.captures.find((x) => x.id === id);
+        if (!c) return d;
+        const at = new Date().toISOString();
+        const note = `Field record ${id} (${c.type}, captured by ${c.by} on ${c.at.slice(0, 10)}) was removed by ${boot.user.name}. The evidence it provided is kept on this record.`;
+        return { ...d, gis: { ...d.gis,
+          captures: d.gis.captures.filter((x) => x.id !== id),
+          features: d.gis.features.map((f) => (f.evidence?.some((e) => e.captureId === id) || f.id === c.featureId && c.review === 'approved' ? { ...f, history: [{ at, by: boot.user.name, text: note }, ...f.history] } : f)),
+        } };
+      }),
       addCapture: (c) => {
         const id = uid('cap');
         mutate((d) => ({ ...d, gis: { ...d.gis, captures: [{ ...c, id, companyId: current.companyId, at: new Date().toISOString(), by: boot.user.name, byUserId: boot.user.id, review: 'pending' }, ...d.gis.captures] } }));
