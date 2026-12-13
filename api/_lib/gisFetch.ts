@@ -1,0 +1,341 @@
+/**
+ * Retrieval of public reference records by map tile: adapters (ArcGIS REST, OpenStreetMap Overpass), normalization
+ * to compact records, a shared cache (memory, plus the public_gis_tiles table when the migration is applied), and
+ * area-based discovery of further public ArcGIS layers.
+ */
+import { createHash } from 'node:crypto';
+import { HttpError } from './stripe.js';
+import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
+import { LAYER_INDEX, SOURCES, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
+
+/** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
+export interface RefRecord {
+  id: string;
+  layer: RefLayerId;
+  noun: string;
+  name: string;
+  label?: string;
+  symbol?: string;
+  g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] };
+  a: Record<string, string>;
+}
+export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
+/** A layer found by discovery (not in the registry). */
+export interface DiscoveredLayer {
+  id: string; url: string; title: string; service: string; owner: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
+}
+
+const MAX_PER_LAYER_TILE = 4000;
+
+// ---------------------------------------------------------------- tiles
+
+export function tileBBox(z: number, x: number, y: number): BBox {
+  const n = 2 ** z;
+  const lon = (i: number) => (i / n) * 360 - 180;
+  const lat = (j: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+  return [lon(x), lat(y + 1), lon(x + 1), lat(y)];
+}
+export function validTile(z: unknown, x: unknown, y: unknown): [number, number, number] {
+  if (![z, x, y].every((v) => Number.isInteger(v))) throw new HttpError(400, 'Tile must be integers z, x, y.');
+  const [zi, xi, yi] = [z, x, y] as number[];
+  if (zi < 8 || zi > 17 || xi < 0 || yi < 0 || xi >= 2 ** zi || yi >= 2 ** zi) throw new HttpError(400, 'Tile out of range.');
+  return [zi, xi, yi];
+}
+export const intersects = (a: BBox, b: BBox) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+// ---------------------------------------------------------------- normalization
+
+const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
+const pt = (c: number[]): [number, number] => [r6(c[0]), r6(c[1])];
+function fmtAttr(v: unknown, f?: 'date' | 'inch' | 'ft' | 'text'): string | undefined {
+  if (v === null || v === undefined) return undefined;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (!t || /^[?\s]+$/.test(t) || /^(UNKNOWN|NOT AVAILABLE|N\/A)$/i.test(t)) return undefined;
+    if (f === 'inch' && /^\d+(\.\d+)?$/.test(t) && Number(t) > 0) return `${t} in`;
+    return t.slice(0, 200);
+  }
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || v === 0) return undefined; // zero is the placeholder these services use for "not recorded"
+    if (f === 'date') return v > 0 ? new Date(v).toISOString().slice(0, 10) : undefined;
+    if (f === 'inch') return `${Math.round(v * 100) / 100} in`;
+    if (f === 'ft') return `${Math.round(v * 100) / 100} ft`;
+    return String(Math.round(v * 1000) / 1000);
+  }
+  return String(v).slice(0, 200);
+}
+
+type EsriFeature = { attributes?: Record<string, unknown>; geometry?: { x?: number; y?: number; paths?: number[][][]; points?: number[][] } };
+export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe'>, features: EsriFeature[]): RefRecord[] {
+  const out: RefRecord[] = [];
+  for (const f of features) {
+    const a = f.attributes ?? {};
+    const oid = a.OBJECTID ?? a.objectid ?? a.FID ?? a.OBJECTID_1;
+    const attrs: Record<string, string> = {};
+    if (layer.fields) for (const [k, label, fm] of layer.fields) { const v = fmtAttr(a[k], fm); if (v) attrs[label] = v; }
+    else for (const [k, v] of Object.entries(a).slice(0, 25)) { if (/^(shape|globalid|objectid|fid)/i.test(k)) continue; const t = fmtAttr(v, /date/i.test(k) ? 'date' : undefined); if (t) attrs[k] = t; }
+    const d = layer.describe?.(a) ?? { name: `${layer.noun} ${oid ?? out.length + 1}` };
+    const base = { layer: layer.layer, noun: layer.noun, name: d.name.slice(0, 120), label: d.label?.slice(0, 120) || undefined, symbol: layer.symbol, a: attrs };
+    const g = f.geometry;
+    if (!g) continue;
+    if (typeof g.x === 'number' && typeof g.y === 'number') out.push({ ...base, id: `${layer.id}:${oid}`, g: { t: 'p', c: pt([g.x, g.y]) } });
+    else if (g.points?.length) g.points.forEach((p, i) => out.push({ ...base, id: `${layer.id}:${oid}:${i}`, g: { t: 'p', c: pt(p) } }));
+    else if (g.paths?.length) g.paths.forEach((p, i) => { if (p.length > 1) out.push({ ...base, id: g.paths!.length > 1 ? `${layer.id}:${oid}:${i}` : `${layer.id}:${oid}`, g: { t: 'l', c: p.map(pt) } }); });
+  }
+  return out;
+}
+
+async function queryArcGISRaw(url: string, bbox: BBox): Promise<{ features: EsriFeature[]; truncated: boolean }> {
+  const features: EsriFeature[] = [];
+  let offset = 0; let truncated = false;
+  for (let page = 0; page < 4; page++) {
+    const q = new URLSearchParams({ where: '1=1', geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: '1000' });
+    const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string } };
+    if (r.error) throw new HttpError(502, `The service refused the query: ${r.error.message ?? 'error'}.`);
+    const got = r.features ?? [];
+    features.push(...got);
+    if (!r.exceededTransferLimit || !got.length) break;
+    offset += got.length;
+    if (features.length >= MAX_PER_LAYER_TILE) { truncated = true; break; }
+  }
+  return { features: features.slice(0, MAX_PER_LAYER_TILE), truncated };
+}
+
+// ---------------------------------------------------------------- OpenStreetMap
+
+// Public instances listed at wiki.openstreetmap.org/wiki/Overpass_API; the main instance is often at capacity, so each gets a short timeout.
+const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+type OsmEl = { type: 'node' | 'way'; id: number; lat?: number; lon?: number; tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] };
+
+/** Classifies one OpenStreetMap element into a Ractify layer, or null when it is not a utility feature. */
+export function classifyOsm(t: Record<string, string>, isWay: boolean): { layer: RefLayerId; noun: string; symbol?: string } | null {
+  const sub = (t.substance ?? t.type ?? '').toLowerCase();
+  if (isWay) {
+    if (t.power === 'cable') return { layer: 'electric', noun: t.location === 'underground' || t.location === 'underwater' ? 'Power cable (underground, as mapped)' : 'Power cable' };
+    if (t.power === 'line') return { layer: 'electric', noun: 'Overhead power line' };
+    if (t.power === 'minor_line') return { layer: 'electric', noun: 'Overhead distribution line' };
+    if (t.man_made === 'pipeline') {
+      if (/gas|methane/.test(sub)) return { layer: 'gas', noun: 'Gas pipeline (OSM)' };
+      if (/water/.test(sub)) return { layer: 'water', noun: 'Water pipeline (OSM)' };
+      if (/sew|waste/.test(sub)) return { layer: 'sewer', noun: 'Sewer pipeline (OSM)' };
+      if (/oil|petrol|fuel|hydrocarbon|crude/.test(sub)) return { layer: 'pipeline', noun: 'Oil / fuel pipeline (OSM)' };
+      return { layer: 'utility', noun: 'Pipeline, substance not stated (OSM)' };
+    }
+    if (t.telecom === 'line' || t.communication === 'line' || t.telecom === 'cable') return { layer: 'telecom', noun: 'Telecom line (OSM)' };
+    return null;
+  }
+  if (t.emergency === 'fire_hydrant') return { layer: 'water', noun: 'Fire hydrant (OSM)', symbol: 'F' };
+  if (t.power === 'tower') return { layer: 'electric', noun: 'Transmission tower', symbol: 'T' };
+  if (t.power === 'pole' || t.man_made === 'utility_pole') return { layer: 'pole', noun: t.power === 'pole' ? 'Power pole' : 'Utility pole', symbol: 'P' };
+  if (t.man_made === 'street_cabinet') return t.street_cabinet === 'power' ? { layer: 'electric', noun: 'Power cabinet', symbol: 'C' } : { layer: t.street_cabinet === 'telecom' ? 'telecom' : 'cabinet', noun: t.street_cabinet === 'telecom' ? 'Telecom cabinet' : 'Street cabinet', symbol: 'C' };
+  if (t.manhole) {
+    const m = t.manhole;
+    const layer: RefLayerId = m === 'telecom' ? 'telecom' : m === 'sewer' ? 'sewer' : m === 'drain' ? 'storm' : m === 'water' ? 'water' : m === 'gas' ? 'gas' : m === 'power' ? 'electric' : 'utility';
+    return { layer, noun: `${m === 'yes' ? 'Manhole' : `${m[0].toUpperCase()}${m.slice(1)} manhole`} (OSM)`, symbol: 'M' };
+  }
+  return null;
+}
+
+export function overpassTileQuery([w, s, e, n]: BBox) {
+  const b = `(${s},${w},${n},${e})`;
+  return `[out:json][timeout:25];(way["power"~"^(line|minor_line|cable)$"]${b};way["man_made"="pipeline"]${b};way["telecom"~"^(line|cable)$"]${b};way["communication"="line"]${b};node["power"~"^(pole|tower)$"]${b};node["man_made"~"^(utility_pole|street_cabinet)$"]${b};node["manhole"]${b};node["emergency"="fire_hydrant"]${b};);out tags geom;`;
+}
+export function normalizeOsm(els: OsmEl[]): RefRecord[] {
+  const out: RefRecord[] = [];
+  for (const e of els) {
+    const t = e.tags ?? {};
+    const c = classifyOsm(t, e.type === 'way');
+    if (!c) continue;
+    const a: Record<string, string> = { 'OSM id': `${e.type}/${e.id}` };
+    for (const k of ['operator', 'owner', 'ref', 'voltage', 'substance', 'location', 'diameter', 'material', 'cables', 'circuits', 'start_date', 'fire_hydrant:type', 'street_cabinet']) if (t[k]) a[k] = t[k].slice(0, 120);
+    const name = t.name || t.ref || `${c.noun.replace(/ \(OSM\)$/, '')} ${e.id}`;
+    const label = [t.operator, t.voltage && `${Math.round(Number(t.voltage) / 1000) || t.voltage} kV`].filter(Boolean).join(' · ') || undefined;
+    if (e.type === 'node' && typeof e.lat === 'number' && typeof e.lon === 'number') out.push({ id: `osm:n${e.id}`, ...c, name, label, a, g: { t: 'p', c: pt([e.lon, e.lat]) } });
+    else if (e.type === 'way' && (e.geometry?.length ?? 0) > 1) out.push({ id: `osm:w${e.id}`, ...c, name, label, a, g: { t: 'l', c: e.geometry!.map((p) => pt([p.lon, p.lat])) } });
+  }
+  return out;
+}
+
+async function queryOverpass(bbox: BBox): Promise<OsmEl[]> {
+  for (const endpoint of OVERPASS) {
+    try {
+      const r = await fetchJson(endpoint, { method: 'POST', body: new URLSearchParams({ data: overpassTileQuery(bbox) }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 15_000_000, 12_000) as { elements?: OsmEl[] };
+      if (Array.isArray(r.elements)) return r.elements;
+    } catch { /* next instance */ }
+  }
+  throw new HttpError(503, 'OpenStreetMap servers are busy.');
+}
+
+// ---------------------------------------------------------------- cache
+
+type CacheRow = TileResult & { at: number };
+const memory = new Map<string, CacheRow>();
+const inflight = new Map<string, Promise<TileResult>>();
+const MAX_MEMORY = 1500;
+const ttlFor = (cls: RefSource['class']) => (cls === 'official_record' || cls === 'discovered' ? 24 : 24 * 7) * 3600_000;
+
+type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+let dbCacheOk = true; // turned off after the first error (table not created yet)
+
+async function dbGet(db: Db | null, key: string, z: number, x: number, y: number, maxAge: number): Promise<CacheRow | null> {
+  if (!db || !dbCacheOk) return null;
+  try {
+    const { data, error } = await db.from('public_gis_tiles').select('records, truncated, fetched_at').eq('layer_id', key).eq('z', z).eq('x', x).eq('y', y).maybeSingle();
+    if (error) { dbCacheOk = false; return null; }
+    if (!data) return null;
+    const at = Date.parse(data.fetched_at);
+    if (Date.now() - at > maxAge) return null;
+    return { records: data.records, truncated: data.truncated, fetchedAt: data.fetched_at, at };
+  } catch { dbCacheOk = false; return null; }
+}
+async function dbPut(db: Db | null, key: string, z: number, x: number, y: number, r: TileResult) {
+  if (!db || !dbCacheOk) return;
+  const [w, s, e, n] = tileBBox(z, x, y);
+  try {
+    const { error } = await db.from('public_gis_tiles').upsert({ layer_id: key, z, x, y, records: r.records, truncated: r.truncated, record_count: r.records.length, fetched_at: r.fetchedAt, west: w, south: s, east: e, north: n });
+    if (error) dbCacheOk = false;
+  } catch { dbCacheOk = false; }
+}
+
+/** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
+export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null): Promise<TileResult> {
+  const bbox = tileBBox(z, x, y);
+  if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
+  const key = `${layer.id}/${z}/${x}/${y}`;
+  const maxAge = ttlFor(cls);
+  const m = memory.get(key);
+  if (m && Date.now() - m.at < maxAge) return m;
+  if (inflight.has(key)) return inflight.get(key)!;
+  const p = (async (): Promise<TileResult> => {
+    const cached = await dbGet(db, layer.id, z, x, y, maxAge);
+    if (cached) { remember(key, cached); return cached; }
+    try {
+      let records: RefRecord[]; let truncated = false;
+      if (layer.adapter === 'osm') records = normalizeOsm(await queryOverpass(bbox));
+      else { const r = await queryArcGISRaw(layer.url!, bbox); records = normalizeArcGIS(layer, r.features); truncated = r.truncated; }
+      const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
+      remember(key, { ...res, at: Date.now() });
+      void dbPut(db, layer.id, z, x, y, res);
+      return res;
+    } catch (e) {
+      const stale = m ?? null;
+      const msg = e instanceof HttpError ? e.message : 'The service did not answer.';
+      return stale ? { ...stale, error: `${msg} Showing records retrieved ${stale.fetchedAt.slice(0, 10)}.` } : { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: msg };
+    }
+  })();
+  inflight.set(key, p);
+  try { return await p; } finally { inflight.delete(key); }
+}
+function remember(key: string, row: CacheRow) {
+  if (memory.size >= MAX_MEMORY) memory.delete(memory.keys().next().value!);
+  memory.set(key, row);
+}
+
+/** Registry layers that cover a tile at its zoom. */
+export function registryLayersFor(ids: string[], z: number) {
+  return ids.map((id) => LAYER_INDEX.get(id)).filter((l): l is NonNullable<typeof l> => !!l && l.tileZoom === z);
+}
+
+// ---------------------------------------------------------------- discovery
+
+const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main', 'storm sewer', 'storm drain', 'hydrant', 'manhole', 'gas main', 'fiber', 'electric line', 'water line', 'sanitary sewer', 'storm inlet', 'conduit', 'telecommunication'];
+const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|district|basin|parcel|easement|project|break|leak|odor|survey|report|request|complaint|inspection|test|training|demo|copy|sample|abandon|proposed|future|planned|plan\b|dashboard|tweet|damage|flood|retention|service area|coverage|availability|ccn|buffer|heat ?map|density|grid|index|cip)\w*/i;
+
+/** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
+export function classifyLayer(name: string, service: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
+  if (EXCLUDE.test(name) || EXCLUDE.test(service)) return null;
+  // The layer's own name decides first; the service title only fills in what the name leaves open.
+  const own = classifyText(name.toLowerCase(), geometry);
+  if (own && own.layer !== 'utility') return own;
+  return classifyText(`${name} ${service}`.toLowerCase(), geometry) ?? own;
+}
+
+function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
+  if (geometry === 'point') {
+    if (/hydrant/.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
+    if (/inlet|catch ?basin/.test(t)) return { layer: 'storm', noun: 'Storm inlet' };
+    if (/manhole/.test(t)) return /storm|drain/.test(t) ? { layer: 'storm', noun: 'Storm manhole' } : /sewer|sanitary|waste/.test(t) ? { layer: 'sewer', noun: 'Sewer manhole' } : /tele|comm|fiber/.test(t) ? { layer: 'telecom', noun: 'Telecom manhole' } : { layer: 'utility', noun: 'Manhole' };
+    if (/valve/.test(t) && /water/.test(t)) return { layer: 'water', noun: 'Water valve' };
+    if (/hand ?hole|pull ?box/.test(t)) return { layer: 'handhole', noun: 'Handhole' };
+    if (/\bpoles?\b/.test(t)) return { layer: 'pole', noun: 'Utility pole' };
+    return null;
+  }
+  if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
+  if (/sewer|sanitary|wastewater|gravity main|force main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
+  if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
+  if (/\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas line' };
+  if (/fiber|fibre|telecom|communication|conduit/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
+  if (/electric|power line|transmission line|primary|overhead/.test(t)) return { layer: 'electric', noun: 'Electric line' };
+  return null;
+}
+
+export const cellOf = (lat: number, lng: number): BBox => { const sz = 0.2; const w = Math.floor(lng / sz) * sz, s = Math.floor(lat / sz) * sz; return [w, s, w + sz, s + sz].map((v) => Math.round(v * 1000) / 1000) as BBox; };
+const discoverMemory = new Map<string, { at: number; layers: DiscoveredLayer[] }>();
+const curatedUrls = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
+const officialCovers = (cell: BBox, layer: RefLayerId) => {
+  const cx = (cell[0] + cell[2]) / 2, cy = (cell[1] + cell[3]) / 2;
+  return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
+};
+/** Publishers already in the registry (host, or ArcGIS Online organization): their other copies would duplicate records. */
+const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
+const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [publisherKey(l.url)] : []))));
+
+/**
+ * Finds public ArcGIS layers for an area: searches the ArcGIS Hub catalog (OGC Records API) for utility terms, keeps
+ * local layers, reads each layer's metadata, classifies it, and keeps only layers that actually have records inside
+ * the area. Where an official registry source already covers a utility type, copies of it are skipped.
+ */
+export async function discoverCell(cell: BBox): Promise<DiscoveredLayer[]> {
+  const key = cell.join(',');
+  const hit = discoverMemory.get(key);
+  if (hit && Date.now() - hit.at < 7 * 24 * 3600_000) return hit.layers;
+  const cands = new Map<string, { title: string; owner: string }>();
+  await Promise.all(DISCOVERY_TERMS.map(async (q) => {
+    try {
+      const d = await fetchJson(`https://hub.arcgis.com/api/search/v1/collections/dataset/items?${new URLSearchParams({ limit: '25', bbox: cell.join(','), q })}`) as { features?: { properties: Record<string, string>; geometry?: { coordinates?: number[][][] } }[] };
+      for (const f of d.features ?? []) {
+        const p = f.properties; const u = (p.url ?? '').replace(/\/$/, '');
+        if (!/^https:\/\/[^/]+\/.*\/(FeatureServer|MapServer)(\/\d+)?$/i.test(u) || !/Feature Service|Map Service|Feature Layer/.test(p.type ?? '')) continue;
+        const ring = f.geometry?.coordinates?.[0];
+        if (ring) { const xs = ring.map((c) => c[0]), ys = ring.map((c) => c[1]); if (Math.max(...xs) - Math.min(...xs) > 5 || Math.max(...ys) - Math.min(...ys) > 5) continue; }
+        if (!cands.has(u)) cands.set(u, { title: p.title ?? '', owner: p.owner ?? '' });
+      }
+    } catch { /* one failed search does not stop the others */ }
+  }));
+  const found: DiscoveredLayer[] = [];
+  await Promise.all([...cands.entries()].slice(0, 40).map(async ([u, meta]) => {
+    try {
+      if (curatedPublishers.has(publisherKey(u))) return;
+      const host = new URL(u).hostname;
+      await assertPublicHost(host);
+      const svc = await fetchJson(`${u}?f=json`) as { layers?: { id: number; name: string }[]; name?: string; geometryType?: string };
+      const layerUrls = /\/\d+$/.test(u) ? [u] : (svc.layers ?? []).slice(0, 10).map((l) => `${u}/${l.id}`);
+      for (const lu of layerUrls) {
+        if (curatedUrls.has(lu.toLowerCase())) continue;
+        const li = /\/\d+$/.test(u) && lu === u ? svc : await fetchJson(`${lu}?f=json`) as { name?: string; geometryType?: string; type?: string };
+        const geometry = li.geometryType === 'esriGeometryPolyline' ? 'line' : li.geometryType === 'esriGeometryPoint' ? 'point' : null;
+        if (!geometry) continue;
+        const c = classifyLayer(li.name ?? '', meta.title, geometry);
+        if (!c || officialCovers(cell, c.layer)) continue;
+        const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
+        if (!cnt.count) continue;
+        found.push({ id: `d-${createHash('sha1').update(lu.toLowerCase()).digest('hex').slice(0, 12)}`, url: lu, title: li.name ?? meta.title, service: meta.title, owner: meta.owner, ...c, geometry, countInCell: cnt.count });
+      }
+    } catch { /* unreachable or private layer: skipped */ }
+  }));
+  const layers = [...new Map(found.map((f) => [f.id, f])).values()].sort((a, b) => b.countInCell - a.countInCell).slice(0, 15);
+  discoverMemory.set(key, { at: Date.now(), layers });
+  return layers;
+}
+
+/** Re-validates a discovered layer sent back by the browser before fetching from it. */
+export async function checkDiscovered(d: unknown): Promise<DiscoveredLayer> {
+  const x = d as DiscoveredLayer;
+  if (!x || typeof x !== 'object') throw new HttpError(400, 'Bad discovered layer.');
+  const u = parseLayerUrl(x.url);
+  await assertPublicHost(u.hostname);
+  const okLayer = ['water', 'sewer', 'storm', 'gas', 'electric', 'telecom', 'utility', 'pole', 'handhole'].includes(x.layer);
+  if (!okLayer || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');
+  const id = `d-${createHash('sha1').update(u.toString().toLowerCase()).digest('hex').slice(0, 12)}`;
+  return { id, url: u.toString(), title: String(x.title ?? '').slice(0, 120), service: String(x.service ?? '').slice(0, 120), owner: String(x.owner ?? '').slice(0, 80), layer: x.layer, noun: String(x.noun ?? 'Utility').slice(0, 60), geometry: x.geometry, countInCell: 0 };
+}

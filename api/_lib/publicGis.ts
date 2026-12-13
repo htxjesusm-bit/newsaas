@@ -68,10 +68,10 @@ export async function assertPublicHost(host: string) {
 }
 
 /** GET with a timeout, no redirects (they could lead to internal hosts) and a size cap. */
-export async function fetchJson(url: string, init: RequestInit = {}, maxBytes = 15_000_000): Promise<unknown> {
+export async function fetchJson(url: string, init: RequestInit = {}, maxBytes = 15_000_000, timeoutMs = 20_000): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'Ractify/1.0 (infrastructure map; public reference data)', Accept: 'application/json', ...(init.headers ?? {}) } });
+    res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': 'Ractify/1.0 (infrastructure map; public reference data)', Accept: 'application/json', ...(init.headers ?? {}) } });
   } catch { throw new HttpError(502, 'The data service did not answer in time. Try again or zoom in.'); }
   if (res.status === 429 || res.status === 504) throw new HttpError(503, 'The data service is busy. Wait a minute and try again.');
   if (!res.ok) throw new HttpError(502, `The data service answered with an error (${res.status}).`);
