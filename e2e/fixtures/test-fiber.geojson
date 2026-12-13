@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","name":"E2E TEST DATA - fictional, not real infrastructure","features":[
+{"type":"Feature","properties":{"name":"TEST-FIBER-1"},"geometry":{"type":"LineString","coordinates":[[-95.3730,29.7600],[-95.3700,29.7601],[-95.3670,29.7603]]}},
+{"type":"Feature","properties":{"name":"TEST-FIBER-MULTI"},"geometry":{"type":"MultiLineString","coordinates":[[[-95.3730,29.7610],[-95.3700,29.7611]],[[-95.3700,29.7611],[-95.3700,29.7625]]]}}
+]}

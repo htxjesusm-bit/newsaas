@@ -6,7 +6,7 @@ import { CATEGORY_LABEL, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTIO
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
 import { formatLength } from '@/core/gis/geo';
-import type { LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
+import type { GisFeature, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -14,12 +14,13 @@ import type { ColorMode } from './MapCanvas';
 
 const toggleIn = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts }: {
+export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts, notDrawn = [], onSelect }: {
   base: BaseMapId; setBase: (b: BaseMapId) => void; level: ViewLevel; setLevel: (l: ViewLevel) => void;
   on: Set<LayerId>; toggle: (l: LayerId) => void; setGroup: (ids: LayerId[], v: boolean) => void;
   opacity: Record<string, number>; setOpacity: (l: LayerId, v: number) => void;
   colorMode: ColorMode; setColorMode: (c: ColorMode) => void;
   showConflicts: boolean; setShowConflicts: (b: boolean) => void; counts: Record<string, number>;
+  notDrawn?: { f: GisFeature; why: string }[]; onSelect?: (id: string) => void;
 }) {
   const groups = [...new Set(LAYERS.map((l) => l.group))];
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -55,6 +56,13 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
           </section>
         );
       })}
+      {notDrawn.length > 0 && (
+        <section className="gcard" aria-label="Records not drawn">
+          <p className="gerr"><b>{notDrawn.length} record{notDrawn.length > 1 ? 's are' : ' is'} not drawn</b> because the stored coordinates are not usable. Fix them by re-importing with the right coordinate system.</p>
+          <ul className="gplain">{notDrawn.slice(0, 30).map(({ f, why }) => <li key={f.id}><button className="glink" onClick={() => onSelect?.(f.id)}>{f.name || f.id}</button> · {why}</li>)}</ul>
+          {notDrawn.length > 30 && <p className="gsub">and {notDrawn.length - 30} more.</p>}
+        </section>
+      )}
       <label className="grow-row"><input type="checkbox" checked={showConflicts} onChange={(e) => setShowConflicts(e.target.checked)} /> <span>Show potential-conflict markers</span></label>
     </div>
   );
@@ -67,7 +75,7 @@ function LayerRow({ l, level, on, toggle, count, opacity, tuning, setTune, setOp
       <button className="glayer__eye" disabled={!avail} aria-pressed={on && avail} aria-label={`${on ? 'Hide' : 'Show'} ${l.label}`} onClick={toggle}>{on && avail ? <Eye size={15} /> : <EyeOff size={15} />}</button>
       <Swatch l={l} />
       <button className="glayer__name" onClick={() => setTune(!tuning)} disabled={!avail} title="Adjust opacity">{l.label}</button>
-      <span className="glayer__n">{avail ? count : LEVELS.find((x) => x.id === l.minLevel)!.label}</span>
+      <span className={`glayer__n${avail && count === 0 ? ' is-empty' : ''}`}>{avail ? (count || 'No data') : LEVELS.find((x) => x.id === l.minLevel)!.label}</span>
       {tuning && avail && <label className="glayer__op"><span className="sr-only">{l.label} opacity</span><input type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} /> {Math.round(opacity * 100)}%</label>}
     </div>
   );
@@ -193,7 +201,7 @@ export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
   );
 }
 
-export function Legend({ on, level, colorMode, conflicts }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean }) {
+export function Legend({ on, level, colorMode, conflicts, counts = {} }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean; counts?: Record<string, number> }) {
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1440);
   const shown = LAYERS.filter((l) => on.has(l.id) && levelAtLeast(level, l.minLevel));
   return (
@@ -201,7 +209,7 @@ export function Legend({ on, level, colorMode, conflicts }: { on: Set<LayerId>; 
       <button className="glegend__t" onClick={() => setOpen(!open)} aria-expanded={open}>Legend {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
       {open && (
         <div className="glegend__b">
-          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className="glegend__r"><Swatch l={l} /> {l.label}</div>)}
+          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className={`glegend__r${counts[l.id] ? '' : ' is-empty'}`}><Swatch l={l} /> {l.label}{!counts[l.id] && <em> · no data</em>}</div>)}
           {colorMode === 'status' && <>{CONSTRUCTION_ORDER.map((s) => <div key={s} className="glegend__r"><i className="gsw gsw--line" style={{ background: CONSTRUCTION[s].color }} /> {CONSTRUCTION[s].label}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> Not set / third-party</div></>}
           {colorMode === 'quality' && <>{QUALITY_ORDER.map((q) => <div key={q} className="glegend__r"><i className="gsw gsw--line" style={{ background: QUALITY[q].color }} /> {q}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> No quality level</div></>}
           {shown.length === 0 && colorMode === 'layer' && <p className="gsub">No layers shown.</p>}

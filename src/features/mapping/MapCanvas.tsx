@@ -4,7 +4,8 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { TILES, type BaseMapId } from '@/config/map';
+import { TILES, type BaseMapId, type TileSource } from '@/config/map';
+import { geometryProblem } from '@/core/gis/geo';
 import type { FieldCapture, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
@@ -83,14 +84,42 @@ function drawImage(id: string): { width: number; height: number; data: Uint8Clam
   return { width: size, height: size, data: img.data };
 }
 
-function baseStyle(base: BaseMapId): StyleSpecification {
-  const t = TILES[base];
-  return {
-    version: 8,
-    sources: { base: { type: 'raster', tiles: [t.url.replace('{s}', 'a')], tileSize: t.tileSize ?? 256, maxzoom: t.maxZoom, attribution: t.attribution } },
-    layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0b0c' } }, { id: 'base', type: 'raster', source: 'base' }],
+/** Raster basemap sources and layers: the base tiles, then any transparent label/road overlays. */
+function baseParts(t: TileSource) {
+  const sources: StyleSpecification['sources'] = {
+    base: { type: 'raster', tiles: [t.url.replace('{s}', 'a')], tileSize: t.tileSize ?? 256, maxzoom: t.maxZoom, attribution: t.attribution },
   };
+  const layers: maplibregl.LayerSpecification[] = [{ id: 'base', type: 'raster', source: 'base' }];
+  (t.overlays ?? []).forEach((o, i) => {
+    sources[`base-ov${i}`] = { type: 'raster', tiles: [o.url], tileSize: 256, maxzoom: o.maxZoom };
+    layers.push({ id: `base-ov${i}`, type: 'raster', source: `base-ov${i}` });
+  });
+  return { sources, layers };
 }
+function baseStyle(base: BaseMapId): StyleSpecification {
+  const { sources, layers } = baseParts(TILES[base]);
+  return { version: 8, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
+}
+
+/** Light line colors (white trench, yellow gas, gray utilities) get a dark outline; the rest a white one. */
+function casingFor(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return '#ffffff';
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#18181b' : '#ffffff';
+}
+/** Draw order: other owners' utilities at the bottom, then construction, then the company network on top. */
+const ORDER: Record<string, number> = { utility: 0, construction: 1, fiber: 2, field: 3 };
+
+// Line widths grow with zoom so routes stay visible from a whole-city view down to street level.
+const STOPS: [number, number, number][] = [[4, 1.6, 2.2], [10, 2.4, 3.2], [14, 3.2, 4.4], [17, 4.6, 6.4], [20, 6.5, 9]]; // zoom, utility width, own width
+/** Zoom-scaled line width; `pad` widens it for outlines and halos (zoom must stay the top-level input). */
+const widthExpr = (pad = 0, scale = 1): maplibregl.ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], ...STOPS.flatMap(([z, u, o]) => [z, ['case', ['get', 'util'], u * scale + pad, o * scale + pad]])] as maplibregl.ExpressionSpecification;
+const W = widthExpr();
+const W_CASE = widthExpr(2, 1.1);
+/** Below this zoom every line and area also gets a dot at its middle, so short routes never vanish. */
+const MARK_MAX_ZOOM = 13;
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
 
@@ -134,16 +163,23 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44, clusterMaxZoom: 16 });
       m.addSource('warn', { type: 'geojson', data: EMPTY });
       m.addSource('draft', { type: 'geojson', data: EMPTY });
+      m.addSource('marks', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'poly-fill', type: 'fill', source: 'polys', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['*', 0.12, ['get', 'op']] } });
-      m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['case', ['get', 'sel'], 3.5, 2], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
-      m.addLayer({ id: 'line-hl', type: 'line', source: 'lines', filter: ['==', ['get', 'hl'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': HL, 'line-width': 12, 'line-opacity': 0.55 } });
-      m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': SEL, 'line-width': 10, 'line-opacity': 0.75 } });
-      m.addLayer({ id: 'line-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 18, 7], 'line-opacity': ['*', 0.35, ['get', 'op']] } });
-      const widths: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'util'], 1.2, 1.6], 18, ['case', ['get', 'util'], 3.5, 4.5]];
+      m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 18, 6], 'line-opacity': ['*', 0.7, ['get', 'op']] } });
+      m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'sel'], 3, 2], 18, ['case', ['get', 'sel'], 5, 3.5]], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
+      const sortKey: maplibregl.DataDrivenPropertyValueSpecification<number> = ['get', 'z'];
+      m.addLayer({ id: 'line-hl', type: 'line', source: 'lines', filter: ['==', ['get', 'hl'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': HL, 'line-width': widthExpr(10, 1.1), 'line-opacity': 0.55 } });
+      // Selection: dark outer and white inner halo, visible on light, dark and imagery basemaps alike.
+      m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111114', 'line-width': widthExpr(16, 1.1), 'line-opacity': 0.7 } });
+      m.addLayer({ id: 'line-sel2', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': widthExpr(11, 1.1), 'line-opacity': 1 } });
+      m.addLayer({ id: 'line-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'casing'], 'line-width': W_CASE, 'line-opacity': ['*', 0.9, ['get', 'op']] } });
       for (const [k, dash] of [['solid', undefined], ['dash', [2.5, 1.6]], ['dot', [0.6, 1.6]], ['dashdot', [3, 1.2, 0.6, 1.2]]] as const) {
-        m.addLayer({ id: `line-${k}`, type: 'line', source: 'lines', filter: ['==', ['get', 'dash'], k], layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': widths, 'line-opacity': ['get', 'op'], ...(dash ? { 'line-dasharray': [...dash] } : {}) } });
+        m.addLayer({ id: `line-${k}`, type: 'line', source: 'lines', filter: ['==', ['get', 'dash'], k], layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'color'], 'line-width': W, 'line-opacity': ['get', 'op'], ...(dash ? { 'line-dasharray': [...dash] } : {}) } });
       }
-      m.addLayer({ id: 'line-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-width': 16, 'line-opacity': 0 } });
+      // Other owners' utilities carry a thin light center stripe so they read apart from the company's own lines.
+      m.addLayer({ id: 'line-util', type: 'line', source: 'lines', filter: ['all', ['==', ['get', 'util'], true], ['==', ['get', 'dash'], 'solid']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 17, 1.4, 20, 2], 'line-opacity': ['*', 0.85, ['get', 'op']] } });
+      m.addLayer({ id: 'line-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 } });
+      m.addLayer({ id: 'marks', type: 'circle', source: 'marks', maxzoom: MARK_MAX_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 3.5, 12, 5.5], 'circle-stroke-color': ['get', 'casing'], 'circle-stroke-width': 1.5, 'circle-opacity': ['get', 'op'], 'circle-stroke-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 18, 6], 'line-opacity': 0.95 } });
       m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
@@ -155,7 +191,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
 
     const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 12 });
-    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual'];
+    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks'];
     m.on('mousemove', (e) => {
       setCursor([e.lngLat.lat, e.lngLat.lng]);
       const hit = m.getLayer('pins') ? m.queryRenderedFeatures(e.point, { layers: interactive }) : [];
@@ -175,7 +211,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         m.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: z + 0.5 });
         return;
       }
-      const order = ['warn', 'pins', 'line-hit', 'actual', 'poly-fill'];
+      const order = ['warn', 'pins', 'line-hit', 'actual', 'marks', 'poly-fill'];
       const h = hits.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id))[0];
       if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
       else { cb.current.onPick(undefined); cb.current.onMapClick(p); }
@@ -184,6 +220,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     map.current = m;
+    if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
     const ro = new ResizeObserver(() => m.resize());
     ro.observe(el.current!);
     return () => { ro.disconnect(); hover.remove(); m.remove(); map.current = null; };
@@ -193,11 +230,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
-    const t = TILES[props.base];
-    if (m.getLayer('base')) m.removeLayer('base');
-    if (m.getSource('base')) m.removeSource('base');
-    m.addSource('base', { type: 'raster', tiles: [t.url.replace('{s}', 'a')], tileSize: t.tileSize ?? 256, maxzoom: t.maxZoom, attribution: t.attribution });
-    m.addLayer({ id: 'base', type: 'raster', source: 'base' }, 'poly-fill');
+    for (const l of m.getStyle().layers.filter((x) => x.id === 'base' || x.id.startsWith('base-ov'))) m.removeLayer(l.id);
+    for (const id of Object.keys(m.getStyle().sources).filter((x) => x === 'base' || x.startsWith('base-ov'))) m.removeSource(id);
+    const { sources, layers } = baseParts(TILES[props.base]);
+    for (const [id, src] of Object.entries(sources)) m.addSource(id, src);
+    for (const l of layers) m.addLayer(l, 'poly-fill');
   }, [props.base, ready]);
 
   // Data.
@@ -206,19 +243,23 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     if (!m || !ready) return;
     const { features, captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
     const op = (layer: string) => opacity[layer] ?? 1;
-    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [];
+    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
     for (const f of features) {
+      if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
       const tip = `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
-      const props0 = { id: f.id, layer: f.layer, color: colorFor(f, colorMode), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer), util: !!def?.thirdParty, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
+      const color = colorFor(f, colorMode);
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 10 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer), util: !!def?.thirdParty, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
         pts.push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
       } else if (g.kind === 'polygon') {
+        marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(centroid(g.ring)) } });
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
+        marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
         lines.push({ type: 'Feature', properties: { ...props0, op: showProgress && f.actual ? op(f.layer) * 0.55 : op(f.layer) }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
       }
@@ -238,6 +279,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('actual') as GeoJSONSource).setData({ type: 'FeatureCollection', features: actual });
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
+    (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
   }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress]);
 
   // Drawing / measuring draft.
@@ -263,3 +305,15 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
 });
 
 function esc(s: string) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
+
+/** The point halfway along a path (by vertex distance in degrees; fine for placing a marker). */
+function midpoint(path: LatLng[]): LatLng {
+  const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+  let half = seg.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < seg.length; i++) {
+    if (half <= seg[i] && seg[i] > 0) { const t = half / seg[i]; return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t]; }
+    half -= seg[i];
+  }
+  return path[0];
+}
+const centroid = (ring: LatLng[]): LatLng => [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];

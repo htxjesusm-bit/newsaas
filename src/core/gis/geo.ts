@@ -146,3 +146,24 @@ export function crossings(a: LatLng[], b: LatLng[]): LatLng[] {
   }
   return out;
 }
+
+/**
+ * Why a stored geometry cannot be drawn, or null when it is drawable. Catches missing or non-numeric
+ * coordinates, values outside WGS 84 (often projected X/Y saved without reprojection), swapped
+ * latitude/longitude, and lines or areas without enough points.
+ */
+export function geometryProblem(g: Geometry | undefined | null): string | null {
+  if (!g || typeof g !== 'object') return 'No geometry stored.';
+  const pts: unknown = g.kind === 'point' ? [g.at] : g.kind === 'line' ? g.path : g.kind === 'polygon' ? g.ring : null;
+  if (!Array.isArray(pts)) return 'Unknown geometry type.';
+  const min = g.kind === 'point' ? 1 : g.kind === 'line' ? 2 : 3;
+  if (pts.length < min) return g.kind === 'line' ? 'A line needs at least 2 points.' : g.kind === 'polygon' ? 'An area needs at least 3 points.' : 'No position stored.';
+  for (const p of pts) {
+    if (!Array.isArray(p) || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return 'Missing or non-numeric coordinates.';
+    const [lat, lng] = p as LatLng;
+    if (Math.abs(lat) > 90 && Math.abs(lng) <= 90 && Math.abs(lat) <= 180) return 'Latitude and longitude appear swapped.';
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return 'Coordinates are not WGS 84 latitude/longitude (projected values saved without conversion?).';
+  }
+  if (g.kind !== 'point' && pathLengthM(pts as LatLng[]) === 0) return 'All points are identical.';
+  return null;
+}

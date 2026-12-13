@@ -72,7 +72,9 @@ export function planImport(records: RawRecord[], o: ImportOptions): ImportRow[] 
   return records.map((r, i): ImportRow => {
     const key = `r${i}`;
     const issues: string[] = [];
-    const rawName = (o.nameField ? r.props[o.nameField] : undefined)?.trim();
+    // Each part of a multi-part source feature becomes its own named record, so parts never count as duplicates of each other.
+    const fieldName = (o.nameField ? r.props[o.nameField] : undefined)?.trim();
+    const rawName = fieldName && r.props.Part ? `${fieldName} (part ${r.props.Part})` : fieldName;
     const name = rawName || `${def.prefix}-IMP-${String(++auto).padStart(4, '0')}`;
     if (!rawName) issues.push('No name in the chosen field: a name was generated.');
     const base = { key, sourceIndex: r.index, name, props: r.props };

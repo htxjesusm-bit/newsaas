@@ -8,7 +8,11 @@ const env = import.meta.env;
 const token = typeof env.VITE_MAPBOX_TOKEN === 'string' ? env.VITE_MAPBOX_TOKEN.trim() : '';
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
 
-export interface TileSource { url: string; attribution: string; maxZoom: number; tileSize?: number; zoomOffset?: number }
+export interface TileSource {
+  url: string; attribution: string; maxZoom: number; tileSize?: number; zoomOffset?: number;
+  /** Transparent label/road layers drawn over the base (place names and streets on imagery and gray canvases). */
+  overlays?: { url: string; maxZoom: number }[];
+}
 
 const mapbox = (style: string): TileSource => ({
   url: `https://api.mapbox.com/styles/v1/mapbox/${style}/tiles/512/{z}/{x}/{y}@2x?access_token=${token}`,
@@ -23,21 +27,32 @@ const customAttr = (k: string) => str((env as Record<string, unknown>)[`VITE_MAP
 
 export type BaseMapId = 'street' | 'satellite' | 'terrain' | 'dark' | 'light';
 export const BASEMAPS: { id: BaseMapId; label: string; dark: boolean }[] = [
-  { id: 'dark', label: 'Dark', dark: true }, { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true },
-  { id: 'terrain', label: 'Terrain', dark: false }, { id: 'light', label: 'Light', dark: false },
+  { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
+  { id: 'light', label: 'Light', dark: false }, { id: 'dark', label: 'Dark', dark: true },
 ];
+/** Opens on a street map so roads, labels and places are recognizable. */
+export const DEFAULT_BASEMAP: BaseMapId = 'street';
+
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const esri = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}`;
+const ESRI_ATTR = 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors';
+// Labels and roads for imagery; place labels for the gray canvases (the canvases themselves have no text).
+const HYBRID = [{ url: esri('Reference/World_Transportation'), maxZoom: 19 }, { url: esri('Reference/World_Boundaries_and_Places'), maxZoom: 19 }];
 
 /** Basemap tiles. Mapbox when VITE_MAPBOX_TOKEN is set; otherwise custom URLs, then public evaluation servers. */
 export const TILES: Record<BaseMapId, TileSource> = token
   ? { street: mapbox('streets-v12'), satellite: mapbox('satellite-streets-v12'), terrain: mapbox('outdoors-v12'), dark: mapbox('dark-v11'), light: mapbox('light-v11') }
   : {
-      street: publicTiles(custom('STREET') || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', customAttr('STREET') || '© OpenStreetMap contributors'),
-      satellite: publicTiles(custom('SATELLITE') || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', customAttr('SATELLITE') || 'Imagery © Esri, Maxar, Earthstar Geographics'),
-      terrain: publicTiles(custom('TERRAIN') || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', customAttr('TERRAIN') || '© Esri, HERE, Garmin, USGS, NGA'),
-      dark: publicTiles(custom('DARK') || 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', customAttr('DARK') || '© Esri, HERE, Garmin, © OpenStreetMap contributors', 16),
-      light: publicTiles(custom('LIGHT') || 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', customAttr('LIGHT') || '© Esri, HERE, Garmin, © OpenStreetMap contributors', 16),
+      street: custom('STREET') ? publicTiles(custom('STREET'), customAttr('STREET')) : publicTiles(esri('World_Street_Map'), `© ${ESRI_ATTR}`),
+      satellite: custom('SATELLITE') ? publicTiles(custom('SATELLITE'), customAttr('SATELLITE'))
+        : { ...publicTiles(esri('World_Imagery'), `Imagery © Esri, Maxar, Earthstar Geographics · Labels © ${ESRI_ATTR}`), overlays: HYBRID },
+      terrain: custom('TERRAIN') ? publicTiles(custom('TERRAIN'), customAttr('TERRAIN')) : publicTiles(esri('World_Topo_Map'), `© ${ESRI_ATTR}`),
+      // The gray canvases have real detail to zoom 16; closer in, tiles are enlarged (softer) under sharp labels.
+      dark: custom('DARK') ? publicTiles(custom('DARK'), customAttr('DARK'))
+        : { ...publicTiles(esri('Canvas/World_Dark_Gray_Base'), `© ${ESRI_ATTR}`, 16), overlays: [{ url: esri('Canvas/World_Dark_Gray_Reference'), maxZoom: 16 }] },
+      light: custom('LIGHT') ? publicTiles(custom('LIGHT'), customAttr('LIGHT'))
+        : { ...publicTiles(esri('Canvas/World_Light_Gray_Base'), `© ${ESRI_ATTR}`, 16), overlays: [{ url: esri('Canvas/World_Light_Gray_Reference'), maxZoom: 16 }] },
     };
-
 export interface GeocodeHit { id: string; label: string; at: [number, number] }
 
 /** US address search: Mapbox when configured, else OpenStreetMap Nominatim (low-volume use only). */

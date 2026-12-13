@@ -185,6 +185,7 @@ test('map works on a phone: bottom bar, sheet panel and capture @mobile', async 
 test('map: right-click menu and coordinate search', async ({ page }) => {
   await page.goto('/mapping');
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('status').filter({ hasText: 'No infrastructure records' }).getByRole('button', { name: 'Close' }).click();
   const box = (await page.locator('.map-canvas').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Copy coordinates' })).toBeVisible();

@@ -40,7 +40,9 @@
   - Potential-conflict screening for planned work (crossing, distance thresholds, overlap, low-confidence records), always labeled "potential" with reasons.
   - Field capture (GPS, photo, video, voice, depth, path, status), review queue (approval updates the map), imports (GeoJSON, KML/KMZ, CSV, Shapefile; State Plane/UTM reprojection; duplicates and bad rows listed, never dropped), depth profiles, search by asset/coordinates/address, AI answers about nearby records and photos.
   - **Run `supabase/migrations/20261213000004_gis.sql`** in the Supabase SQL editor: it lets only managers approve field records and allows audio uploads for voice notes.
-  - Basemaps without `VITE_MAPBOX_TOKEN` come from OpenStreetMap and Esri evaluation servers (CARTO now requires a key and was removed).
+  - Basemaps without `VITE_MAPBOX_TOKEN` come from Esri evaluation servers (CARTO now requires a key and was removed). The map opens on Streets; Satellite has road and place labels; Dark/Light have place labels.
+  - Map rendering fix (2026-12-13): the old default (unlabeled dark-gray canvas) made the map look gray/black. Lines now scale with zoom, have a contrasting outline, show as dots when zoomed far out, and use the logo palette (blue network, red bores, green as-built; other owners' utilities keep APWA colors with a white center stripe). Records with unusable coordinates are listed in Layers instead of silently missing; empty layers say "No data". Multi-part imports now keep every part (part 2+ was wrongly flagged as duplicate).
+  - Development-only sample map data: "Load development sample" appears only in the local test workspace (dev server + `VITE_LOCAL_TEST=1`, in memory, never saved); it is not in production builds.
 
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
@@ -58,6 +60,7 @@
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
 ## 4. Tests actually run (2026-12-13, local)
+- 2026-12-13 (map rendering): `npm test` 130/130; `npm run test:e2e` 83/83 incl. rendered-line checks at zoom 9–19 on all five basemaps, layer toggle, click-select, GeoJSON LineString/MultiLineString and Texas State Plane import.
 - 2026-12-13: typecheck pass; `npm test` 125/125 (incl. 21 GIS tests and the field-record review rule on real Postgres); `npm run test:e2e` 81/81 incl. the full map workflow on desktop and phone; production build pass.
 
 ### Earlier (2026-12-12)

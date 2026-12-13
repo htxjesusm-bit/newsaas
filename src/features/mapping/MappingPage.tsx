@@ -3,9 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Bookmark, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
-import { BASEMAPS, type BaseMapId } from '@/config/map';
+import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
+import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
-import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
+import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
 import { approvalEffect } from '@/core/gis/review';
@@ -48,7 +49,7 @@ export function MappingPage() {
   const ai = useAssistantStatus();
 
   const [level, setLevel] = useState<ViewLevel>('field');
-  const [base, setBase] = useState<BaseMapId>('dark');
+  const [base, setBase] = useState<BaseMapId>(DEFAULT_BASEMAP);
   const [colorMode, setColorMode] = useState<ColorMode>('layer');
   const [on, setOn] = useState<Set<LayerId>>(() => new Set(LAYERS.filter((l) => l.defaultOn).map((l) => l.id)));
   const [opacity, setOpacityMap] = useState<Record<string, number>>({});
@@ -68,12 +69,16 @@ export function MappingPage() {
   const [bearing, setBearing] = useState(0);
   const [pitch, setPitch] = useState(0);
   const [safetyOpen, setSafetyOpen] = useState(true);
+  const [emptyClosed, setEmptyClosed] = useState(false);
 
   const all = data.gis.features;
   const highlightParam = params.get('highlight') ?? '';
   const traced = useMemo(() => { const names = new Set(highlightParam.split(',').filter(Boolean)); return all.filter((f) => names.has(f.name)); }, [all, highlightParam]);
   const highlightIds = useMemo(() => new Set([...traced.map((f) => f.id), ...aiHighlight]), [traced, aiHighlight]);
-  const scoped = useMemo(() => all.filter((f) => projectId === 'all' || f.projectId === projectId || highlightIds.has(f.id)), [all, projectId, highlightIds]);
+  const inScope = useMemo(() => all.filter((f) => projectId === 'all' || f.projectId === projectId || highlightIds.has(f.id)), [all, projectId, highlightIds]);
+  // Records whose stored geometry cannot be drawn (bad or projected coordinates, unknown layer) are listed, never drawn at a wrong place.
+  const notDrawn = useMemo(() => inScope.flatMap((f) => { const why = !LAYER_BY_ID[f.layer] ? `Unknown layer "${String(f.layer)}".` : geometryProblem(f.geometry); return why ? [{ f, why }] : []; }), [inScope]);
+  const scoped = useMemo(() => (notDrawn.length ? inScope.filter((f) => !notDrawn.some((n) => n.f.id === f.id)) : inScope), [inScope, notDrawn]);
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters))), [scoped, on, level, filters, highlightIds]);
   const conflictsAll = useMemo(() => analyzeConflicts(scoped, settings), [scoped, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
@@ -92,7 +97,7 @@ export function MappingPage() {
     const t = setTimeout(() => { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 15); }, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, company.id, highlightParam]);
+  }, [projectId, company.id, highlightParam, scoped.length > 0]);
   useEffect(() => { setCapDraft((d) => ({ ...d, projectId: projectId === 'all' ? undefined : projectId })); }, [projectId]);
   useEffect(() => { setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
   useEffect(() => {
@@ -100,7 +105,9 @@ export function MappingPage() {
     document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k);
   }, [tool, picking]);
 
-  const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(''), 4500); };
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Each new message restarts the timer, so an older message's timer never clears a newer one.
+  const say = (m: string) => { setFlash(m); clearTimeout(flashTimer.current); flashTimer.current = setTimeout(() => setFlash(''), 4500); };
   const open = (p: PanelId) => setPanel(p);
   const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 19); else map.current?.fit(geometryPoints(g)); };
   const selectFeature = useCallback((id: string) => { setSel({ kind: 'feature', id }); setPanel('asset'); }, []);
@@ -211,7 +218,8 @@ export function MappingPage() {
             <div className="gisx__pbody">
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
-                colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts} />}
+                colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
+                notDrawn={notDrawn} onSelect={selectFeature} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected
                 ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
@@ -242,6 +250,7 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
             {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
             {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
@@ -252,7 +261,27 @@ export function MappingPage() {
             {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>
-          <Legend on={on} level={level} colorMode={colorMode} conflicts={showConflicts && conflicts.length > 0} />
+          <Legend on={on} level={level} colorMode={colorMode} conflicts={showConflicts && conflicts.length > 0} counts={counts} />
+          {inScope.length === 0 && tool.mode === 'none' && !picking && !emptyClosed && (
+            <div className="gisx__empty" role="status">
+              <div className="ghead-row"><b>No infrastructure records {projectId === 'all' ? 'in this company yet' : 'in this project yet'}</b><button className="gicon" aria-label="Close" onClick={() => setEmptyClosed(true)}><X size={14} /></button></div>
+              <p>Every layer is empty, so only the basemap is shown. Add your network to see routes and utilities on the map.</p>
+              <div className="gbtns">
+                {canEdit && <button className="btn btn--primary btn--sm" onClick={() => open('import')}><FileUp size={14} /> Import GIS data</button>}
+                {canEdit && <button className="btn btn--secondary btn--sm" onClick={() => open('tools')}><PenTool size={14} /> Draw a route</button>}
+                <button className="btn btn--secondary btn--sm" onClick={() => open('capture')}><Camera size={14} /> Field record</button>
+              </div>
+              {import.meta.env.DEV && localTestMode && (
+                <button className="glink" onClick={async () => {
+                  const { devSampleFeatures } = await import('./devSample');
+                  const fs = devSampleFeatures().map((x) => ({ ...x, projectId: projectId === 'all' ? undefined : projectId }));
+                  addFeatures(fs, 'Development sample loaded (fictional, not saved)');
+                  setOn((s) => new Set([...s, ...fs.map((x) => x.layer)]));
+                  say('Development sample loaded. Fictional records in this test workspace only; nothing is saved.');
+                }}>Load development sample (fictional, test workspace only)</button>
+              )}
+            </div>
+          )}
           {(tool.mode !== 'none' || picking) && <div className="gisx__mode" role="status">{picking === 'point' ? 'Tap the map to set the location' : picking === 'path' ? `Tap the map to add path points (${capDraft.path?.length ?? 0}) · Esc when done` : tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point' ? 'Click the map to place it' : 'Click the map to add points · Esc to stop'}<button className="glink" onClick={() => { setTool({ mode: 'none' }); setPicking(false); }}>Done</button></div>}
           {flash && <div className="gisx__toast" role="status">{flash}</div>}
           {selectedConflict && panel !== 'conflicts' && <div className="gisx__float"><div className="ghead-row"><b>{selectedConflict.title}</b><button className="gicon" onClick={() => setSel(undefined)} aria-label="Close"><X size={14} /></button></div><ConflictDetail c={selectedConflict} /></div>}

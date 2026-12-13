@@ -202,8 +202,8 @@
 .gprof__ground { stroke: #a3e635; stroke-width: 1.5; }
 .gprof__tick { stroke: #52525b; }
 .gprof__lbl { fill: #85858f; font-size: 9px; font-family: var(--font); }
-.gprof__bore { fill: none; stroke: #a855f7; stroke-width: 2.5; }
-.gprof__m { fill: #a855f7; stroke: #fff; stroke-width: 1; } .gprof__d { fill: #18181b; stroke: #a855f7; stroke-width: 1.5; }
+.gprof__bore { fill: none; stroke: #e5262a; stroke-width: 2.5; }
+.gprof__m { fill: #e5262a; stroke: #fff; stroke-width: 1; } .gprof__d { fill: #18181b; stroke: #e5262a; stroke-width: 1.5; }
 .gprof__x { cursor: pointer; }
 .gprof { display: flex; flex-direction: column; gap: 8px; }
 
@@ -290,3 +290,14 @@
   .gcap .btn, .gcap .select, .gcap .input { min-height: 44px; }
 }
 .page:has(> .gisx) { padding: 0; max-width: none; }
+
+/* Empty map: no records in any layer */
+.gisx__empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: rgba(20, 20, 23, .94); border: 1px solid var(--border); border-top: 3px solid var(--g-blue); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); backdrop-filter: blur(6px); }
+.gisx__empty b { font-size: 14px; }
+.gisx__empty p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.gisx__empty .glink { align-self: flex-start; font-size: 12px; color: #fbbf24; }
+.glayer__n.is-empty { font-style: italic; }
+.glegend__r.is-empty { opacity: .55; }
+.glegend__r em { font-size: 11px; color: var(--text-3); }
+.gsw--line { box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
+@media (max-width: 760px) { .gisx__empty { top: 38%; } }

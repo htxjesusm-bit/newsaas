@@ -3,6 +3,7 @@ import { analyzeConflicts, DEFAULT_SETTINGS, isPlannedWork } from './conflicts';
 import { checkQuality, explainConfidence, highestSupported, isLowConfidence } from './quality';
 import { buildProfile, depthAt } from './profile';
 import { crossings, stationOf } from './geo';
+import { geometryProblem } from './geo';
 import { EMPTY_FILTERS, matchFeature } from './filters';
 import { parseCSV, parseGeoJSON, parseShapefile, parseWKT } from './importers';
 import { converter, inspectCoordinates, planImport, toFeatures } from './importPlan';
@@ -218,5 +219,35 @@ describe('capture approval', () => {
     const f = feat({ layer: 'gas', geometry: { kind: 'point', at: O } });
     expect(approvalEffect(cap({ type: 'depth', featureId: f.id, depthM: 1.2, depthMethod: 'exposed' }), f, 'PM', '').patch!.evidence![0].kind).toBe('exposed');
     expect(approvalEffect(cap({ type: 'depth', featureId: f.id, depthM: 1.2, depthMethod: 'locator' }), f, 'PM', '').patch!.evidence![0].kind).toBe('geophysical');
+  });
+});
+
+describe('geometryProblem (what the map can draw)', () => {
+  it('accepts valid points, lines and areas', () => {
+    expect(geometryProblem({ kind: 'point', at: [29.76, -95.37] })).toBeNull();
+    expect(geometryProblem({ kind: 'line', path: [[29.76, -95.37], [29.761, -95.371]] })).toBeNull();
+    expect(geometryProblem({ kind: 'polygon', ring: [[29.76, -95.37], [29.761, -95.37], [29.761, -95.371]] })).toBeNull();
+  });
+  it('rejects swapped, projected, missing and degenerate coordinates', () => {
+    expect(geometryProblem({ kind: 'line', path: [[-95.37, 29.76], [-95.371, 29.761]] })).toMatch(/swapped/);
+    expect(geometryProblem({ kind: 'line', path: [[13_840_000, 3_100_000], [13_840_100, 3_100_050]] })).toMatch(/not WGS 84/);
+    expect(geometryProblem({ kind: 'line', path: [[29.76, -95.37]] })).toMatch(/at least 2/);
+    expect(geometryProblem({ kind: 'line', path: [[29.76, -95.37], [29.76, -95.37]] })).toMatch(/identical/);
+    expect(geometryProblem({ kind: 'point', at: [NaN, 1] as never })).toMatch(/non-numeric/);
+    expect(geometryProblem(undefined)).toMatch(/No geometry/);
+  });
+});
+
+describe('MultiLineString import', () => {
+  it('imports every part as its own record and still finds them on re-import', () => {
+    const fc = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'M1' }, geometry: { type: 'MultiLineString', coordinates: [[[-95.37, 29.76], [-95.369, 29.76]], [[-95.369, 29.76], [-95.369, 29.761]]] } }] };
+    const parsed = parseGeoJSON(JSON.stringify(fc));
+    const rows = planImport(parsed.records, { layer: 'fiber_route', nameField: 'name', crs: 'EPSG:4326', swapXY: false, existing: [] });
+    expect(rows.map((r) => [r.name, r.status])).toEqual([['M1 (part 1 of 2)', 'warning'], ['M1 (part 2 of 2)', 'warning']]);
+    const meta = { importId: 'i1', at: '2026-12-13T00:00:00Z', source: 'test', confidence: 'recorded' as const, documentedBy: 'Tester', evidenceMethod: 'test' };
+    const feats = toFeatures(rows, 'fiber_route', meta as never, new Set()).map((f, i) => ({ ...f, id: `f${i}`, companyId: 'c', history: [] })) as GisFeature[];
+    expect(feats).toHaveLength(2);
+    const again = planImport(parsed.records, { layer: 'fiber_route', nameField: 'name', crs: 'EPSG:4326', swapXY: false, existing: feats });
+    expect(again.every((r) => r.status === 'duplicate')).toBe(true);
   });
 });
