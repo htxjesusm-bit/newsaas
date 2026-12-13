@@ -11,6 +11,8 @@ export interface MapFilters {
   lowConfidenceOnly: boolean;
   verification: ('verified' | 'unverified' | 'needs_verification')[];
   sources: string[];
+  /** Where records come from: the company's own, or a class of public reference source. */
+  origins: string[];
   crews: string[];
   /** ISO dates (inclusive) on the record's latest activity. */
   from?: string;
@@ -20,11 +22,11 @@ export interface MapFilters {
 }
 
 export const EMPTY_FILTERS: MapFilters = {
-  categories: [], statuses: [], quality: [], lowConfidenceOnly: false, verification: [], sources: [], crews: [], severity: [], captureReview: [],
+  categories: [], statuses: [], quality: [], lowConfidenceOnly: false, verification: [], sources: [], origins: [], crews: [], severity: [], captureReview: [],
 };
 
 export const activeFilterCount = (f: MapFilters) =>
-  [f.categories, f.statuses, f.quality, f.verification, f.sources, f.crews, f.severity, f.captureReview].filter((x) => x.length).length +
+  [f.categories, f.statuses, f.quality, f.verification, f.sources, f.origins ?? [], f.crews, f.severity, f.captureReview].filter((x) => x.length).length +
   (f.lowConfidenceOnly ? 1 : 0) + (f.from || f.to ? 1 : 0);
 
 /** Latest activity date on a record: its newest history entry, verification or evidence. */
@@ -45,6 +47,7 @@ export function matchFeature(f: GisFeature, x: MapFilters): boolean {
     if (!x.verification.includes(v)) return false;
   }
   if (x.sources.length && !x.sources.includes(sourceKey(f.source))) return false;
+  if (x.origins?.length && !x.origins.includes(f.reference?.class ?? 'company')) return false;
   if (x.crews.length && !x.crews.includes(f.crewId ?? '')) return false;
   if (x.from || x.to) {
     const d = lastActivity(f).slice(0, 10);

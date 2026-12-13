@@ -63,3 +63,42 @@ describe('/api/gis/public', () => {
     expect(b.note).toMatch(/Never use it to locate a pipe/);
   });
 });
+
+describe('/api/gis/public automatic reference data', () => {
+  // z16 tile over downtown Houston (covered by the City of Houston layers).
+  const tile = { z: 16, x: 15405, y: 27120 };
+  beforeEach(() => { state.role = 'crew'; state.limited = false; calls.length = 0; });
+
+  it('lets any member read the catalog, with connected and unconnected sources', async () => {
+    const r = await call({ companyId: 'c1', action: 'catalog' });
+    expect(r.code).toBe(200);
+    const b = r.body as { sources: { id: string; layers: { id: string; describe?: unknown }[] }[]; unconnected: { id: string; status: string }[] };
+    expect(b.sources.map((s) => s.id)).toEqual(expect.arrayContaining(['coh-water', 'coh-wastewater', 'coh-storm', 'rrc-pipelines', 'eia-pipelines', 'hifld-transmission', 'osm']));
+    expect(b.sources[0].layers[0].describe).toBeUndefined();
+    expect(b.unconnected.find((u) => u.id === 'npms')?.status).toBe('restricted');
+  });
+
+  it('returns each layer of a tile separately, and one failing service does not stop the others', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(String(url));
+      if (String(url).includes('wHydrant')) return new Response('bad gateway', { status: 502 });
+      return new Response(JSON.stringify({ features: [{ attributes: { OBJECTID: 11, DIAMETER: 8 }, geometry: { paths: [[[-95.37, 29.76], [-95.369, 29.761]]] } }] }), { status: 200 });
+    });
+    const r = await call({ companyId: 'c1', action: 'tile', ...tile, layers: ['coh-water-main', 'coh-hydrant', 'eia-gas'] });
+    expect(r.code).toBe(200);
+    const res = (r.body as { results: Record<string, { records: { id: string; layer: string; g: { t: string } }[]; error?: string }> }).results;
+    expect(res['coh-water-main'].records[0]).toMatchObject({ id: 'coh-water-main:11', layer: 'water', g: { t: 'l' } });
+    expect(res['coh-hydrant'].records).toHaveLength(0);
+    expect(res['coh-hydrant'].error).toBeTruthy();
+    expect(res['eia-gas']).toBeUndefined(); // EIA tiles are z10, not z16
+    expect(calls.every((u) => u.includes('geometry=') && u.includes('outSR=4326'))).toBe(true);
+  });
+
+  it('rejects bad tiles and discovered layers pointing at private addresses', async () => {
+    expect((await call({ companyId: 'c1', action: 'tile', z: 3, x: 0, y: 0, layers: [] })).code).toBe(400);
+    const r = await call({ companyId: 'c1', action: 'tile', ...tile, layers: [], discovered: [{ id: 'd-x', url: 'https://127.0.0.1/arcgis/rest/services/W/MapServer/1', layer: 'water', geometry: 'line', noun: 'Water main' }] });
+    expect(r.code).toBe(200);
+    expect(Object.values((r.body as { results: Record<string, { error?: string }> }).results)[0].error).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+});

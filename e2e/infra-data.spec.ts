@@ -147,7 +147,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await view(page, 29.7520, -95.3600, 17);
   await expect.poll(() => drawnNames(page)).not.toContain('NET-FIBER-1');
   await openPanel(page, 'Layers');
-  await expect(panel(page).getByText('No records imported. Import the owner’s records or a public dataset under Data sources.').first()).toBeVisible();
+  await expect(panel(page).getByText('No public source has records of this type here, and none imported. Import the owner’s records under Import.').first()).toBeVisible();
 
   expect(errors).toEqual([]);
 });
@@ -155,11 +155,11 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
 test('public reference data comes in for review as estimated, unverified, attributed records', async ({ page }) => {
   test.setTimeout(90_000);
   // The server proxy is mocked here (no network in tests); its own tests cover the real request rules.
-  await page.route('**/api/gis/public', (r) => r.fulfill({ json: {
+  await page.route('**/api/gis/public', (r) => (r.request().postDataJSON()?.action === 'catalog' ? r.fulfill({ json: { sources: [], unconnected: [] } }) : r.fulfill({ json: {
     name: 'EIA natural gas pipelines', truncated: false, url: 'https://geo.dot.gov/server/rest/services/hosted/Natural_Gas_Pipelines_US_EIA/FeatureServer/0',
     attribution: 'U.S. Energy Information Administration (EIA)', license: 'U.S. government public data', note: 'Regional-scale map. Never use it to locate a pipe.',
     features: [{ type: 'Feature', properties: { typepipe: 'Interstate', operator: 'Test Pipeline Co (fictional)', status: 'Operating' }, geometry: { type: 'LineString', coordinates: [[-95.40, 29.75], [-95.35, 29.76]] } }],
-  } }));
+  } })));
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
@@ -184,4 +184,80 @@ test('public reference data comes in for review as estimated, unverified, attrib
   await expect(facts).toContainText('U.S. Energy Information Administration (EIA) · U.S. government public data');
   await expect(facts).toContainText('Never');
   await expect(panel(page)).toContainText('Test Pipeline Co (fictional) gas');
+});
+
+test('public records load automatically for the area on screen, with their source, and a failing source does not stop the others', async ({ page }) => {
+  test.setTimeout(90_000);
+  // Mocked public data service (no network in tests). The source and records are fictional.
+  const tileBox = (z: number, x: number, y: number) => {
+    const n = 2 ** z; const lat = (j: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+    return [(x / n) * 360 - 180, lat(y + 1), ((x + 1) / n) * 360 - 180, lat(y)];
+  };
+  const layer = (id: string, title: string, l: string, geometry: string) => ({ id, title, layer: l, noun: title, geometry, adapter: 'arcgis', url: `https://example.invalid/${id}`, tileZoom: 16, minZoom: 15.5, coverage: [-96, 29, -95, 30] });
+  const source = {
+    id: 'test-city', provider: 'Test City Public Works (fictional)', name: 'Test City water system (fictional)', homepage: 'https://example.invalid', class: 'official_record', confidence: 'recorded',
+    contents: 'Water mains and hydrants', coverageLabel: 'Test City', geometry: 'Lines and points', license: 'Test license', attribution: 'Test City (fictional)', updated: '2025-02',
+    crs: 'WGS 84', accuracy: 'Not stated by the publisher', limitations: 'General reference only; verify before digging.', access: 'Public REST',
+    layers: [layer('t-main', 'Water mains', 'water', 'line'), layer('t-broken', 'Valves', 'water', 'point')],
+  };
+  const tileCalls: string[] = [];
+  await page.route('**/api/gis/public', (r) => {
+    const b = r.request().postDataJSON();
+    if (b.action === 'catalog') return r.fulfill({ json: { sources: [source], unconnected: [{ id: 'npms', provider: 'PHMSA', name: 'NPMS', homepage: 'https://example.invalid', status: 'restricted', contents: 'Pipelines', reason: 'Released only to officials and operators.' }] } });
+    if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: [] } });
+    if (b.action === 'tile') {
+      tileCalls.push(`${b.z}/${b.x}/${b.y}`);
+      const [w, s2, e, n] = tileBox(b.z, b.x, b.y); const cy = (s2 + n) / 2;
+      const results: Record<string, unknown> = {};
+      if (b.layers.includes('t-main')) results['t-main'] = { truncated: false, fetchedAt: '2026-12-13T10:00:00Z', records: [{ id: `t-main:${b.x}-${b.y}`, layer: 'water', noun: 'Water main', name: `Main ${b.x}-${b.y}`, label: '8" water main', g: { t: 'l', c: [[w + (e - w) * 0.1, cy], [w + (e - w) * 0.9, cy]] }, a: { Diameter: '8 in' } }] };
+      if (b.layers.includes('t-broken')) results['t-broken'] = { records: [], truncated: false, fetchedAt: '2026-12-13T10:00:00Z', error: 'The service did not answer.' };
+      return r.fulfill({ json: { z: b.z, x: b.x, y: b.y, results } });
+    }
+    return r.fulfill({ status: 400, json: { error: 'unexpected' } });
+  });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await openPanel(page, 'Layers');
+
+  // Neighborhood zoom: the source covers the area but needs street level. Nothing is requested yet.
+  await view(page, 29.76, -95.37, 13);
+  await expect(panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' })).toContainText('Zoom in to load');
+  expect(tileCalls).toHaveLength(0);
+
+  // Street level: records arrive with no button, the failing layer is reported, the other still draws.
+  await view(page, 29.76, -95.37, 16.5);
+  await expect(page.locator('.gisx__chip', { hasText: /public records? in view/ })).toBeVisible({ timeout: 10_000 });
+  const src = panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' });
+  await expect(src).toContainText('in view');
+  await expect(src).toContainText('Valves: The service did not answer. Other sources are unaffected.');
+  await expect(page.locator('.glegend')).toContainText('Test City Public Works (fictional)');
+  await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^Main /)]));
+
+  // Moving a little re-uses retrieved tiles instead of asking again for them.
+  const before = tileCalls.length;
+  await view(page, 29.7601, -95.3701, 16.5);
+  await page.waitForTimeout(700);
+  expect(tileCalls.length).toBe(before);
+
+  // Selecting a public record shows its source, status and limits, read-only.
+  const name = (await drawnNames(page)).find((x) => x.startsWith('Main '))!;
+  const [x, y] = name.slice(5).split('-').map(Number);
+  const [w, s2, e, n] = tileBox(16, x, y);
+  await view(page, (s2 + n) / 2, (w + e) / 2, 17);
+  const hit = await screenOf(page, (w + e) / 2, (s2 + n) / 2);
+  await page.mouse.click(hit.x, hit.y);
+  await expect(panel(page)).toContainText('Public record');
+  const facts = panel(page).locator('.gfacts').first();
+  await expect(facts).toContainText('Test City Public Works (fictional)');
+  await expect(facts).toContainText('Not stated by the publisher');
+  await expect(panel(page)).toContainText('Official published record');
+  await expect(panel(page)).toContainText('Not verified');
+  await expect(panel(page)).toContainText('General reference only; verify before digging.');
+  await expect(panel(page).getByRole('button', { name: /Delete|Move|Edit shape/ })).toHaveCount(0);
+
+  // The catalog lists connected sources and why others are not connected.
+  await openPanel(page, 'Data sources');
+  await expect(panel(page)).toContainText('Connected public sources (1)');
+  await expect(panel(page)).toContainText('Released only to officials and operators.');
 });

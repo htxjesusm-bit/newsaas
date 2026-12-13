@@ -312,3 +312,13 @@
 .gtable .select { min-width: 0; width: 100%; padding: 3px 6px; font-size: 12px; }
 .gisx__reshape { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; max-width: min(560px, calc(100% - 24px)); background: rgba(20, 20, 24, .96); color: #f4f4f5; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .gisx__reshape p { margin: 0; }
+
+/* Public reference data */
+@keyframes gspin { to { transform: rotate(360deg); } }
+.spin { animation: gspin 1s linear infinite; vertical-align: -2px; }
+.grefsec { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; }
+.grefsrc { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.grefsrc .grow-row { align-items: flex-start; }
+.grefsrc__st { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 22px; }
+.glegend__src { font-size: 11px; color: var(--text-2); line-height: 1.35; }
+.gsrc summary { cursor: pointer; list-style: none; }

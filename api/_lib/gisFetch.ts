@@ -182,9 +182,9 @@ async function dbGet(db: Db | null, key: string, z: number, x: number, y: number
   try {
     const { data, error } = await db.from('public_gis_tiles').select('records, truncated, fetched_at').eq('layer_id', key).eq('z', z).eq('x', x).eq('y', y).maybeSingle();
     if (error) { dbCacheOk = false; return null; }
-    if (!data) return null;
+    if (!data || !Array.isArray(data.records)) return null;
     const at = Date.parse(data.fetched_at);
-    if (Date.now() - at > maxAge) return null;
+    if (!Number.isFinite(at) || Date.now() - at > maxAge) return null;
     return { records: data.records, truncated: data.truncated, fetchedAt: data.fetched_at, at };
   } catch { dbCacheOk = false; return null; }
 }
@@ -242,12 +242,16 @@ const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main
 const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|district|basin|parcel|easement|project|break|leak|odor|survey|report|request|complaint|inspection|test|training|demo|copy|sample|abandon|proposed|future|planned|plan\b|dashboard|tweet|damage|flood|retention|service area|coverage|availability|ccn|buffer|heat ?map|density|grid|index|cip)\w*/i;
 
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
-export function classifyLayer(name: string, service: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
+export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
   if (EXCLUDE.test(name) || EXCLUDE.test(service)) return null;
-  // The layer's own name decides first; the service title only fills in what the name leaves open.
+  // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), and only then the service title,
+  // without catalog category words such as "Utilities & Communication" that say nothing about the network.
   const own = classifyText(name.toLowerCase(), geometry);
   if (own && own.layer !== 'utility') return own;
-  return classifyText(`${name} ${service}`.toLowerCase(), geometry) ?? own;
+  const byFields = fields.length ? classifyText(`${name} ${fields.join(' ')}`.toLowerCase().replace(/_/g, ' '), geometry) : null;
+  if (byFields && byFields.layer !== 'utility') return byFields;
+  const svc = service.replace(/utilit(y|ies)\s*(and|&|_)?\s*communications?/gi, ' ').replace(/_/g, ' ');
+  return classifyText(`${name} ${svc}`.toLowerCase(), geometry) ?? byFields ?? own;
 }
 
 function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
@@ -260,6 +264,7 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     if (/\bpoles?\b/.test(t)) return { layer: 'pole', noun: 'Utility pole' };
     return null;
   }
+  if (/reclaim|reuse|non-?potable|purple pipe/.test(t)) return { layer: 'water', noun: 'Reclaimed (non-potable) water main' };
   if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
   if (/sewer|sanitary|wastewater|gravity main|force main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
   if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
@@ -312,10 +317,10 @@ export async function discoverCell(cell: BBox): Promise<DiscoveredLayer[]> {
       const layerUrls = /\/\d+$/.test(u) ? [u] : (svc.layers ?? []).slice(0, 10).map((l) => `${u}/${l.id}`);
       for (const lu of layerUrls) {
         if (curatedUrls.has(lu.toLowerCase())) continue;
-        const li = /\/\d+$/.test(u) && lu === u ? svc : await fetchJson(`${lu}?f=json`) as { name?: string; geometryType?: string; type?: string };
+        const li = (/\/\d+$/.test(u) && lu === u ? svc : await fetchJson(`${lu}?f=json`)) as { name?: string; geometryType?: string; type?: string; fields?: { name?: string }[] };
         const geometry = li.geometryType === 'esriGeometryPolyline' ? 'line' : li.geometryType === 'esriGeometryPoint' ? 'point' : null;
         if (!geometry) continue;
-        const c = classifyLayer(li.name ?? '', meta.title, geometry);
+        const c = classifyLayer(li.name ?? '', meta.title, geometry, (li.fields ?? []).map((f) => String(f.name ?? '')).filter((n) => !/^(objectid|globalid|shape|fid)/i.test(n)).slice(0, 60));
         if (!c || officialCovers(cell, c.layer)) continue;
         const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
         if (!cnt.count) continue;

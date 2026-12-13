@@ -272,7 +272,9 @@ describe('asset types, attributes and provenance on import', () => {
     expect(suggestLayer('HDD Bore', 'line')).toBe('bore_path');
     expect(suggestLayer('Splice Case', 'point')).toBe('splice_closure');
     expect(suggestLayer('Gas Main', 'line')).toBe('gas');
-    expect(suggestLayer('Storm sewer', 'line')).toBe('sewer');
+    expect(suggestLayer('Storm sewer', 'line')).toBe('storm');
+    expect(suggestLayer('8in sanitary sewer', 'line')).toBe('sewer');
+    expect(suggestLayer('Crude oil pipeline', 'line')).toBe('pipeline');
     expect(suggestLayer('Fiber cable 144ct', 'line')).toBe('fiber_route');
     expect(suggestLayer('Utility pole', 'point')).toBe('pole');
     expect(suggestLayer('Conduit', 'point')).toBeUndefined(); // a point cannot be a conduit

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { classifyLayer, classifyOsm, normalizeArcGIS, normalizeOsm, overpassTileQuery, tileBBox, validTile } from './gisFetch';
+import { LAYER_INDEX } from './gisRegistry';
+
+describe('public GIS retrieval', () => {
+  it('computes tile bounds and validates tiles', () => {
+    const [w, s, e, n] = tileBBox(16, 15405, 27120);
+    expect(w).toBeCloseTo(-95.377, 2); expect(e - w).toBeCloseTo(360 / 65536, 8); expect(n).toBeGreaterThan(s);
+    expect(() => validTile(16, 70000, 1)).toThrow();
+    expect(() => validTile(16.5, 1, 1)).toThrow();
+  });
+
+  it('normalizes ArcGIS features with registry fields, dropping placeholder values', () => {
+    const layer = LAYER_INDEX.get('coh-water-main')!;
+    const recs = normalizeArcGIS(layer, [{ attributes: { OBJECTID: 5, DIAMETER: 12, MATERIAL: '?', INSTALLDATE: 0 }, geometry: { paths: [[[-95.1234567, 29.7654321], [-95.12, 29.77]]] } }]);
+    expect(recs).toHaveLength(1);
+    expect(recs[0].g).toEqual({ t: 'l', c: [[-95.123457, 29.765432], [-95.12, 29.77]] });
+    expect(recs[0].layer).toBe('water');
+    expect(Object.values(recs[0].a).join(' ')).not.toMatch(/\?|1970/);
+  });
+
+  it('classifies OpenStreetMap features without guessing what is underground', () => {
+    expect(classifyOsm({ power: 'line' }, true)?.noun).toBe('Overhead power line');
+    expect(classifyOsm({ man_made: 'pipeline', substance: 'gas' }, true)?.layer).toBe('gas');
+    expect(classifyOsm({ man_made: 'pipeline' }, true)?.layer).toBe('utility');
+    expect(classifyOsm({ manhole: 'drain' }, false)?.layer).toBe('storm');
+    expect(classifyOsm({ highway: 'residential' }, true)).toBeNull();
+    expect(classifyOsm({ waterway: 'stream' }, true)).toBeNull();
+    const recs = normalizeOsm([{ type: 'node', id: 9, lat: 29.7, lon: -95.3, tags: { emergency: 'fire_hydrant' } }, { type: 'way', id: 3, tags: { building: 'yes' }, geometry: [{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }] }]);
+    expect(recs.map((r) => r.id)).toEqual(['osm:n9']);
+    expect(overpassTileQuery([-95.38, 29.75, -95.37, 29.76])).toContain('(29.75,-95.38,29.76,-95.37)');
+  });
+
+  it('classifies discovered layers by their own name and rejects non-network layers', () => {
+    expect(classifyLayer('Gravity Main', 'Sewer System', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Storm Main', 'Storm & Sewer System Data', 'line')?.layer).toBe('storm');
+    expect(classifyLayer('Hydrant', 'Water System', 'point')?.layer).toBe('water');
+    expect(classifyLayer('Water Service Area', 'Utilities', 'line')).toBeNull();
+    expect(classifyLayer('Prop_Telecom_UG', 'ALL_PROJECTED_UTILITIES', 'line')).toBeNull();
+    expect(classifyLayer('Fiber', 'Broadband availability', 'line')).toBeNull();
+    expect(classifyLayer('Streets', 'Transportation', 'line')).toBeNull();
+    // Austin's catalog category "Utilities & Communication" must not turn a drainage manhole into telecom.
+    expect(classifyLayer('Manhole', 'UTILITIESCOMMUNICATION_Manhole', 'point', ['DRAINAGE_ID', 'RIM_ELEV'])?.layer).toBe('storm');
+    expect(classifyLayer('Manhole', 'UTILITIESCOMMUNICATION_Manhole', 'point')?.layer).toBe('utility');
+    expect(classifyLayer('Manhole', 'Telecom Network', 'point')?.layer).toBe('telecom');
+    expect(classifyLayer('Reclaimed Water Force Main', 'Storm & Sewer System Data', 'line')).toMatchObject({ layer: 'water', noun: 'Reclaimed (non-potable) water main' });
+  });
+});

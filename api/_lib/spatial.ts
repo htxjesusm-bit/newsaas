@@ -33,6 +33,8 @@ export function separation(a: LatLng[], b: LatLng[]): { m: number; crosses: bool
   return { m: crosses ? 0 : m, crosses };
 }
 
+export const geomPoints = (g: Geom) => pts(g);
+export const validGeom = (g: unknown): g is Geom => valid(g);
 const valid = (g: unknown): g is Geom => {
   const x = g as Geom;
   if (!x || typeof x !== 'object') return false;
@@ -41,9 +43,11 @@ const valid = (g: unknown): g is Geom => {
 };
 
 /** Lines describing records within radiusM of a record or a point, nearest first. */
-export function nearbyFacts(records: MapRecord[], target: { id?: string; at?: LatLng }, radiusM: number, limit = 60): { lines: string[]; ids: string[] } {
+export function nearbyFacts(records: MapRecord[], target: { id?: string; at?: LatLng }, radiusM: number, limit = 60,
+  opts: { key?: (r: MapRecord) => string; note?: (r: MapRecord) => string; heading?: string; from?: LatLng[] } = {}): { lines: string[]; ids: string[] } {
+  const key = opts.key ?? ((r: MapRecord) => `gis.features:${r.id}`);
   const base = target.id ? records.find((r) => r.id === target.id) : undefined;
-  const from: LatLng[] | null = base && valid(base.geometry) ? pts(base.geometry) : target.at ? [target.at] : null;
+  const from: LatLng[] | null = opts.from ?? (base && valid(base.geometry) ? pts(base.geometry) : target.at ? [target.at] : null);
   if (!from) return { lines: [], ids: [] };
   const out: { r: MapRecord; m: number; crosses: boolean }[] = [];
   for (const r of records) {
@@ -53,8 +57,8 @@ export function nearbyFacts(records: MapRecord[], target: { id?: string; at?: La
   }
   out.sort((a, b) => a.m - b.m);
   const what = base ? `record [gis.features:${base.id}] (${base.name})` : `point ${from[0][0].toFixed(6)}, ${from[0][1].toFixed(6)}`;
-  const lines = [`Records within ${radiusM} m of ${what}, by plan-view distance computed by the app from stored geometry (${out.length} found${out.length > limit ? `, nearest ${limit} listed` : ''}):`];
-  for (const o of out.slice(0, limit)) lines.push(`- [gis.features:${o.r.id}] ${o.r.name ?? ''} (${o.r.layer ?? 'record'}): ${o.crosses ? 'crosses in plan view' : `${o.m.toFixed(1)} m (${(o.m * 3.2808).toFixed(0)} ft)`}`);
+  const lines = [`${opts.heading ?? 'Records'} within ${radiusM} m of ${what}, by plan-view distance computed by the app from ${opts.heading ? 'retrieved' : 'stored'} geometry (${out.length} found${out.length > limit ? `, nearest ${limit} listed` : ''}):`];
+  for (const o of out.slice(0, limit)) lines.push(`- [${key(o.r)}] ${o.r.name ?? ''} (${o.r.layer ?? 'record'}${opts.note ? `; ${opts.note(o.r)}` : ''}): ${o.crosses ? 'crosses in plan view' : `${o.m.toFixed(1)} m (${(o.m * 3.2808).toFixed(0)} ft)`}`);
   if (!out.length) lines.push('- None. This does not mean the area is clear: records may be missing.');
   return { lines, ids: out.map((o) => o.r.id) };
 }

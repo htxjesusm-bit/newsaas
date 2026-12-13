@@ -16,7 +16,7 @@ export type LayerId =
   // Construction
   | 'bore_path' | 'trench' | 'excavation' | 'boundary'
   // Other (third-party) utilities
-  | 'water' | 'sewer' | 'gas' | 'electric' | 'telecom' | 'utility'
+  | 'water' | 'sewer' | 'storm' | 'gas' | 'pipeline' | 'electric' | 'telecom' | 'utility'
   // Derived overlays (not stored as features)
   | 'progress' | 'captures';
 
@@ -108,6 +108,32 @@ export interface GisFeature {
   /** Credit line / license that must stay with public or licensed data. */
   attribution?: string;
   createdAt?: string;
+  /** Point symbol override (e.g. F for a hydrant on the water layer). */
+  symbol?: string;
+  /**
+   * Set on public reference records (city GIS, state and federal datasets, OpenStreetMap). They are loaded for the
+   * map area, shared by every company, read-only, and never saved unless a user copies one into company records.
+   */
+  reference?: ReferenceInfo;
+}
+
+export type SourceClass = 'official_record' | 'regional_dataset' | 'community' | 'discovered';
+export interface ReferenceInfo {
+  sourceId: string;
+  layerId: string;
+  /** Dataset name, e.g. "Houston Water distribution system". */
+  sourceName: string;
+  provider: string;
+  class: SourceClass;
+  noun: string;
+  license: string;
+  accuracy: string;
+  limitations: string;
+  updated: string;
+  homepage?: string;
+  /** Publishing account, for discovered layers. */
+  owner?: string;
+  retrievedAt: string;
 }
 
 export type CaptureType = 'gps' | 'photo' | 'video' | 'voice' | 'measurement' | 'depth' | 'asset' | 'progress' | 'discovery' | 'damage' | 'asbuilt' | 'note';

@@ -59,9 +59,11 @@ export const LAYERS: LayerDef[] = [
   { id: 'progress', label: 'As-built progress', noun: 'As-built path', group: 'Construction', category: 'construction', color: '#2db35a', geometry: 'line', minLevel: 'simple', defaultOn: true, prefix: 'AB' },
   { id: 'electric', label: 'Electric', noun: 'Electric line', group: 'Other utilities', category: 'utility', color: '#ef4444', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'ELE' },
   { id: 'gas', label: 'Gas', noun: 'Gas line', group: 'Other utilities', category: 'utility', color: '#eab308', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'GAS' },
+  { id: 'pipeline', label: 'Oil & liquids pipelines', noun: 'Pipeline', group: 'Other utilities', category: 'utility', color: '#ca8a04', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'PPL' },
   { id: 'telecom', label: 'Telecom (others)', noun: 'Telecom line', group: 'Other utilities', category: 'utility', color: '#f97316', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'TEL' },
   { id: 'water', label: 'Water', noun: 'Water line', group: 'Other utilities', category: 'utility', color: '#3b82f6', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'WTR' },
-  { id: 'sewer', label: 'Sewer & storm', noun: 'Sewer line', group: 'Other utilities', category: 'utility', color: '#22c55e', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'SWR' },
+  { id: 'sewer', label: 'Sewer (wastewater)', noun: 'Sewer line', group: 'Other utilities', category: 'utility', color: '#22c55e', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'SWR' },
+  { id: 'storm', label: 'Storm drainage', noun: 'Storm sewer', group: 'Other utilities', category: 'utility', color: '#15803d', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'STM' },
   { id: 'utility', label: 'Other recorded utilities', noun: 'Utility', group: 'Other utilities', category: 'utility', color: '#d4d4d8', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'UTL' },
   { id: 'captures', label: 'Field captures', noun: 'Field capture', group: 'Field', category: 'field', color: '#fafafa', geometry: 'point', symbol: '◎', minLevel: 'field', defaultOn: true, prefix: 'CAP' },
 ];

@@ -134,8 +134,8 @@ export function SourcesPanel({ companyId, companyName, imports, features, projec
       )}
 
       <section className="gstack" aria-label="Public reference data">
-        <h4 className="gh">Public reference data</h4>
-        <p className="gsub">Openly published datasets for the area shown on the map. They come in as <b>reference records</b>: position status “Estimated”, never verified, no quality level. You review them like a file before anything is saved.</p>
+        <h4 className="gh">Copy public data into company records</h4>
+        <p className="gsub">Public records already appear on the map automatically (Layers → Public reference data). Use this only to keep a copy of an area’s records with your company, e.g. for a project file. They come in as <b>reference records</b>: position status “Estimated”, never verified, no quality level. You review them like a file before anything is saved.</p>
         {!canImport && <p className="gnote">Your role cannot import data.</p>}
         {canImport && (
           <>
@@ -153,7 +153,7 @@ export function SourcesPanel({ companyId, companyName, imports, features, projec
               <b>City or county GIS layer (ArcGIS REST)</b>
               <p className="gsub">Many cities and counties publish water, sewer and storm layers. Paste the public address of one layer, e.g. <code>https://…/rest/services/Utilities/Water/MapServer/2</code>.</p>
               <label className="gfield">Layer URL<input className="input" value={layerUrl} onChange={(e) => setLayerUrl(e.target.value)} placeholder="https://…/FeatureServer/0" /></label>
-              <label className="gfield">Import as<select className="select" value={layerAs} onChange={(e) => setLayerAs(e.target.value as LayerId)}>{(['water', 'sewer', 'gas', 'electric', 'telecom', 'utility'] as LayerId[]).map((l) => <option key={l} value={l}>{LAYER_BY_ID[l].label}</option>)}</select></label>
+              <label className="gfield">Import as<select className="select" value={layerAs} onChange={(e) => setLayerAs(e.target.value as LayerId)}>{(['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'utility'] as LayerId[]).map((l) => <option key={l} value={l}>{LAYER_BY_ID[l].label}</option>)}</select></label>
               <Button size="sm" icon={<Globe size={14} />} disabled={!!busy || !layerUrl.trim()} onClick={() => void fetchPublic('arcgis')}>{busy === 'arcgis' ? 'Loading…' : 'Load for the visible area'}</Button>
             </div>
             {err && <p className="gerr" role="alert">{err}</p>}

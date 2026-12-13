@@ -70,7 +70,7 @@ const TYPE_WORDS: [RegExp, LayerId][] = [
   [/hand\s*hole|\bhh\b|pull\s*box|\bpb\b/i, 'handhole'], [/vault|man\s*hole|\bmh\b/i, 'vault'], [/\bpole/i, 'pole'],
   [/cabinet|pedestal|\bped\b|\bcab\b|\bfdh\b/i, 'cabinet'], [/splice|closure|\bsc\b/i, 'splice_closure'],
   [/\bfdp\b|terminal|\bnap\b|\bmst\b|distribution\s*point/i, 'fdp'],
-  [/gas|natural\s*gas|petroleum|pipeline/i, 'gas'], [/water|\bwtr\b|potable/i, 'water'], [/sewer|storm|sanitary|drain|\bsan\b/i, 'sewer'],
+  [/crude|petroleum|\bhgl\b|\bngl\b|products? pipeline|hazardous liquid/i, 'pipeline'], [/gas|natural\s*gas|pipeline/i, 'gas'], [/storm|drain|culvert|inlet/i, 'storm'], [/water|\bwtr\b|potable/i, 'water'], [/sewer|sanitary|\bsan\b|wastewater/i, 'sewer'],
   [/electric|power|\belec\b|primary|secondary|transmission/i, 'electric'], [/telecom|telephone|\btel\b|catv|cable\s*tv|copper/i, 'telecom'],
   [/fiber|fibre|\bfo\b|\bfoc\b|cable|route|span/i, 'fiber_route'],
 ];

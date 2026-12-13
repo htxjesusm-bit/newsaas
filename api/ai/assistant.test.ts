@@ -81,10 +81,19 @@ describe('/api/ai/assistant', () => {
       { collection: 'gis.features', id: 'g1', data: { name: 'GAS-1', layer: 'gas', geometry: { kind: 'line', path: [[29.7599, -95.3695], [29.7601, -95.3695]] }, companyId: 'c1' } } as never,
       { collection: 'gis.features', id: 'w1', data: { name: 'WTR-FAR', layer: 'water', geometry: { kind: 'point', at: [29.8, -95.3] }, companyId: 'c1' } } as never,
     );
-    await call('POST', { companyId: 'c1', question: 'What is near this bore?', map: { selectedId: 'b1', radiusM: 50 } });
+    // Public services: the City of Houston water main layer answers with one main under the bore; every other service fails.
+    vi.stubGlobal('fetch', async (url: string) => (String(url).includes('Houston_Water_Main')
+      ? new Response(JSON.stringify({ features: [{ attributes: { OBJECTID: 42, DIAMETER: 12 }, geometry: { paths: [[[-95.3696, 29.7598], [-95.3696, 29.7602]]] } }] }), { status: 200 })
+      : new Response('unavailable', { status: 503 })));
+    const r = await call('POST', { companyId: 'c1', question: 'What is near this bore?', map: { selectedId: 'b1', radiusM: 50 } });
+    vi.unstubAllGlobals();
     const msg = JSON.stringify(sent[0].messages);
     expect(msg).toContain('[gis.features:g1] GAS-1 (gas): crosses in plan view');
     expect(msg).not.toContain('WTR-FAR');
+    expect(msg).toContain('[public:ref:coh-water-main:42]');
+    expect(msg).toMatch(/City of Houston[^\]]*official published record, not field verified/);
+    expect(msg).toContain('could not be checked');
+    expect(r.code).toBe(200);
     RECORDS.splice(2);
   });
   it('accepts only small JPEG/PNG/WebP photos', async () => {

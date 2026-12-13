@@ -46,6 +46,8 @@ interface Props {
   onDraftMove?: (index: number, p: LatLng) => void;
   onContextMenu: (p: LatLng, screen: { x: number; y: number }) => void;
   onRotate?: (bearing: number, pitch: number) => void;
+  /** Visible area and zoom, after every move (used to load public records for the area). */
+  onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
 }
 
 const SEL = '#e5262a';
@@ -246,6 +248,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.on('contextmenu', (e) => { e.preventDefault(); cb.current.onContextMenu([e.lngLat.lat, e.lngLat.lng], { x: e.point.x, y: e.point.y }); });
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
+    const report = () => { const b = m.getBounds(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom()); };
+    m.on('moveend', report); m.on('load', report);
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
     const ro = new ResizeObserver(() => m.resize());
@@ -275,19 +279,21 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
-      const tip = `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
+      const tip = f.reference ? `<b>${esc(f.name)}</b><br>${esc(f.label || f.reference.noun)}<br><span style="opacity:.75">${esc(f.reference.provider)} · public record, not verified</span>` : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
       const color = colorFor(f, colorMode);
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 10 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer), util: !!def?.thirdParty, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
+      // Public reference records sit under company records, slightly faded, without the white core of owner records.
+      const pub = !!f.reference;
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 10 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.8 : 1), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
-        pts.push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
+        pts.push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${f.symbol ?? def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
       } else if (g.kind === 'polygon') {
         marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(centroid(g.ring)) } });
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
         marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
-        lines.push({ type: 'Feature', properties: { ...props0, op: showProgress && f.actual ? op(f.layer) * 0.55 : op(f.layer) }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
+        lines.push({ type: 'Feature', properties: { ...props0, op: showProgress && f.actual ? props0.op * 0.55 : props0.op }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
       }
     }

@@ -1,3 +1,4 @@
+import { geometryPoints } from '@/core/gis/geo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ImagePlus, Send, Sparkles, X } from 'lucide-react';
@@ -43,9 +44,12 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
     setQ(''); setPhoto(null); setBusy(true); setError('');
     try {
       const image = p ? await photoForAi(p.file) : undefined;
-      const r = await askMapAssistant(company.id, question, history, { selectedId: selected?.id, at: !selected ? focusPoint : undefined, radiusM: radius }, image);
+      // A public record is not stored with the company, so the server is given its position and looks it up itself.
+      const pub = selected?.reference ? geometryPoints(selected.geometry) : null;
+      const at = pub ? pub[Math.floor(pub.length / 2)] : !selected ? focusPoint : undefined;
+      const r = await askMapAssistant(company.id, question, history, { selectedId: pub ? undefined : selected?.id, at, radiusM: radius }, image);
       setMsgs((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources }]);
-      const ids = r.sources.filter((s) => s.collection === 'gis.features').map((s) => s.id);
+      const ids = r.sources.filter((s) => s.collection === 'gis.features' || s.collection === 'public').map((s) => s.id);
       if (ids.length) onShowSources(ids);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -79,7 +83,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
             {m.sources && m.sources.length > 0 && (
               <div className="gai__src">
                 <span className="gsub">Sources:</span>
-                {m.sources.map((s) => s.collection === 'gis.features'
+                {m.sources.map((s) => s.collection === 'gis.features' || s.collection === 'public'
                   ? <button key={s.collection + s.id} className="gchip" onClick={() => onShowSources([s.id])}>{s.label}</button>
                   : <span key={s.collection + s.id} className="gchip is-static">{s.label}</span>)}
               </div>

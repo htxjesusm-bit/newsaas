@@ -111,6 +111,7 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
         <div className="gchips">{QUALITY_ORDER.map((q) => chip('quality', q, q))}{chip('quality', 'none', 'No level')}</div>
         <label className="grow-row"><input type="checkbox" checked={f.lowConfidenceOnly} onChange={(e) => set({ ...f, lowConfidenceOnly: e.target.checked })} /> <span>Only low-confidence records</span></label>
       </fieldset>
+      <fieldset className="gfs"><legend>Record origin</legend><div className="gchips">{chip('origins', 'company', 'Company records')}{chip('origins', 'official_record', 'Official public records')}{chip('origins', 'regional_dataset', 'Regional datasets')}{chip('origins', 'community', 'OpenStreetMap')}{chip('origins', 'discovered', 'Discovered layers')}</div></fieldset>
       <fieldset className="gfs"><legend>Verification</legend><div className="gchips">{chip('verification', 'verified', 'Verified')}{chip('verification', 'unverified', 'Unverified')}{chip('verification', 'needs_verification', 'Verification requested')}</div></fieldset>
       <fieldset className="gfs"><legend>Potential conflicts</legend><div className="gchips">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => chip('severity', s, SEVERITY_LABEL[s]))}</div></fieldset>
       <fieldset className="gfs"><legend>Field capture review</legend><div className="gchips">{chip('captureReview', 'pending', 'Pending')}{chip('captureReview', 'approved', 'Approved')}{chip('captureReview', 'rejected', 'Rejected')}</div></fieldset>
@@ -204,7 +205,8 @@ export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
   );
 }
 
-export function Legend({ on, level, colorMode, conflicts, counts = {} }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean; counts?: Record<string, number> }) {
+const CLASS_SHORT: Record<string, string> = { official_record: 'official record', regional_dataset: 'regional', community: 'community', discovered: 'discovered, not reviewed' };
+export function Legend({ on, level, colorMode, conflicts, counts = {}, publicSources = [] }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean; counts?: Record<string, number>; publicSources?: { name: string; cls: string; n: number }[] }) {
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1440);
   const shown = LAYERS.filter((l) => on.has(l.id) && levelAtLeast(level, l.minLevel));
   return (
@@ -212,7 +214,7 @@ export function Legend({ on, level, colorMode, conflicts, counts = {} }: { on: S
       <button className="glegend__t" onClick={() => setOpen(!open)} aria-expanded={open}>Legend {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
       {open && (
         <div className="glegend__b">
-          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className={`glegend__r${counts[l.id] ? '' : ' is-empty'}`}><Swatch l={l} /> {l.label}{!counts[l.id] && <em> · no data</em>}</div>)}
+          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className={`glegend__r${counts[l.id] ? '' : ' is-empty'}`}><Swatch l={l} /> {l.label}{counts[l.id] ? <em> · {counts[l.id].toLocaleString()}</em> : <em> · no data</em>}</div>)}
           {colorMode === 'status' && <>{CONSTRUCTION_ORDER.map((s) => <div key={s} className="glegend__r"><i className="gsw gsw--line" style={{ background: CONSTRUCTION[s].color }} /> {CONSTRUCTION[s].label}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> Not set / third-party</div></>}
           {colorMode === 'quality' && <>{QUALITY_ORDER.map((q) => <div key={q} className="glegend__r"><i className="gsw gsw--line" style={{ background: QUALITY[q].color }} /> {q}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> No quality level</div></>}
           {shown.length === 0 && colorMode === 'layer' && <p className="gsub">No layers shown.</p>}
@@ -223,6 +225,7 @@ export function Legend({ on, level, colorMode, conflicts, counts = {} }: { on: S
           <div className="glegend__r"><i className="gdash gdash--dashdot" /> Outdated</div>
           {on.has('progress') && <div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#2db35a', height: 5 }} /> As-built (field recorded)</div>}
           {conflicts && <div className="glegend__r"><i className="gwarn-dot" /> Potential conflict</div>}
+          {publicSources.length > 0 && <><div className="glegend__sep" /><p className="gsub">Public records in view (faded, no white core; not verified):</p>{publicSources.slice(0, 6).map((p) => <div key={p.name} className="glegend__src">{p.name} · {p.n.toLocaleString()} · {CLASS_SHORT[p.cls] ?? p.cls}</div>)}</>}
           {colorMode === 'layer' && <p className="gsub">Symbol ring = position status ({CONFIDENCE_ORDER.slice(0, 3).map((c) => CONFIDENCE[c].label).join(', ')}…).</p>}
         </div>
       )}

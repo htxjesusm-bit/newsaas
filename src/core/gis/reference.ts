@@ -1,0 +1,101 @@
+/**
+ * Public reference data in the browser: the server's source catalog, map-tile math, and conversion of public records
+ * into read-only map features. Records are never written to company storage from here.
+ */
+import type { Confidence, GisFeature, LayerId, SourceClass } from './types';
+
+export type BBox = [number, number, number, number]; // west, south, east, north
+
+export interface CatalogLayer {
+  id: string; title: string; layer: LayerId; noun: string; symbol?: string; geometry: 'line' | 'point';
+  adapter: 'arcgis' | 'osm'; url?: string; tileZoom: number; minZoom: number; coverage: BBox;
+}
+export interface CatalogSource {
+  id: string; provider: string; name: string; homepage: string; class: SourceClass; confidence: Confidence;
+  contents: string; coverageLabel: string; geometry: string; license: string; attribution: string; updated: string;
+  crs: string; accuracy: string; limitations: string; access: string; layers: CatalogLayer[];
+}
+export interface UnconnectedSource {
+  id: string; provider: string; name: string; homepage: string;
+  status: 'restricted' | 'not_physical' | 'not_utility' | 'download_only' | 'requires_agreement'; contents: string; reason: string;
+}
+export interface Catalog { sources: CatalogSource[]; unconnected: UnconnectedSource[] }
+export interface RefRecord {
+  id: string; layer: LayerId; noun: string; name: string; label?: string; symbol?: string;
+  g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] }; a: Record<string, string>;
+}
+export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
+export interface DiscoveredLayer {
+  id: string; url: string; title: string; service: string; owner: string; layer: LayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
+}
+
+export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> = {
+  official_record: { label: 'Official published record', hint: 'Published by the owning agency; general reference only, not verified in the field.' },
+  regional_dataset: { label: 'Regional dataset', hint: 'State or national map; positions can be off by hundreds of feet.' },
+  community: { label: 'Community mapped', hint: 'OpenStreetMap volunteers; incomplete and unverified.' },
+  discovered: { label: 'Discovered public layer (not reviewed)', hint: 'Found automatically in a public GIS catalog for this area; publisher and quality not reviewed.' },
+};
+
+/** Discovered layers are loaded at the same detail as city layers. */
+export const DISCOVERED_TILE_ZOOM = 16;
+export const DISCOVERED_MIN_ZOOM = 15.5;
+export const DISCOVERY_MIN_ZOOM = 13;
+
+// ---------------------------------------------------------------- tiles
+
+export const lngToX = (lng: number, z: number) => Math.floor(((lng + 180) / 360) * 2 ** z);
+export const latToY = (lat: number, z: number) => { const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z); };
+export function tileBBox(z: number, x: number, y: number): BBox {
+  const n = 2 ** z;
+  const lat = (j: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+  return [(x / n) * 360 - 180, lat(y + 1), ((x + 1) / n) * 360 - 180, lat(y)];
+}
+/** Tiles covering a view, or null when there would be more than `max` (zoom in first). */
+export function tilesFor(b: BBox, z: number, max = 36): { x: number; y: number }[] | null {
+  const x0 = lngToX(b[0], z), x1 = lngToX(b[2], z), y0 = latToY(b[3], z), y1 = latToY(b[1], z);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > max) return null;
+  const out: { x: number; y: number }[] = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push({ x, y });
+  return out;
+}
+export const intersects = (a: BBox, b: BBox) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+export const cellKey = (lat: number, lng: number) => `${Math.floor(lng / 0.2)}:${Math.floor(lat / 0.2)}`;
+
+// ---------------------------------------------------------------- records → map features
+
+export interface RefOrigin { sourceId: string; layerId: string; sourceName: string; provider: string; class: SourceClass; confidence: Confidence; license: string; accuracy: string; limitations: string; updated: string; homepage?: string; owner?: string; attribution: string }
+
+export function originOf(src: CatalogSource, layerId: string): RefOrigin {
+  return { sourceId: src.id, layerId, sourceName: src.name, provider: src.provider, class: src.class, confidence: src.confidence, license: src.license, accuracy: src.accuracy, limitations: src.limitations, updated: src.updated, homepage: src.homepage, attribution: src.attribution };
+}
+export function originOfDiscovered(d: DiscoveredLayer): RefOrigin {
+  const host = (() => { try { return new URL(d.url).hostname; } catch { return d.url; } })();
+  return {
+    sourceId: `disc:${d.id}`, layerId: d.id, sourceName: `${d.service || d.title} (${d.title})`, provider: d.owner ? `${d.owner} on ${host}` : host, class: 'discovered', confidence: 'unknown',
+    license: 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.', limitations: 'Found automatically; the publisher, completeness and currency have not been reviewed.',
+    updated: 'Unknown', homepage: d.url, owner: d.owner, attribution: d.owner ? `${d.owner} (${host})` : host,
+  };
+}
+
+export function toFeature(r: RefRecord, o: RefOrigin, retrievedAt: string): GisFeature {
+  const geometry = r.g.t === 'p' ? { kind: 'point' as const, at: [r.g.c[1], r.g.c[0]] as [number, number] } : { kind: 'line' as const, path: r.g.c.map((c) => [c[1], c[0]] as [number, number]) };
+  return {
+    id: `ref:${r.id}`, companyId: '', layer: r.layer, name: r.name, label: r.label || r.noun,
+    confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: 'Public record (not verified)',
+    geometry, details: r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
+    collectionMethod: 'public_dataset', attribution: o.attribution,
+    reference: { sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt },
+  };
+}
+
+/** A copy of a public record for a company's own records (keeps its source; never marked verified). */
+export function copyForCompany(f: GisFeature, projectId: string | undefined, by: string): Omit<GisFeature, 'id' | 'companyId' | 'history'> {
+  const ref = f.reference!;
+  const { reference: _r, id: _i, companyId: _c, history: _h, ...rest } = f;
+  return {
+    ...rest, projectId, status: 'Copied from public record', confidence: f.confidence === 'recorded' ? 'recorded' : f.confidence,
+    details: { ...f.details, 'Public source': `${ref.provider}: ${ref.sourceName}`, 'Public record id': f.id.replace(/^ref:/, ''), 'Retrieved': ref.retrievedAt.slice(0, 10) },
+    evidence: [{ id: `ev-${Date.now().toString(36)}`, kind: 'documented', at: new Date().toISOString(), by, method: `Copied from ${ref.provider} (${ref.sourceName}), retrieved ${ref.retrievedAt.slice(0, 10)}; not verified` }],
+    createdAt: new Date().toISOString(),
+  };
+}

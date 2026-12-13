@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { copyForCompany, originOfDiscovered, tileBBox, tilesFor, toFeature, type CatalogSource, type RefRecord } from './reference';
+import { originOf } from './reference';
+import { matchFeature, EMPTY_FILTERS } from './filters';
+
+const src: CatalogSource = {
+  id: 'coh-water', provider: 'City of Houston, Houston Public Works', name: 'Houston Water distribution system', homepage: 'https://example.invalid', class: 'official_record', confidence: 'recorded',
+  contents: '', coverageLabel: '', geometry: '', license: 'Public', attribution: 'City of Houston', updated: '2025-02', crs: '', accuracy: 'Not stated', limitations: 'Reference only', access: '', layers: [],
+};
+const rec: RefRecord = { id: 'coh-water-main:5', layer: 'water', noun: 'Water main', name: 'Water main 5', label: '8" water main', g: { t: 'l', c: [[-95.37, 29.76], [-95.369, 29.761]] }, a: { Diameter: '8 in' } };
+
+describe('public reference data in the browser', () => {
+  it('lists the tiles covering a view, and refuses views needing too many', () => {
+    const t = tilesFor([-95.375, 29.755, -95.365, 29.765], 16)!;
+    expect(t.length).toBeGreaterThan(0);
+    for (const { x, y } of t) { const b = tileBBox(16, x, y); expect(b[2]).toBeGreaterThan(-95.375); expect(b[0]).toBeLessThan(-95.365); }
+    expect(tilesFor([-96, 29, -95, 30], 16)).toBeNull();
+  });
+
+  it('turns records into read-only features that keep their source, in lat/lng order', () => {
+    const f = toFeature(rec, originOf(src, 'coh-water-main'), '2026-12-13T10:00:00Z');
+    expect(f.id).toBe('ref:coh-water-main:5');
+    expect(f.geometry).toEqual({ kind: 'line', path: [[29.76, -95.37], [29.761, -95.369]] });
+    expect(f.reference).toMatchObject({ class: 'official_record', provider: 'City of Houston, Houston Public Works' });
+    expect(f.quality).toBeUndefined();
+    expect(f.confidence).toBe('recorded');
+    expect(matchFeature(f, { ...EMPTY_FILTERS, origins: ['company'] })).toBe(false);
+    expect(matchFeature(f, { ...EMPTY_FILTERS, origins: ['official_record'] })).toBe(true);
+  });
+
+  it('marks discovered layers as unknown confidence and copies never claim verification', () => {
+    const o = originOfDiscovered({ id: 'd-1', url: 'https://services.arcgis.com/x/arcgis/rest/services/Fiber/FeatureServer/0', title: 'Fiber', service: 'Fiber 2023', owner: 'someone', layer: 'telecom', noun: 'Fiber route', geometry: 'line', countInCell: 3 });
+    expect(o.confidence).toBe('unknown');
+    expect(o.class).toBe('discovered');
+    const c = copyForCompany(toFeature(rec, originOf(src, 'coh-water-main'), '2026-12-13T10:00:00Z'), 'p1', 'Tester');
+    expect(c).not.toHaveProperty('reference');
+    expect(c.details['Public source']).toContain('City of Houston');
+    expect(c.evidence?.[0].method).toMatch(/not verified/);
+    expect(c.confidence).not.toBe('field_verified');
+  });
+});

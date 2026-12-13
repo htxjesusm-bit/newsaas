@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { db, handler, rateLimit, requireActiveSubscription, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
-import { nearbyFacts, type MapRecord } from '../_lib/spatial.js';
+import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spatial.js';
+import { publicNear, publicNote } from '../_lib/gisNearby.js';
 
 /**
  * Company AI assistant (read-only Q&A over the company's own records).
@@ -51,6 +52,7 @@ Rules:
 - Be concise and practical. Use short paragraphs or bullet lists. US units and dates.
 Map and infrastructure rules:
 - Map records are in collection gis.features (geometry in WGS 84 [lat, lng]); field captures in gis.captures. Use only distances given in a <spatial> block; never compute or estimate distances, depths, routes or locations yourself, and never invent infrastructure.
+- Public reference records (ids starting "public:ref:") come from published city, state, federal or OpenStreetMap data retrieved for the map; each line names its source and how reliable it is. Always say which source a public record comes from and that it is not field verified. Never treat a regional dataset or OpenStreetMap record as an exact position, never call a service area or broadband availability a physical line, and never assign a quality level to a public record. If public and company records disagree (for example different diameter, or a company record with no public counterpart), point out the difference and recommend verification; do not pick one as correct. If a source is listed as unavailable, say those records could not be checked.
 - A plan-view crossing or short distance is a POTENTIAL conflict only, never proof of a physical conflict. Say that professional verification (811 locate, potholing) is required.
 - Data confidence: use the record's confidence, evidence and quality (ASCE 38-22 QL-A to QL-D) fields as given. If no quality level is assigned, say so; never assign one.
 - Construction progress: only report statuses and as-built data that records contain. Never conclude work is complete from anything else.
@@ -112,7 +114,19 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
     const gis = visible.filter((r) => r.collection === 'gis.features').map((r) => ({ id: r.id, ...(r.data as object) }) as MapRecord);
     const at = Array.isArray(body.map.at) && body.map.at.length === 2 && body.map.at.every((n) => Number.isFinite(n)) ? (body.map.at as [number, number]) : undefined;
     const radius = Math.min(500, Math.max(5, Number(body.map.radiusM) || 50));
-    const { lines } = nearbyFacts(gis, { id: typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined, at }, radius);
+    const selectedId = typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined;
+    const { lines } = nearbyFacts(gis, { id: selectedId, at }, radius);
+    // Public reference records around the same place, retrieved here through the registry and cache.
+    const base = selectedId ? gis.find((g) => g.id === selectedId) : undefined;
+    const from = base && validGeom(base.geometry) ? geomPoints(base.geometry) : at ? [at] : null;
+    if (from) {
+      const mid = from[Math.floor(from.length / 2)];
+      const pub = await publicNear(mid, Math.min(500, radius + 50), db()).catch(() => ({ records: [], unavailable: ['public sources (lookup failed)'] }));
+      const pl = nearbyFacts(pub.records, {}, radius, 40, { from, heading: 'Public reference records', key: (r) => `public:${r.id}`, note: (r) => publicNote(r as never) });
+      lines.push(...pl.lines);
+      if (pub.unavailable.length) lines.push(`Public sources that could not be checked: ${[...new Set(pub.unavailable)].slice(0, 6).join('; ')}.`);
+      for (const id of pl.ids) { const r = pub.records.find((x) => x.id === id); if (r) index.set(`public:${id}`, `${r.name} (${r.provider})`); }
+    }
     if (lines.length) spatial = `\n<spatial>\n${lines.join('\n')}\n</spatial>`;
   }
   let image: { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } } | null = null;
