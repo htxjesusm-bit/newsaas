@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Bookmark, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
@@ -25,17 +25,28 @@ import { AiPanel } from './AiPanel';
 import { useReferenceData, type MapView } from './useReferenceData';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
 import { copyForCompany } from '@/core/gis/reference';
+import { AnalysisPanel, ExportSection, OverlaysSection } from './GisPanels';
+import type { MapOverlay } from '@/core/gis/overlays';
+import type { Geometry } from '@/core/gis/types';
 import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, LimitsPanel, ViewsPanel } from './Panels';
 
-type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'ai' | 'views' | 'info';
+type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'ai' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
-  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
+  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
   { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database },
   { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Status', icon: Info },
 ];
+
+/** A list kept in this browser per key (useStored merges objects, which does not suit arrays). */
+function useStoredList<T>(key: string): [T[], (v: T[]) => void] {
+  const read = () => { try { const s = localStorage.getItem(key); const v = s ? JSON.parse(s) : []; return Array.isArray(v) ? v : []; } catch { return []; } };
+  const [v, setV] = useState<T[]>(read);
+  useEffect(() => { setV(read()); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [v, (x: T[]) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* storage full or blocked */ } }];
+}
 
 function useStored<T>(key: string, init: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => { try { const s = localStorage.getItem(key); return s ? { ...init, ...JSON.parse(s) } : init; } catch { return init; } });
@@ -79,11 +90,15 @@ export function MappingPage() {
   const [refPrefs, setRefPrefs] = useStored<{ auto: boolean; hidden: string[] }>(`gis.public.${company.id}`, { auto: true, hidden: [] });
   const refHidden = useMemo(() => new Set(refPrefs.hidden), [refPrefs.hidden]);
   const ref = useReferenceData(company.id, view, refPrefs.auto, refHidden);
+  const [overlays, setOverlays] = useStoredList<MapOverlay>(`gis.overlays.${company.id}`);
+  const [groupOrder, setGroupOrder] = useStoredList<string>(`gis.groupOrder.${company.id}`);
+  const groupRank = useMemo(() => (groupOrder.length ? Object.fromEntries(groupOrder.map((g, i) => [g, groupOrder.length - i])) : undefined), [groupOrder]);
+  const [analysis, setAnalysis] = useState<{ geometry: Geometry; meters: number; ids: string[] } | null>(null);
 
   const all = data.gis.features;
   const highlightParam = params.get('highlight') ?? '';
   const traced = useMemo(() => { const names = new Set(highlightParam.split(',').filter(Boolean)); return all.filter((f) => names.has(f.name)); }, [all, highlightParam]);
-  const highlightIds = useMemo(() => new Set([...traced.map((f) => f.id), ...aiHighlight]), [traced, aiHighlight]);
+  const highlightIds = useMemo(() => new Set([...traced.map((f) => f.id), ...aiHighlight, ...(analysis?.ids ?? [])]), [traced, aiHighlight, analysis]);
   const inScope = useMemo(() => all.filter((f) => projectId === 'all' || f.projectId === projectId || highlightIds.has(f.id)), [all, projectId, highlightIds]);
   // Records whose stored geometry cannot be drawn (bad or projected coordinates, unknown layer) are listed, never drawn at a wrong place.
   const notDrawn = useMemo(() => inScope.flatMap((f) => { const why = !LAYER_BY_ID[f.layer] ? `Unknown layer "${String(f.layer)}".` : geometryProblem(f.geometry); return why ? [{ f, why }] : []; }), [inScope]);
@@ -177,7 +192,7 @@ export function MappingPage() {
     setMenu(null);
     if (tool.mode === 'reshape') { setTool({ ...tool, points: tool.kind === 'point' ? [p] : [...tool.points, p] }); return; }
     if (tool.mode !== 'none') {
-      const single = tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point';
+      const single = (tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point') || (tool.mode === 'query' && tool.shape === 'point');
       setTool({ ...tool, points: single ? [p] : [...tool.points, p] } as Tool); return;
     }
     if (picking === 'point') { setCapDraft((d) => ({ ...d, position: p, positionSource: 'map_pick' })); setPicking(false); return; }
@@ -262,7 +277,7 @@ export function MappingPage() {
   const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.fit(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
 
   const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
-  const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: tool.mode === 'measure_area' || (tool.mode === 'draw' && isClosed(tool.layer)) || (tool.mode === 'reshape' && tool.kind === 'polygon') };
+  const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: (tool.mode === 'query' && tool.shape === 'polygon') || tool.mode === 'measure_area' || (tool.mode === 'draw' && isClosed(tool.layer)) || (tool.mode === 'reshape' && tool.kind === 'polygon') };
   const capturePickedPreview = useMemo(() => (capDraft.position && !picking ? [{ id: 'draft', companyId: company.id, type: 'gps' as const, at: '', by: 'You (not saved)', note: '', position: capDraft.position, review: 'pending' as const }] : []), [capDraft.position, picking, company.id]);
 
   const copyCoords = async (p: LatLng) => { try { await navigator.clipboard.writeText(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); say('Coordinates copied.'); } catch { say(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); } };
@@ -299,7 +314,11 @@ export function MappingPage() {
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
-                notDrawn={notDrawn} onSelect={selectFeature} why={layerWhy} />}
+                notDrawn={notDrawn} onSelect={selectFeature} why={layerWhy}
+                groupOrder={groupOrder} moveGroup={(g, d) => { const cur = groupOrder.length ? groupOrder : [...new Set(LAYERS.map((l) => l.group as string))]; const list = [...cur, ...[...new Set(LAYERS.map((l) => l.group as string))].filter((x) => !cur.includes(x))]; const i = list.indexOf(g), j = i + d; if (i < 0 || j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; setGroupOrder(list); }}>
+                <OverlaysSection overlays={overlays} setOverlays={setOverlays} canEdit />
+                <ExportSection shown={drawn} selected={selected} />
+              </LayersPanel>}
               {panel === 'layers' && <PublicDataSection enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
@@ -312,6 +331,8 @@ export function MappingPage() {
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={conflicts} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
+              {panel === 'analyze' && <AnalysisPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} selected={selected} shown={drawn} loaded={ref.features.length ? [...scoped, ...ref.features] : scoped}
+                onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...ref.features].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'tools' && <ToolsPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} canDraw={canEdit} projects={activeProjects} defaultProject={projectId === 'all' ? undefined : projectId} onSave={saveDrawn} />}
               {panel === 'capture' && <CapturePanel projects={activeProjects} features={all} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} canReview={isManager}
                 setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} />}
@@ -333,7 +354,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity}
+          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} analysis={analysis} groupRank={groupRank}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 

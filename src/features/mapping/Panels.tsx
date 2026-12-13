@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 import { BASEMAPS, MAP_PROVIDER, type BaseMapId } from '@/config/map';
 import { CATEGORY_LABEL, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
@@ -14,7 +14,7 @@ import type { ColorMode } from './MapCanvas';
 
 const toggleIn = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts, notDrawn = [], onSelect, why = {} }: {
+export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts, notDrawn = [], onSelect, why = {}, groupOrder, moveGroup, children }: {
   base: BaseMapId; setBase: (b: BaseMapId) => void; level: ViewLevel; setLevel: (l: ViewLevel) => void;
   on: Set<LayerId>; toggle: (l: LayerId) => void; setGroup: (ids: LayerId[], v: boolean) => void;
   opacity: Record<string, number>; setOpacity: (l: LayerId, v: number) => void;
@@ -23,8 +23,13 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
   notDrawn?: { f: GisFeature; why: string }[]; onSelect?: (id: string) => void;
   /** Why a layer shows nothing: short label for the count slot and a full explanation. */
   why?: Record<string, { short: string; long: string }>;
+  /** Layer groups top (drawn on top) to bottom, and moving one up or down. */
+  groupOrder?: string[]; moveGroup?: (g: string, d: -1 | 1) => void;
+  /** Extra sections after the layer groups (map service layers, export). */
+  children?: React.ReactNode;
 }) {
-  const groups = [...new Set(LAYERS.map((l) => l.group))];
+  const all = [...new Set(LAYERS.map((l) => l.group))];
+  const groups = groupOrder?.length ? [...groupOrder.filter((g) => (all as string[]).includes(g)), ...all.filter((g) => !groupOrder.includes(g))] : (all as string[]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState<LayerId | null>(null);
   return (
@@ -43,7 +48,8 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
           {([['layer', 'Asset type'], ['status', 'Construction'], ['quality', 'Quality level']] as const).map(([id, l]) => <button key={id} aria-pressed={colorMode === id} className={colorMode === id ? 'is-on' : ''} onClick={() => setColorMode(id)}>{l}</button>)}
         </div>
       </section>
-      {groups.map((g) => {
+      {moveGroup && <p className="gsub">Groups higher in the list are drawn on top where lines overlap.</p>}
+      {groups.map((g, gi) => {
         const ls = LAYERS.filter((l) => l.group === g);
         const avail = ls.filter((l) => levelAtLeast(level, l.minLevel));
         const allOn = avail.every((l) => on.has(l.id));
@@ -52,7 +58,10 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
           <section key={g} className="glayers">
             <div className="glayers__head">
               <button className="glayers__toggle" aria-expanded={!collapsed} onClick={() => setOpen((o) => ({ ...o, [g]: collapsed }))}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />} {g}</button>
-              <button className="glink" onClick={() => setGroup(avail.map((l) => l.id), !allOn)}>{allOn ? 'Hide all' : 'Show all'}</button>
+              <span className="grow-row">
+                {moveGroup && <><button className="gicon" aria-label={`Draw ${g} higher`} disabled={gi === 0} onClick={() => moveGroup(g, -1)}><ArrowUp size={13} /></button><button className="gicon" aria-label={`Draw ${g} lower`} disabled={gi === groups.length - 1} onClick={() => moveGroup(g, 1)}><ArrowDown size={13} /></button></>}
+                <button className="glink" onClick={() => setGroup(avail.map((l) => l.id), !allOn)}>{allOn ? 'Hide all' : 'Show all'}</button>
+              </span>
             </div>
             {!collapsed && ls.map((l) => <LayerRow key={l.id} l={l} level={level} on={on.has(l.id)} toggle={() => toggle(l.id)} count={counts[l.id] ?? 0} why={why[l.id]} opacity={opacity[l.id] ?? 1} tuning={tune === l.id} setTune={(v) => setTune(v ? l.id : null)} setOpacity={(v) => setOpacity(l.id, v)} />)}
           </section>
@@ -66,6 +75,7 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
         </section>
       )}
       <label className="grow-row"><input type="checkbox" checked={showConflicts} onChange={(e) => setShowConflicts(e.target.checked)} /> <span>Show potential-conflict markers</span></label>
+      {children}
     </div>
   );
 }
@@ -240,12 +250,14 @@ export function LimitsPanel({ aiConfigured }: { aiConfigured: boolean | null }) 
       <p className="gwarn">{SAFETY_NOTICE}</p>
       <ul className="gplain">
         {row(true, 'Map, layers, filters, measuring, drawing', 'Records are saved to your company with row-level security. Only members of your company can read them.')}
-        {row(true, 'Imports', 'GeoJSON, KML/KMZ, CSV (lat/lon, x/y or WKT) and zipped Shapefiles, with coordinate-system conversion and a review step. CAD (DXF/DWG) must be exported to Shapefile or GeoJSON first.')}
+        {row(true, 'Imports', 'GeoJSON, GeoPackage, KML/KMZ, GPX, CSV (lat/lon, x/y or WKT) and zipped Shapefiles, with coordinate-system conversion (checked against QGIS) and a review step. CAD (DXF/DWG) must be exported to Shapefile or GeoJSON first.')}
+        {row(true, 'Spatial analysis and export', 'Buffer, intersection, proximity and select-by-area queries (Analyze), measured on the WGS 84 ellipsoid and checked against QGIS. Results and map records export to GeoJSON or CSV with their source information.')}
         {row(true, 'Conflict screening and confidence', 'Runs in your browser on the records loaded in this workspace. Comfortable up to tens of thousands of records per company.')}
         {row(MAP_PROVIDER !== 'public', 'Licensed basemaps', MAP_PROVIDER === 'public' ? 'Basemap tiles come from public evaluation servers (OpenStreetMap and Esri) that are not licensed for a commercial product. Set VITE_MAPBOX_TOKEN in Vercel.' : 'Basemaps and address search use your map provider.')}
         {row(aiConfigured, 'AI infrastructure assistant', aiConfigured ? 'Answers from your company’s records only, and labels its interpretations as suggestions. An owner or admin turns it on in AI & Automation → Setup.' : 'Needs ANTHROPIC_API_KEY in the server environment, then an owner or admin turns it on.')}
         {row(false, 'GPS / locator equipment', 'Phone and tablet GPS works now. High-accuracy receivers (for example Trimble, Emlid, Juniper) work when they share their position through the device’s location service. Direct locator integrations are not built yet.')}
-        {row(false, 'Live GIS services', 'Esri feature services and WMS layers are not connected yet: export them to GeoJSON or Shapefile and import.')}
+        {row(true, 'Live GIS services', 'Public ArcGIS feature services, WFS and GeoJSON load for the area on screen (Data sources). WMS, WMTS/XYZ and ArcGIS map services can be added as image layers (Layers → Map service layers) when the service allows browser access (CORS).')}
+        {row(false, 'Licensed GIS providers', 'Services that need an account key are not connected: keys are kept on the server only, and each provider needs its own agreement and setup.')}
       </ul>
       <p className="gsub"><Link className="link" to="/projects">Back to projects</Link></p>
     </div>

@@ -5,8 +5,11 @@ import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'mapl
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { TILES, type BaseMapId, type TileSource } from '@/config/map';
+import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
-import type { FieldCapture, GisFeature, LatLng } from '@/core/gis/types';
+import { CRS_PRESETS } from '@/core/gis/importPlan';
+import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
+import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
 
@@ -48,6 +51,25 @@ interface Props {
   onRotate?: (bearing: number, pitch: number) => void;
   /** Visible area and zoom, after every move (used to load public records for the area). */
   onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
+  /** Map service layers (WMS, WMTS/XYZ, ArcGIS MapServer), bottom first, drawn over the basemap and under the records. */
+  overlays?: MapOverlay[];
+  /** Spatial query on screen: its shape and the buffer distance, drawn at true ground size. */
+  analysis?: { geometry: Geometry; meters: number } | null;
+  /** Draw order of layer groups: higher rank is drawn on top. */
+  groupRank?: Record<string, number>;
+}
+
+/** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
+const COORD_FORMATS = [{ id: 'dd', label: 'WGS 84' }, { id: 'dms', label: 'WGS 84 DMS' }, ...CRS_PRESETS.filter((p) => p.id !== 'EPSG:4326').map((p) => ({ id: p.id, label: p.label.replace(/\s*\(EPSG:\d+\)/, '') }))];
+const dms = (v: number, pos: string, neg: string) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s2 = ((a - d) * 60 - m) * 60; return `${d}°${String(m).padStart(2, '0')}′${s2.toFixed(2).padStart(5, '0')}″${v >= 0 ? pos : neg}`; };
+export function formatCoord(p: LatLng, fmt: string): string {
+  if (fmt === 'dd') return `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`;
+  if (fmt === 'dms') return `${dms(p[0], 'N', 'S')} ${dms(p[1], 'E', 'W')}`;
+  const preset = CRS_PRESETS.find((x) => x.id === fmt);
+  if (!preset) return `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`;
+  const [x, y] = proj4('EPSG:4326', preset.def, [p[1], p[0]]);
+  const unit = /us-ft/.test(preset.def) ? 'ftUS' : 'm';
+  return `E ${x.toFixed(2)} N ${y.toFixed(2)} ${unit}`;
 }
 
 const SEL = '#e5262a';
@@ -134,6 +156,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   const [cursor, setCursor] = useState<LatLng | null>(null);
+  const [fmt, setFmt] = useState(() => { try { return localStorage.getItem('gis.coordFormat') ?? 'dd'; } catch { return 'dd'; } });
   const cb = useRef(props);
   cb.current = props;
 
@@ -191,6 +214,13 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'warn', type: 'symbol', source: 'warn', layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      // Spatial query: buffer (width/radius set from meters per zoom) and the query outline.
+      m.addSource('qbuf', { type: 'geojson', data: EMPTY });
+      m.addLayer({ id: 'qbuf-fill', type: 'fill', source: 'qbuf', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.14 } });
+      m.addLayer({ id: 'qbuf-line', type: 'line', source: 'qbuf', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f59e0b', 'line-opacity': 0.16, 'line-width': 0 } });
+      m.addLayer({ id: 'qbuf-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-opacity': 0.16, 'circle-radius': 0, 'circle-pitch-alignment': 'map' } });
+      m.addLayer({ id: 'qshape', type: 'line', source: 'qbuf', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#f59e0b', 'line-width': 2, 'line-dasharray': [2, 1.2] } });
+      m.addLayer({ id: 'qshape-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-radius': 4, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f6fd0', 'fill-opacity': 0.15 } });
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
@@ -283,7 +313,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 10 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.8 : 1), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.8 : 1), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
@@ -313,7 +343,39 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
     (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
-  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress]);
+  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank]);
+
+  // Map service layers: rebuilt in order above the basemap (also after a basemap change, which re-adds the basemap).
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    for (const l of m.getStyle().layers.filter((x) => x.id.startsWith('ov-'))) m.removeLayer(l.id);
+    for (const id of Object.keys(m.getStyle().sources).filter((x) => x.startsWith('ov-'))) m.removeSource(id);
+    for (const o of props.overlays ?? []) {
+      if (!o.visible) continue;
+      const id = `ov-${o.id}`;
+      m.addSource(id, { type: 'raster', tiles: [tileTemplate(o)], tileSize: 256, attribution: o.attribution || o.title });
+      m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o.opacity, 'raster-fade-duration': 0 } }, 'poly-fill');
+    }
+  }, [ready, props.overlays, props.base]);
+
+  // Spatial query buffer: a line/circle as wide as the buffer at every zoom (pixels per meter double per zoom level).
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const a = props.analysis;
+    const fs: GeoJSON.Feature[] = [];
+    if (a) {
+      const g = a.geometry;
+      fs.push({ type: 'Feature', properties: {}, geometry: g.kind === 'point' ? { type: 'Point', coordinates: lngLat(g.at) } : g.kind === 'line' ? { type: 'LineString', coordinates: g.path.map(lngLat) } : { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
+      const lat = g.kind === 'point' ? g.at[0] : g.kind === 'line' ? g.path[0][0] : g.ring[0][0];
+      const px0 = (a.meters * 512) / (40075016.686 * Math.cos((lat * Math.PI) / 180)); // pixels at zoom 0
+      const grow = (k: number): maplibregl.ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 0, px0 * k, 24, px0 * k * 2 ** 24];
+      m.setPaintProperty('qbuf-line', 'line-width', a.meters > 0 ? grow(2) : 0);
+      m.setPaintProperty('qbuf-pt', 'circle-radius', a.meters > 0 ? grow(1) : 0);
+    }
+    (m.getSource('qbuf') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
+  }, [ready, props.analysis]);
 
   // Drawing / measuring draft.
   useEffect(() => {
@@ -332,7 +394,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   return (
     <>
       <div ref={el} className="map-canvas" role="application" aria-label="Interactive infrastructure map. Use the search box or the panels to find and select records." />
-      <div className="map-coords" aria-live="off">{cursor ? `${cursor[0].toFixed(6)}, ${cursor[1].toFixed(6)}` : 'WGS 84'}</div>
+      <button className="map-coords" aria-live="off" title="Coordinate system of this readout. Click to switch." onClick={() => { const i = COORD_FORMATS.findIndex((x) => x.id === fmt); const next = COORD_FORMATS[(i + 1) % COORD_FORMATS.length].id; setFmt(next); try { localStorage.setItem('gis.coordFormat', next); } catch { /* blocked */ } }}>
+        <b>{COORD_FORMATS.find((x) => x.id === fmt)?.label ?? 'WGS 84'}</b>{cursor ? ` · ${formatCoord(cursor, fmt)}` : ''}
+      </button>
     </>
   );
 });

@@ -12,3 +12,4 @@ supabase/.branches
 supabase/RUN_IN_SQL_EDITOR.sql
 .stripe-key
 .smtp-gmail
+__pycache__/

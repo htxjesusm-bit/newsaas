@@ -3,7 +3,38 @@ import type { Geometry, GisFeature, LatLng } from './types';
 const R = 6371008.8;
 const rad = (d: number) => (d * Math.PI) / 180;
 
+/**
+ * Ground distance in meters on the WGS 84 ellipsoid (Vincenty inverse; same as QGIS ellipsoidal measuring to
+ * well under a millimeter). Falls back to the great-circle distance in the rare case it does not converge.
+ */
 export function haversine(a: LatLng, b: LatLng): number {
+  if (a[0] === b[0] && a[1] === b[1]) return 0;
+  const f = 1 / 298.257223563, A = 6378137, B = A * (1 - f);
+  const L = rad(b[1] - a[1]);
+  const U1 = Math.atan((1 - f) * Math.tan(rad(a[0]))), U2 = Math.atan((1 - f) * Math.tan(rad(b[0])));
+  const sU1 = Math.sin(U1), cU1 = Math.cos(U1), sU2 = Math.sin(U2), cU2 = Math.cos(U2);
+  let lambda = L, prev = 0, iter = 0, sinS = 0, cosS = 0, sigma = 0, cos2A = 0, cos2Sm = 0;
+  do {
+    const sL = Math.sin(lambda), cL = Math.cos(lambda);
+    sinS = Math.sqrt((cU2 * sL) ** 2 + (cU1 * sU2 - sU1 * cU2 * cL) ** 2);
+    if (sinS === 0) return 0;
+    cosS = sU1 * sU2 + cU1 * cU2 * cL;
+    sigma = Math.atan2(sinS, cosS);
+    const sinA = (cU1 * cU2 * sL) / sinS;
+    cos2A = 1 - sinA * sinA;
+    cos2Sm = cos2A ? cosS - (2 * sU1 * sU2) / cos2A : 0;
+    const C = (f / 16) * cos2A * (4 + f * (4 - 3 * cos2A));
+    prev = lambda;
+    lambda = L + (1 - C) * f * sinA * (sigma + C * sinS * (cos2Sm + C * cosS * (-1 + 2 * cos2Sm * cos2Sm)));
+  } while (Math.abs(lambda - prev) > 1e-12 && ++iter < 200);
+  if (iter >= 200) return greatCircle(a, b);
+  const u2 = (cos2A * (A * A - B * B)) / (B * B);
+  const k = u2 / 1024 * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+  const Aa = 1 + (u2 / 16384) * (4096 + u2 * (-768 + u2 * (320 - 175 * u2)));
+  const dS = k * sinS * (cos2Sm + (k / 4) * (cosS * (-1 + 2 * cos2Sm * cos2Sm) - (k / 6) * cos2Sm * (-3 + 4 * sinS * sinS) * (-3 + 4 * cos2Sm * cos2Sm)));
+  return B * Aa * (sigma - dS);
+}
+function greatCircle(a: LatLng, b: LatLng): number {
   const dLat = rad(b[0] - a[0]);
   const dLng = rad(b[1] - a[1]);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
@@ -13,14 +44,15 @@ export function haversine(a: LatLng, b: LatLng): number {
 export const pathLengthM = (p: LatLng[]) => p.slice(1).reduce((s, pt, i) => s + haversine(p[i], pt), 0);
 
 type XY = [number, number];
-/** Local equirectangular projection (meters) around a reference latitude. Fine at project scale. */
+/** Local metric projection on the WGS 84 ellipsoid around a reference latitude. Fine at project scale. */
 function project(p: LatLng, lat0: number): XY {
-  return [rad(p[1]) * R * Math.cos(rad(lat0)), rad(p[0]) * R];
+  const s2 = Math.sin(rad(lat0)) ** 2, w = Math.sqrt(1 - 0.00669437999014 * s2);
+  return [rad(p[1]) * (6378137 / w) * Math.cos(rad(lat0)), rad(p[0]) * ((6378137 * (1 - 0.00669437999014)) / (w * w * w))];
 }
 
 export function polygonAreaM2(ring: LatLng[]): number {
   if (ring.length < 3) return 0;
-  const lat0 = ring[0][0];
+  const lat0 = ring.reduce((t, p) => t + p[0], 0) / ring.length;
   const xy = ring.map((p) => project(p, lat0));
   let s = 0;
   for (let i = 0; i < xy.length; i++) {

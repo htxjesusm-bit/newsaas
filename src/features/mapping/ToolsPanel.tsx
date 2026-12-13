@@ -11,7 +11,9 @@ export type Tool =
   | { mode: 'measure_distance' | 'measure_area'; points: LatLng[] }
   | { mode: 'draw'; layer: LayerId; points: LatLng[] }
   /** Editing the position of an existing record (vertices can be dragged). */
-  | { mode: 'reshape'; id: string; kind: 'point' | 'line' | 'polygon'; points: LatLng[] };
+  | { mode: 'reshape'; id: string; kind: 'point' | 'line' | 'polygon'; points: LatLng[] }
+  /** Drawing the shape of a spatial query (Analyze panel). */
+  | { mode: 'query'; shape: 'point' | 'line' | 'polygon'; points: LatLng[] };
 
 export interface DrawResult { projectId?: string; name: string; layer: LayerId; points: LatLng[]; kind: 'proposal' | 'record'; source: string }
 
@@ -72,7 +74,7 @@ export function ToolsPanel({ tool, setTool, canDraw, projects, defaultProject, o
         )}
       </section>
 
-      {tool.mode !== 'none' && tool.mode !== 'reshape' && (
+      {(tool.mode === 'draw' || tool.mode === 'measure_distance' || tool.mode === 'measure_area') && (
         <div className="gdraft">
           <p><b>{tool.mode === 'draw' ? `Drawing: ${def!.noun}` : tool.mode === 'measure_area' ? 'Measuring area' : 'Measuring distance'}</b></p>
           <p role="status" aria-live="polite">{result}</p>

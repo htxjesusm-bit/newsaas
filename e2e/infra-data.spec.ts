@@ -284,3 +284,108 @@ test('a GeoPackage in Texas State Plane feet imports per table and lands at the 
   await view(page, 29.75, -95.3695, 18);
   await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining(['TEST-WM-1']));
 });
+
+test('Analyze finds records within a distance of a picked point, draws the buffer, and exports with source metadata', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  // Fictional GeoPackage: east-west mains every 0.0001° of latitude (about 11 m apart) from 29.75 N.
+  await openPanel(page, 'Import');
+  await panel(page).locator('input[type=file]').setInputFiles(fixture('test-network.gpkg'));
+  await panel(page).getByLabel('Import "hydrants" as').selectOption('water');
+  await panel(page).getByLabel('Source description *').fill('Test GeoPackage (fictional)');
+  await panel(page).getByLabel('How the positions were collected *').selectOption('owner_record');
+  await panel(page).getByRole('button', { name: /^Import 303 records/ }).click();
+  await expect(panel(page).getByRole('status')).toContainText('Imported 303 records');
+  await view(page, 29.75004, -95.3695, 19);
+
+  await openPanel(page, 'Analyze');
+  await panel(page).getByLabel('Search distance').fill('5');
+  await panel(page).getByRole('button', { name: 'm', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Pick a point' }).click();
+  // 0.00003° north of main 1 (≈3.3 m) and 0.00007° south of main 2 (≈7.8 m).
+  const at = await screenOf(page, -95.3695, 29.75003);
+  await page.mouse.click(at.x, at.y);
+  await panel(page).getByRole('button', { name: 'Find records' }).click();
+  const results = panel(page).getByRole('region', { name: 'Analysis results' });
+  await expect(results).toContainText('1 record within 16 ft (5 m) of a point on the map');
+  await expect(results.getByRole('button', { name: /TEST-WM-1\b/ })).toContainText('11 ft (3 m)');
+  await expect(results.getByRole('button', { name: /TEST-WM-1\b/ })).toContainText('Owner provided');
+  // The buffer is on the map and the found record is highlighted.
+  const onMap = () => page.evaluate(() => ({
+    buffer: window.__ractifyMap!.queryRenderedFeatures({ layers: ['qshape-pt'] }).length,
+    hl: window.__ractifyMap!.queryRenderedFeatures({ layers: ['line-hl'] }).map((f) => String(f.properties.tip)).filter((t) => /TEST-WM-1</.test(t)).length,
+  }));
+  await expect.poll(onMap).toEqual({ buffer: 1, hl: expect.any(Number) });
+  expect((await onMap()).hl).toBeGreaterThan(0);
+
+  await panel(page).getByLabel('Search distance').fill('10');
+  await panel(page).getByRole('button', { name: 'Pick a point' }).click();
+  await page.mouse.click(at.x, at.y);
+  await panel(page).getByRole('button', { name: 'Find records' }).click();
+  await expect(results).toContainText('2 records within 33 ft (10 m)');
+  const dl = page.waitForEvent('download');
+  await results.getByRole('button', { name: 'GeoJSON' }).click();
+  const file = JSON.parse(await (await (await dl).createReadStream()).toArray().then((c) => Buffer.concat(c).toString()));
+  expect(file.features.map((f: { properties: { name: string } }) => f.properties.name)).toEqual(['TEST-WM-1', 'TEST-WM-2']);
+  const p = file.features[0].properties;
+  expect(p.distance_m).toBeGreaterThan(3.2); expect(p.distance_m).toBeLessThan(3.45);
+  expect(p).toMatchObject({ classification: 'Customer / owner provided', source: 'Test GeoPackage (fictional)', crs: 'EPSG:4326 (WGS 84)', asce_38_quality_level: null, verification: 'Not field verified' });
+  expect(p.attributes).toMatchObject({ diameter_in: '8' });
+});
+
+test('map service layers: a tile service is drawn, reordered and removed; keys in addresses are refused; coordinates switch systems', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
+  let tiles = 0;
+  // A transparent 1x1 PNG stands in for the provider's tiles (no network in tests).
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.route('https://tiles.test-provider.example/**', (r) => { tiles++; return r.fulfill({ body: png, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
+  await page.route('https://wms.no-cors.example/**', (r) => r.abort());
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await openPanel(page, 'Layers');
+  const sec = panel(page).getByRole('region', { name: 'Map service layers' });
+  await sec.getByRole('button', { name: 'Add' }).click();
+  await sec.getByRole('button', { name: 'WMTS / XYZ tiles' }).click();
+  await sec.getByLabel('Service address').fill('https://tiles.test-provider.example/tile/{z}/{y}/{x}?api_key=secret');
+  await sec.getByRole('button', { name: 'Add layer' }).click();
+  await expect(sec.getByRole('alert')).toContainText('key, token or password');
+  await sec.getByLabel('Service address').fill('https://tiles.test-provider.example/tile/{z}/{y}/{x}');
+  await sec.getByLabel('Name on the map').fill('Test flood zones');
+  await sec.getByRole('button', { name: 'Add layer' }).click();
+  await expect(sec.getByRole('button', { name: 'Hide Test flood zones' })).toBeVisible();
+  await view(page, 29.76, -95.37, 14);
+  await expect.poll(() => tiles).toBeGreaterThan(0);
+  const order = () => page.evaluate(() => (window.__ractifyMap as unknown as { getStyle: () => { layers: { id: string }[] } }).getStyle().layers.map((l) => l.id).filter((id) => id === 'base' || id.startsWith('ov-') || id === 'poly-fill'));
+  expect((await order()).map((id) => id.replace(/^ov-.*/, 'ov'))).toEqual(['base', 'ov', 'poly-fill']); // over the basemap, under the records
+
+  // A WMS that refuses browser access is explained, not silently broken.
+  await sec.getByRole('button', { name: 'Add' }).click();
+  await sec.getByRole('button', { name: 'WMS', exact: true }).click();
+  await sec.getByLabel('Service address').fill('https://wms.no-cors.example/wms');
+  await sec.getByRole('button', { name: 'Read layer list' }).click();
+  await expect(sec.getByRole('alert')).toContainText('does not allow other websites to use it (CORS)');
+  await sec.getByRole('button', { name: 'Cancel' }).click();
+
+  await sec.getByRole('button', { name: 'Hide Test flood zones' }).click();
+  await expect.poll(async () => (await order()).some((id) => id.startsWith('ov-'))).toBe(false);
+  await sec.getByRole('button', { name: 'Remove Test flood zones' }).click();
+  await expect(sec.getByRole('button', { name: 'Hide Test flood zones' })).toHaveCount(0);
+
+  // Coordinate readout: WGS 84 → DMS → Texas South Central State Plane.
+  const coords = page.locator('.map-coords');
+  await page.locator('.gisx__empty').getByRole('button', { name: 'Close' }).click(); // the empty-company card covers the map center
+  const c = await screenOf(page, -95.37, 29.76);
+  await page.mouse.move(c.x - 40, c.y - 40); await page.mouse.move(c.x, c.y, { steps: 4 });
+  await expect(coords).toContainText(/29\.76\d{4}, -95\.37\d{4}/);
+  await coords.click(); await page.mouse.move(c.x - 40, c.y - 40); await page.mouse.move(c.x, c.y, { steps: 4 });
+  await expect(coords).toContainText(/29°45′\d\d\.\d\d″N 95°22′\d\d\.\d\d″W/);
+  await coords.click(); await page.mouse.move(c.x - 40, c.y - 40); await page.mouse.move(c.x, c.y, { steps: 4 });
+  await expect(coords).toContainText('Web Mercator');
+  await coords.click(); await page.mouse.move(c.x - 40, c.y - 40); await page.mouse.move(c.x, c.y, { steps: 4 });
+  await expect(coords).toContainText(/NAD83 Texas South Central.*E 31\d{5}\.\d\d N 138\d{5}\.\d\d ftUS/);
+});

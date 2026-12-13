@@ -43,7 +43,8 @@
 
 .gisx__map { flex: 1; position: relative; min-width: 0; }
 .map-canvas { position: absolute !important; inset: 0; } /* MapLibre sets position: relative on its container */
-.map-coords { position: absolute; right: 8px; bottom: 26px; z-index: 2; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e4e4e7; background: rgba(15, 15, 18, .82); border: 1px solid var(--border); padding: 5px 8px; border-radius: 6px; pointer-events: none; }
+.map-coords { position: absolute; right: 8px; bottom: 26px; z-index: 2; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e4e4e7; background: rgba(15, 15, 18, .82); border: 1px solid var(--border); padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.map-coords b { font-weight: 600; color: #a1a1aa; }
 .gisx__top { position: absolute; top: 10px; left: 10px; right: 60px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .gisx__top > * { pointer-events: auto; }
 .gisx__safety { display: flex; align-items: center; gap: 8px; max-width: 640px; padding: 6px 8px 6px 12px; font-size: 12px; line-height: 1.4; color: #fde68a; background: rgba(24, 20, 10, .9); border: 1px solid rgba(245, 158, 11, .35); border-radius: 8px; backdrop-filter: blur(6px); }
@@ -323,3 +324,12 @@
 .grefsrc__st { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 22px; }
 .glegend__src { font-size: 11px; color: var(--text-2); line-height: 1.35; }
 .gsrc summary { cursor: pointer; list-style: none; }
+
+/* Analyze: spatial query results */
+.ganal { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ganal__i { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; text-align: left; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, .02); color: inherit; cursor: pointer; }
+.ganal__i:hover { border-color: rgba(245, 158, 11, .55); }
+.ganal__d { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.glayer--ov { grid-template-columns: 26px 1fr auto; }
+.glayer--ov .glayer__name { cursor: default; white-space: normal; }
+.glayer--ov .glayer__op { grid-column: 2 / -1; }
