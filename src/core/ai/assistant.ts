@@ -34,3 +34,18 @@ export function sourceLink(s: Source): string {
   };
   return map[s.collection] ?? (s.collection.startsWith('finance.') ? '/finance' : s.collection.startsWith('resources.') ? '/resources' : '/');
 }
+
+export interface MapContext { selectedId?: string; at?: [number, number]; radiusM?: number }
+/** Map question: the server adds distances computed from stored geometry. Optional photo for asset identification. */
+export const askMapAssistant = (companyId: string, question: string, history: { role: 'user' | 'assistant'; content: string }[], map?: MapContext, image?: { mediaType: string; data: string }) =>
+  api<{ answer: string; sources: Source[] }>('/api/ai/assistant', { method: 'POST', body: { companyId, question, history, map, image } });
+
+/** Downscales a photo in the browser (longest side 1600 px, JPEG) so it stays under the request size limit. */
+export async function photoForAi(file: File): Promise<{ mediaType: string; data: string }> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.85);
+  return { mediaType: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) };
+}

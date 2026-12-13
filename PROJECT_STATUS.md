@@ -1,4 +1,4 @@
-# PROJECT_STATUS (updated 2026-12-12)
+# PROJECT_STATUS (updated 2026-12-13)
 
 ## 1. Completed work
 - **Demo removed.** No demo mode, sample companies, fake people, fake projects or fake figures in the app or on the website. Sample datasets now live only in `src/test/fixtures/` for unit tests and are not in the production bundle (bundle scanned and confirmed clean). Without Supabase configuration the app shows "Not configured". The only exception is an empty, dev-only test workspace (`VITE_LOCAL_TEST=1`), which production builds strip out.
@@ -34,6 +34,13 @@
 - **Smart capitalization (2026-12-12):** `src/core/text/case.ts` (rules) + `core/data/normalize.ts` (which fields, applied in SessionProvider `mutate` to new/edited records only) + `core/text/blur.ts` (one global on-blur listener; `Field` infers the kind from its label, `textCase` prop overrides). Only all-lowercase words change; acronyms, brands, digits, emails and URLs are untouched. Headings and tabs use title case via Card/Modal/TabBar/SectionLayout. Existing saved records were not rewritten.
 - **Landing page (2026-12-12):** dark marketing page at `/` (visitors) and `/home`, in `src/features/landing/`. Every public page (features, solutions, pricing, FAQ, contact, security, legal, 404) uses the same dark layout; the old light `SiteLayout` was removed. The signed-in app now loads on demand (`src/ProtectedApp.tsx`), so the landing page downloads about half as much. Testimonials and partner logos stay hidden until real ones are added to `TESTIMONIALS` / `LOGOS` in `Landing.tsx`. Demo requests save to the Supabase table `demo_requests` (insert-only for visitors; read them in Supabase → Table editor). **The table must be created first:** run `supabase/migrations/20261212000002_demo_requests.sql` in the Supabase SQL editor. Until then the form shows "couldn't be sent".
 - **Developer access (2026-12-12, development only):** accounts listed in the Supabase table `developer_access` use the whole app without a subscription while `app_config.developer_access_enabled` is on. Database rules, API and app all read the same switch. Sign-in, roles and company isolation still apply. **Before launch:** `update app_config set developer_access_enabled = false;` (migration `20261212000003_developer_access.sql`).
+- **Infrastructure map (2026-12-13), `/mapping`:** dark, full-screen MapLibre map (`src/features/mapping/`, logic in `src/core/gis/`).
+  - Layers for fiber/aerial/conduit/duct banks, structures, construction (bores, trenches, excavation, boundaries) and third-party utilities (APWA colors); basemaps, opacity, 3D tilt and rotation, legend, saved views shared per company.
+  - Line style shows data confidence; ASCE 38-22 quality levels are assigned by people and blocked when the evidence does not support them.
+  - Potential-conflict screening for planned work (crossing, distance thresholds, overlap, low-confidence records), always labeled "potential" with reasons.
+  - Field capture (GPS, photo, video, voice, depth, path, status), review queue (approval updates the map), imports (GeoJSON, KML/KMZ, CSV, Shapefile; State Plane/UTM reprojection; duplicates and bad rows listed, never dropped), depth profiles, search by asset/coordinates/address, AI answers about nearby records and photos.
+  - **Run `supabase/migrations/20261213000004_gis.sql`** in the Supabase SQL editor: it lets only managers approve field records and allows audio uploads for voice notes.
+  - Basemaps without `VITE_MAPBOX_TOKEN` come from OpenStreetMap and Esri evaluation servers (CARTO now requires a key and was removed).
 
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
@@ -50,7 +57,10 @@
 - **Supabase:** run the 2 migrations, set redirect URLs, email templates and SMTP.
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
-## 4. Tests actually run (2026-12-12, local)
+## 4. Tests actually run (2026-12-13, local)
+- 2026-12-13: typecheck pass; `npm test` 125/125 (incl. 21 GIS tests and the field-record review rule on real Postgres); `npm run test:e2e` 81/81 incl. the full map workflow on desktop and phone; production build pass.
+
+### Earlier (2026-12-12)
 - `npm run typecheck` (app + API): **pass**.
 - `npm test`: **36/36 pass**.
   - 18 database RLS / tenant-isolation tests on real Postgres (PGlite).

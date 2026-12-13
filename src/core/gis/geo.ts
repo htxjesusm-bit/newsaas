@@ -94,45 +94,6 @@ export function plannedVsActual(f: GisFeature): PlannedActual | null {
   return { plannedM, actualM, completionPct: plannedM ? Math.min(100, Math.round((actualM / plannedM) * 100)) : 0, maxOffsetM };
 }
 
-export type ConflictLevel = 'high' | 'medium' | 'low';
-export interface Conflict {
-  id: string;
-  level: ConflictLevel;
-  design: GisFeature;
-  utility: GisFeature;
-  distanceM: number;
-  crosses: boolean;
-}
-
-const DESIGN_LAYERS = new Set(['bore_path', 'trench', 'conduit', 'fiber_route']);
-
-/**
- * Screens company designs against *recorded* third-party utility geometry.
- * Thresholds are screening aids only. Absence of a warning never means an area is clear.
- */
-export function findConflicts(features: GisFeature[]): Conflict[] {
-  const designs = features.filter((f) => DESIGN_LAYERS.has(f.layer) && f.geometry.kind === 'line' && (f.confidence === 'proposed' || /plan|design/i.test(f.status)));
-  const utils = features.filter((f) => f.layer === 'utility' && f.geometry.kind !== 'polygon');
-  const out: Conflict[] = [];
-  for (const d of designs) {
-    for (const u of utils) {
-      const { distanceM, crosses } = proximity(geometryPoints(d.geometry), geometryPoints(u.geometry));
-      const level: ConflictLevel | null = crosses || distanceM <= 1.5 ? 'high' : distanceM <= 3 ? 'medium' : distanceM <= 7.6 ? 'low' : null;
-      if (level) out.push({ id: `${d.id}|${u.id}`, level, design: d, utility: u, distanceM, crosses });
-    }
-  }
-  const rank = { high: 0, medium: 1, low: 2 };
-  return out.sort((a, b) => rank[a.level] - rank[b.level] || a.distanceM - b.distanceM);
-}
-
-export function explainConflict(c: Conflict, projectName?: string): string {
-  const u = c.utility;
-  const where = c.crosses ? 'crosses' : `passes ${formatLength(c.distanceM)} from`;
-  const trust = u.confidence === 'field_verified' ? 'Position was field verified.' :
-    `Position confidence is ${u.confidence.replace('_', ' ')}, so the true location may differ from what is drawn.`;
-  return `Recorded ${u.label.toLowerCase()} ${u.name} ${where} ${c.design.label.toLowerCase()} ${c.design.name}${projectName ? ` (${projectName})` : ''}. ${trust} Request a locate and verify (for example by potholing) before excavation.`;
-}
-
 /** Point on a design line closest to a utility, used to place a warning marker. */
 export function nearestPointOn(design: LatLng[], other: LatLng[]): LatLng {
   const dense: LatLng[] = [];
@@ -150,4 +111,38 @@ export function nearestPointOn(design: LatLng[], other: LatLng[]): LatLng {
     if (d < min) { min = d; best = p; }
   }
   return best;
+}
+
+type P2 = [number, number];
+const toXY = (p: LatLng, lat0: number): P2 => [((p[1] * Math.PI) / 180) * R * Math.cos((lat0 * Math.PI) / 180), ((p[0] * Math.PI) / 180) * R];
+
+/** Distance along a path (station, meters) of the point on the path closest to p, and the offset from the path. */
+export function stationOf(path: LatLng[], p: LatLng): { stationM: number; offsetM: number } {
+  const lat0 = path[0][0];
+  const q = toXY(p, lat0);
+  let best = { stationM: 0, offsetM: Infinity }, run = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = toXY(path[i], lat0), b = toXY(path[i + 1], lat0);
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (len * len)));
+    const off = Math.hypot(q[0] - (a[0] + t * dx), q[1] - (a[1] + t * dy));
+    if (off < best.offsetM) best = { stationM: run + t * len, offsetM: off };
+    run += len;
+  }
+  return best;
+}
+
+/** Plan-view crossing points of two polylines. */
+export function crossings(a: LatLng[], b: LatLng[]): LatLng[] {
+  const out: LatLng[] = [];
+  for (let i = 0; i < a.length - 1; i++) for (let j = 0; j < b.length - 1; j++) {
+    const [p1, p2, p3, p4] = [a[i], a[i + 1], b[j], b[j + 1]];
+    const rx = p2[1] - p1[1], ry = p2[0] - p1[0], sx = p4[1] - p3[1], sy = p4[0] - p3[0];
+    const d = rx * sy - ry * sx;
+    if (d === 0) continue;
+    const qx = p3[1] - p1[1], qy = p3[0] - p1[0];
+    const t = (qx * sy - qy * sx) / d, u = (qx * ry - qy * rx) / d;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) out.push([p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])]);
+  }
+  return out;
 }

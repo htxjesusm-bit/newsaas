@@ -6,7 +6,7 @@ const RECORDS = [
   { collection: 'projects', id: 'p1', data: { name: 'Katy Lateral', companyId: 'c1' } },
   { collection: 'finance.costs', id: 'f1', data: { description: 'Secret cost', amountUsd: 999, companyId: 'c1' } },
 ];
-const sent: { system?: unknown }[] = [];
+const sent: { system?: unknown; messages?: unknown }[] = [];
 
 vi.mock('../_lib/db.js', async () => {
   const { HttpError } = await import('../_lib/stripe.js');
@@ -74,5 +74,23 @@ describe('/api/ai/assistant', () => {
     expect((await call('PATCH', { companyId: 'c1', enabled: true })).code).toBe(403);
     state.role = 'admin';
     expect((await call('PATCH', { companyId: 'c1', enabled: false })).body).toMatchObject({ enabled: false });
+  });
+  it('adds server-computed distances for map questions, from stored geometry only', async () => {
+    RECORDS.push(
+      { collection: 'gis.features', id: 'b1', data: { name: 'BP-1', layer: 'bore_path', geometry: { kind: 'line', path: [[29.76, -95.37], [29.76, -95.369]] }, companyId: 'c1' } } as never,
+      { collection: 'gis.features', id: 'g1', data: { name: 'GAS-1', layer: 'gas', geometry: { kind: 'line', path: [[29.7599, -95.3695], [29.7601, -95.3695]] }, companyId: 'c1' } } as never,
+      { collection: 'gis.features', id: 'w1', data: { name: 'WTR-FAR', layer: 'water', geometry: { kind: 'point', at: [29.8, -95.3] }, companyId: 'c1' } } as never,
+    );
+    await call('POST', { companyId: 'c1', question: 'What is near this bore?', map: { selectedId: 'b1', radiusM: 50 } });
+    const msg = JSON.stringify(sent[0].messages);
+    expect(msg).toContain('[gis.features:g1] GAS-1 (gas): crosses in plan view');
+    expect(msg).not.toContain('WTR-FAR');
+    RECORDS.splice(2);
+  });
+  it('accepts only small JPEG/PNG/WebP photos', async () => {
+    expect((await call('POST', { companyId: 'c1', question: 'What is this?', image: { mediaType: 'image/gif', data: 'x' } })).code).toBe(400);
+    const r = await call('POST', { companyId: 'c1', question: 'What is this?', image: { mediaType: 'image/jpeg', data: 'aGVsbG8=' } });
+    expect(r.code).toBe(200);
+    expect(JSON.stringify(sent[0].messages)).toContain('"type":"image"');
   });
 });

@@ -132,5 +132,5 @@ add({ company: R, project: 'r2', layer: 'utility', name: 'GAS-AU-021', label: 'G
 export const GIS_SEEDS: GisFeature[] = seeds.map(feature);
 
 export function gisFor(companyId: string): GisData {
-  return { features: GIS_SEEDS.filter((f) => f.companyId === companyId), captures: [] };
+  return { features: GIS_SEEDS.filter((f) => f.companyId === companyId), captures: [], views: [] };
 }

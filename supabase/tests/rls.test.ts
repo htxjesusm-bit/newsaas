@@ -96,6 +96,19 @@ describe('roles', () => {
     await as(U.a, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'approved' }));
     await fails(as(U.crew, (tx) => put(tx, A, 'ops.reports', 'r1', { id: 'r1', companyId: A, status: 'approved', notes: 'edit' })), /locked/);
   });
+  it('crews file map field records but only reviewers approve or reject them', async () => {
+    await as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'pending' }));
+    await as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'pending', notes: 'more detail' }));
+    await fails(as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'approved' })), /review field records/);
+    await fails(as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g2', { id: 'g2', companyId: A, type: 'depth', review: 'approved' })), /review field records/);
+    await as(U.a, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'rejected' }));
+    await fails(as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'pending' })), /review field records/);
+    await fails(as(U.crew, (tx) => put(tx, A, 'gis.features', 'f1', { id: 'f1', companyId: A })), /row-level security/);
+  });
+  it('voice notes can be uploaded as audio', async () => {
+    const r = await as(null, (tx) => tx.query<{ ok: boolean }>(`select 'audio/mp4' = any (allowed_mime_types) as ok from storage.buckets where id = 'company-files'`));
+    expect(r.rows[0]?.ok).toBe(true);
+  });
   it('viewers are read-only', async () => {
     expect(await as(U.viewer, (tx) => count(tx, A, 'projects'))).toBe(1);
     await fails(as(U.viewer, (tx) => put(tx, A, 'ops.reports', 'v1', { id: 'v1' })), /row-level security/);

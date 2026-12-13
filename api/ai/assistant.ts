@@ -1,12 +1,15 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { db, handler, rateLimit, requireActiveSubscription, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
+import { nearbyFacts, type MapRecord } from '../_lib/spatial.js';
 
 /**
  * Company AI assistant (read-only Q&A over the company's own records).
  *  GET   ?companyId=   -> { configured, enabled, canManage }
  *  PATCH { companyId, enabled } -> owner/admin turns the assistant on or off for the company
- *  POST  { companyId, question, history? } -> { answer, sources }
+ *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources }
+ *        `map` adds distances the server computes from stored geometry; `image` (a field photo) is analyzed for
+ *        possible asset types, labeled as suggestions that need human confirmation.
  * Safety: membership, subscription and the company opt-in are checked on every call; only collections the
  * caller's role may read are sent; the model is told to answer only from those records and to cite them.
  * It cannot change data. The API key lives only in the server environment (ANTHROPIC_API_KEY).
@@ -45,7 +48,14 @@ Rules:
 - Never state or imply that an area is clear of underground utilities, that excavation is safe, that test results are certified, or that a permit or approval exists unless a record says so. Remind the user that 811 locates and field verification are required when digging is discussed.
 - Estimates and projections must be labeled as such. Financial records are internal job-costing data, not the software subscription.
 - You cannot change any data. If the user asks you to make a change, explain where in the app they can do it.
-- Be concise and practical. Use short paragraphs or bullet lists. US units and dates.`;
+- Be concise and practical. Use short paragraphs or bullet lists. US units and dates.
+Map and infrastructure rules:
+- Map records are in collection gis.features (geometry in WGS 84 [lat, lng]); field captures in gis.captures. Use only distances given in a <spatial> block; never compute or estimate distances, depths, routes or locations yourself, and never invent infrastructure.
+- A plan-view crossing or short distance is a POTENTIAL conflict only, never proof of a physical conflict. Say that professional verification (811 locate, potholing) is required.
+- Data confidence: use the record's confidence, evidence and quality (ASCE 38-22 QL-A to QL-D) fields as given. If no quality level is assigned, say so; never assign one.
+- Construction progress: only report statuses and as-built data that records contain. Never conclude work is complete from anything else.
+- Label your own interpretations with "Suggestion:" or "Inference:" so they are not mistaken for recorded facts.
+- For a photo: describe what is visible and give possible asset types as "Possible: …" with your uncertainty. A person must confirm before anything is recorded.`;
 
 export default handler(['GET', 'PATCH', 'POST'], async (req) => {
   const q = req.method === 'GET' ? req.query : (req.body ?? {});
@@ -69,7 +79,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
   if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   rateLimit(`ai:${m.userId}`, 40, 3600_000);
 
-  const body = req.body as { question?: unknown; history?: unknown };
+  const body = req.body as { question?: unknown; history?: unknown; map?: { selectedId?: unknown; at?: unknown; radiusM?: unknown }; image?: { mediaType?: unknown; data?: unknown } };
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   if (!question || question.length > 2000) throw new HttpError(400, 'Ask a question of up to 2,000 characters.');
   const history = (Array.isArray(body.history) ? body.history : [])
@@ -96,6 +106,22 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
     index.set(key, labelFor(r.collection, r.data));
   }
 
+  // Spatial facts for map questions, computed here from stored geometry (never trusted from the client).
+  let spatial = '';
+  if (body.map && typeof body.map === 'object') {
+    const gis = visible.filter((r) => r.collection === 'gis.features').map((r) => ({ id: r.id, ...(r.data as object) }) as MapRecord);
+    const at = Array.isArray(body.map.at) && body.map.at.length === 2 && body.map.at.every((n) => Number.isFinite(n)) ? (body.map.at as [number, number]) : undefined;
+    const radius = Math.min(500, Math.max(5, Number(body.map.radiusM) || 50));
+    const { lines } = nearbyFacts(gis, { id: typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined, at }, radius);
+    if (lines.length) spatial = `\n<spatial>\n${lines.join('\n')}\n</spatial>`;
+  }
+  let image: { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } } | null = null;
+  if (body.image && typeof body.image === 'object') {
+    const mt = body.image.mediaType, data = body.image.data;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(String(mt)) || typeof data !== 'string' || data.length > 4_000_000) throw new HttpError(400, 'Attach a JPEG, PNG or WebP photo under about 3 MB.');
+    image = { type: 'image', source: { type: 'base64', media_type: mt as 'image/jpeg', data } };
+  }
+
   client ??= new Anthropic();
   const response = await client.beta.messages.create({
     model: MODEL,
@@ -104,7 +130,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
     fallbacks: 'default',
     output_config: { effort: 'medium' },
     system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: `Company: ${company.name}. Today: ${new Date().toISOString().slice(0, 10)}. Your role in this company: ${m.role}.${truncated ? ' Note: only part of the company records fit; say so if the answer may be incomplete.' : ''}\n<records>\n${context || '(no records yet)'}</records>`, cache_control: { type: 'ephemeral' } }],
-    messages: [...history, { role: 'user', content: question }],
+    messages: [...history, { role: 'user', content: image ? [image, { type: 'text', text: `${spatial}\n\n${question}`.trim() }] : `${spatial}\n\n${question}`.trim() }],
   });
 
   if (response.stop_reason === 'refusal') return { answer: 'The assistant could not answer this question. Try rephrasing it.', sources: [] };

@@ -1,99 +1,191 @@
-import { useState } from 'react';
-import { MAP_PROVIDER } from '@/config/map';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Save, Trash2 } from 'lucide-react';
-import { CONFIDENCE, CONFIDENCE_ORDER, LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
-import { explainConflict, formatLength, type Conflict } from '@/core/gis/geo';
-import type { BaseMap, Confidence, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
+import { ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
+import { BASEMAPS, MAP_PROVIDER, type BaseMapId } from '@/config/map';
+import { CATEGORY_LABEL, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
+import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
+import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
+import { formatLength } from '@/core/gis/geo';
+import type { LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import type { ColorMode } from './MapCanvas';
 
-export function LayersPanel({ base, setBase, level, on, toggle, conf, toggleConf, showConflicts, setShowConflicts, counts }: {
-  base: BaseMap; setBase: (b: BaseMap) => void; level: ViewLevel; on: Set<LayerId>; toggle: (l: LayerId) => void;
-  conf: Set<Confidence>; toggleConf: (c: Confidence) => void; showConflicts: boolean; setShowConflicts: (b: boolean) => void;
-  counts: Record<string, number>;
+const toggleIn = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts }: {
+  base: BaseMapId; setBase: (b: BaseMapId) => void; level: ViewLevel; setLevel: (l: ViewLevel) => void;
+  on: Set<LayerId>; toggle: (l: LayerId) => void; setGroup: (ids: LayerId[], v: boolean) => void;
+  opacity: Record<string, number>; setOpacity: (l: LayerId, v: number) => void;
+  colorMode: ColorMode; setColorMode: (c: ColorMode) => void;
+  showConflicts: boolean; setShowConflicts: (b: boolean) => void; counts: Record<string, number>;
 }) {
   const groups = [...new Set(LAYERS.map((l) => l.group))];
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [tune, setTune] = useState<LayerId | null>(null);
   return (
-    <div className="stack">
-      <fieldset className="fieldset"><legend>Base map</legend>
-        <label className="radio"><input type="radio" name="base" checked={base === 'street'} onChange={() => setBase('street')} /> Street</label>
-        <label className="radio"><input type="radio" name="base" checked={base === 'satellite'} onChange={() => setBase('satellite')} /> Satellite</label>
-        <p className="sub">Imagery is a general public basemap, not survey-grade and may be out of date.</p>
-      </fieldset>
-      {groups.map((g) => (
-        <fieldset className="fieldset" key={g}><legend>{g}</legend>
-          {LAYERS.filter((l) => l.group === g).map((l) => {
-            const avail = levelAtLeast(level, l.minLevel);
-            return (
-              <label key={l.id} className={`layer-row${avail ? '' : ' is-disabled'}`}>
-                <input type="checkbox" className="check" disabled={!avail} checked={avail && on.has(l.id)} onChange={() => toggle(l.id)} />
-                <i className="layer-row__sw" style={{ background: l.color }} aria-hidden />
-                <span className="layer-row__name">{l.label}</span>
-                <span className="sub">{avail ? (counts[l.id] ?? 0) : `${LEVELS.find((x) => x.id === l.minLevel)!.label} view`}</span>
-              </label>
-            );
-          })}
-        </fieldset>
-      ))}
-      <fieldset className="fieldset"><legend>Warnings</legend>
-        <label className="layer-row"><input type="checkbox" className="check" checked={showConflicts} onChange={(e) => setShowConflicts(e.target.checked)} /><span className="layer-row__name">Show possible-conflict markers</span></label>
-      </fieldset>
-      <fieldset className="fieldset"><legend>Data confidence (filter and legend)</legend>
-        {CONFIDENCE_ORDER.map((c) => (
-          <label key={c} className="layer-row">
-            <input type="checkbox" className="check" checked={conf.has(c)} onChange={() => toggleConf(c)} />
-            <i className="layer-row__sw layer-row__sw--ring" style={{ borderColor: CONFIDENCE[c].color }} aria-hidden />
-            <span className="layer-row__name">{CONFIDENCE[c].label}<span className="sub block">{CONFIDENCE[c].meaning}</span></span>
-          </label>
-        ))}
-        <p className="sub">Line style also shows confidence: solid = recorded or verified, dashed = proposed, dotted = estimated or unknown.</p>
-      </fieldset>
+    <div className="gstack">
+      <section>
+        <h4 className="gh">Basemap</h4>
+        <div className="gbase">{BASEMAPS.map((b) => <button key={b.id} className={`gbase__opt gbase__opt--${b.id}${base === b.id ? ' is-on' : ''}`} aria-pressed={base === b.id} onClick={() => setBase(b.id)}><i aria-hidden /> {b.label}</button>)}</div>
+      </section>
+      <section>
+        <h4 className="gh">Detail level</h4>
+        <div className="gseg" role="group" aria-label="Detail level">{LEVELS.map((l) => <button key={l.id} aria-pressed={level === l.id} className={level === l.id ? 'is-on' : ''} onClick={() => setLevel(l.id)} title={l.hint}>{l.label}</button>)}</div>
+      </section>
+      <section>
+        <h4 className="gh">Color lines and symbols by</h4>
+        <div className="gseg" role="group" aria-label="Color by">
+          {([['layer', 'Asset type'], ['status', 'Construction'], ['quality', 'Quality level']] as const).map(([id, l]) => <button key={id} aria-pressed={colorMode === id} className={colorMode === id ? 'is-on' : ''} onClick={() => setColorMode(id)}>{l}</button>)}
+        </div>
+      </section>
+      {groups.map((g) => {
+        const ls = LAYERS.filter((l) => l.group === g);
+        const avail = ls.filter((l) => levelAtLeast(level, l.minLevel));
+        const allOn = avail.every((l) => on.has(l.id));
+        const collapsed = open[g] === false;
+        return (
+          <section key={g} className="glayers">
+            <div className="glayers__head">
+              <button className="glayers__toggle" aria-expanded={!collapsed} onClick={() => setOpen((o) => ({ ...o, [g]: collapsed }))}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />} {g}</button>
+              <button className="glink" onClick={() => setGroup(avail.map((l) => l.id), !allOn)}>{allOn ? 'Hide all' : 'Show all'}</button>
+            </div>
+            {!collapsed && ls.map((l) => <LayerRow key={l.id} l={l} level={level} on={on.has(l.id)} toggle={() => toggle(l.id)} count={counts[l.id] ?? 0} opacity={opacity[l.id] ?? 1} tuning={tune === l.id} setTune={(v) => setTune(v ? l.id : null)} setOpacity={(v) => setOpacity(l.id, v)} />)}
+          </section>
+        );
+      })}
+      <label className="grow-row"><input type="checkbox" checked={showConflicts} onChange={(e) => setShowConflicts(e.target.checked)} /> <span>Show potential-conflict markers</span></label>
     </div>
   );
 }
 
-export function ConflictsPanel({ conflicts, projects, onShow }: { conflicts: Conflict[]; projects: Project[]; onShow: (c: Conflict) => void }) {
-  const tone = { high: 'danger', medium: 'warning', low: 'info' } as const;
+function LayerRow({ l, level, on, toggle, count, opacity, tuning, setTune, setOpacity }: { l: LayerDef; level: ViewLevel; on: boolean; toggle: () => void; count: number; opacity: number; tuning: boolean; setTune: (v: boolean) => void; setOpacity: (v: number) => void }) {
+  const avail = levelAtLeast(level, l.minLevel);
   return (
-    <div className="stack">
-      <p className="notice notice--warn">{SAFETY_NOTICE}</p>
-      <p className="sub">Screening compares proposed designs with the recorded utility geometry loaded in this workspace. Utilities that are missing from the records cannot be flagged, so no warning does not mean an area is clear.</p>
-      {conflicts.length === 0 ? <p className="empty">No possible conflicts found in the records currently loaded for this view.</p> : (
-        <ul className="conflicts">{conflicts.map((c) => (
-          <li key={c.id} className={`conflict conflict--${c.level}`}>
-            <div className="conflict__head"><Badge tone={tone[c.level]} dot>{c.level === 'high' ? 'High' : c.level === 'medium' ? 'Medium' : 'Low'} · {c.crosses ? 'Crosses' : formatLength(c.distanceM)}</Badge><b>{c.design.name} ↔ {c.utility.name}</b></div>
-            <p>{explainConflict(c, projects.find((p) => p.id === c.design.projectId)?.name)}</p>
-            <Button size="sm" icon={<Eye size={14} />} onClick={() => onShow(c)}>Show on map</Button>
+    <div className={`glayer${avail ? '' : ' is-off'}`}>
+      <button className="glayer__eye" disabled={!avail} aria-pressed={on && avail} aria-label={`${on ? 'Hide' : 'Show'} ${l.label}`} onClick={toggle}>{on && avail ? <Eye size={15} /> : <EyeOff size={15} />}</button>
+      <Swatch l={l} />
+      <button className="glayer__name" onClick={() => setTune(!tuning)} disabled={!avail} title="Adjust opacity">{l.label}</button>
+      <span className="glayer__n">{avail ? count : LEVELS.find((x) => x.id === l.minLevel)!.label}</span>
+      {tuning && avail && <label className="glayer__op"><span className="sr-only">{l.label} opacity</span><input type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} /> {Math.round(opacity * 100)}%</label>}
+    </div>
+  );
+}
+
+export function Swatch({ l, color }: { l: LayerDef; color?: string }) {
+  const c = color ?? l.color;
+  if (l.geometry === 'point') return <i className="gsw gsw--pt" style={{ background: c }} aria-hidden>{l.symbol}</i>;
+  if (l.geometry === 'polygon') return <i className="gsw gsw--poly" style={{ borderColor: c, background: `${c}22` }} aria-hidden />;
+  return <i className="gsw gsw--line" style={{ background: c }} aria-hidden />;
+}
+
+export function FiltersPanel({ f, set, projects, projectId, setProject, sources, crews }: {
+  f: MapFilters; set: (f: MapFilters) => void; projects: Project[]; projectId: string; setProject: (id: string) => void;
+  sources: { k: string; n: number }[]; crews: { id: string; name: string }[];
+}) {
+  const chip = <K extends keyof MapFilters>(key: K, v: string, label: string) => {
+    const arr = f[key] as unknown as string[];
+    return <button key={v} className={`gchip${arr.includes(v) ? ' is-on' : ''}`} aria-pressed={arr.includes(v)} onClick={() => set({ ...f, [key]: toggleIn(arr, v) })}>{label}</button>;
+  };
+  return (
+    <div className="gstack">
+      <div className="ghead-row"><h4 className="gh">Filters</h4>{activeFilterCount(f) > 0 && <button className="glink" onClick={() => set(EMPTY_FILTERS)}>Clear all ({activeFilterCount(f)})</button>}</div>
+      <label className="gfield">Project
+        <select className="select" value={projectId} onChange={(e) => setProject(e.target.value)}><option value="all">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      </label>
+      <fieldset className="gfs"><legend>Infrastructure category</legend><div className="gchips">{(['fiber', 'construction', 'utility', 'field'] as const).map((c) => chip('categories', c, CATEGORY_LABEL[c]))}</div></fieldset>
+      <fieldset className="gfs"><legend>Construction status</legend><div className="gchips">{CONSTRUCTION_ORDER.map((s) => chip('statuses', s, CONSTRUCTION[s].label))}{chip('statuses', 'none', 'Not set')}</div></fieldset>
+      <fieldset className="gfs"><legend>Data confidence (ASCE 38-22)</legend>
+        <div className="gchips">{QUALITY_ORDER.map((q) => chip('quality', q, q))}{chip('quality', 'none', 'No level')}</div>
+        <label className="grow-row"><input type="checkbox" checked={f.lowConfidenceOnly} onChange={(e) => set({ ...f, lowConfidenceOnly: e.target.checked })} /> <span>Only low-confidence records</span></label>
+      </fieldset>
+      <fieldset className="gfs"><legend>Verification</legend><div className="gchips">{chip('verification', 'verified', 'Verified')}{chip('verification', 'unverified', 'Unverified')}{chip('verification', 'needs_verification', 'Verification requested')}</div></fieldset>
+      <fieldset className="gfs"><legend>Potential conflicts</legend><div className="gchips">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => chip('severity', s, SEVERITY_LABEL[s]))}</div></fieldset>
+      <fieldset className="gfs"><legend>Field capture review</legend><div className="gchips">{chip('captureReview', 'pending', 'Pending')}{chip('captureReview', 'approved', 'Approved')}{chip('captureReview', 'rejected', 'Rejected')}</div></fieldset>
+      <fieldset className="gfs"><legend>Latest activity</legend>
+        <div className="gdates"><label>From <input className="input" type="date" value={f.from ?? ''} onChange={(e) => set({ ...f, from: e.target.value || undefined })} /></label><label>To <input className="input" type="date" value={f.to ?? ''} onChange={(e) => set({ ...f, to: e.target.value || undefined })} /></label></div>
+      </fieldset>
+      {sources.length > 0 && <fieldset className="gfs"><legend>Source</legend><div className="gchips">{sources.slice(0, 14).map((s) => chip('sources', s.k, `${s.k} (${s.n})`))}</div></fieldset>}
+      <fieldset className="gfs"><legend>Assigned crew</legend>{crews.length === 0 ? <p className="gsub">No records have a crew assigned yet. Assign one from an asset’s details.</p> : <div className="gchips">{crews.map((c) => chip('crews', c.id, c.name))}</div>}</fieldset>
+    </div>
+  );
+}
+
+export function ConflictsPanel({ conflicts, settings, setSettings, projects, selectedId, onShow }: {
+  conflicts: Conflict[]; settings: ConflictSettings; setSettings: (s: ConflictSettings) => void; projects: Project[]; selectedId?: string; onShow: (c: Conflict) => void;
+}) {
+  const [cfg, setCfg] = useState(false);
+  const by = useMemo(() => conflicts.reduce<Record<string, number>>((a, c) => ({ ...a, [c.severity]: (a[c.severity] ?? 0) + 1 }), {}), [conflicts]);
+  const num = (k: keyof ConflictSettings, label: string) => (
+    <label className="gfield gfield--inline">{label}
+      <span><input className="input" type="number" min={0.1} step={0.1} value={settings[k]} onChange={(e) => { const v = Number(e.target.value); if (v > 0) setSettings({ ...settings, [k]: v }); }} /> m <span className="gsub">({formatLength(settings[k])})</span></span>
+    </label>
+  );
+  return (
+    <div className="gstack">
+      <p className="gwarn">{SAFETY_NOTICE}</p>
+      <p className="gsub">These are <b>potential</b> conflicts found by comparing planned excavation with the records in this workspace. A line crossing on the map is not proof of a physical conflict, and no warning does not mean an area is clear. Every result needs professional verification.</p>
+      <div className="gsev">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => <span key={s} className={`gsev__b gsev__b--${s}`}>{SEVERITY_LABEL[s]} <b>{by[s] ?? 0}</b></span>)}</div>
+      <button className="glink" onClick={() => setCfg(!cfg)} aria-expanded={cfg}>{cfg ? 'Hide' : 'Adjust'} distance thresholds</button>
+      {cfg && (
+        <div className="gcard">
+          {num('highM', 'High at or under')}{num('mediumM', 'Medium at or under')}{num('lowM', 'Low at or under')}{num('unverifiedRadiusM', 'Flag work with no records within')}
+          <p className="gsub">Severity goes up one level when the nearby record is low confidence (estimated, outdated, unknown, or no supported quality level). Company-owned infrastructure is screened one level lower than third-party utilities.</p>
+          <Button size="sm" onClick={() => setSettings(DEFAULT_SETTINGS)}>Reset to defaults</Button>
+        </div>
+      )}
+      {conflicts.length === 0 ? <p className="gempty">No potential conflicts with the current records and filters. Planned work is screened when it is drawn as a proposal or has a planned, scheduled or in-progress construction status.</p> : (
+        <ul className="gconf">{conflicts.map((c) => (
+          <li key={c.id} className={`gconf__i gconf__i--${c.severity}${c.id === selectedId ? ' is-sel' : ''}`}>
+            <button className="gconf__head" onClick={() => onShow(c)}>
+              <span className={`gsev__dot gsev__dot--${c.severity}`} aria-hidden />
+              <span><b>{c.title}</b><span className="gsub block">{KIND_LABEL[c.kind]} · {SEVERITY_LABEL[c.severity]}{c.design.projectId ? ` · ${projects.find((p) => p.id === c.design.projectId)?.name ?? ''}` : ''}</span></span>
+            </button>
+            {c.id === selectedId && <ConflictDetail c={c} />}
           </li>
         ))}</ul>
       )}
-      <p className="sub">Distance bands (screening only): High at 1.5 m (5 ft) or less or crossing, Medium to 3 m (10 ft), Low to 7.6 m (25 ft).</p>
     </div>
   );
 }
 
-export function ViewsPanel({ views, onSave, onApply, onDelete }: {
-  views: SavedMapView[]; onSave: (name: string) => void; onApply: (v: SavedMapView) => void; onDelete: (id: string) => void;
+export function ConflictDetail({ c }: { c: Conflict }) {
+  return (
+    <div className="gconf__body">
+      <p className="gsub">Location: {c.at[0].toFixed(6)}, {c.at[1].toFixed(6)}{typeof c.distanceM === 'number' ? ` · recorded separation ${formatLength(c.distanceM)}` : ''}</p>
+      <h5>Records involved</h5>
+      <ul className="gplain"><li>{c.design.name} — {c.design.label}</li>{c.other && <li>{c.other.name} — {c.other.label}</li>}</ul>
+      <h5>Why it was flagged</h5>
+      <ul className="gplain">{c.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+      <h5>Suggested investigation</h5>
+      <ul className="gplain">{c.investigate.map((r, i) => <li key={i}>{r}</li>)}</ul>
+      <p className="gsub">Potential conflict only. Requires professional verification.</p>
+    </div>
+  );
+}
+
+export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
+  views: SavedMapView[]; canSave: boolean; onSave: (name: string) => void; onApply: (v: SavedMapView) => void; onDelete: (v: SavedMapView) => void;
 }) {
   const [name, setName] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
   return (
-    <div className="stack">
+    <div className="gstack">
       <div>
-        <label className="field__label" htmlFor="vname">Save the current view</label>
-        <div className="btn-row">
-          <input id="vname" className="input" style={{ flex: 1 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Katy bores, field view" />
-          <Button variant="primary" icon={<Save size={14} />} disabled={!name.trim()} onClick={() => { onSave(name.trim()); setName(''); }}>Save</Button>
-        </div>
-        <p className="sub">Saves position, base map, view level, layers and project. Stored in this browser for this company only.</p>
+        <label className="gfield">Save the current view
+          <span className="grow-row"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Katy bores, field view" disabled={!canSave} />
+            <Button variant="primary" size="sm" icon={<Save size={14} />} disabled={!canSave || !name.trim()} onClick={() => { onSave(name.trim()); setName(''); }}>Save</Button></span>
+        </label>
+        <p className="gsub">{canSave ? 'Saves position, rotation, tilt, basemap, layers, filters and project. Shared with everyone in this company.' : 'Your role can open saved views but cannot save new ones.'}</p>
       </div>
-      {views.length === 0 ? <p className="empty">No saved views yet.</p> : (
-        <ul className="list">{views.map((v) => (
-          <li key={v.id} className="list__item">
-            <div className="list__grow"><strong>{v.name}</strong><span className="sub">{LEVELS.find((l) => l.id === v.level)?.label} view · {v.base}</span></div>
-            <Button size="sm" onClick={() => onApply(v)}>Open</Button>
-            <button className="icon-btn" aria-label={`Delete view ${v.name}`} onClick={() => onDelete(v.id)}><Trash2 size={16} /></button>
+      {views.length === 0 ? <p className="gempty">No saved views yet.</p> : (
+        <ul className="glist">{views.map((v) => (
+          <li key={v.id}>
+            <button className="glist__main" onClick={() => onApply(v)}><b>{v.name}</b><span className="gsub">{LEVELS.find((l) => l.id === v.level)?.label} · {v.base}{v.createdBy ? ` · ${v.createdBy}` : ''}</span></button>
+            {canSave && (confirm === v.id
+              ? <span className="grow-row"><Button size="sm" variant="danger" onClick={() => { onDelete(v); setConfirm(null); }}>Delete</Button><Button size="sm" onClick={() => setConfirm(null)}>Keep</Button></span>
+              : <button className="gicon" aria-label={`Delete view ${v.name}`} onClick={() => setConfirm(v.id)}><Trash2 size={15} /></button>)}
           </li>
         ))}</ul>
       )}
@@ -101,21 +193,47 @@ export function ViewsPanel({ views, onSave, onApply, onDelete }: {
   );
 }
 
-
-export function LimitsPanel() {
+export function Legend({ on, level, colorMode, conflicts }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean }) {
+  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1440);
+  const shown = LAYERS.filter((l) => on.has(l.id) && levelAtLeast(level, l.minLevel));
   return (
-    <div className="stack">
-      <p className="notice notice--warn">{SAFETY_NOTICE}</p>
-      <div>
-        <h4 className="panel-h">What is working</h4>
-        <ul className="plain">
-          <li>Interactive street and satellite basemaps.</li>
-          <li>Layers, view levels, search, measuring and drawing, conflict screening of recorded geometry, and field capture saved with your company records.</li>
-          <li>Saved map views, stored in this browser.</li>
-        </ul>
-      </div>
-      <p className="sub">{MAP_PROVIDER === 'public' ? 'Basemap tiles come from public OpenStreetMap and Esri servers, which are for light use only. Set a Mapbox token (VITE_MAPBOX_TOKEN) before commercial use.' : 'Basemap tiles and address search are provided under your map provider’s terms.'} <Link className="link" to="/projects">Back to projects</Link></p>
+    <div className={`glegend${open ? '' : ' is-closed'}`}>
+      <button className="glegend__t" onClick={() => setOpen(!open)} aria-expanded={open}>Legend {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
+      {open && (
+        <div className="glegend__b">
+          {colorMode === 'layer' && shown.map((l) => <div key={l.id} className="glegend__r"><Swatch l={l} /> {l.label}</div>)}
+          {colorMode === 'status' && <>{CONSTRUCTION_ORDER.map((s) => <div key={s} className="glegend__r"><i className="gsw gsw--line" style={{ background: CONSTRUCTION[s].color }} /> {CONSTRUCTION[s].label}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> Not set / third-party</div></>}
+          {colorMode === 'quality' && <>{QUALITY_ORDER.map((q) => <div key={q} className="glegend__r"><i className="gsw gsw--line" style={{ background: QUALITY[q].color }} /> {q}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> No quality level</div></>}
+          {shown.length === 0 && colorMode === 'layer' && <p className="gsub">No layers shown.</p>}
+          <div className="glegend__sep" />
+          <div className="glegend__r"><i className="gdash gdash--solid" /> Recorded / verified</div>
+          <div className="glegend__r"><i className="gdash gdash--dash" /> Proposed</div>
+          <div className="glegend__r"><i className="gdash gdash--dot" /> Estimated / unknown</div>
+          <div className="glegend__r"><i className="gdash gdash--dashdot" /> Outdated</div>
+          {on.has('progress') && <div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#2db35a', height: 5 }} /> As-built (field recorded)</div>}
+          {conflicts && <div className="glegend__r"><i className="gwarn-dot" /> Potential conflict</div>}
+          {colorMode === 'layer' && <p className="gsub">Symbol ring = position status ({CONFIDENCE_ORDER.slice(0, 3).map((c) => CONFIDENCE[c].label).join(', ')}…).</p>}
+        </div>
+      )}
     </div>
   );
 }
-export { LAYER_BY_ID };
+
+export function LimitsPanel({ aiConfigured }: { aiConfigured: boolean | null }) {
+  const row = (ok: boolean | null, title: string, text: string) => <li className="glim"><Badge tone={ok ? 'success' : ok === null ? 'neutral' : 'warning'} dot>{ok ? 'Working' : ok === null ? 'Checking' : 'Needs setup'}</Badge><div><b>{title}</b><p className="gsub">{text}</p></div></li>;
+  return (
+    <div className="gstack">
+      <p className="gwarn">{SAFETY_NOTICE}</p>
+      <ul className="gplain">
+        {row(true, 'Map, layers, filters, measuring, drawing', 'Records are saved to your company with row-level security. Only members of your company can read them.')}
+        {row(true, 'Imports', 'GeoJSON, KML/KMZ, CSV (lat/lon, x/y or WKT) and zipped Shapefiles, with coordinate-system conversion and a review step. CAD (DXF/DWG) must be exported to Shapefile or GeoJSON first.')}
+        {row(true, 'Conflict screening and confidence', 'Runs in your browser on the records loaded in this workspace. Comfortable up to tens of thousands of records per company.')}
+        {row(MAP_PROVIDER !== 'public', 'Licensed basemaps', MAP_PROVIDER === 'public' ? 'Basemap tiles come from public evaluation servers (OpenStreetMap and Esri) that are not licensed for a commercial product. Set VITE_MAPBOX_TOKEN in Vercel.' : 'Basemaps and address search use your map provider.')}
+        {row(aiConfigured, 'AI infrastructure assistant', aiConfigured ? 'Answers from your company’s records only, and labels its interpretations as suggestions. An owner or admin turns it on in AI & Automation → Setup.' : 'Needs ANTHROPIC_API_KEY in the server environment, then an owner or admin turns it on.')}
+        {row(false, 'GPS / locator equipment', 'Phone and tablet GPS works now. High-accuracy receivers (for example Trimble, Emlid, Juniper) work when they share their position through the device’s location service. Direct locator integrations are not built yet.')}
+        {row(false, 'Live GIS services', 'Esri feature services and WMS layers are not connected yet: export them to GeoJSON or Shapefile and import.')}
+      </ul>
+      <p className="gsub"><Link className="link" to="/projects">Back to projects</Link></p>
+    </div>
+  );
+}

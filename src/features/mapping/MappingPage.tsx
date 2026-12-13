@@ -1,189 +1,290 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, Bookmark, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
-import { LAYERS, LAYER_BY_ID, LEVELS, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
-import { centerOf, findConflicts, formatLength, geometryPoints, nearestPointOn, pathLengthM, type Conflict } from '@/core/gis/geo';
-import type { BaseMap, Confidence, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
-import { CONFIDENCE_ORDER } from '@/core/gis/meta';
+import { canWriteCollection } from '@/core/data/permissions';
+import { BASEMAPS, type BaseMapId } from '@/config/map';
+import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
+import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
+import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
+import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
+import { approvalEffect } from '@/core/gis/review';
+import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
+import { useAssistantStatus } from '@/core/ai/assistant';
 import { uid } from '@/core/ids';
-import { TabBar } from '@/components/ui/TabBar';
-import { Badge } from '@/components/ui/Badge';
-import { MapCanvas, type MapHandle } from './MapCanvas';
+import { MapCanvas, type ColorMode, type MapHandle, type Pick } from './MapCanvas';
 import { MapSearch, type SearchHit } from './MapSearch';
 import { AssetPanel } from './AssetPanel';
-import { DRAW_TOOLS, ToolsPanel, type Tool } from './ToolsPanel';
-import { CapturePanel, type CaptureDraft } from './CapturePanel';
-import { ConflictsPanel, LayersPanel, LimitsPanel, ViewsPanel } from './Panels';
+import { ToolsPanel, isClosed, type DrawResult, type Tool } from './ToolsPanel';
+import { CapturePanel, captureLabel, type CaptureDraft } from './CapturePanel';
+import { ReviewPanel } from './ReviewPanel';
+import { ImportPanel } from './ImportPanel';
+import { AiPanel } from './AiPanel';
+import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, LimitsPanel, ViewsPanel } from './Panels';
 
-type PanelTab = 'asset' | 'layers' | 'conflicts' | 'tools' | 'capture' | 'views' | 'limits';
+type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'tools' | 'capture' | 'review' | 'import' | 'ai' | 'views' | 'info';
+const MANAGERS = ['owner', 'admin', 'project_manager'];
+
+const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
+  { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
+  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
+  { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp },
+  { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Status', icon: Info },
+];
+
+function useStored<T>(key: string, init: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => { try { const s = localStorage.getItem(key); return s ? { ...init, ...JSON.parse(s) } : init; } catch { return init; } });
+  return [v, (x: T) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* storage full or blocked */ } }];
+}
 
 export function MappingPage() {
-  const { data, company, can, addFeature, addCapture } = useSession();
+  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture } = useSession();
   const [params, setParams] = useSearchParams();
   const map = useRef<MapHandle>(null);
   const projectId = params.get('project') ?? 'all';
   const activeProjects = data.projects.filter((p) => !p.archivedAt);
+  const canEdit = canWriteCollection(role, 'gis.features');
+  const isManager = MANAGERS.includes(role);
+  const ai = useAssistantStatus();
 
   const [level, setLevel] = useState<ViewLevel>('field');
-  const [base, setBase] = useState<BaseMap>('street');
+  const [base, setBase] = useState<BaseMapId>('dark');
+  const [colorMode, setColorMode] = useState<ColorMode>('layer');
   const [on, setOn] = useState<Set<LayerId>>(() => new Set(LAYERS.filter((l) => l.defaultOn).map((l) => l.id)));
-  const [conf, setConf] = useState<Set<Confidence>>(() => new Set(CONFIDENCE_ORDER));
+  const [opacity, setOpacityMap] = useState<Record<string, number>>({});
+  const [filters, setFilters] = useState<MapFilters>(EMPTY_FILTERS);
+  const [settings, setSettings] = useStored<ConflictSettings>(`gis.conflicts.${company.id}`, DEFAULT_SETTINGS);
   const [showConflicts, setShowConflicts] = useState(true);
-  const [selectedId, setSelectedId] = useState<string>();
-  const [tab, setTab] = useState<PanelTab>('layers');
+  const [sel, setSel] = useState<Pick | undefined>();
+  const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth < 760 ? null : 'layers'));
   const [tool, setTool] = useState<Tool>({ mode: 'none' });
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<false | 'point' | 'path'>(false);
   const [capDraft, setCapDraft] = useState<CaptureDraft>({});
   const [flash, setFlash] = useState('');
-  const viewsKey = `app.mapviews.${company.id}`;
-  const [views, setViews] = useState<SavedMapView[]>([]);
-
-  useEffect(() => {
-    try { setViews(JSON.parse(localStorage.getItem(viewsKey) ?? '[]')); } catch { setViews([]); }
-  }, [viewsKey]);
-  const persistViews = (v: SavedMapView[]) => { setViews(v); localStorage.setItem(viewsKey, JSON.stringify(v)); };
+  const [menu, setMenu] = useState<{ at: LatLng; x: number; y: number } | null>(null);
+  const [aiFocus, setAiFocus] = useState<LatLng | undefined>();
+  const [aiPending, setAiPending] = useState<string | undefined>();
+  const [aiHighlight, setAiHighlight] = useState<Set<string>>(new Set());
+  const [bearing, setBearing] = useState(0);
+  const [pitch, setPitch] = useState(0);
+  const [safetyOpen, setSafetyOpen] = useState(true);
 
   const all = data.gis.features;
   const highlightParam = params.get('highlight') ?? '';
-  const highlighted = useMemo(() => {
-    const names = new Set(highlightParam.split(',').filter(Boolean));
-    return all.filter((f) => names.has(f.name));
-  }, [all, highlightParam]);
-  const highlightIds = useMemo(() => new Set(highlighted.map((f) => f.id)), [highlighted]);
+  const traced = useMemo(() => { const names = new Set(highlightParam.split(',').filter(Boolean)); return all.filter((f) => names.has(f.name)); }, [all, highlightParam]);
+  const highlightIds = useMemo(() => new Set([...traced.map((f) => f.id), ...aiHighlight]), [traced, aiHighlight]);
   const scoped = useMemo(() => all.filter((f) => projectId === 'all' || f.projectId === projectId || highlightIds.has(f.id)), [all, projectId, highlightIds]);
-  const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer].minLevel) && conf.has(f.confidence))), [scoped, on, level, conf, highlightIds]);
-  const conflicts = useMemo(() => findConflicts(scoped), [scoped]);
-  const captures = useMemo(() => data.gis.captures.filter((c) => projectId === 'all' || !c.projectId || c.projectId === projectId), [data.gis.captures, projectId]);
-  const counts = useMemo(() => scoped.reduce<Record<string, number>>((a, f) => ({ ...a, [f.layer]: (a[f.layer] ?? 0) + 1 }), { captures: captures.length }), [scoped, captures]);
-  const selected = all.find((f) => f.id === selectedId);
+  const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters))), [scoped, on, level, filters, highlightIds]);
+  const conflictsAll = useMemo(() => analyzeConflicts(scoped, settings), [scoped, settings]);
+  const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
+  const captures = useMemo(() => data.gis.captures.filter((c) => (projectId === 'all' || !c.projectId || c.projectId === projectId)), [data.gis.captures, projectId]);
+  const shownCaptures = useMemo(() => (on.has('captures') && levelAtLeast(level, 'field') ? captures.filter((c) => matchCapture(c, filters)) : []), [captures, on, level, filters]);
+  const counts = useMemo(() => scoped.reduce<Record<string, number>>((a, f) => ({ ...a, [f.layer]: (a[f.layer] ?? 0) + 1 }), { captures: captures.length, progress: scoped.filter((f) => f.actual?.length).length }), [scoped, captures]);
+  const choices = useMemo(() => filterChoices(scoped), [scoped]);
+  const selected = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
+  const selectedCapture = sel?.kind === 'capture' ? data.gis.captures.find((c) => c.id === sel.id) : undefined;
+  const selectedConflict = sel?.kind === 'conflict' ? conflictsAll.find((c) => c.id === sel.id) : undefined;
+  const pendingReview = data.gis.captures.filter((c) => (c.review ?? 'pending') === 'pending').length;
 
-  // Fit to the project (or everything) when the project scope changes.
   useEffect(() => {
-    const pts = (highlighted.length ? highlighted : scoped).flatMap((f) => geometryPoints(f.geometry));
+    const pts = (traced.length ? traced : scoped).flatMap((f) => geometryPoints(f.geometry));
     const proj = data.projects.find((p) => p.id === projectId);
-    const t = setTimeout(() => {
-      if (pts.length) map.current?.fit(pts);
-      else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 15);
-    }, 50);
+    const t = setTimeout(() => { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 15); }, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, company.id, highlightParam]);
-
   useEffect(() => { setCapDraft((d) => ({ ...d, projectId: projectId === 'all' ? undefined : projectId })); }, [projectId]);
+  useEffect(() => { setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(null); if (tool.mode !== 'none') setTool({ mode: 'none' }); else if (picking) setPicking(false); } };
+    document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k);
+  }, [tool, picking]);
 
-  useEffect(() => { setSelectedId(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); }, [company.id]);
+  const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(''), 4500); };
+  const open = (p: PanelId) => setPanel(p);
+  const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 19); else map.current?.fit(geometryPoints(g)); };
+  const selectFeature = useCallback((id: string) => { setSel({ kind: 'feature', id }); setPanel('asset'); }, []);
 
-  const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(''), 3500); };
-  const select = useCallback((id: string | undefined) => { setSelectedId(id); if (id) setTab('asset'); }, []);
-  const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 18); else map.current?.fit(geometryPoints(g)); };
-  const toggle = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
-
-  const onMapClick = (p: LatLng) => {
-    if (tool.mode !== 'none') { setTool({ ...tool, points: [...tool.points, p] } as Tool); return; }
-    if (picking) { setCapDraft((d) => ({ ...d, position: p })); setPicking(false); return; }
-    setSelectedId(undefined);
+  const onPick = (p: Pick | undefined) => {
+    setMenu(null);
+    if (!p) { setSel(undefined); return; }
+    setSel(p);
+    setPanel(p.kind === 'conflict' ? 'conflicts' : 'asset');
   };
-  const onDbl = () => { if (tool.mode !== 'none' && tool.points.length > 0) say('Use “Save as proposed” or “Done” in the Tools tab to finish.'); };
+  const onMapClick = (p: LatLng) => {
+    setMenu(null);
+    if (tool.mode !== 'none') {
+      const single = tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point';
+      setTool({ ...tool, points: single ? [p] : [...tool.points, p] } as Tool); return;
+    }
+    if (picking === 'point') { setCapDraft((d) => ({ ...d, position: p, positionSource: 'map_pick' })); setPicking(false); return; }
+    if (picking === 'path') { setCapDraft((d) => ({ ...d, path: [...(d.path ?? []), p], positionSource: d.positionSource ?? 'map_pick' })); }
+  };
 
-  const pick = (h: SearchHit | { kind: 'capture'; c: { position?: LatLng } }) => {
-    if (h.kind === 'capture') { if (h.c.position) map.current?.flyTo(h.c.position, 18); return; }
-    if (h.kind === 'address') { map.current?.flyTo(h.at, 17); say('Address located. Positions from address search are approximate.'); return; }
+  const pick = (h: SearchHit) => {
+    if (h.kind === 'ai') { setAiPending(h.label.replace(/^Ask AI: “|”$/g, '')); open('ai'); return; }
+    if (h.kind === 'address' || h.kind === 'coords' || h.kind === 'capture') { map.current?.flyTo(h.at, 18); if (h.kind === 'address') say('Address located. Address search positions are approximate.'); if (h.kind === 'capture') onPick({ kind: 'capture', id: h.id }); return; }
     if (h.kind === 'project') { setParams({ project: h.id }); return; }
     const f = all.find((x) => x.id === h.id);
-    if (f) { if (projectId !== 'all' && f.projectId !== projectId) setParams(f.projectId ? { project: f.projectId } : {}); zoomTo(f); select(f.id); }
+    if (f) { if (projectId !== 'all' && f.projectId !== projectId) setParams(f.projectId ? { project: f.projectId } : {}); zoomTo(f); selectFeature(f.id); }
   };
 
-  const showConflict = (c: Conflict) => {
-    const at = nearestPointOn(geometryPoints(c.design.geometry), geometryPoints(c.utility.geometry));
-    map.current?.flyTo(at, 19); setSelectedId(c.design.id);
-  };
+  const showConflict = (c: Conflict) => { map.current?.flyTo(c.at, 19); setSel({ kind: 'conflict', id: c.id }); };
 
-  const saveDrawn = ({ projectId: pid, name, layer, points }: { projectId: string; name: string; layer: LayerId; points: LatLng[] }) => {
-    const def = DRAW_TOOLS.find((d) => d.layer === layer)!;
-    const geometry = def.closed ? { kind: 'polygon' as const, ring: points } : { kind: 'line' as const, path: points };
+  const saveDrawn = (r: DrawResult) => {
+    const def = LAYER_BY_ID[r.layer];
+    const geometry = def.geometry === 'point' ? { kind: 'point' as const, at: r.points[0] } : isClosed(r.layer) ? { kind: 'polygon' as const, ring: r.points } : { kind: 'line' as const, path: r.points };
+    const now = new Date().toISOString();
     const id = addFeature({
-      projectId: pid, layer, name, label: def.noun, confidence: 'proposed', source: 'Drawn in the map editor (design proposal)', status: 'Planned (draft)',
-      geometry, details: def.closed ? {} : { 'Drawn length': formatLength(pathLengthM(points)) }, connectedTo: [], documents: [],
-    }, 'Proposal drawn on the map (session only).');
+      projectId: r.projectId, layer: r.layer, name: r.name, label: def.noun, thirdParty: def.thirdParty || undefined,
+      confidence: r.kind === 'proposal' ? 'proposed' : 'recorded', source: r.kind === 'proposal' ? 'Drawn in the map editor (design proposal)' : r.source,
+      status: r.kind === 'proposal' ? 'Proposed design' : 'Recorded', constructionStatus: r.kind === 'proposal' && !def.thirdParty ? 'planned' : undefined,
+      geometry, details: geometry.kind === 'line' ? { 'Drawn length': formatLength(pathLengthM(geometry.path)) } : {}, connectedTo: [], documents: [],
+      evidence: r.kind === 'record' ? [{ id: uid('ev'), kind: 'documented', at: now, by: user.name, method: r.source }] : undefined,
+    }, r.kind === 'proposal' ? 'Proposal drawn on the map.' : `Record drawn on the map from: ${r.source}`);
     setTool({ mode: 'none' });
-    if (!on.has(layer)) setOn((s) => new Set(s).add(layer));
-    setSelectedId(id); setTab('asset'); say('Saved as a Proposed feature for this session. It is a design, not a verified location.');
+    if (!on.has(r.layer)) setOn((s) => new Set(s).add(r.layer));
+    selectFeature(id);
+    say(r.kind === 'proposal' ? 'Saved as a proposed design. It is screened for potential conflicts.' : 'Record saved with its source. No quality level is assigned.');
   };
-
-  const draft = tool.mode === 'none' ? null : { points: tool.points, closed: tool.mode === 'measure_area' || (tool.mode === 'draw' && DRAW_TOOLS.find((d) => d.layer === tool.layer)!.closed) };
 
   const saveView = (name: string) => {
     const v = map.current!.view();
-    persistViews([{ id: uid('mv'), name, center: v.center, zoom: v.zoom, base, level, layers: [...on], projectId: projectId === 'all' ? undefined : projectId }, ...views]);
-    say(`View “${name}” saved in this browser.`);
+    update((d) => ({ ...d, gis: { ...d.gis, views: [{ id: uid('mv'), name, center: v.center, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch, base, level, layers: [...on], projectId: projectId === 'all' ? undefined : projectId, filters, createdBy: user.name }, ...d.gis.views] } }));
+    say(`View “${name}” saved for your company.`);
   };
   const applyView = (v: SavedMapView) => {
-    setBase(v.base); setLevel(v.level); setOn(new Set(v.layers));
+    setBase(v.base as BaseMapId); setLevel(v.level); setOn(new Set(v.layers));
+    if (v.filters && typeof v.filters === 'object') setFilters({ ...EMPTY_FILTERS, ...(v.filters as MapFilters) });
     setParams(v.projectId ? { project: v.projectId } : {});
-    setTimeout(() => map.current?.setView(v.center, v.zoom), 80);
+    setTimeout(() => map.current?.setView(v.center, v.zoom, v.bearing ?? 0, v.pitch ?? 0), 160);
   };
 
-  const tabs = [
-    { id: 'layers', label: 'Layers' },
-    { id: 'asset', label: 'Asset' },
-    { id: 'conflicts', label: 'Conflicts', count: conflicts.length },
-    { id: 'tools', label: 'Tools' },
-    { id: 'capture', label: 'Field capture' },
-    { id: 'views', label: 'Saved views', count: views.length },
-    { id: 'limits', label: 'Data & limits' },
-  ];
+  const approve = (c: FieldCapture, note: string) => {
+    const f = all.find((x) => x.id === c.featureId);
+    const eff = approvalEffect(c, f, user.name, new Date().toISOString());
+    let featureId = c.featureId;
+    if (eff.create) featureId = addFeature(eff.create, eff.note);
+    else if (f && eff.patch && Object.keys(eff.patch).length) updateFeature(f.id, eff.patch, eff.note);
+    else if (f) updateFeature(f.id, {}, eff.note);
+    updateCapture(c.id, { review: 'approved', reviewedBy: user.name, reviewedAt: new Date().toISOString(), reviewNote: note.trim() || undefined, featureId });
+    say('Field record approved. The map record was updated.');
+  };
+  const reject = (c: FieldCapture, note: string) => { updateCapture(c.id, { review: 'rejected', reviewedBy: user.name, reviewedAt: new Date().toISOString(), reviewNote: note.trim() }); say('Field record rejected. The map was not changed.'); };
+
+  const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.fit(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
+
+  const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
+  const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: tool.mode === 'measure_area' || (tool.mode === 'draw' && isClosed(tool.layer)) };
+  const capturePickedPreview = useMemo(() => (capDraft.position && !picking ? [{ id: 'draft', companyId: company.id, type: 'gps' as const, at: '', by: 'You (not saved)', note: '', position: capDraft.position, review: 'pending' as const }] : []), [capDraft.position, picking, company.id]);
+
+  const copyCoords = async (p: LatLng) => { try { await navigator.clipboard.writeText(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); say('Coordinates copied.'); } catch { say(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); } };
 
   return (
-    <div className="page mapws">
-      <header className="page-head page-head--row">
-        <div>
-          <p className="eyebrow">{company.name}</p>
-          <h1>Mapping & GIS</h1>
-          <p className="lede">Routes, structures and recorded utilities, with the confidence of every record shown.</p>
-        </div>
-        <div className="mapws__controls">
-          <label className="sr-only" htmlFor="mproj">Project workspace</label>
-          <select id="mproj" className="select" value={projectId} onChange={(e) => setParams(e.target.value === 'all' ? {} : { project: e.target.value })}>
-            <option value="all">All projects</option>
-            {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <div className="seg seg--text" role="group" aria-label="View level">
-            {LEVELS.map((l) => <button key={l.id} className={level === l.id ? 'is-active' : ''} onClick={() => setLevel(l.id)} title={l.hint} aria-pressed={level === l.id}>{l.label}</button>)}
-          </div>
-        </div>
+    <div className={`gisx${BASEMAPS.find((b) => b.id === base)?.dark ? '' : ' gisx--lightmap'}`}>
+      <header className="gisx__bar">
+        <div className="gisx__title"><span className="gisx__dot" aria-hidden /> <h1>Infrastructure map</h1></div>
+        <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} />
+        <label className="sr-only" htmlFor="gproj">Project</label>
+        <select id="gproj" className="select gisx__proj" value={projectId} onChange={(e) => setParams(e.target.value === 'all' ? {} : { project: e.target.value })}>
+          <option value="all">All projects</option>
+          {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
       </header>
 
-      <p className="notice notice--warn mapws__safety" role="note">{SAFETY_NOTICE}</p>
+      <div className="gisx__body">
+        <nav className="gisx__rail" aria-label="Map panels">
+          <button className="gisx__railbtn gisx__collapse" onClick={() => setPanel(panel ? null : 'layers')} aria-label={panel ? 'Collapse panel' : 'Expand panel'}>{panel ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button>
+          {RAIL.map(({ id, label, icon: Icon }) => {
+            const badge = id === 'conflicts' ? conflicts.filter((c) => c.severity === 'high').length : id === 'review' ? pendingReview : id === 'filters' ? activeFilterCount(filters) : 0;
+            return (
+              <button key={id} className={`gisx__railbtn${panel === id ? ' is-on' : ''}`} aria-pressed={panel === id} onClick={() => setPanel(panel === id ? null : id)} title={label}>
+                <Icon size={18} /><span>{label}</span>{badge > 0 && <i className={`gisx__badge${id === 'conflicts' ? ' is-red' : ''}`}>{badge}</i>}
+              </button>
+            );
+          })}
+        </nav>
 
-      <MapSearch features={scoped} projects={activeProjects} captures={captures} onPick={pick} />
-      <p className="sub mapws__hint">{LEVELS.find((l) => l.id === level)!.hint}. {flash && <b role="status">{flash}</b>}</p>
+        {panel && (
+          <aside className="gisx__panel" aria-label={RAIL.find((r) => r.id === panel)?.label}>
+            <div className="gisx__phead"><h2>{RAIL.find((r) => r.id === panel)?.label === 'Details' ? (selectedCapture ? 'Field record' : 'Asset details') : RAIL.find((r) => r.id === panel)?.label}</h2><button className="gicon" onClick={() => setPanel(null)} aria-label="Close panel"><X size={16} /></button></div>
+            <div className="gisx__pbody">
+              {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
+                setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
+                colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts} />}
+              {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
+              {panel === 'asset' && (selected
+                ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
+                    onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} />
+                : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} />
+                : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
+              {panel === 'conflicts' && <ConflictsPanel conflicts={conflicts} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
+              {panel === 'tools' && <ToolsPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} canDraw={canEdit} projects={activeProjects} defaultProject={projectId === 'all' ? undefined : projectId} onSave={saveDrawn} />}
+              {panel === 'capture' && <CapturePanel projects={activeProjects} features={all} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} canReview={isManager}
+                setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} />}
+              {panel === 'review' && <ReviewPanel captures={captures} features={all} canReview={isManager} reviewer={user.name} onApprove={approve} onReject={reject} onFocus={focusCapture} />}
+              {panel === 'import' && <ImportPanel projects={activeProjects} existing={all} canImport={canEdit} userName={user.name} defaultProject={projectId === 'all' ? undefined : projectId}
+                onImport={(fs, note) => { addFeatures(fs, note); const ls = new Set(fs.map((f) => f.layer)); setOn((s) => new Set([...s, ...ls])); }} onPreview={(pts) => pts.length && map.current?.fit(pts)} />}
+              {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = all.filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
+              {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
+            </div>
+          </aside>
+        )}
 
-      <div className="mapws__body">
-        <div className="mapws__map">
-          <MapCanvas ref={map} features={visible} captures={on.has('captures') && levelAtLeast(level, 'field') ? captures : []} base={base} selectedId={selectedId} highlightIds={highlightIds}
-            showProgress={on.has('progress')} conflicts={conflicts} showConflicts={showConflicts} draft={draft} picking={picking}
-            onSelect={select} onMapClick={onMapClick} onMapDblClick={onDbl} />
-          {highlighted.length > 0 && <div className="mapws__trace" role="status">Showing {highlighted.length} traced fiber asset{highlighted.length > 1 ? 's' : ''} <Link className="link" to="/fiber/trace">Back to trace</Link> <button className="link-btn" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></div>}
-          <div className="mapws__badge"><Badge tone={conflicts.some((c) => c.level === 'high') ? 'danger' : 'neutral'}>{conflicts.length} possible conflict{conflicts.length === 1 ? '' : 's'}</Badge> <Badge>{visible.length} shown</Badge></div>
-          {(tool.mode !== 'none' || picking) && <div className="mapws__mode" role="status">{picking ? 'Click the map to set the location' : 'Click the map to add points'}</div>}
-        </div>
-        <aside className="mapws__panel" aria-label="Map tools">
-          <TabBar label="Map panels" items={tabs} active={tab} onSelect={(t) => setTab(t as PanelTab)} />
-          <div className="mapws__panelbody">
-            {tab === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} on={on} toggle={(l) => setOn((s) => toggle(s, l))} conf={conf} toggleConf={(c) => setConf((s) => toggle(s, c))} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts} />}
-            {tab === 'asset' && (selected
-              ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); select(id); } }} onZoom={zoomTo}
-                  onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId, position: centerOf(f.geometry) }); setTab('capture'); }} />
-              : <p className="empty">Select an object on the map, or search for one, to see its details.</p>)}
-            {tab === 'conflicts' && <ConflictsPanel conflicts={conflicts} projects={activeProjects} onShow={showConflict} />}
-            {tab === 'tools' && <ToolsPanel tool={tool} setTool={setTool} canDraw={can('projects.manage')} projects={activeProjects} defaultProject={projectId === 'all' ? undefined : projectId} onSave={saveDrawn} />}
-            {tab === 'capture' && <CapturePanel projects={activeProjects} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }}
-              onSubmit={(c) => { addCapture(c); say('Saved for this session. Not synced anywhere.'); }} onFocus={(c) => c.position && map.current?.flyTo(c.position, 18)} />}
-            {tab === 'views' && <ViewsPanel views={views} onSave={saveView} onApply={applyView} onDelete={(id) => persistViews(views.filter((v) => v.id !== id))} />}
-            {tab === 'limits' && <LimitsPanel />}
+        <div className="gisx__map">
+          <MapCanvas ref={map} features={visible} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity}
+            selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
+            draft={draft} picking={!!picking} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
+
+          <div className="gisx__top">
+          {safetyOpen && <div className="gisx__safety" role="note"><AlertTriangle size={14} /> <span>{SAFETY_NOTICE}</span><button className="gicon" aria-label="Hide notice" onClick={() => setSafetyOpen(false)}><X size={13} /></button></div>}
+          <div className="gisx__chips">
+            <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
+            <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}
+            {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
+            {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
           </div>
-        </aside>
+          </div>
+          <div className="gisx__tools">
+            <button className={`gisx__tool${pitch > 5 ? ' is-on' : ''}`} onClick={() => map.current?.setPitch(pitch > 5 ? 0 : 60)} title="Tilt the map (3D view). Drag with the right mouse button or two fingers to rotate." aria-pressed={pitch > 5}><Box size={16} /><span>{pitch > 5 ? '2D' : '3D'}</span></button>
+            {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
+            <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
+          </div>
+          <Legend on={on} level={level} colorMode={colorMode} conflicts={showConflicts && conflicts.length > 0} />
+          {(tool.mode !== 'none' || picking) && <div className="gisx__mode" role="status">{picking === 'point' ? 'Tap the map to set the location' : picking === 'path' ? `Tap the map to add path points (${capDraft.path?.length ?? 0}) · Esc when done` : tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point' ? 'Click the map to place it' : 'Click the map to add points · Esc to stop'}<button className="glink" onClick={() => { setTool({ mode: 'none' }); setPicking(false); }}>Done</button></div>}
+          {flash && <div className="gisx__toast" role="status">{flash}</div>}
+          {selectedConflict && panel !== 'conflicts' && <div className="gisx__float"><div className="ghead-row"><b>{selectedConflict.title}</b><button className="gicon" onClick={() => setSel(undefined)} aria-label="Close"><X size={14} /></button></div><ConflictDetail c={selectedConflict} /></div>}
+          {menu && (
+            <div className="gctx" style={{ left: menu.x, top: menu.y }} role="menu" onMouseLeave={() => setMenu(null)}>
+              <p className="gctx__h">{menu.at[0].toFixed(6)}, {menu.at[1].toFixed(6)}</p>
+              <button role="menuitem" onClick={() => { void copyCoords(menu.at); setMenu(null); }}><Copy size={14} /> Copy coordinates</button>
+              <button role="menuitem" onClick={() => { setCapDraft((d) => ({ ...d, position: menu.at, positionSource: 'map_pick', featureId: undefined })); open('capture'); setMenu(null); }}><Camera size={14} /> Field record here</button>
+              <button role="menuitem" onClick={() => { setTool({ mode: 'measure_distance', points: [menu.at] }); open('tools'); setMenu(null); }}><Ruler size={14} /> Measure from here</button>
+              <button role="menuitem" onClick={() => { map.current?.flyTo(menu.at); setMenu(null); }}><Crosshair size={14} /> Center here</button>
+              <button role="menuitem" onClick={() => { setSel(undefined); askAi('Summarize the recorded infrastructure near this point, and list potential conflicts and low-confidence records.', menu.at); setMenu(null); }}><Sparkles size={14} /> What’s near here? (AI)</button>
+            </div>
+          )}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function CaptureDetail({ c, features, onOpenReview, onSelect }: { c: FieldCapture; features: GisFeature[]; onOpenReview: () => void; onSelect: (id: string) => void }) {
+  const f = features.find((x) => x.id === c.featureId);
+  return (
+    <div className="gstack">
+      <div><p className="geyebrow">Field record · {c.review ?? 'pending'} review</p><h3>{captureLabel(c.type)}</h3><p className="gsub">{c.by} · {new Date(c.at).toLocaleString()}</p></div>
+      {c.note && <p>{c.note}</p>}
+      <dl className="gfacts">
+        {c.position && <div><dt>Location</dt><dd>{c.position[0].toFixed(6)}, {c.position[1].toFixed(6)}</dd></div>}
+        <div><dt>Position from</dt><dd>{c.positionSource === 'device_gps' ? `Device GPS${typeof c.accuracyM === 'number' ? ` ±${Math.round(c.accuracyM)} m` : ''}` : c.positionSource === 'map_pick' ? 'Picked on the map' : 'Not stated'}</dd></div>
+        {f && <div><dt>About</dt><dd><button className="glink" onClick={() => onSelect(f.id)}>{f.name}</button></dd></div>}
+        {typeof c.depthM === 'number' && <div><dt>Depth</dt><dd>{(c.depthM * 3.2808).toFixed(2)} ft ({c.depthMethod ?? 'method not stated'})</dd></div>}
+      </dl>
+      {(c.review ?? 'pending') === 'pending' && <button className="btn btn--secondary btn--sm" onClick={onOpenReview}>Open review queue</button>}
     </div>
   );
 }

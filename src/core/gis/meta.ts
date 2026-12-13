@@ -1,48 +1,110 @@
 import type { Tone } from '@/components/ui/Badge';
-import type { Confidence, LayerId, ViewLevel } from './types';
+import type { Confidence, ConstructionStatus, EvidenceKind, LayerId, QualityLevel, ViewLevel } from './types';
 
 export const CONFIDENCE: Record<Confidence, { label: string; color: string; tone: Tone; meaning: string }> = {
-  proposed: { label: 'Proposed', color: '#2563eb', tone: 'info', meaning: 'A design or plan. Nothing has been built or confirmed in the field.' },
-  recorded: { label: 'Recorded', color: '#475569', tone: 'neutral', meaning: 'Taken from a record or drawing. Not confirmed on site.' },
-  field_verified: { label: 'Field Verified', color: '#15803d', tone: 'success', meaning: 'Confirmed by a person in the field and documented.' },
+  proposed: { label: 'Proposed', color: '#2f6fd0', tone: 'info', meaning: 'A design or plan. Nothing has been built or confirmed in the field.' },
+  recorded: { label: 'Recorded', color: '#71717a', tone: 'neutral', meaning: 'Taken from a record or drawing. Not confirmed on site.' },
+  field_verified: { label: 'Field Verified', color: '#2db35a', tone: 'success', meaning: 'Confirmed by a person in the field and documented.' },
   estimated: { label: 'Estimated', color: '#d97706', tone: 'warning', meaning: 'Position inferred or approximate. Treat as a rough guide only.' },
-  outdated: { label: 'Outdated', color: '#b91c1c', tone: 'danger', meaning: 'Record is old or superseded. Verify before relying on it.' },
-  unknown: { label: 'Unknown', color: '#94a3b8', tone: 'neutral', meaning: 'Source or accuracy is not known.' },
+  outdated: { label: 'Outdated', color: '#e5262a', tone: 'danger', meaning: 'Record is old or superseded. Verify before relying on it.' },
+  unknown: { label: 'Unknown', color: '#a1a1aa', tone: 'neutral', meaning: 'Source or accuracy is not known.' },
 };
 export const CONFIDENCE_ORDER: Confidence[] = ['proposed', 'recorded', 'field_verified', 'estimated', 'outdated', 'unknown'];
+
+export type LayerGroup = 'Fiber network' | 'Structures' | 'Construction' | 'Other utilities' | 'Field';
+export type Category = 'fiber' | 'construction' | 'utility' | 'field';
 
 export interface LayerDef {
   id: LayerId;
   label: string;
-  group: 'Network' | 'Construction' | 'Structures' | 'Other utilities' | 'Project' | 'Field';
+  /** Singular noun for one record. */
+  noun: string;
+  group: LayerGroup;
+  category: Category;
   color: string;
   geometry: 'point' | 'line' | 'polygon';
+  /** Map symbol letter for point layers. */
+  symbol?: string;
   /** Lowest view level where this layer is available. */
   minLevel: ViewLevel;
   defaultOn: boolean;
+  /** Third-party utility layer (records owned by others). */
+  thirdParty?: boolean;
+  /** Can be drawn as a design (proposed) in the map editor. */
+  design?: boolean;
+  prefix: string;
 }
 
+/**
+ * Colors: company fiber network in Ractify blue tones; third-party utilities in the APWA uniform color code that
+ * locators and crews already know (electric red, gas yellow, telecom orange, water blue, sewer green); construction
+ * in neutral and violet tones. Ractify red is reserved for warnings, conflicts and selection.
+ */
 export const LAYERS: LayerDef[] = [
-  { id: 'boundary', label: 'Project boundaries', group: 'Project', color: '#0b2239', geometry: 'polygon', minLevel: 'simple', defaultOn: true },
-  { id: 'fiber_route', label: 'Fiber routes', group: 'Network', color: '#f26b1d', geometry: 'line', minLevel: 'simple', defaultOn: true },
-  { id: 'bore_path', label: 'Bore paths', group: 'Construction', color: '#7c3aed', geometry: 'line', minLevel: 'simple', defaultOn: true },
-  { id: 'trench', label: 'Trenches', group: 'Construction', color: '#0e7490', geometry: 'line', minLevel: 'simple', defaultOn: true },
-  { id: 'progress', label: 'Construction progress (actual)', group: 'Construction', color: '#16a34a', geometry: 'line', minLevel: 'simple', defaultOn: true },
-  { id: 'conduit', label: 'Conduits', group: 'Network', color: '#db2777', geometry: 'line', minLevel: 'field', defaultOn: true },
-  { id: 'pole', label: 'Poles', group: 'Structures', color: '#92400e', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'handhole', label: 'Handholes', group: 'Structures', color: '#0369a1', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'vault', label: 'Vaults', group: 'Structures', color: '#1e3a8a', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'cabinet', label: 'Cabinets', group: 'Structures', color: '#4d7c0f', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'splice_closure', label: 'Splice closures', group: 'Structures', color: '#be123c', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'captures', label: 'Field captures (this session)', group: 'Field', color: '#0f172a', geometry: 'point', minLevel: 'field', defaultOn: true },
-  { id: 'utility', label: 'Other utilities (recorded)', group: 'Other utilities', color: '#a16207', geometry: 'line', minLevel: 'field', defaultOn: true },
+  { id: 'fiber_route', label: 'Fiber routes & cable', noun: 'Fiber route', group: 'Fiber network', category: 'fiber', color: '#2f6fd0', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'FC' },
+  { id: 'aerial', label: 'Aerial lines', noun: 'Aerial span', group: 'Fiber network', category: 'fiber', color: '#60a5fa', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'AE' },
+  { id: 'conduit', label: 'Conduits', noun: 'Conduit run', group: 'Fiber network', category: 'fiber', color: '#38bdf8', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'CD' },
+  { id: 'duct_bank', label: 'Duct banks', noun: 'Duct bank', group: 'Fiber network', category: 'fiber', color: '#1e40af', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'DB' },
+  { id: 'pole', label: 'Poles', noun: 'Pole', group: 'Structures', category: 'fiber', color: '#8b6b4a', geometry: 'point', symbol: 'P', minLevel: 'field', defaultOn: true, prefix: 'PL' },
+  { id: 'handhole', label: 'Handholes', noun: 'Handhole', group: 'Structures', category: 'fiber', color: '#2563eb', geometry: 'point', symbol: 'H', minLevel: 'field', defaultOn: true, prefix: 'HH' },
+  { id: 'vault', label: 'Vaults', noun: 'Vault', group: 'Structures', category: 'fiber', color: '#1e3a8a', geometry: 'point', symbol: 'V', minLevel: 'field', defaultOn: true, prefix: 'VT' },
+  { id: 'cabinet', label: 'Cabinets', noun: 'Cabinet', group: 'Structures', category: 'fiber', color: '#0f766e', geometry: 'point', symbol: 'C', minLevel: 'field', defaultOn: true, prefix: 'CB' },
+  { id: 'splice_closure', label: 'Splice closures', noun: 'Splice closure', group: 'Structures', category: 'fiber', color: '#7c3aed', geometry: 'point', symbol: 'S', minLevel: 'field', defaultOn: true, prefix: 'SC' },
+  { id: 'fdp', label: 'Distribution points', noun: 'Fiber distribution point', group: 'Structures', category: 'fiber', color: '#0891b2', geometry: 'point', symbol: 'D', minLevel: 'field', defaultOn: true, prefix: 'FDP' },
+  { id: 'osp_other', label: 'Other OSP', noun: 'OSP asset', group: 'Structures', category: 'fiber', color: '#64748b', geometry: 'point', symbol: 'O', minLevel: 'field', defaultOn: true, prefix: 'OSP' },
+  { id: 'bore_path', label: 'Bore paths', noun: 'Directional bore', group: 'Construction', category: 'construction', color: '#a855f7', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'BP' },
+  { id: 'trench', label: 'Trenches', noun: 'Trench', group: 'Construction', category: 'construction', color: '#0e7490', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'TR' },
+  { id: 'excavation', label: 'Excavation areas', noun: 'Excavation area', group: 'Construction', category: 'construction', color: '#c2410c', geometry: 'polygon', minLevel: 'simple', defaultOn: true, design: true, prefix: 'EX' },
+  { id: 'boundary', label: 'Project boundaries', noun: 'Construction boundary', group: 'Construction', category: 'construction', color: '#a1a1aa', geometry: 'polygon', minLevel: 'simple', defaultOn: true, design: true, prefix: 'PB' },
+  { id: 'progress', label: 'As-built progress', noun: 'As-built path', group: 'Construction', category: 'construction', color: '#2db35a', geometry: 'line', minLevel: 'simple', defaultOn: true, prefix: 'AB' },
+  { id: 'electric', label: 'Electric', noun: 'Electric line', group: 'Other utilities', category: 'utility', color: '#ef4444', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'ELE' },
+  { id: 'gas', label: 'Gas', noun: 'Gas line', group: 'Other utilities', category: 'utility', color: '#eab308', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'GAS' },
+  { id: 'telecom', label: 'Telecom (others)', noun: 'Telecom line', group: 'Other utilities', category: 'utility', color: '#f97316', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'TEL' },
+  { id: 'water', label: 'Water', noun: 'Water line', group: 'Other utilities', category: 'utility', color: '#3b82f6', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'WTR' },
+  { id: 'sewer', label: 'Sewer & storm', noun: 'Sewer line', group: 'Other utilities', category: 'utility', color: '#22c55e', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'SWR' },
+  { id: 'utility', label: 'Other recorded utilities', noun: 'Utility', group: 'Other utilities', category: 'utility', color: '#d4d4d8', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'UTL' },
+  { id: 'captures', label: 'Field captures', noun: 'Field capture', group: 'Field', category: 'field', color: '#fafafa', geometry: 'point', symbol: '◎', minLevel: 'field', defaultOn: true, prefix: 'CAP' },
 ];
 export const LAYER_BY_ID = Object.fromEntries(LAYERS.map((l) => [l.id, l])) as Record<LayerId, LayerDef>;
+/** Layers that hold stored features (not derived overlays). */
+export const FEATURE_LAYERS = LAYERS.filter((l) => l.id !== 'progress' && l.id !== 'captures');
+export const UTILITY_LAYERS = new Set<LayerId>(LAYERS.filter((l) => l.thirdParty).map((l) => l.id));
+export const isUtilityLayer = (l: LayerId) => UTILITY_LAYERS.has(l);
+export const CATEGORY_LABEL: Record<Category, string> = { fiber: 'Fiber & OSP', construction: 'Construction', utility: 'Other utilities', field: 'Field captures' };
+
+export const CONSTRUCTION: Record<ConstructionStatus, { label: string; color: string; tone: Tone; meaning: string }> = {
+  planned: { label: 'Planned', color: '#a1a1aa', tone: 'neutral', meaning: 'Designed. Not yet scheduled.' },
+  scheduled: { label: 'Scheduled', color: '#60a5fa', tone: 'info', meaning: 'Scheduled for a crew. Work has not started.' },
+  in_progress: { label: 'In progress', color: '#f59e0b', tone: 'warning', meaning: 'Work has started. Progress comes from field records.' },
+  completed: { label: 'Completed', color: '#2db35a', tone: 'success', meaning: 'Reported complete by the crew. Not yet field verified.' },
+  field_verified: { label: 'Field verified', color: '#15803d', tone: 'success', meaning: 'Completion confirmed on site by an authorized reviewer.' },
+  on_hold: { label: 'On hold', color: '#71717a', tone: 'neutral', meaning: 'Work is paused.' },
+  needs_review: { label: 'Needs review', color: '#e5262a', tone: 'danger', meaning: 'Something about this work needs a decision before it continues.' },
+};
+export const CONSTRUCTION_ORDER: ConstructionStatus[] = ['planned', 'scheduled', 'in_progress', 'completed', 'field_verified', 'on_hold', 'needs_review'];
+
+export const QUALITY: Record<QualityLevel, { label: string; short: string; color: string; meaning: string; requires: string }> = {
+  'QL-D': { label: 'Quality Level D', short: 'QL-D', color: '#a1a1aa', meaning: 'Information from existing records or oral recollections only.', requires: 'A documented record (drawing, GIS record, as-built) or a recorded recollection.' },
+  'QL-C': { label: 'Quality Level C', short: 'QL-C', color: '#f59e0b', meaning: 'Visible above-ground features surveyed and correlated with records.', requires: 'A record plus surveyed or observed surface features (valves, manholes, pedestals, risers).' },
+  'QL-B': { label: 'Quality Level B', short: 'QL-B', color: '#2f6fd0', meaning: 'Horizontal position designated with surface geophysical methods.', requires: 'Geophysical designation (EM locator, GPR) with the marked position recorded.' },
+  'QL-A': { label: 'Quality Level A', short: 'QL-A', color: '#2db35a', meaning: 'Physically exposed; precise horizontal and vertical position measured.', requires: 'Exposure (for example vacuum excavation) with a measured depth and a stated horizontal accuracy.' },
+};
+export const QUALITY_ORDER: QualityLevel[] = ['QL-D', 'QL-C', 'QL-B', 'QL-A'];
+
+export const EVIDENCE: Record<EvidenceKind, { label: string; meaning: string }> = {
+  inferred: { label: 'Inferred', meaning: 'Position assumed from context (for example between two structures). Not observed.' },
+  documented: { label: 'Documented', meaning: 'Shown on a record, drawing or GIS file.' },
+  observed: { label: 'Observed', meaning: 'Surface features seen on site (valve, pedestal, manhole, marker).' },
+  surveyed: { label: 'Surveyed', meaning: 'Position measured with survey or mapping-grade GNSS equipment.' },
+  geophysical: { label: 'Geophysically investigated', meaning: 'Designated with a locator or ground-penetrating radar.' },
+  exposed: { label: 'Physically exposed', meaning: 'Seen directly, for example by vacuum excavation or potholing.' },
+};
+export const EVIDENCE_ORDER: EvidenceKind[] = ['inferred', 'documented', 'observed', 'surveyed', 'geophysical', 'exposed'];
 
 export const LEVELS: { id: ViewLevel; label: string; hint: string }[] = [
   { id: 'simple', label: 'Simple', hint: 'Project locations and routes' },
   { id: 'field', label: 'Field', hint: 'Construction details, structures and field records' },
-  { id: 'engineering', label: 'Engineering', hint: 'Technical attributes and coordinates' },
+  { id: 'engineering', label: 'Engineering', hint: 'Technical attributes, depths and coordinates' },
 ];
 const RANK: Record<ViewLevel, number> = { simple: 0, field: 1, engineering: 2 };
 export const levelAtLeast = (level: ViewLevel, min: ViewLevel) => RANK[level] >= RANK[min];

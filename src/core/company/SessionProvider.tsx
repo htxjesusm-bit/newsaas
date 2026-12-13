@@ -47,10 +47,14 @@ interface SessionValue {
   updateTask: (id: string, patch: Partial<Task>) => void;
   addFeature: (f: Omit<GisFeature, 'id' | 'companyId' | 'history'>, note: string) => string;
   updateFeature: (id: string, patch: Partial<GisFeature>, note: string) => void;
+  /** Adds many new map records at once (imports). Never replaces existing records. Returns the new ids. */
+  addFeatures: (fs: Omit<GisFeature, 'id' | 'companyId' | 'history'>[], note: string) => string[];
+  deleteFeature: (id: string) => void;
+  updateCapture: (id: string, patch: Partial<FieldCapture>) => void;
   updateFiber: (fn: (f: FiberData) => FiberData) => void;
   /** Applies any change to this company's data; changes are saved automatically. Prefer the typed section hooks. */
   update: (fn: (d: DashboardData) => DashboardData) => void;
-  addCapture: (c: Omit<FieldCapture, 'id' | 'companyId' | 'at' | 'by' | 'sync'>) => void;
+  addCapture: (c: Omit<FieldCapture, 'id' | 'companyId' | 'at' | 'by' | 'sync'>) => string;
 }
 
 const logTo = (plan: ProjectPlan, by: string, text: string): ProjectPlan => {
@@ -211,11 +215,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       updateTask: (id, patch) => mutate((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
       addFeature: (f, note) => {
         const id = uid('g');
-        mutate((d) => ({ ...d, gis: { ...d.gis, features: [{ ...f, id, companyId: current.companyId, history: [{ at: new Date().toISOString(), by: boot.user.name, text: note }] }, ...d.gis.features] } }));
+        mutate((d) => ({ ...d, gis: { ...d.gis, features: [{ ...f, id, companyId: current.companyId, createdAt: f.createdAt ?? new Date().toISOString(), history: [{ at: new Date().toISOString(), by: boot.user.name, text: note }] }, ...d.gis.features] } }));
         return id;
       },
       updateFeature: (id, patch, note) => mutate((d) => ({ ...d, gis: { ...d.gis, features: d.gis.features.map((x) => (x.id === id ? { ...x, ...patch, history: [{ at: new Date().toISOString(), by: boot.user.name, text: note }, ...x.history] } : x)) } })),
-      addCapture: (c) => mutate((d) => ({ ...d, gis: { ...d.gis, captures: [{ ...c, id: uid('cap'), companyId: current.companyId, at: new Date().toISOString(), by: boot.user.name, sync: 'session_only' }, ...d.gis.captures] } })),
+      addFeatures: (fs, note) => {
+        const at = new Date().toISOString();
+        const made = fs.map((f) => ({ ...f, id: uid('g'), companyId: current.companyId, createdAt: f.createdAt ?? at, history: [{ at, by: boot.user.name, text: note }] }));
+        mutate((d) => ({ ...d, gis: { ...d.gis, features: [...made, ...d.gis.features] } }));
+        return made.map((m) => m.id);
+      },
+      deleteFeature: (id) => mutate((d) => ({ ...d, gis: { ...d.gis, features: d.gis.features.filter((x) => x.id !== id) } })),
+      updateCapture: (id, patch) => mutate((d) => ({ ...d, gis: { ...d.gis, captures: d.gis.captures.map((x) => (x.id === id ? { ...x, ...patch } : x)) } })),
+      addCapture: (c) => {
+        const id = uid('cap');
+        mutate((d) => ({ ...d, gis: { ...d.gis, captures: [{ ...c, id, companyId: current.companyId, at: new Date().toISOString(), by: boot.user.name, byUserId: boot.user.id, review: 'pending' }, ...d.gis.captures] } }));
+        return id;
+      },
       update: mutate,
       updateFiber: (fn) => mutate((d) => ({ ...d, fiber: fn(d.fiber) })),
       decideApproval: (id, decision) => mutate((d) => ({ ...d, approvals: d.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)) })),

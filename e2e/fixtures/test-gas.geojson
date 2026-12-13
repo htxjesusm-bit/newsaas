@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","name":"E2E TEST DATA - not real infrastructure","features":[
+{"type":"Feature","properties":{"name":"TEST-GAS-1","owner":"Test owner (fictional)","diameter":"4 in"},"geometry":{"type":"LineString","coordinates":[[-95.3705,29.7595],[-95.3705,29.7605]]}},
+{"type":"Feature","properties":{"name":"TEST-GAS-2","owner":"Test owner (fictional)"},"geometry":{"type":"LineString","coordinates":[[-95.3720,29.76003],[-95.3680,29.76003]]}},
+{"type":"Feature","properties":{"name":"TEST-NO-GEOM"},"geometry":null}
+]}

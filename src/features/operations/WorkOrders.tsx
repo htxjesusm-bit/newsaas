@@ -1,3 +1,4 @@
+import { isUtilityLayer } from '@/core/gis/meta';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
@@ -60,7 +61,7 @@ function NewWorkOrder({ onClose }: { onClose: () => void }) {
   const [v, setV] = useState({ projectId: d.projects.find((p) => p.stage === 'in_progress' || p.stage === 'ready')?.id ?? d.projects[0]?.id ?? '', title: '', location: '', workType: 'Directional boring' as OpsWorkType, instructions: '', crewId: '', foreman: '', equipment: '', priority: 'normal' as Priority, dueDate: '', plannedQty: '', gisName: '' });
   const [err, setErr] = useState<Record<string, string>>({});
   const s = (k: keyof typeof v, x: string) => setV((o) => ({ ...o, [k]: x }));
-  const gis = d.gis.features.filter((f) => f.projectId === v.projectId && f.layer !== 'utility' && f.layer !== 'boundary');
+  const gis = d.gis.features.filter((f) => f.projectId === v.projectId && !isUtilityLayer(f.layer) && f.layer !== 'boundary');
   const save = () => {
     const e: Record<string, string> = {};
     if (!v.title.trim()) e.title = 'Enter a title.';

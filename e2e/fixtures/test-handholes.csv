@@ -1,0 +1,4 @@
+asset_id,latitude,longitude,size
+TEST-HH-1,29.7600,-95.3712,24x36
+TEST-HH-2,29.7601,-95.3690,24x36
+TEST-HH-BAD,,-95.3690,24x36
