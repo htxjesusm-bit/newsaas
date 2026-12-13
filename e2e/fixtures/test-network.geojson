@@ -1,0 +1,13 @@
+{"type":"FeatureCollection","name":"E2E TEST DATA - fictional, not real infrastructure","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[
+{"type":"Feature","properties":{"asset_id":"NET-FIBER-1","feature_type":"Fiber Cable","owner":"Test Fiber Co (fictional)"},"geometry":{"type":"LineString","coordinates":[[-95.3630,29.7520],[-95.3600,29.7521],[-95.3570,29.7522]]}},
+{"type":"Feature","properties":{"asset_id":"NET-CONDUIT-1","feature_type":"Conduit","depth_ft":"3.5"},"geometry":{"type":"LineString","coordinates":[[-95.3630,29.7525],[-95.3570,29.7527]]}},
+{"type":"Feature","properties":{"asset_id":"NET-BORE-1","feature_type":"HDD Bore","depth_ft":"6"},"geometry":{"type":"LineString","coordinates":[[-95.3600,29.7510],[-95.3600,29.7530]]}},
+{"type":"Feature","properties":{"asset_id":"NET-TRENCH-1","feature_type":"Trench"},"geometry":{"type":"LineString","coordinates":[[-95.3625,29.7532],[-95.3580,29.7533]]}},
+{"type":"Feature","properties":{"asset_id":"NET-HH-1","feature_type":"Handhole","depth_ft":"3"},"geometry":{"type":"Point","coordinates":[-95.3615,29.7521]}},
+{"type":"Feature","properties":{"asset_id":"NET-VAULT-1","feature_type":"Vault"},"geometry":{"type":"Point","coordinates":[-95.3585,29.7522]}},
+{"type":"Feature","properties":{"asset_id":"NET-SPLICE-1","feature_type":"Splice Closure"},"geometry":{"type":"Point","coordinates":[-95.3586,29.7518]}},
+{"type":"Feature","properties":{"asset_id":"NET-POLE-1","feature_type":"Pole"},"geometry":{"type":"Point","coordinates":[-95.3632,29.7515]}},
+{"type":"Feature","properties":{"asset_id":"NET-GAS-1","feature_type":"Gas Main","owner":"Test Gas Co (fictional)"},"geometry":{"type":"LineString","coordinates":[[-95.3630,29.7505],[-95.3570,29.7506]]}},
+{"type":"Feature","properties":{"asset_id":"NET-NOTE-1","feature_type":"Survey note"},"geometry":{"type":"Point","coordinates":[-95.3610,29.7512]}},
+{"type":"Feature","properties":{"asset_id":"NET-BAD-1","feature_type":"Handhole"},"geometry":null}
+]}

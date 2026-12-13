@@ -9,7 +9,9 @@ import type { Project } from '@/core/data/types';
 export type Tool =
   | { mode: 'none' }
   | { mode: 'measure_distance' | 'measure_area'; points: LatLng[] }
-  | { mode: 'draw'; layer: LayerId; points: LatLng[] };
+  | { mode: 'draw'; layer: LayerId; points: LatLng[] }
+  /** Editing the position of an existing record (vertices can be dragged). */
+  | { mode: 'reshape'; id: string; kind: 'point' | 'line' | 'polygon'; points: LatLng[] };
 
 export interface DrawResult { projectId?: string; name: string; layer: LayerId; points: LatLng[]; kind: 'proposal' | 'record'; source: string }
 
@@ -70,7 +72,7 @@ export function ToolsPanel({ tool, setTool, canDraw, projects, defaultProject, o
         )}
       </section>
 
-      {tool.mode !== 'none' && (
+      {tool.mode !== 'none' && tool.mode !== 'reshape' && (
         <div className="gdraft">
           <p><b>{tool.mode === 'draw' ? `Drawing: ${def!.noun}` : tool.mode === 'measure_area' ? 'Measuring area' : 'Measuring distance'}</b></p>
           <p role="status" aria-live="polite">{result}</p>

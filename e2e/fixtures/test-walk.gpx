@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- E2E TEST DATA - fictional, not real infrastructure -->
+<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="29.7540" lon="-95.3610"><name>GPX-HH-1</name><type>Handhole</type></wpt>
+  <trk><name>GPX-ROUTE-1</name><type>Fiber</type><trkseg><trkpt lat="29.7542" lon="-95.3630"/><trkpt lat="29.7543" lon="-95.3600"/><trkpt lat="29.7544" lon="-95.3570"/></trkseg></trk>
+</gpx>

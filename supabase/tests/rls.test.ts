@@ -104,6 +104,9 @@ describe('roles', () => {
     await as(U.a, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'rejected' }));
     await fails(as(U.crew, (tx) => put(tx, A, 'gis.captures', 'g1', { id: 'g1', companyId: A, type: 'depth', review: 'pending' })), /review field records/);
     await fails(as(U.crew, (tx) => put(tx, A, 'gis.features', 'f1', { id: 'f1', companyId: A })), /row-level security/);
+    // Import history follows the map editors: crew cannot record or alter an import, managers can.
+    await fails(as(U.crew, (tx) => put(tx, A, 'gis.imports', 'i1', { id: 'i1', companyId: A, status: 'complete' })), /row-level security/);
+    await as(U.a, (tx) => put(tx, A, 'gis.imports', 'i1', { id: 'i1', companyId: A, status: 'complete' }));
   });
   it('voice notes can be uploaded as audio', async () => {
     const r = await as(null, (tx) => tx.query<{ ok: boolean }>(`select 'audio/mp4' = any (allowed_mime_types) as ok from storage.buckets where id = 'company-files'`));
@@ -120,7 +123,7 @@ describe('roles', () => {
     expect(ok.affectedRows).toBe(1);
   });
   it('client permission map matches the database for every role and collection', async () => {
-    const cols = ['projects', 'plans', 'tasks', 'approvals', 'staff', 'gis.features', 'gis.captures', 'fiber.cables', 'ops.reports', 'ops.workOrders', 'resources.materials', 'finance.costs', 'ai.rules', 'ai.reviews', 'quality.inspections', 'alerts'];
+    const cols = ['projects', 'plans', 'tasks', 'approvals', 'staff', 'gis.features', 'gis.captures', 'gis.imports', 'fiber.cables', 'ops.reports', 'ops.workOrders', 'resources.materials', 'finance.costs', 'ai.rules', 'ai.reviews', 'quality.inspections', 'alerts'];
     for (const c of cols) for (const write of [false, true]) {
       const sql = (await db.query<{ r: string[] }>('select collection_roles($1, $2) as r', [c, write])).rows[0].r;
       expect([...sql].sort(), `${c} write=${write}`).toEqual([...collectionRoles(c, write)].sort());

@@ -101,6 +101,12 @@ export interface GisFeature {
   crewId?: ID;
   /** Import batch this record came from. */
   importId?: string;
+  /** How the position was collected, as stated by its source. */
+  collectionMethod?: CollectionMethod;
+  /** Date the source data represents (survey, drawing or publication date). */
+  dataDate?: string;
+  /** Credit line / license that must stay with public or licensed data. */
+  attribution?: string;
   createdAt?: string;
 }
 
@@ -145,10 +151,52 @@ export interface FieldCapture {
   sync?: string;
 }
 
+/** How the positions in a dataset were collected (what the source says, not what Ractify verified). */
+export type CollectionMethod = 'gnss_survey' | 'gps_mapping' | 'asbuilt' | 'design' | 'owner_record' | 'locate_marks' | 'digitized' | 'public_dataset' | 'drawn' | 'other';
+
+/** One import of a file or public dataset: what came in, from where, and what was rejected. */
+export interface GisImport {
+  id: ID;
+  companyId: ID;
+  kind: 'file' | 'public';
+  /** File name, or the public dataset's name. */
+  name: string;
+  format: string;
+  sizeBytes?: number;
+  /** Source description entered by the user (owner, document, dataset). */
+  source: string;
+  method: CollectionMethod;
+  /** Date the data represents (survey, drawing or publication date), when known. */
+  dataDate?: string;
+  /** Required credit line and license for public or licensed data. */
+  attribution?: string;
+  license?: string;
+  /** Public dataset address the data was requested from (never a credential). */
+  url?: string;
+  confidence: Confidence;
+  projectId?: ID;
+  crs: string;
+  /** Single asset type, or the attribute used to assign types. */
+  layerMode: { kind: 'single'; layer: LayerId } | { kind: 'field'; field: string; map: Record<string, LayerId | 'skip'> };
+  importedAt: string;
+  importedBy: string;
+  importedByUserId?: string;
+  counts: { total: number; imported: number; withNotes: number; duplicatesSkipped: number; notImportable: number; skippedByMapping: number };
+  /** Records created, by asset type. */
+  layers: Partial<Record<LayerId, number>>;
+  /** Rows that were not imported or imported with notes (first 300). */
+  issues: { row: number; name: string; status: 'warning' | 'duplicate' | 'error' | 'skipped'; messages: string[] }[];
+  status: 'complete' | 'complete_with_issues' | 'removed';
+  removedAt?: string;
+  removedBy?: string;
+}
+
 export interface GisData {
   features: GisFeature[];
   captures: FieldCapture[];
   views: SavedMapView[];
+  /** Import history (data sources). Older company data may not have it. */
+  imports?: GisImport[];
 }
 
 export type ViewLevel = 'simple' | 'field' | 'engineering';

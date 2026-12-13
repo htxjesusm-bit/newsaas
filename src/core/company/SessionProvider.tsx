@@ -2,7 +2,7 @@ import { localTestMode } from '@/config/runtime';
 import { normalizeChanged } from '@/core/data/normalize';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActivityEntry, Company, DashboardData, Membership, Project, ProjectPlan, StaffMember, Task, User } from '@/core/data/types';
-import type { FieldCapture, GisFeature } from '@/core/gis/types';
+import type { FieldCapture, GisFeature, GisImport } from '@/core/gis/types';
 import type { FiberData } from '@/core/fiber/types';
 import { uid } from '@/core/ids';
 import { localTestRepository } from '@/core/data/repository';
@@ -50,6 +50,10 @@ interface SessionValue {
   /** Adds many new map records at once (imports). Never replaces existing records. Returns the new ids. */
   addFeatures: (fs: Omit<GisFeature, 'id' | 'companyId' | 'history'>[], note: string) => string[];
   deleteFeature: (id: string) => void;
+  /** Saves an import: its new records plus one data-source entry, in a single change. Returns the new record ids. */
+  recordImport: (batch: Omit<GisImport, 'companyId' | 'importedAt' | 'importedBy' | 'importedByUserId'>, fs: Omit<GisFeature, 'id' | 'companyId' | 'history'>[]) => string[];
+  /** Deletes the records an import created (records edited since are deleted too) and marks the import removed. */
+  removeImport: (id: string) => void;
   updateCapture: (id: string, patch: Partial<FieldCapture>) => void;
   updateFiber: (fn: (f: FiberData) => FiberData) => void;
   /** Applies any change to this company's data; changes are saved automatically. Prefer the typed section hooks. */
@@ -226,6 +230,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return made.map((m) => m.id);
       },
       deleteFeature: (id) => mutate((d) => ({ ...d, gis: { ...d.gis, features: d.gis.features.filter((x) => x.id !== id) } })),
+      recordImport: (batch, fs) => {
+        const at = new Date().toISOString();
+        const note = `Imported from ${batch.name} (${batch.format}) by ${boot.user.name}.`;
+        const made = fs.map((f) => ({ ...f, importId: batch.id, id: uid('g'), companyId: current.companyId, createdAt: f.createdAt ?? at, history: [{ at, by: boot.user.name, text: note }] }));
+        const entry: GisImport = { ...batch, companyId: current.companyId, importedAt: at, importedBy: boot.user.name, importedByUserId: boot.user.id };
+        mutate((d) => ({ ...d, gis: { ...d.gis, features: [...made, ...d.gis.features], imports: [entry, ...(d.gis.imports ?? [])] } }));
+        return made.map((m) => m.id);
+      },
+      removeImport: (id) => mutate((d) => ({ ...d, gis: { ...d.gis, features: d.gis.features.filter((x) => x.importId !== id),
+        imports: (d.gis.imports ?? []).map((x) => (x.id === id ? { ...x, status: 'removed' as const, removedAt: new Date().toISOString(), removedBy: boot.user.name } : x)) } })),
       updateCapture: (id, patch) => mutate((d) => ({ ...d, gis: { ...d.gis, captures: d.gis.captures.map((x) => (x.id === id ? { ...x, ...patch } : x)) } })),
       addCapture: (c) => {
         const id = uid('cap');

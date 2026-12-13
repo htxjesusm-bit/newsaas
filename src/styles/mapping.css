@@ -301,3 +301,14 @@
 .glegend__r em { font-size: 11px; color: var(--text-3); }
 .gsw--line { box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
 @media (max-width: 760px) { .gisx__empty { top: 38%; } }
+
+/* Infrastructure data: layer status reasons, sources, reshape bar */
+.glayer__why { grid-column: 3 / -1; margin: -2px 0 2px; font-size: 11px; line-height: 1.35; color: var(--text-3); }
+.gdanger { color: #fca5a5 !important; }
+.gsrc { display: flex; flex-direction: column; gap: 4px; }
+.gsrc__issues { max-height: 220px; overflow: auto; padding: 6px 8px !important; background: #0f0f12; border-radius: 6px; font-size: 11.5px; }
+.gsrc__why summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+.gsrc__why ul { margin-top: 6px; }
+.gtable .select { min-width: 0; width: 100%; padding: 3px 6px; font-size: 12px; }
+.gisx__reshape { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; max-width: min(560px, calc(100% - 24px)); background: rgba(20, 20, 24, .96); color: #f4f4f5; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.gisx__reshape p { margin: 0; }

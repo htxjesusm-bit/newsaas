@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Bookmark, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
@@ -19,17 +19,18 @@ import { AssetPanel } from './AssetPanel';
 import { ToolsPanel, isClosed, type DrawResult, type Tool } from './ToolsPanel';
 import { CapturePanel, captureLabel, type CaptureDraft } from './CapturePanel';
 import { ReviewPanel } from './ReviewPanel';
-import { ImportPanel } from './ImportPanel';
+import { ImportPanel, type IncomingData } from './ImportPanel';
+import { SourcesPanel } from './SourcesPanel';
 import { AiPanel } from './AiPanel';
 import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, LimitsPanel, ViewsPanel } from './Panels';
 
-type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'tools' | 'capture' | 'review' | 'import' | 'ai' | 'views' | 'info';
+type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'ai' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
   { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
-  { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp },
+  { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database },
   { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Status', icon: Info },
 ];
 
@@ -39,7 +40,7 @@ function useStored<T>(key: string, init: T): [T, (v: T) => void] {
 }
 
 export function MappingPage() {
-  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture } = useSession();
+  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture, recordImport, removeImport, sync } = useSession();
   const [params, setParams] = useSearchParams();
   const map = useRef<MapHandle>(null);
   const projectId = params.get('project') ?? 'all';
@@ -70,6 +71,7 @@ export function MappingPage() {
   const [pitch, setPitch] = useState(0);
   const [safetyOpen, setSafetyOpen] = useState(true);
   const [emptyClosed, setEmptyClosed] = useState(false);
+  const [incoming, setIncoming] = useState<IncomingData | null>(null);
 
   const all = data.gis.features;
   const highlightParam = params.get('highlight') ?? '';
@@ -86,6 +88,31 @@ export function MappingPage() {
   const shownCaptures = useMemo(() => (on.has('captures') && levelAtLeast(level, 'field') ? captures.filter((c) => matchCapture(c, filters)) : []), [captures, on, level, filters]);
   const counts = useMemo(() => scoped.reduce<Record<string, number>>((a, f) => ({ ...a, [f.layer]: (a[f.layer] ?? 0) + 1 }), { captures: captures.length, progress: scoped.filter((f) => f.actual?.length).length }), [scoped, captures]);
   const choices = useMemo(() => filterChoices(scoped), [scoped]);
+  // Why a layer shows nothing, so "empty" is never ambiguous: not connected, nothing added, other projects, bad coordinates, or hidden.
+  const layerWhy = useMemo(() => {
+    const out: Record<string, { short: string; long: string }> = {};
+    const tally = (fs: GisFeature[]) => { const t: Record<string, number> = {}; for (const f of fs) t[f.layer] = (t[f.layer] ?? 0) + 1; return t; };
+    const shown = tally(visible);
+    const inIds = new Set(inScope.map((f) => f.id));
+    const elsewhereBy = tally(all.filter((f) => !inIds.has(f.id)));
+    const badBy = tally(notDrawn.map((x) => x.f));
+    for (const l of LAYERS) {
+      if (l.id === 'captures' || l.id === 'progress') continue;
+      const n = counts[l.id] ?? 0;
+      if (n > 0) {
+        if (!on.has(l.id)) out[l.id] = { short: String(n), long: 'Hidden: turned off.' };
+        else if (!shown[l.id]) out[l.id] = { short: String(n), long: 'All hidden by the active filters.' };
+        continue;
+      }
+      const bad = badBy[l.id] ?? 0;
+      const elsewhere = elsewhereBy[l.id] ?? 0;
+      if (sync.status === 'error') out[l.id] = { short: 'Not synced', long: `Changes are not being saved (${sync.message ?? 'server error'}). Reload to check what is stored.` };
+      else if (bad) out[l.id] = { short: 'Not drawn', long: `${bad} record${bad === 1 ? ' has' : 's have'} coordinates that cannot be drawn. See the list below.` };
+      else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
+      else out[l.id] = { short: 'Empty', long: l.thirdParty ? 'No records imported. Import the owner’s records or a public dataset under Data sources.' : 'Nothing imported or drawn yet.' };
+    }
+    return out;
+  }, [counts, visible, on, notDrawn, all, inScope, sync]);
   const selected = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
   const selectedCapture = sel?.kind === 'capture' ? data.gis.captures.find((c) => c.id === sel.id) : undefined;
   const selectedConflict = sel?.kind === 'conflict' ? conflictsAll.find((c) => c.id === sel.id) : undefined;
@@ -120,6 +147,7 @@ export function MappingPage() {
   };
   const onMapClick = (p: LatLng) => {
     setMenu(null);
+    if (tool.mode === 'reshape') { setTool({ ...tool, points: tool.kind === 'point' ? [p] : [...tool.points, p] }); return; }
     if (tool.mode !== 'none') {
       const single = tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point';
       setTool({ ...tool, points: single ? [p] : [...tool.points, p] } as Tool); return;
@@ -146,13 +174,37 @@ export function MappingPage() {
       projectId: r.projectId, layer: r.layer, name: r.name, label: def.noun, thirdParty: def.thirdParty || undefined,
       confidence: r.kind === 'proposal' ? 'proposed' : 'recorded', source: r.kind === 'proposal' ? 'Drawn in the map editor (design proposal)' : r.source,
       status: r.kind === 'proposal' ? 'Proposed design' : 'Recorded', constructionStatus: r.kind === 'proposal' && !def.thirdParty ? 'planned' : undefined,
-      geometry, details: geometry.kind === 'line' ? { 'Drawn length': formatLength(pathLengthM(geometry.path)) } : {}, connectedTo: [], documents: [],
+      geometry, details: geometry.kind === 'line' ? { 'Drawn length': formatLength(pathLengthM(geometry.path)) } : {}, connectedTo: [], documents: [], collectionMethod: 'drawn',
       evidence: r.kind === 'record' ? [{ id: uid('ev'), kind: 'documented', at: now, by: user.name, method: r.source }] : undefined,
     }, r.kind === 'proposal' ? 'Proposal drawn on the map.' : `Record drawn on the map from: ${r.source}`);
     setTool({ mode: 'none' });
     if (!on.has(r.layer)) setOn((s) => new Set(s).add(r.layer));
     selectFeature(id);
     say(r.kind === 'proposal' ? 'Saved as a proposed design. It is screened for potential conflicts.' : 'Record saved with its source. No quality level is assigned.');
+  };
+
+  const startReshape = (f: GisFeature) => {
+    const g = f.geometry;
+    const pts = g.kind === 'point' ? [g.at] : g.kind === 'line' ? g.path : g.ring;
+    setTool({ mode: 'reshape', id: f.id, kind: g.kind, points: [...pts] });
+    setPicking(false);
+    map.current?.fit(pts);
+    say(g.kind === 'point' ? 'Drag the point, or click the new location.' : 'Drag points to move them. Click the map to add a point at the end.');
+  };
+  const reshapeTarget = tool.mode === 'reshape' ? all.find((f) => f.id === tool.id) : undefined;
+  const saveReshape = () => {
+    if (tool.mode !== 'reshape' || !reshapeTarget) return;
+    const p = tool.points;
+    const geometry = tool.kind === 'point' ? { kind: 'point' as const, at: p[0] } : tool.kind === 'line' ? { kind: 'line' as const, path: p } : { kind: 'polygon' as const, ring: p };
+    const wasVerified = reshapeTarget.confidence === 'field_verified' || !!reshapeTarget.quality;
+    // A moved record is no longer what was verified or quality-rated, so both are cleared (history keeps the old values).
+    updateFeature(reshapeTarget.id, {
+      geometry,
+      ...(wasVerified ? { quality: undefined, confidence: reshapeTarget.confidence === 'field_verified' ? 'recorded' : reshapeTarget.confidence, lastVerified: undefined, needsVerification: true } : {}),
+      ...(geometry.kind === 'line' && reshapeTarget.details?.['Drawn length'] ? { details: { ...reshapeTarget.details, 'Drawn length': formatLength(pathLengthM(geometry.path)) } } : {}),
+    }, `${tool.kind === 'point' ? 'Moved' : 'Shape edited'} on the map by ${user.name}${wasVerified ? `; field verification and quality level ${reshapeTarget.quality?.level ?? ''} cleared because the position changed` : ''}.`);
+    setTool({ mode: 'none' });
+    say(wasVerified ? 'Shape saved. Verification and quality level were cleared because the position changed.' : 'Shape saved.');
   };
 
   const saveView = (name: string) => {
@@ -182,7 +234,7 @@ export function MappingPage() {
   const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.fit(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
 
   const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
-  const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: tool.mode === 'measure_area' || (tool.mode === 'draw' && isClosed(tool.layer)) };
+  const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: tool.mode === 'measure_area' || (tool.mode === 'draw' && isClosed(tool.layer)) || (tool.mode === 'reshape' && tool.kind === 'polygon') };
   const capturePickedPreview = useMemo(() => (capDraft.position && !picking ? [{ id: 'draft', companyId: company.id, type: 'gps' as const, at: '', by: 'You (not saved)', note: '', position: capDraft.position, review: 'pending' as const }] : []), [capDraft.position, picking, company.id]);
 
   const copyCoords = async (p: LatLng) => { try { await navigator.clipboard.writeText(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); say('Coordinates copied.'); } catch { say(`${p[0].toFixed(6)}, ${p[1].toFixed(6)}`); } };
@@ -219,11 +271,11 @@ export function MappingPage() {
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
-                notDrawn={notDrawn} onSelect={selectFeature} />}
+                notDrawn={notDrawn} onSelect={selectFeature} why={layerWhy} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected
                 ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
-                    onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} />
+                    onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} onReshape={startReshape} />
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={conflicts} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
@@ -232,7 +284,13 @@ export function MappingPage() {
                 setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} />}
               {panel === 'review' && <ReviewPanel captures={captures} features={all} canReview={isManager} reviewer={user.name} onApprove={approve} onReject={reject} onFocus={focusCapture} />}
               {panel === 'import' && <ImportPanel projects={activeProjects} existing={all} canImport={canEdit} userName={user.name} defaultProject={projectId === 'all' ? undefined : projectId}
-                onImport={(fs, note) => { addFeatures(fs, note); const ls = new Set(fs.map((f) => f.layer)); setOn((s) => new Set([...s, ...ls])); }} onPreview={(pts) => pts.length && map.current?.fit(pts)} />}
+                incoming={incoming} onIncomingUsed={() => setIncoming(null)} onOpenSources={() => open('sources')}
+                onImported={(batch, fs) => { recordImport(batch, fs); const ls = new Set(fs.map((f) => f.layer)); setOn((s) => new Set([...s, ...ls])); }} onPreview={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'sources' && <SourcesPanel companyId={company.id} companyName={company.name} imports={data.gis.imports ?? []} features={all} projects={data.projects} sync={sync} canImport={canEdit}
+                viewBounds={() => map.current?.bounds() ?? null} onOpenImport={() => open('import')} onOpenDraw={() => open('tools')}
+                onShow={(imp, ids) => { const set = new Set(ids); if (imp.projectId && projectId !== 'all' && imp.projectId !== projectId) setParams({ project: imp.projectId }); else if (projectId !== 'all' && all.some((f) => set.has(f.id) && f.projectId !== projectId)) setParams({}); setOn((s) => new Set([...s, ...(Object.keys(imp.layers) as LayerId[])])); const pts = all.filter((f) => set.has(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }}
+                onRemove={(imp) => { const n = all.filter((f) => f.importId === imp.id).length; removeImport(imp.id); say(`${n} imported record${n === 1 ? '' : 's'} removed. The import stays in the list as removed.`); }}
+                onIncoming={(d) => { setIncoming(d); open('import'); }} />}
               {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = all.filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
               {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
@@ -243,7 +301,7 @@ export function MappingPage() {
         <div className="gisx__map">
           <MapCanvas ref={map} features={visible} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
-            draft={draft} picking={!!picking} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
+            draft={draft} picking={!!picking} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
           <div className="gisx__top">
           {safetyOpen && <div className="gisx__safety" role="note"><AlertTriangle size={14} /> <span>{SAFETY_NOTICE}</span><button className="gicon" aria-label="Hide notice" onClick={() => setSafetyOpen(false)}><X size={13} /></button></div>}
@@ -265,9 +323,10 @@ export function MappingPage() {
           {inScope.length === 0 && tool.mode === 'none' && !picking && !emptyClosed && (
             <div className="gisx__empty" role="status">
               <div className="ghead-row"><b>No infrastructure records {projectId === 'all' ? 'in this company yet' : 'in this project yet'}</b><button className="gicon" aria-label="Close" onClick={() => setEmptyClosed(true)}><X size={14} /></button></div>
-              <p>Every layer is empty, so only the basemap is shown. Add your network to see routes and utilities on the map.</p>
+              <p>{all.length ? `Your company has ${all.length.toLocaleString()} record${all.length === 1 ? '' : 's'}, none in this project. Choose “All projects” or import for this project.` : sync.status === 'error' ? 'The map could not save or load changes. Reload the page; if this continues, check the connection.' : 'Nothing has been imported or drawn yet, so only the basemap is shown. Import your GIS files (or the owner’s records), load public reference data, or draw what you know.'}</p>
               <div className="gbtns">
                 {canEdit && <button className="btn btn--primary btn--sm" onClick={() => open('import')}><FileUp size={14} /> Import GIS data</button>}
+                {canEdit && <button className="btn btn--secondary btn--sm" onClick={() => open('sources')}><Database size={14} /> Public data</button>}
                 {canEdit && <button className="btn btn--secondary btn--sm" onClick={() => open('tools')}><PenTool size={14} /> Draw a route</button>}
                 <button className="btn btn--secondary btn--sm" onClick={() => open('capture')}><Camera size={14} /> Field record</button>
               </div>
@@ -282,7 +341,18 @@ export function MappingPage() {
               )}
             </div>
           )}
-          {(tool.mode !== 'none' || picking) && <div className="gisx__mode" role="status">{picking === 'point' ? 'Tap the map to set the location' : picking === 'path' ? `Tap the map to add path points (${capDraft.path?.length ?? 0}) · Esc when done` : tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point' ? 'Click the map to place it' : 'Click the map to add points · Esc to stop'}<button className="glink" onClick={() => { setTool({ mode: 'none' }); setPicking(false); }}>Done</button></div>}
+          {tool.mode === 'reshape' && (
+            <div className="gisx__reshape" role="region" aria-label="Edit shape">
+              <p><b>{tool.kind === 'point' ? 'Moving' : 'Editing shape of'} {reshapeTarget?.name ?? 'record'}</b> · {tool.kind === 'point' ? 'drag the point or click the new spot' : `${tool.points.length} points · drag a point to move it, click the map to add one at the end`}</p>
+              {reshapeTarget && (reshapeTarget.confidence === 'field_verified' || reshapeTarget.quality) && <p className="gwarn">This record is {reshapeTarget.quality ? `rated ${reshapeTarget.quality.level}` : 'field verified'}. Saving a new position clears {reshapeTarget.quality ? 'the quality level' : ''}{reshapeTarget.quality && reshapeTarget.confidence === 'field_verified' ? ' and ' : ''}{reshapeTarget.confidence === 'field_verified' ? 'the verification' : ''} and requests verification again.</p>}
+              <div className="gbtns">
+                <button className="btn btn--primary btn--sm" disabled={tool.points.length < (tool.kind === 'point' ? 1 : tool.kind === 'line' ? 2 : 3)} onClick={saveReshape}>Save shape</button>
+                {tool.kind !== 'point' && <button className="btn btn--secondary btn--sm" disabled={tool.points.length <= (tool.kind === 'line' ? 2 : 3)} onClick={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}>Remove last point</button>}
+                <button className="btn btn--secondary btn--sm" onClick={() => setTool({ mode: 'none' })}>Cancel</button>
+              </div>
+            </div>
+          )}
+          {((tool.mode !== 'none' && tool.mode !== 'reshape') || picking) && <div className="gisx__mode" role="status">{picking === 'point' ? 'Tap the map to set the location' : picking === 'path' ? `Tap the map to add path points (${capDraft.path?.length ?? 0}) · Esc when done` : tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point' ? 'Click the map to place it' : 'Click the map to add points · Esc to stop'}<button className="glink" onClick={() => { setTool({ mode: 'none' }); setPicking(false); }}>Done</button></div>}
           {flash && <div className="gisx__toast" role="status">{flash}</div>}
           {selectedConflict && panel !== 'conflicts' && <div className="gisx__float"><div className="ghead-row"><b>{selectedConflict.title}</b><button className="gicon" onClick={() => setSel(undefined)} aria-label="Close"><X size={14} /></button></div><ConflictDetail c={selectedConflict} /></div>}
           {menu && (

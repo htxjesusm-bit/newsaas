@@ -14,13 +14,15 @@ import type { ColorMode } from './MapCanvas';
 
 const toggleIn = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts, notDrawn = [], onSelect }: {
+export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGroup, opacity, setOpacity, colorMode, setColorMode, showConflicts, setShowConflicts, counts, notDrawn = [], onSelect, why = {} }: {
   base: BaseMapId; setBase: (b: BaseMapId) => void; level: ViewLevel; setLevel: (l: ViewLevel) => void;
   on: Set<LayerId>; toggle: (l: LayerId) => void; setGroup: (ids: LayerId[], v: boolean) => void;
   opacity: Record<string, number>; setOpacity: (l: LayerId, v: number) => void;
   colorMode: ColorMode; setColorMode: (c: ColorMode) => void;
   showConflicts: boolean; setShowConflicts: (b: boolean) => void; counts: Record<string, number>;
   notDrawn?: { f: GisFeature; why: string }[]; onSelect?: (id: string) => void;
+  /** Why a layer shows nothing: short label for the count slot and a full explanation. */
+  why?: Record<string, { short: string; long: string }>;
 }) {
   const groups = [...new Set(LAYERS.map((l) => l.group))];
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -52,7 +54,7 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
               <button className="glayers__toggle" aria-expanded={!collapsed} onClick={() => setOpen((o) => ({ ...o, [g]: collapsed }))}>{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />} {g}</button>
               <button className="glink" onClick={() => setGroup(avail.map((l) => l.id), !allOn)}>{allOn ? 'Hide all' : 'Show all'}</button>
             </div>
-            {!collapsed && ls.map((l) => <LayerRow key={l.id} l={l} level={level} on={on.has(l.id)} toggle={() => toggle(l.id)} count={counts[l.id] ?? 0} opacity={opacity[l.id] ?? 1} tuning={tune === l.id} setTune={(v) => setTune(v ? l.id : null)} setOpacity={(v) => setOpacity(l.id, v)} />)}
+            {!collapsed && ls.map((l) => <LayerRow key={l.id} l={l} level={level} on={on.has(l.id)} toggle={() => toggle(l.id)} count={counts[l.id] ?? 0} why={why[l.id]} opacity={opacity[l.id] ?? 1} tuning={tune === l.id} setTune={(v) => setTune(v ? l.id : null)} setOpacity={(v) => setOpacity(l.id, v)} />)}
           </section>
         );
       })}
@@ -68,14 +70,15 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
   );
 }
 
-function LayerRow({ l, level, on, toggle, count, opacity, tuning, setTune, setOpacity }: { l: LayerDef; level: ViewLevel; on: boolean; toggle: () => void; count: number; opacity: number; tuning: boolean; setTune: (v: boolean) => void; setOpacity: (v: number) => void }) {
+function LayerRow({ l, level, on, toggle, count, why, opacity, tuning, setTune, setOpacity }: { l: LayerDef; level: ViewLevel; on: boolean; toggle: () => void; count: number; why?: { short: string; long: string }; opacity: number; tuning: boolean; setTune: (v: boolean) => void; setOpacity: (v: number) => void }) {
   const avail = levelAtLeast(level, l.minLevel);
   return (
     <div className={`glayer${avail ? '' : ' is-off'}`}>
       <button className="glayer__eye" disabled={!avail} aria-pressed={on && avail} aria-label={`${on ? 'Hide' : 'Show'} ${l.label}`} onClick={toggle}>{on && avail ? <Eye size={15} /> : <EyeOff size={15} />}</button>
       <Swatch l={l} />
       <button className="glayer__name" onClick={() => setTune(!tuning)} disabled={!avail} title="Adjust opacity">{l.label}</button>
-      <span className={`glayer__n${avail && count === 0 ? ' is-empty' : ''}`}>{avail ? (count || 'No data') : LEVELS.find((x) => x.id === l.minLevel)!.label}</span>
+      <span className={`glayer__n${avail && count === 0 ? ' is-empty' : ''}`} title={avail ? why?.long : undefined}>{avail ? (count || why?.short || 'Empty') : LEVELS.find((x) => x.id === l.minLevel)!.label}</span>
+      {avail && why && <p className="glayer__why">{why.long}</p>}
       {tuning && avail && <label className="glayer__op"><span className="sr-only">{l.label} opacity</span><input type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} /> {Math.round(opacity * 100)}%</label>}
     </div>
   );

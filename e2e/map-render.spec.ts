@@ -51,7 +51,7 @@ test('the map opens on a real street basemap with labels and shows an honest emp
   await page.goto('/mapping');
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/No infrastructure records in this company yet/)).toBeVisible();
-  await expect(panel(page).getByText('No data').first()).toBeVisible();
+  await expect(panel(page).getByText('Nothing imported or drawn yet.').first()).toBeVisible();
   await page.waitForFunction(() => !!window.__ractifyMap);
   const style = await page.evaluate(() => Object.keys(window.__ractifyMap!.getStyle().sources));
   expect(style).toContain('base');
@@ -120,6 +120,7 @@ test('every line layer renders, toggles, selects and survives zooming; imports a
   await panel(page).locator('input[type=file]').setInputFiles(fixture('test-fiber.geojson'));
   await panel(page).getByLabel('Import as').selectOption({ label: 'Fiber network: Fiber routes & cable' });
   await panel(page).getByLabel('Source description *').fill('E2E test fiber');
+  await panel(page).getByLabel('How the positions were collected *').selectOption('asbuilt');
   await panel(page).getByRole('button', { name: /^Import 3 records/ }).click();
   await view(page, 29.7608, -95.3700, 16);
   const imported = await page.evaluate((layers) => window.__ractifyMap!.queryRenderedFeatures({ layers }).map((f) => String(f.properties.tip)), LINE_LAYERS);
@@ -134,6 +135,7 @@ test('every line layer renders, toggles, selects and survives zooming; imports a
   await panel(page).getByLabel(/^Coordinate system/).selectOption('EPSG:2278');
   await panel(page).getByLabel('Asset ID / name field').selectOption('id');
   await panel(page).getByLabel('Source description *').fill('E2E test State Plane');
+  await panel(page).getByLabel('How the positions were collected *').selectOption('asbuilt');
   await panel(page).getByRole('button', { name: /^Import 3 records/ }).click();
   await view(page, 29.7592, -95.3700, 19);
   const sp = await page.evaluate(() => {

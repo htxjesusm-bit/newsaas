@@ -2,7 +2,7 @@ import proj4 from 'proj4';
 import { LAYER_BY_ID, isUtilityLayer } from './meta';
 import { geometryPoints, haversine } from './geo';
 import type { RawRecord } from './importers';
-import type { Confidence, Geometry, GisFeature, LatLng, LayerId } from './types';
+import type { CollectionMethod, Confidence, Geometry, GisFeature, LatLng, LayerId } from './types';
 
 /** Coordinate systems offered when a file does not state its own. */
 export const CRS_PRESETS: { id: string; label: string; def: string }[] = [
@@ -28,11 +28,16 @@ export function converter(crs: string | undefined): ((p: [number, number]) => [n
   } catch { return null; }
 }
 
-export type RowStatus = 'ready' | 'warning' | 'duplicate' | 'error';
+export type RowStatus = 'ready' | 'warning' | 'duplicate' | 'error' | 'skipped';
 export interface ImportRow {
   key: string;
   sourceIndex: number;
+  /** Asset type this row will be created as. */
+  layer: LayerId;
   name: string;
+  /** Depth to top from the mapped depth field, meters. */
+  depthM?: number;
+  owner?: string;
   geometry?: Geometry;
   props: Record<string, string>;
   status: RowStatus;
@@ -41,11 +46,40 @@ export interface ImportRow {
 }
 
 export interface ImportOptions {
+  /** Asset type for every row, or the fallback when typeField is used. */
   layer: LayerId;
+  /** Assign the type per row from this attribute through typeMap (values not in the map are skipped). */
+  typeField?: string;
+  typeMap?: Record<string, LayerId | 'skip'>;
   nameField?: string;
+  depthField?: string;
+  depthUnit?: 'ft' | 'm';
+  ownerField?: string;
   crs?: string;
   swapXY?: boolean;
   existing: GisFeature[];
+}
+
+const TYPE_KEYS = /^(type|asset_?type|feature_?type|feat_?type|layer|source_?layer|class|category|fcode|kind|subtype|structure_?type|facility_?type|folder)$/i;
+/** A column that probably says what each record is (asset type, layer, KML folder, shapefile name). */
+export const guessTypeField = (cols: string[]) => cols.find((c) => TYPE_KEYS.test(c));
+
+const TYPE_WORDS: [RegExp, LayerId][] = [
+  [/duct\s*bank/i, 'duct_bank'], [/aerial|strand|overlash/i, 'aerial'], [/conduit|innerduct|\bduct\b|pipe(?!line)/i, 'conduit'],
+  [/\bbore|hdd|directional/i, 'bore_path'], [/trench|microtrench|plow/i, 'trench'],
+  [/hand\s*hole|\bhh\b|pull\s*box|\bpb\b/i, 'handhole'], [/vault|man\s*hole|\bmh\b/i, 'vault'], [/\bpole/i, 'pole'],
+  [/cabinet|pedestal|\bped\b|\bcab\b|\bfdh\b/i, 'cabinet'], [/splice|closure|\bsc\b/i, 'splice_closure'],
+  [/\bfdp\b|terminal|\bnap\b|\bmst\b|distribution\s*point/i, 'fdp'],
+  [/gas|natural\s*gas|petroleum|pipeline/i, 'gas'], [/water|\bwtr\b|potable/i, 'water'], [/sewer|storm|sanitary|drain|\bsan\b/i, 'sewer'],
+  [/electric|power|\belec\b|primary|secondary|transmission/i, 'electric'], [/telecom|telephone|\btel\b|catv|cable\s*tv|copper/i, 'telecom'],
+  [/fiber|fibre|\bfo\b|\bfoc\b|cable|route|span/i, 'fiber_route'],
+];
+/** Suggests an asset type for an attribute value ("HH", "Hand Hole", "2in conduit"…) that fits the geometry, or undefined. */
+export function suggestLayer(value: string, geom?: 'point' | 'line' | 'polygon'): LayerId | undefined {
+  const fits = (l: LayerId) => !geom || LAYER_BY_ID[l].geometry === geom || (geom === 'point' && isUtilityLayer(l));
+  for (const [re, l] of TYPE_WORDS) if (re.test(value) && fits(l)) return l;
+  if (geom === 'polygon') return /excavat|pit|dig/i.test(value) ? 'excavation' : /boundar|area|zone|project/i.test(value) ? 'boundary' : undefined;
+  return undefined;
 }
 
 const NAME_KEYS = /^(name|id|asset_?id|assetid|facility_?id|structure|label|pole_?(no|num|number|id)|tag|title)$/i;
@@ -63,21 +97,38 @@ export function inspectCoordinates(records: RawRecord[]): { projected: boolean; 
 }
 
 export function planImport(records: RawRecord[], o: ImportOptions): ImportRow[] {
-  const def = LAYER_BY_ID[o.layer];
   const conv = converter(o.crs);
-  const existingByName = new Map(o.existing.filter((f) => f.layer === o.layer).map((f) => [f.name.trim().toLowerCase(), f]));
+  const existingByName = new Map(o.existing.map((f) => [`${f.layer}|${f.name.trim().toLowerCase()}`, f]));
   const existingGeo = new Map(o.existing.map((f) => [geoKey(f.geometry), f]));
   const seenNames = new Map<string, string>(); const seenGeo = new Map<string, string>();
-  let auto = 0;
+  const auto: Partial<Record<LayerId, number>> = {};
   return records.map((r, i): ImportRow => {
     const key = `r${i}`;
     const issues: string[] = [];
+    let layer = o.layer;
     // Each part of a multi-part source feature becomes its own named record, so parts never count as duplicates of each other.
     const fieldName = (o.nameField ? r.props[o.nameField] : undefined)?.trim();
+    if (o.typeField) {
+      const v = (r.props[o.typeField] ?? '').trim();
+      const mapped = o.typeMap?.[v];
+      if (!mapped || mapped === 'skip') return { key, sourceIndex: r.index, layer, name: fieldName || v || `row ${r.index}`, props: r.props, status: 'skipped', issues: [v ? `Type "${v}" is set to not import.` : `No value in ${o.typeField}.`] };
+      layer = mapped;
+    }
+    const def = LAYER_BY_ID[layer];
     const rawName = fieldName && r.props.Part ? `${fieldName} (part ${r.props.Part})` : fieldName;
-    const name = rawName || `${def.prefix}-IMP-${String(++auto).padStart(4, '0')}`;
+    const name = rawName || `${def.prefix}-IMP-${String((auto[layer] = (auto[layer] ?? 0) + 1)).padStart(4, '0')}`;
     if (!rawName) issues.push('No name in the chosen field: a name was generated.');
-    const base = { key, sourceIndex: r.index, name, props: r.props };
+    const base: Pick<ImportRow, 'key' | 'sourceIndex' | 'layer' | 'name' | 'props' | 'depthM' | 'owner'> = { key, sourceIndex: r.index, layer, name, props: r.props };
+    if (o.depthField) {
+      const raw = (r.props[o.depthField] ?? '').trim();
+      // Only a plain number, optionally with its unit ("3.5", "3.5 ft", "1.1m"); text such as "about 4" is not guessed at.
+      const mm = raw.match(/^([0-9]*\.?[0-9]+)\s*(ft|feet|foot|'|m|meters?|metres?)?$/i);
+      const n = mm ? Number(mm[1]) : NaN;
+      const unit = mm?.[2] ? (/^m/i.test(mm[2]) ? 'm' : 'ft') : o.depthUnit;
+      if (raw && Number.isFinite(n) && n < 200) base.depthM = unit === 'm' ? n : n / 3.280839895;
+      else if (raw) issues.push(`Depth "${raw}" is not a number: not imported.`);
+    }
+    if (o.ownerField && r.props[o.ownerField]?.trim()) base.owner = r.props[o.ownerField].trim().slice(0, 120);
     if (!r.geom) return { ...base, status: 'error', issues: [r.issue ?? 'No geometry.'] };
     if (!conv) return { ...base, status: 'error', issues: ['The coordinate system is unknown. Choose it above.'] };
     let coords: LatLng[];
@@ -103,9 +154,9 @@ export function planImport(records: RawRecord[], o: ImportOptions): ImportRow[] 
     if (Object.keys(r.props).length === 0) issues.push('No attributes in the source record.');
     if (r.props['Import note']) issues.push(r.props['Import note']);
     if (r.props.Part) issues.push(`Multi-part source feature: imported as part ${r.props.Part}.`);
-    const nk = name.toLowerCase(), gk = geoKey(geometry);
+    const nk = `${layer}|${name.toLowerCase()}`, gk = geoKey(geometry);
     const dup = (rawName && existingByName.get(nk)) || existingGeo.get(gk);
-    if (dup) return { ...base, geometry, status: 'duplicate', issues: [...issues, dup.name.toLowerCase() === nk ? `An existing ${def.noun.toLowerCase()} is already named ${dup.name}.` : `Same geometry as existing record ${dup.name}.`], duplicateOf: dup.id };
+    if (dup) return { ...base, geometry, status: 'duplicate', issues: [...issues, `${dup.layer}|${dup.name.toLowerCase()}` === nk ? `An existing ${def.noun.toLowerCase()} is already named ${dup.name}.` : `Same geometry as existing record ${dup.name}.`], duplicateOf: dup.id };
     const inFile = (rawName && seenNames.get(nk)) || seenGeo.get(gk);
     if (inFile) return { ...base, geometry, status: 'duplicate', issues: [...issues, `Repeats an earlier record in this file (${inFile}).`] };
     if (rawName) seenNames.set(nk, `row ${r.index}`);
@@ -114,16 +165,29 @@ export function planImport(records: RawRecord[], o: ImportOptions): ImportRow[] 
   });
 }
 
-export interface ImportMeta { importId: string; source: string; confidence: Confidence; projectId?: string; constructionStatus?: GisFeature['constructionStatus']; documentedBy: string; at: string; evidenceMethod: string }
+export interface ImportMeta {
+  importId: string; source: string; confidence: Confidence; projectId?: string; constructionStatus?: GisFeature['constructionStatus'];
+  documentedBy: string; at: string; evidenceMethod: string;
+  collectionMethod?: CollectionMethod; dataDate?: string; attribution?: string;
+}
 
-/** Builds new feature records (never updates existing ones). */
-export function toFeatures(rows: ImportRow[], layer: LayerId, m: ImportMeta, includeDuplicates: Set<string>): Omit<GisFeature, 'id' | 'companyId' | 'history'>[] {
-  const def = LAYER_BY_ID[layer];
-  return rows.filter((r) => r.geometry && (r.status === 'ready' || r.status === 'warning' || (r.status === 'duplicate' && includeDuplicates.has(r.key)))).map((r) => ({
-    projectId: m.projectId, layer, name: r.name, label: r.props.type || r.props.TYPE || r.props.description?.slice(0, 80) || def.noun,
-    confidence: m.confidence, source: m.source, status: def.thirdParty ? 'Imported record' : 'Imported', constructionStatus: def.thirdParty ? undefined : m.constructionStatus,
-    geometry: r.geometry!, details: Object.fromEntries(Object.entries(r.props).slice(0, 60).map(([k, v]) => [k.slice(0, 60), v.slice(0, 500)])),
-    connectedTo: [], documents: [], thirdParty: def.thirdParty || undefined, importId: m.importId, createdAt: m.at,
-    evidence: [{ id: `${m.importId}-${r.key}`, kind: 'documented' as const, at: m.at, by: m.documentedBy, method: m.evidenceMethod }],
-  }));
+/** Methods that only show where something was planned or traced, not where it was recorded as built. */
+const WEAK_METHODS: CollectionMethod[] = ['design', 'digitized', 'other'];
+export const isImportable = (r: ImportRow, includeDuplicates: Set<string>) => !!r.geometry && (r.status === 'ready' || r.status === 'warning' || (r.status === 'duplicate' && includeDuplicates.has(r.key)));
+
+/** Builds new feature records (never updates existing ones). Each keeps its source, collection method and evidence; none is verified. */
+export function toFeatures(rows: ImportRow[], m: ImportMeta, includeDuplicates: Set<string>): Omit<GisFeature, 'id' | 'companyId' | 'history'>[] {
+  return rows.filter((r) => isImportable(r, includeDuplicates)).map((r) => {
+    const def = LAYER_BY_ID[r.layer];
+    const typeText = r.props.type || r.props.TYPE || r.props.description?.slice(0, 80);
+    return {
+      projectId: m.projectId, layer: r.layer, name: r.name, label: def.thirdParty && r.owner ? `${r.owner} ${def.noun.toLowerCase()}` : typeText || def.noun,
+      confidence: m.confidence, source: m.source, status: def.thirdParty ? 'Imported record' : 'Imported', constructionStatus: def.thirdParty ? undefined : m.constructionStatus,
+      geometry: r.geometry!, details: { ...Object.fromEntries(Object.entries(r.props).slice(0, 60).map(([k, v]) => [k.slice(0, 60), v.slice(0, 500)])), ...(r.owner ? { Owner: r.owner } : {}) },
+      connectedTo: [], documents: [], thirdParty: def.thirdParty || undefined, importId: m.importId, createdAt: m.at,
+      collectionMethod: m.collectionMethod, dataDate: m.dataDate || undefined, attribution: m.attribution || undefined,
+      ...(typeof r.depthM === 'number' ? { depthM: Math.round(r.depthM * 1000) / 1000, depthSource: 'record' as const } : {}),
+      evidence: [{ id: `${m.importId}-${r.key}`, kind: m.collectionMethod && WEAK_METHODS.includes(m.collectionMethod) ? 'inferred' as const : 'documented' as const, at: m.at, by: m.documentedBy, method: m.evidenceMethod, ...(typeof r.depthM === 'number' ? { depthM: r.depthM } : {}) }],
+    };
+  });
 }

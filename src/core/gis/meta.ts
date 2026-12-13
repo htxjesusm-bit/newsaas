@@ -110,3 +110,18 @@ const RANK: Record<ViewLevel, number> = { simple: 0, field: 1, engineering: 2 };
 export const levelAtLeast = (level: ViewLevel, min: ViewLevel) => RANK[level] >= RANK[min];
 
 export const SAFETY_NOTICE = 'This map does not locate underground utilities and does not make excavation safe. Request utility locates through 811 and verify on site before digging.';
+
+/** Collection methods, roughly strongest to weakest. None of them makes a record verified by itself. */
+export const COLLECTION_METHOD: Record<import('./types').CollectionMethod, { label: string; hint: string }> = {
+  gnss_survey: { label: 'Survey-grade GNSS / total station', hint: 'Surveyed positions with stated accuracy' },
+  gps_mapping: { label: 'Mapping-grade GPS', hint: 'Handheld or sub-meter GPS collection' },
+  asbuilt: { label: 'As-built drawings / CAD', hint: 'Contractor or engineer as-built records' },
+  locate_marks: { label: 'Locate marks (811) mapped', hint: 'Positions of paint/flag marks, not exposed facilities' },
+  owner_record: { label: 'Utility owner records', hint: 'Records provided by the facility owner' },
+  design: { label: 'Design / engineering plans', hint: 'Planned positions, not as-built' },
+  digitized: { label: 'Digitized from plans or imagery', hint: 'Traced by hand; accuracy depends on the source' },
+  public_dataset: { label: 'Public dataset', hint: 'Published by a government or open-data source; not verified' },
+  drawn: { label: 'Drawn on the Ractify map', hint: 'Placed by a user on the basemap' },
+  other: { label: 'Other / not stated', hint: 'Method unknown' },
+};
+export const COLLECTION_METHOD_ORDER = Object.keys(COLLECTION_METHOD) as import('./types').CollectionMethod[];

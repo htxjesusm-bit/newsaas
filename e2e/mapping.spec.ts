@@ -48,6 +48,7 @@ async function importFile(page: Page, file: string, layerLabel: string, source: 
   await panel(page).locator('input[type=file]').setInputFiles(fixture(file));
   await panel(page).getByLabel('Import as').selectOption({ label: layerLabel });
   await panel(page).getByLabel('Source description *').fill(source);
+  await panel(page).getByLabel('How the positions were collected *').selectOption('asbuilt');
 }
 
 test('map: imports, draws a bore, screens conflicts, captures and reviews, saves a view', async ({ page }) => {
@@ -67,13 +68,13 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   await expect(panel(page).getByText(/^Not importable/).first()).toBeVisible();
   await expect(panel(page).getByText('The feature has no geometry.')).toBeVisible();
   await panel(page).getByRole('button', { name: /^Import 2 records/ }).click();
-  await expect(panel(page).getByText(/Imported 2 gas records/)).toBeVisible();
+  await expect(panel(page).getByText(/Imported 2 records \(Gas 2\)/)).toBeVisible();
 
   // CSV import with a bad row.
   await importFile(page, 'test-handholes.csv', 'Structures: Handholes', 'E2E test handholes');
   await expect(panel(page).getByText('Missing or non-numeric coordinates.')).toBeVisible();
   await panel(page).getByRole('button', { name: /^Import 2 records/ }).click();
-  await expect(panel(page).getByText(/Imported 2 handholes records/)).toBeVisible();
+  await expect(panel(page).getByText(/Imported 2 records \(Handholes 2\)/)).toBeVisible();
   // Re-importing finds duplicates and imports nothing.
   await importFile(page, 'test-handholes.csv', 'Structures: Handholes', 'E2E test handholes');
   await expect(panel(page).getByRole('button', { name: /^Import 0 records/ })).toBeDisabled();
@@ -117,7 +118,7 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   // Field capture (depth at exposure on the gas line), then review and approval.
   await rail(page, 'Capture').click();
   await panel(page).getByLabel('What are you recording?').selectOption('depth');
-  await panel(page).getByLabel('About (optional)').selectOption({ label: 'TEST-GAS-1 · Gas line' });
+  await panel(page).getByLabel('About (optional)').selectOption({ label: 'TEST-GAS-1 · Test owner (fictional) gas line' });
   await panel(page).getByLabel('Depth to top *').fill('3.5');
   await panel(page).getByRole('button', { name: 'Save field record' }).click();
   await expect(panel(page).getByText(/waiting in the review queue/)).toBeVisible();

@@ -42,6 +42,7 @@
   - **Run `supabase/migrations/20261213000004_gis.sql`** in the Supabase SQL editor: it lets only managers approve field records and allows audio uploads for voice notes.
   - Basemaps without `VITE_MAPBOX_TOKEN` come from Esri evaluation servers (CARTO now requires a key and was removed). The map opens on Streets; Satellite has road and place labels; Dark/Light have place labels.
   - Map rendering fix (2026-12-13): the old default (unlabeled dark-gray canvas) made the map look gray/black. Lines now scale with zoom, have a contrasting outline, show as dots when zoomed far out, and use the logo palette (blue network, red bores, green as-built; other owners' utilities keep APWA colors with a white center stripe). Records with unusable coordinates are listed in Layers instead of silently missing; empty layers say "No data". Multi-part imports now keep every part (part 2+ was wrongly flagged as duplicate).
+  - Infrastructure data (2026-12-13): imports assign asset types per record from a file field (suggested from values like HH, MH, HDD, conduit; unknown values are never guessed), map depth and owner fields, and record source, collection method, data date and attribution on every record. Also GPX, and ZIPs holding several shapefiles. Each import is a `gis.imports` entry. **Data sources** panel: history, counts, problem rows, show on map, remove an import's records. Public reference data through `/api/gis/public` (map editors only, rate-limited): EIA gas transmission pipelines (U.S. DOT service), OpenStreetMap power lines/pipelines (ODbL), any public ArcGIS REST layer (https, no private hosts). These come in as Estimated, unverified, never quality-rated. Records can be moved or reshaped by dragging vertices; moving a verified or rated record clears that. Every empty layer says why (nothing imported, other projects, bad coordinates, hidden, not synced).
   - Development-only sample map data: "Load development sample" appears only in the local test workspace (dev server + `VITE_LOCAL_TEST=1`, in memory, never saved); it is not in production builds.
 
 ## 2. Remaining launch blockers
@@ -60,6 +61,7 @@
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
 ## 4. Tests actually run (2026-12-13, local)
+- 2026-12-13 (infrastructure data): typecheck pass; `npm test` 143/143 (incl. type mapping, depth, multi-shapefile, import permissions on real Postgres, public-data request rules); `npm run test:e2e` 85/85 incl. mixed-type import → map → select → details → project → move → data sources → remove, GPX, and the public-data review.
 - 2026-12-13 (map rendering): `npm test` 130/130; `npm run test:e2e` 83/83 incl. rendered-line checks at zoom 9–19 on all five basemaps, layer toggle, click-select, GeoJSON LineString/MultiLineString and Texas State Plane import.
 - 2026-12-13: typecheck pass; `npm test` 125/125 (incl. 21 GIS tests and the field-record review rule on real Postgres); `npm run test:e2e` 81/81 incl. the full map workflow on desktop and phone; production build pass.
 

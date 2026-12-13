@@ -9,7 +9,7 @@ import { RejectedError, type Transport } from './sync';
 /** A new company starts with no records. */
 export const emptyDashboard = (): DashboardData => ({
   projects: [], plans: {},
-  gis: { features: [], captures: [], views: [] },
+  gis: { features: [], captures: [], views: [], imports: [] },
   fiber: { cables: [], nodes: [], splices: [], strands: [], tests: [] },
   ops: { workOrders: [], reports: [], issues: [], logs: [] },
   resources: { employees: [], crews: [], shifts: [], equipment: [], vehicles: [], materials: [], requests: [] },

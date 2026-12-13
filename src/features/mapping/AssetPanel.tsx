@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, Copy, Crosshair, ExternalLink, FilePlus2, Flag, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BadgeCheck, Copy, Crosshair, ExternalLink, FilePlus2, Flag, Move, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { FileLink, StoredImage } from '@/core/files/storage';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
-import { CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, EVIDENCE, EVIDENCE_ORDER, LAYER_BY_ID, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
+import { COLLECTION_METHOD, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, EVIDENCE, EVIDENCE_ORDER, LAYER_BY_ID, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { centerOf, formatArea, formatLength, geometryPoints, pathLengthM, plannedVsActual, polygonAreaM2 } from '@/core/gis/geo';
 import { checkQuality, explainConfidence, highestSupported } from '@/core/gis/quality';
 import type { ConstructionStatus, Confidence, EvidenceKind, GisFeature, QualityLevel, ViewLevel } from '@/core/gis/types';
@@ -21,9 +21,10 @@ export function ConfidenceBadge({ c }: { c: Confidence }) {
   return <Badge tone={CONFIDENCE[c].tone} dot>{CONFIDENCE[c].label}</Badge>;
 }
 
-export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNote, onAsk, onDeleted }: {
+export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNote, onAsk, onDeleted, onReshape }: {
   feature: GisFeature; level: ViewLevel; features: GisFeature[];
   onSelect: (id: string) => void; onZoom: (f: GisFeature) => void; onAddNote: (f: GisFeature) => void; onAsk: (q: string) => void; onDeleted: () => void;
+  onReshape?: (f: GisFeature) => void;
 }) {
   const { data, updateFeature, deleteFeature, role, user } = useSession();
   const canEdit = canWriteCollection(role, 'gis.features');
@@ -70,6 +71,10 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
         <div><dt>Location (WGS 84)</dt><dd>{fmt(c)}</dd></div>
         <div><dt>Depth</dt><dd>{typeof feature.depthM === 'number' ? `${feature.depthM.toFixed(2)} m (${(feature.depthM * 3.2808).toFixed(1)} ft), ${feature.depthSource ?? 'source not stated'}` : feature.depthProfile?.length ? `${feature.depthProfile.length} profile station(s)` : 'Not recorded'}</dd></div>
         <div><dt>Source</dt><dd>{feature.source || 'Not recorded'}</dd></div>
+        <div><dt>Collected by</dt><dd>{feature.collectionMethod ? COLLECTION_METHOD[feature.collectionMethod]?.label ?? feature.collectionMethod : 'Not stated'}</dd></div>
+        {feature.dataDate && <div><dt>Data date</dt><dd>{formatDate(feature.dataDate)}</dd></div>}
+        {feature.attribution && <div><dt>Credit</dt><dd>{feature.attribution}</dd></div>}
+        {feature.importId && <div><dt>Imported</dt><dd>{data.gis.imports?.find((i) => i.id === feature.importId)?.name ?? 'Yes'}</dd></div>}
         <div><dt>Last field verified</dt><dd>{feature.lastVerified ? formatDate(feature.lastVerified) : 'Never'}</dd></div>
         {feature.createdAt && <div><dt>Added</dt><dd>{formatDate(feature.createdAt)}</dd></div>}
       </dl>
@@ -163,6 +168,7 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
           {!feature.needsVerification && canEdit && <Button size="sm" icon={<Flag size={14} />} onClick={() => updateFeature(feature.id, { needsVerification: true }, 'Field verification requested.')}>Request verification</Button>}
           {canEdit && !feature.thirdParty && ['recorded', 'estimated', 'outdated', 'unknown'].includes(feature.confidence) && isManager && <Button size="sm" icon={<BadgeCheck size={14} />} onClick={() => setMode(mode === 'verify' ? 'none' : 'verify')}>Record field verification</Button>}
           {canEdit && <Button size="sm" icon={<Pencil size={14} />} onClick={() => setMode(mode === 'edit' ? 'none' : 'edit')}>Edit</Button>}
+          {canEdit && onReshape && <Button size="sm" icon={<Move size={14} />} onClick={() => onReshape(feature)}>{g.kind === 'point' ? 'Move' : 'Edit shape'}</Button>}
           {canEdit && <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => setMode('delete')}>Delete</Button>}
         </div>
         <span className="gsub" role="status">{msg}</span>

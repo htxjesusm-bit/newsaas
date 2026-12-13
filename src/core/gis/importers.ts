@@ -8,7 +8,7 @@ import { strFromU8, unzipSync } from 'fflate';
 export type RawGeom = { kind: 'point'; coords: [number, number][] } | { kind: 'line'; coords: [number, number][] } | { kind: 'polygon'; coords: [number, number][] };
 export interface RawRecord { index: number; props: Record<string, string>; geom: RawGeom | null; issue?: string; z?: number }
 export interface ParseResult {
-  format: 'GeoJSON' | 'KML' | 'KMZ' | 'CSV' | 'Shapefile';
+  format: 'GeoJSON' | 'KML' | 'KMZ' | 'CSV' | 'Shapefile' | 'GPX';
   records: RawRecord[];
   /** proj4 definition or EPSG code of the source coordinates, when the file states it. */
   crs?: string;
@@ -254,11 +254,14 @@ export async function parseFiles(list: File[]): Promise<ParseResult> {
   if (list.some((f) => ['shp', 'dbf', 'prj', 'shx', 'cpg'].includes(ext(f)))) {
     const files: Record<string, ArrayBuffer | string> = {};
     for (const f of list) files[f.name] = ['prj', 'cpg'].includes(ext(f)) ? await f.text() : await f.arrayBuffer();
+    const stems = [...new Set(list.filter((f) => ext(f) === 'shp').map((f) => f.name.slice(0, -4)))];
+    if (stems.length > 1) return parseShapefileSet(stems.map((st) => ({ name: st, files: Object.fromEntries(Object.entries(files).filter(([n]) => n.toLowerCase().startsWith(st.toLowerCase() + '.'))) })));
     return parseShapefile(files);
   }
   switch (ext(main)) {
     case 'geojson': case 'json': return parseGeoJSON(await main.text());
     case 'kml': return parseKML(await main.text());
+    case 'gpx': return parseGPX(await main.text());
     case 'kmz': return parseKMZ(new Uint8Array(await main.arrayBuffer()));
     case 'csv': case 'txt': case 'tsv': return parseCSV(await main.text());
     case 'zip': {
@@ -266,19 +269,54 @@ export async function parseFiles(list: File[]): Promise<ParseResult> {
       try { files = unzipSync(new Uint8Array(await main.arrayBuffer())); } catch { throw new ImportError('The ZIP file could not be opened.'); }
       const names = Object.keys(files).filter((n) => !n.startsWith('__MACOSX'));
       if (names.some((n) => n.toLowerCase().endsWith('.shp'))) {
-        const shp = names.find((n) => n.toLowerCase().endsWith('.shp'))!;
-        const stem = shp.slice(0, -4).toLowerCase();
-        const own = names.filter((n) => n.toLowerCase().startsWith(stem + '.'));
-        const others = names.filter((n) => n.toLowerCase().endsWith('.shp') && n !== shp);
-        const res = parseShapefile(Object.fromEntries(own.map((n) => [n, /\.(prj|cpg)$/i.test(n) ? strFromU8(files[n]) : files[n].slice().buffer])));
-        if (others.length) res.warnings.push(`The ZIP holds ${others.length + 1} shapefiles. Only ${shp} was read; import the others (${others.join(', ')}) separately.`);
-        return res;
+        // Several shapefiles in one ZIP (e.g. Conduit, Handhole, Vault): read them all, tagged with their layer name.
+        return parseShapefileSet(names.filter((n) => n.toLowerCase().endsWith('.shp')).map((shp) => {
+          const stem = shp.slice(0, -4).toLowerCase();
+          return { name: shp.split('/').pop()!.slice(0, -4), files: Object.fromEntries(names.filter((n) => n.toLowerCase().startsWith(stem + '.')).map((n) => [n, /\.(prj|cpg)$/i.test(n) ? strFromU8(files[n]) : files[n].slice().buffer])) };
+        }));
       }
       const inner = names.find((n) => /\.(geojson|json|kml|csv)$/i.test(n));
       if (inner) { const t = strFromU8(files[inner]); return /\.kml$/i.test(inner) ? parseKML(t) : /\.csv$/i.test(inner) ? parseCSV(t) : parseGeoJSON(t); }
       throw new ImportError('The ZIP file holds no shapefile, GeoJSON, KML or CSV.');
     }
+    case 'gpkg': throw new ImportError('GeoPackage (.gpkg) files cannot be read in the browser yet. Export the layers to Shapefile (zipped) or GeoJSON from QGIS or ArcGIS and import that.');
     case 'dxf': case 'dwg': throw new ImportError('CAD drawings (DXF/DWG) cannot be imported directly yet: their coordinates and layers need a georeference that the file does not carry. Export the layers to Shapefile or GeoJSON from your CAD or GIS software (with the coordinate system set) and import that.');
-    default: throw new ImportError(`".${ext(main)}" files are not supported. Use GeoJSON, KML/KMZ, CSV with coordinates, or a zipped Shapefile.`);
+    default: throw new ImportError(`".${ext(main)}" files are not supported. Use GeoJSON, KML/KMZ, GPX, CSV with coordinates, or a zipped Shapefile.`);
   }
+}
+
+/**
+ * Reads several shapefiles as one import. Each record gets a `source_layer` attribute (the shapefile's name) so
+ * the asset type can be assigned per shapefile. All must share one coordinate system.
+ */
+export function parseShapefileSet(sets: { name: string; files: Record<string, ArrayBuffer | string> }[]): ParseResult {
+  if (sets.length === 1) return parseShapefile(sets[0].files);
+  const parts = sets.map((x) => ({ name: x.name, res: parseShapefile(x.files) }));
+  const crs = [...new Set(parts.map((p) => p.res.crs ?? ''))];
+  if (crs.length > 1) throw new ImportError(`The shapefiles in this ZIP use different coordinate systems (${parts.map((p) => `${p.name}: ${p.res.crsLabel ?? 'not stated'}`).join('; ')}). Import them separately.`);
+  let index = 0;
+  const records = parts.flatMap((p) => p.res.records.map((r) => ({ ...r, index: ++index, props: { source_layer: p.name, ...r.props } })));
+  return { format: 'Shapefile', records, crs: parts[0].res.crs, crsLabel: parts[0].res.crsLabel, warnings: [`Read ${parts.length} shapefiles: ${parts.map((p) => `${p.name} (${p.res.records.length})`).join(', ')}. Set the asset type for each under "Asset types".`, ...parts.flatMap((p) => p.res.warnings.map((w) => `${p.name}: ${w}`))] };
+}
+
+// ---------------------------------------------------------------- GPX (handheld GPS)
+
+export function parseGPX(text: string): ParseResult {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new ImportError('The GPX file could not be read (invalid XML).');
+  const txt = (el: Element, tag: string) => el.getElementsByTagName(tag)[0]?.textContent?.trim() || undefined;
+  const pt = (el: Element): [number, number] => [Number(el.getAttribute('lon')), Number(el.getAttribute('lat'))];
+  const out: RawRecord[] = [];
+  const props = (el: Element, kind: string) => Object.fromEntries(Object.entries({ name: txt(el, 'name'), description: txt(el, 'desc'), type: txt(el, 'type'), time: txt(el, 'time'), gpx: kind }).filter(([, v]) => v)) as Record<string, string>;
+  for (const w of [...doc.getElementsByTagName('wpt')]) {
+    const ele = txt(w, 'ele');
+    out.push({ index: out.length + 1, props: { ...props(w, 'waypoint'), ...(ele ? { elevation_m: ele } : {}) }, geom: { kind: 'point', coords: [pt(w)] } });
+  }
+  for (const t of [...doc.getElementsByTagName('trk')]) {
+    const segs = [...t.getElementsByTagName('trkseg')];
+    segs.forEach((sg, k) => out.push({ index: out.length + 1, props: { ...props(t, 'track'), ...(segs.length > 1 ? { Part: `${k + 1} of ${segs.length}` } : {}) }, geom: { kind: 'line', coords: [...sg.getElementsByTagName('trkpt')].map(pt) } }));
+  }
+  for (const r of [...doc.getElementsByTagName('rte')]) out.push({ index: out.length + 1, props: props(r, 'route'), geom: { kind: 'line', coords: [...r.getElementsByTagName('rtept')].map(pt) } });
+  if (!out.length) throw new ImportError('The GPX file has no waypoints, tracks or routes.');
+  return { format: 'GPX', records: out, crs: 'EPSG:4326', crsLabel: 'WGS 84 (GPX standard)', warnings: [] };
 }

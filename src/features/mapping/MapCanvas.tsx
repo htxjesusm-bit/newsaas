@@ -20,6 +20,8 @@ export interface MapHandle {
   setView: (c: LatLng, zoom: number, bearing?: number, pitch?: number) => void;
   setPitch: (p: number) => void;
   resetNorth: () => void;
+  /** Visible area as [west, south, east, north], or null before the map loads. */
+  bounds: () => [number, number, number, number] | null;
 }
 
 export type ColorMode = 'layer' | 'status' | 'quality';
@@ -40,6 +42,8 @@ interface Props {
   picking: boolean;
   onPick: (p: Pick | undefined) => void;
   onMapClick: (p: LatLng) => void;
+  /** When set, draft vertices can be dragged (reshaping an existing record). */
+  onDraftMove?: (index: number, p: LatLng) => void;
   onContextMenu: (p: LatLng, screen: { x: number; y: number }) => void;
   onRotate?: (bearing: number, pitch: number) => void;
 }
@@ -143,6 +147,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     setView: (c, zoom, bearing = 0, pitch = 0) => map.current?.jumpTo({ center: lngLat(c), zoom, bearing, pitch }),
     setPitch: (p) => map.current?.easeTo({ pitch: p, duration: 500 }),
     resetNorth: () => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 }),
+    bounds: () => { const b = map.current?.getBounds(); return b ? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] : null; },
   }), []);
 
   // Create the map once.
@@ -186,7 +191,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'warn', type: 'symbol', source: 'warn', layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f6fd0', 'fill-opacity': 0.15 } });
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
-      m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
       setReady(true);
     });
 
@@ -201,9 +206,16 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (f && !busy) hover.setLngLat(e.lngLat).setHTML(String(f.properties.tip)).addTo(m); else hover.remove();
     });
     m.on('mouseout', () => { hover.remove(); setCursor(null); });
+    let dragging = -1;
+    let suppressClick = false;
     m.on('click', async (e: MapLayerMouseEvent) => {
       const p: LatLng = [e.lngLat.lat, e.lngLat.lng];
-      if (cb.current.draft || cb.current.picking) { cb.current.onMapClick(p); return; }
+      if (suppressClick) return;
+      if (cb.current.draft || cb.current.picking) {
+        // While reshaping, clicking a vertex only grabs it; it does not add a point.
+        if (cb.current.onDraftMove && m.queryRenderedFeatures(e.point, { layers: ['draft-pts'] }).length) return;
+        cb.current.onMapClick(p); return;
+      }
       const hits = m.queryRenderedFeatures(e.point, { layers: interactive });
       const cl = hits.find((h) => h.layer.id === 'clusters');
       if (cl) {
@@ -216,6 +228,21 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
       else { cb.current.onPick(undefined); cb.current.onMapClick(p); }
     });
+    // Vertex dragging for the draft (edit shape / move).
+    m.on('mousedown', 'draft-pts', (e) => {
+      if (!cb.current.onDraftMove) return;
+      e.preventDefault();
+      dragging = Number(e.features?.[0]?.properties?.i ?? -1);
+      m.getCanvas().style.cursor = 'grabbing';
+    });
+    m.on('touchstart', 'draft-pts', (e) => {
+      if (!cb.current.onDraftMove || e.points.length !== 1) return;
+      e.preventDefault();
+      dragging = Number(e.features?.[0]?.properties?.i ?? -1);
+    });
+    const moveV = (e: { lngLat: maplibregl.LngLat }) => { if (dragging >= 0) cb.current.onDraftMove?.(dragging, [e.lngLat.lat, e.lngLat.lng]); };
+    const endV = () => { if (dragging >= 0) { dragging = -1; m.getCanvas().style.cursor = ''; suppressClick = true; setTimeout(() => { suppressClick = false; }, 50); } };
+    m.on('mousemove', moveV); m.on('touchmove', moveV); m.on('mouseup', endV); m.on('touchend', endV);
     m.on('contextmenu', (e) => { e.preventDefault(); cb.current.onContextMenu([e.lngLat.lat, e.lngLat.lng], { x: e.point.x, y: e.point.y }); });
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
@@ -289,12 +316,12 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const d = props.draft;
     const fs: GeoJSON.Feature[] = [];
     if (d && d.points.length) {
-      d.points.forEach((p) => fs.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: lngLat(p) } }));
+      d.points.forEach((p, i) => fs.push({ type: 'Feature', properties: { i, edit: !!props.onDraftMove }, geometry: { type: 'Point', coordinates: lngLat(p) } }));
       if (d.closed && d.points.length >= 3) fs.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...d.points, d.points[0]].map(lngLat)] } });
       else if (d.points.length > 1) fs.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: d.points.map(lngLat) } });
     }
     (m.getSource('draft') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
-  }, [ready, props.draft]);
+  }, [ready, props.draft, !!props.onDraftMove]);
 
   return (
     <>

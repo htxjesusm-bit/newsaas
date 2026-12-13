@@ -5,10 +5,11 @@ import { buildProfile, depthAt } from './profile';
 import { crossings, stationOf } from './geo';
 import { geometryProblem } from './geo';
 import { EMPTY_FILTERS, matchFeature } from './filters';
-import { parseCSV, parseGeoJSON, parseShapefile, parseWKT } from './importers';
-import { converter, inspectCoordinates, planImport, toFeatures } from './importPlan';
+import { parseCSV, parseGeoJSON, parseShapefile, parseShapefileSet, parseWKT } from './importers';
+import { converter, guessTypeField, inspectCoordinates, planImport, suggestLayer, toFeatures } from './importPlan';
 import type { Evidence, GisFeature, LatLng } from './types';
 
+let lastShp: { shp: ArrayBuffer; dbf: ArrayBuffer } | undefined;
 // Test geometry only (unit-test fixtures, never shipped): a local grid in meters around a reference point.
 const O: LatLng = [29.76, -95.37];
 const at = (east: number, north: number): LatLng => [O[0] + north / 111_320, O[1] + east / (111_320 * Math.cos((O[0] * Math.PI) / 180))];
@@ -158,6 +159,7 @@ describe('imports', () => {
     d.setUint8(0, 3); d.setUint32(4, 1, true); d.setUint16(8, 65, true); d.setUint16(10, 11, true);
     new Uint8Array(dbf, 32, 4).set(enc.encode('NAME')); d.setUint8(32 + 11, 67); d.setUint8(32 + 16, 10); d.setUint8(64, 0x0d);
     d.setUint8(65, 0x20); new Uint8Array(dbf, 66, 10).set(enc.encode('FC-100    '));
+    lastShp = { shp, dbf };
     const r = parseShapefile({ 'a.shp': shp, 'a.dbf': dbf, 'a.prj': 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]]' });
     expect(r.records).toHaveLength(1);
     expect(r.records[0].geom!.kind).toBe('line');
@@ -182,7 +184,7 @@ describe('imports', () => {
     expect(inspectCoordinates(recs).projected).toBe(true);
     const rows = planImport(recs, { layer: 'handhole', nameField: 'name', crs: 'EPSG:4326', existing });
     expect(rows.map((r) => r.status)).toEqual(['ready', 'duplicate', 'duplicate', 'error', 'error']);
-    const made = toFeatures(rows, 'handhole', { importId: 'imp1', source: 'test file', confidence: 'recorded', documentedBy: 't', at: '2026-12-13', evidenceMethod: 'Imported file' }, new Set());
+    const made = toFeatures(rows, { importId: 'imp1', source: 'test file', confidence: 'recorded', documentedBy: 't', at: '2026-12-13', evidenceMethod: 'Imported file' }, new Set());
     expect(made).toHaveLength(1);
     expect(made[0].evidence![0].kind).toBe('documented');
     expect(made[0].quality).toBeUndefined();
@@ -245,9 +247,71 @@ describe('MultiLineString import', () => {
     const rows = planImport(parsed.records, { layer: 'fiber_route', nameField: 'name', crs: 'EPSG:4326', swapXY: false, existing: [] });
     expect(rows.map((r) => [r.name, r.status])).toEqual([['M1 (part 1 of 2)', 'warning'], ['M1 (part 2 of 2)', 'warning']]);
     const meta = { importId: 'i1', at: '2026-12-13T00:00:00Z', source: 'test', confidence: 'recorded' as const, documentedBy: 'Tester', evidenceMethod: 'test' };
-    const feats = toFeatures(rows, 'fiber_route', meta as never, new Set()).map((f, i) => ({ ...f, id: `f${i}`, companyId: 'c', history: [] })) as GisFeature[];
+    const feats = toFeatures(rows, meta as never, new Set()).map((f, i) => ({ ...f, id: `f${i}`, companyId: 'c', history: [] })) as GisFeature[];
     expect(feats).toHaveLength(2);
     const again = planImport(parsed.records, { layer: 'fiber_route', nameField: 'name', crs: 'EPSG:4326', swapXY: false, existing: feats });
     expect(again.every((r) => r.status === 'duplicate')).toBe(true);
+  });
+});
+
+describe('asset types, attributes and provenance on import', () => {
+  const META = { importId: 'imp9', source: 'Owner records 2026-11', confidence: 'recorded' as const, documentedBy: 'Tester', at: '2026-12-13T00:00:00Z', evidenceMethod: 'Owner record' };
+  const mixed = parseGeoJSON(JSON.stringify({ type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { ID: 'HH-1', TYPE: 'HH', DEPTH_FT: '3.5', OWNER: 'Acme Fiber' }, geometry: { type: 'Point', coordinates: [-95.37, 29.76] } },
+    { type: 'Feature', properties: { ID: 'VLT-1', TYPE: 'Vault', OWNER: 'Acme Fiber' }, geometry: { type: 'Point', coordinates: [-95.371, 29.761] } },
+    { type: 'Feature', properties: { ID: 'C-1', TYPE: '2in Conduit', DEPTH_FT: 'about 4' }, geometry: { type: 'LineString', coordinates: [[-95.37, 29.76], [-95.371, 29.761]] } },
+    { type: 'Feature', properties: { ID: 'B-1', TYPE: 'HDD Bore' }, geometry: { type: 'LineString', coordinates: [[-95.372, 29.76], [-95.373, 29.761]] } },
+    { type: 'Feature', properties: { ID: 'X-1', TYPE: 'Note' }, geometry: { type: 'Point', coordinates: [-95.374, 29.76] } },
+  ] }));
+
+  it('suggests asset types from attribute values and geometry', () => {
+    expect(suggestLayer('HH', 'point')).toBe('handhole');
+    expect(suggestLayer('Hand Hole', 'point')).toBe('handhole');
+    expect(suggestLayer('MH', 'point')).toBe('vault');
+    expect(suggestLayer('2in Conduit', 'line')).toBe('conduit');
+    expect(suggestLayer('HDD Bore', 'line')).toBe('bore_path');
+    expect(suggestLayer('Splice Case', 'point')).toBe('splice_closure');
+    expect(suggestLayer('Gas Main', 'line')).toBe('gas');
+    expect(suggestLayer('Storm sewer', 'line')).toBe('sewer');
+    expect(suggestLayer('Fiber cable 144ct', 'line')).toBe('fiber_route');
+    expect(suggestLayer('Utility pole', 'point')).toBe('pole');
+    expect(suggestLayer('Conduit', 'point')).toBeUndefined(); // a point cannot be a conduit
+    expect(suggestLayer('Note', 'point')).toBeUndefined();
+    expect(guessTypeField(['ID', 'TYPE', 'OWNER'])).toBe('TYPE');
+  });
+
+  it('assigns each row its own type, skips unmapped values visibly, and reads depth and owner', () => {
+    const rows = planImport(mixed.records, { layer: 'fiber_route', typeField: 'TYPE', typeMap: { HH: 'handhole', Vault: 'vault', '2in Conduit': 'conduit', 'HDD Bore': 'bore_path', Note: 'skip' },
+      nameField: 'ID', depthField: 'DEPTH_FT', depthUnit: 'ft', ownerField: 'OWNER', crs: 'EPSG:4326', existing: [] });
+    expect(rows.map((r) => [r.layer, r.status])).toEqual([['handhole', 'ready'], ['vault', 'ready'], ['conduit', 'warning'], ['bore_path', 'ready'], ['fiber_route', 'skipped']]);
+    expect(rows[0].depthM).toBeCloseTo(1.0668, 3);
+    expect(rows[2].issues.join()).toMatch(/Depth "about 4"/);
+    expect(rows[4].issues[0]).toMatch(/Type "Note" is set to not import/);
+    const made = toFeatures(rows, { ...META, collectionMethod: 'owner_record', dataDate: '2026-11-30', attribution: 'Acme Fiber' }, new Set());
+    expect(made.map((f) => f.layer)).toEqual(['handhole', 'vault', 'conduit', 'bore_path']);
+    expect(made[0]).toMatchObject({ depthM: 1.067, depthSource: 'record', collectionMethod: 'owner_record', dataDate: '2026-11-30', attribution: 'Acme Fiber', importId: 'imp9', confidence: 'recorded' });
+    expect(made[0].details.Owner).toBe('Acme Fiber');
+    expect(made.every((f) => f.confidence !== 'field_verified' && !f.quality)).toBe(true);
+    expect(made[0].evidence![0].kind).toBe('documented');
+    // Design files and digitized traces are evidence of intent, not of where something was built.
+    expect(toFeatures(rows, { ...META, collectionMethod: 'design' }, new Set())[0].evidence![0].kind).toBe('inferred');
+  });
+
+  it('checks duplicates per asset type (same ID can exist as a handhole and a conduit)', () => {
+    const rows = planImport(mixed.records, { layer: 'fiber_route', typeField: 'TYPE', typeMap: { HH: 'handhole', Vault: 'vault', '2in Conduit': 'conduit', 'HDD Bore': 'bore_path', Note: 'skip' }, nameField: 'ID', crs: 'EPSG:4326', existing: [] });
+    const existing = toFeatures(rows, META, new Set()).map((f, i) => ({ ...f, id: `e${i}`, companyId: 'c', history: [] })) as GisFeature[];
+    const again = planImport(mixed.records, { layer: 'fiber_route', typeField: 'TYPE', typeMap: { HH: 'handhole', Vault: 'vault', '2in Conduit': 'conduit', 'HDD Bore': 'bore_path', Note: 'skip' }, nameField: 'ID', crs: 'EPSG:4326', existing });
+    expect(again.filter((r) => r.status === 'duplicate')).toHaveLength(4);
+    const otherType = planImport([{ index: 1, props: { ID: 'HH-1' }, geom: { kind: 'line', coords: [[-95.38, 29.77], [-95.381, 29.771]] } }], { layer: 'conduit', nameField: 'ID', crs: 'EPSG:4326', existing });
+    expect(otherType[0].status).toBe('ready');
+  });
+
+  it('reads several shapefiles from one ZIP, tagged with their layer name', () => {
+    expect(lastShp).toBeDefined();
+    const prj = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]]';
+    const r = parseShapefileSet([{ name: 'Conduit', files: { 'Conduit.shp': lastShp!.shp, 'Conduit.dbf': lastShp!.dbf, 'Conduit.prj': prj } }, { name: 'Fiber', files: { 'Fiber.shp': lastShp!.shp, 'Fiber.dbf': lastShp!.dbf, 'Fiber.prj': prj } }]);
+    expect(r.records.map((x) => [x.index, x.props.source_layer])).toEqual([[1, 'Conduit'], [2, 'Fiber']]);
+    expect(guessTypeField(Object.keys(r.records[0].props))).toBe('source_layer');
+    expect(() => parseShapefileSet([{ name: 'A', files: { 'A.shp': lastShp!.shp, 'A.dbf': lastShp!.dbf, 'A.prj': prj } }, { name: 'B', files: { 'B.shp': lastShp!.shp, 'B.dbf': lastShp!.dbf } }])).toThrow(/different coordinate systems/);
   });
 });
