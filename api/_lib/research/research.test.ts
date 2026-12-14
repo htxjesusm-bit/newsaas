@@ -256,6 +256,7 @@ describe('actions, focus modes and the new tools', () => {
   it('explains OpenAI failures without the key', async () => {
     const { default: OpenAI } = await import('openai');
     expect(openaiProblem(new OpenAI.RateLimitError(429, { code: 'insufficient_quota', message: 'quota' }, 'quota', new Headers()))).toMatch(/no remaining credit/);
+    expect(openaiProblem(new OpenAI.RateLimitError(429, { code: 'credit_balance_exhausted', type: 'insufficient_quota', message: 'x' }, 'x', new Headers()))).toMatch(/no remaining credit/);
     expect(openaiProblem(new OpenAI.AuthenticationError(401, { message: 'bad' }, 'bad', new Headers()))).toMatch(/refused/);
     expect(openaiProblem(new OpenAI.NotFoundError(404, { code: 'model_not_found', message: 'x' }, 'x', new Headers()))).toMatch(/cannot use the model/);
   });

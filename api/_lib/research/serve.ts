@@ -24,9 +24,10 @@ const openai = () => new OpenAI({ timeout: 90_000, maxRetries: 2 });
 /** A plain explanation of an OpenAI failure (the key is never included). */
 export function openaiProblem(e: unknown): string {
   if (!(e instanceof OpenAI.APIError)) return e instanceof Error && /timed? ?out|abort/i.test(e.message) ? 'The AI service did not answer in time. Try again.' : 'The AI service could not be reached. Try again.';
-  const code = (e as { code?: string }).code;
+  const x = e as { code?: string; type?: string; error?: { code?: string; type?: string } };
+  const code = x.code ?? x.error?.code, type = x.type ?? x.error?.type;
   if (e.status === 401) return 'The OpenAI API key on the server was refused (wrong or revoked key).';
-  if (code === 'insufficient_quota') return 'The OpenAI account has no remaining credit or billing is not set up (platform.openai.com → Billing).';
+  if (code === 'insufficient_quota' || code === 'credit_balance_exhausted' || type === 'insufficient_quota') return 'The OpenAI account has no remaining credit or billing is not set up (platform.openai.com → Billing).';
   if (e.status === 404 || code === 'model_not_found') return `The OpenAI account cannot use the model "${researchModel()}". Set OPENAI_RESEARCH_MODEL to a model the account has.`;
   if (e.status === 403) return 'The OpenAI account or project does not allow this request (check the project\'s model and region permissions).';
   if (e.status === 429) return 'The AI service is busy or over its usage limit. Try again in a minute.';
