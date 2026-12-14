@@ -38,7 +38,7 @@ export async function requireMember(req: VercelRequest, companyId: unknown, role
 
 export const BILLING_ROLES = ['owner', 'admin'];
 
-export type AccessReason = 'subscription' | 'exempt' | 'developer';
+export type AccessReason = 'subscription' | 'exempt' | 'trial' | 'developer';
 
 /**
  * Development-only bypass (migration 0003): true when app_config.developer_access_enabled is on and the user is in
@@ -62,22 +62,45 @@ export async function isDeveloper(userId: string | undefined): Promise<boolean> 
   return cfg.data?.developer_access_enabled === true && Boolean(dev.data);
 }
 
+/** The free trial as stored for a company (migration 20261214000005), judged against the server clock. */
+export interface TrialState { startedAt: string; endsAt: string; status: 'active' | 'expired'; daysLeft: number }
+export const DAY_MS = 86_400_000;
+export function trialState(startedAt: string | null | undefined, endsAt: string | null | undefined, now = Date.now()): TrialState | null {
+  if (!startedAt || !endsAt) return null;
+  const end = Date.parse(endsAt);
+  if (!Number.isFinite(end)) return null;
+  const left = end - now;
+  return { startedAt: new Date(startedAt).toISOString(), endsAt: new Date(end).toISOString(), status: left > 0 ? 'active' : 'expired', daysLeft: left > 0 ? Math.ceil(left / DAY_MS) : 0 };
+}
+
+/** The company's exemption and trial dates. Before the trial migration is applied the trial columns are missing:
+ * then no trial is reported and access works exactly as before. */
+async function companyBilling(companyId: string): Promise<{ exempt: boolean; trialStart: string | null; trialEnd: string | null }> {
+  const full = await db().from('companies').select('billing_exempt, trial_started_at, trial_ends_at').eq('id', companyId).maybeSingle();
+  if (!full.error) return { exempt: Boolean(full.data?.billing_exempt), trialStart: full.data?.trial_started_at ?? null, trialEnd: full.data?.trial_ends_at ?? null };
+  const basic = await db().from('companies').select('billing_exempt').eq('id', companyId).maybeSingle();
+  return { exempt: Boolean(basic.data?.billing_exempt), trialStart: null, trialEnd: null };
+}
+
 /**
  * Who may use the paid application, mirroring the database's company_has_access(): an active, trialing or
- * grace-period subscription, a billing-exempt company, or (development only) a listed developer.
+ * grace-period subscription, a billing-exempt company, a free trial that has not ended, or (development only) a
+ * listed developer.
  */
-export async function companyAccess(companyId: string, userId?: string) {
-  const { data: sub, error } = await db().from('subscriptions').select('status, plan, current_period_end').eq('company_id', companyId).maybeSingle();
+export async function companyAccess(companyId: string, userId?: string, now = Date.now()) {
+  const [{ data: sub, error }, co] = await Promise.all([
+    db().from('subscriptions').select('status, plan, current_period_end').eq('company_id', companyId).maybeSingle(),
+    companyBilling(companyId),
+  ]);
   if (error) throw new HttpError(500, 'Could not read subscription.');
+  const trial = trialState(co.trialStart, co.trialEnd, now);
   let reason: AccessReason | null = null;
   if (sub && (ACTIVE_STATUSES as readonly string[]).includes(sub.status)) reason = 'subscription';
-  else {
-    const { data: co } = await db().from('companies').select('billing_exempt').eq('id', companyId).maybeSingle();
-    if (co?.billing_exempt) reason = 'exempt';
-    else if (await isDeveloper(userId)) reason = 'developer';
-  }
+  else if (co.exempt) reason = 'exempt';
+  else if (trial?.status === 'active') reason = 'trial';
+  else if (await isDeveloper(userId)) reason = 'developer';
   console.info('access', JSON.stringify({ company: companyId.slice(0, 8), user: userId?.slice(0, 8), reason }));
-  return { hasAccess: reason !== null, reason, subscription: sub as null | { status: string; plan: string | null; current_period_end: string | null } };
+  return { hasAccess: reason !== null, reason, trial, subscription: sub as null | { status: string; plan: string | null; current_period_end: string | null } };
 }
 
 /**
@@ -112,7 +135,7 @@ export async function requireViewer(req: VercelRequest, companyId: unknown): Pro
 /** Server-side subscription gate: throws 402 unless companyAccess() allows the caller. */
 export async function requireActiveSubscription(companyId: string, userId?: string) {
   const a = await companyAccess(companyId, userId);
-  if (!a.hasAccess) throw new HttpError(402, 'An active subscription is required.');
+  if (!a.hasAccess) throw new HttpError(402, a.trial?.status === 'expired' ? 'Your free trial has ended. Choose a plan to continue.' : 'An active subscription is required.');
   return { status: a.subscription?.status ?? a.reason, plan: a.subscription?.plan ?? null, current_period_end: a.subscription?.current_period_end ?? null, access: a.reason };
 }
 

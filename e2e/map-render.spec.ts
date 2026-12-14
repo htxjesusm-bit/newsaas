@@ -48,6 +48,8 @@ function watchTiles(page: Page) {
 
 test('the map opens on satellite imagery with labels, without an empty-company popup', async ({ page }) => {
   const bad = watchTiles(page);
+  const imagery: string[] = [];
+  page.on('requestfinished', (r) => { if (/World_Imagery/.test(r.url())) imagery.push(r.url()); });
   await page.goto('/mapping');
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/No infrastructure records/)).toHaveCount(0);
@@ -57,7 +59,7 @@ test('the map opens on satellite imagery with labels, without an empty-company p
   expect(style).toContain('base');
   await view(page, 29.7604, -95.3698, 15);
   // Tiles came back as images from the imagery service.
-  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /World_Imagery/.test(e.name)).length), { timeout: 15_000 }).toBeGreaterThan(3);
+  await expect.poll(() => imagery.length, { timeout: 15_000 }).toBeGreaterThan(3);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-empty-street-z15.png` });
   expect(bad).toEqual([]);
 });

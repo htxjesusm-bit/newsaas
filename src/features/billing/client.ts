@@ -8,10 +8,15 @@ export type Interval = 'month' | 'year';
 
 export interface PlansResponse { prices: Record<string, { amount: number; currency: string }>; missing: string[]; stripeConfigured: boolean }
 export interface Payment { id: string; status: string; amount_cents: number; currency: string; description: string | null; hosted_invoice_url: string | null; invoice_pdf: string | null; occurred_at: string }
+export interface TrialInfo { startedAt: string; endsAt: string; status: 'active' | 'expired'; daysLeft: number }
 export interface StatusResponse {
   role: string; canManage: boolean; hasAccess: boolean; payments: Payment[];
   /** Why access is granted: a paid subscription, a comped company, or the development-only developer bypass. */
-  access?: 'subscription' | 'exempt' | 'developer' | null;
+  access?: 'subscription' | 'exempt' | 'trial' | 'developer' | null;
+  /** The 7-day free trial (dates set by the database at workspace creation), judged on the server clock. */
+  trial?: TrialInfo | null;
+  /** Server time when this answer was made, so countdowns do not depend on the browser's clock. */
+  serverNow?: string;
   /** Diagnostics: server build and any access-check failure. */
   server?: string; accessCheckError?: string | null;
   subscription: null | { status: string; plan: string | null; interval: string | null; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null };

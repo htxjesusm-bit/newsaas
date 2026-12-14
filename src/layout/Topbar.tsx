@@ -1,3 +1,4 @@
+import { TrialBadge } from '@/features/billing/TrialContext';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -35,6 +36,8 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
       </button>
 
       <div className="topbar__spacer" />
+
+      <TrialBadge />
 
       {isLocal
         ? <span className="demo-pill" title="Automated-test workspace: nothing is saved">Test workspace · not saved</span>

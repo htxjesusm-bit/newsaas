@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { useSession } from '@/core/company/SessionProvider';
 import { api, authConfigured, isPaid, money, PLAN_COPY, type Interval, type PlanKey, type PlansResponse, type StatusResponse } from './client';
+import { daysText, formatTrialEnd, trialView } from './trial';
 
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { active: 'success', trialing: 'success', past_due: 'warning', unpaid: 'danger', canceled: 'neutral', incomplete: 'warning', incomplete_expired: 'neutral', paused: 'neutral' };
 const date = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—');
@@ -89,6 +90,13 @@ export function Billing() {
         <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account while Ractify is in development. Billing below still works for testing. Turn it off before launch: <code>update app_config set developer_access_enabled = false;</code></p>
       )}
       {status?.access === 'exempt' && <p className="notice" role="status">This company is billing-exempt, so no subscription is needed.</p>}
+      {status?.trial && !isPaid(status) && status.access !== 'exempt' && (() => {
+        const v = trialView(status, Date.now(), status.serverNow ? Date.parse(status.serverNow) - Date.now() : 0);
+        if (!v) return null;
+        return v.phase === 'trial'
+          ? <p className="notice" role="status"><b>Free trial · {daysText(v.daysLeft)}.</b> Your trial ends {formatTrialEnd(v.endsAt)}. Subscribe now and billing starts when the trial ends{Date.parse(status.trial.endsAt) - Date.now() <= 48 * 3600_000 ? ' (within the last 48 hours of a trial, billing starts right away)' : ''}; nothing changes in your workspace.</p>
+          : <p className="notice notice--warn" role="status"><b>Your free trial has ended</b> ({formatTrialEnd(v.endsAt)}). Your data is kept. Choose a plan below to continue.</p>;
+      })()}
       {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error}</p>}
       {sub && (sub.status === 'past_due' || sub.status === 'unpaid') && (
         <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> Your latest payment failed. Update your payment method in the billing portal to avoid losing access.</p>

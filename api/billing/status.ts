@@ -11,8 +11,13 @@ export default handler(['GET'], async (req) => {
     role: m.role,
     canManage: m.role === 'owner' || m.role === 'admin',
     hasAccess: access.hasAccess,
-    // 'subscription', 'exempt' (comped company) or 'developer' (development-only bypass, see migration 0003).
+    // 'subscription', 'exempt' (comped company), 'trial' (free trial, migration 20261214000005) or 'developer'
+    // (development-only bypass, see migration 0003).
     access: access.reason,
+    // The free trial with days left counted on the server clock; serverNow lets the browser count down without
+    // trusting its own clock.
+    trial: access.trial,
+    serverNow: new Date().toISOString(),
     subscription: sub && {
       status: sub.status, plan: sub.plan, interval: sub.billing_interval,
       cancelAtPeriodEnd: sub.cancel_at_period_end, currentPeriodEnd: sub.current_period_end,
