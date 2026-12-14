@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
 import { fiberFacts, type FiberFacts } from './fiber.js';
+import { inBackground } from './background.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
@@ -29,7 +30,11 @@ export interface RefRecord {
   /** Fiber and telecom records: placement, tier, status, owner and fiber count, only as the record states them. */
   x?: FiberFacts;
 }
-export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
+export interface TileResult {
+  records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string;
+  /** Where this answer came from: server memory, the database tile cache, or the publisher (timing logs only). */
+  via?: 'mem' | 'db' | 'src';
+}
 /** A layer found by discovery (not in the registry). */
 export interface DiscoveredLayer {
   id: string; url: string; title: string; service: string; owner: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
@@ -201,26 +206,35 @@ const MAX_MEMORY = 1500;
 const ttlFor = (cls: RefSource['class']) => (cls === 'official_record' || cls === 'discovered' ? 24 : 24 * 7) * 3600_000;
 
 type Db = StoreDb;
-let dbCacheOk = true; // turned off after the first error (table not created yet)
+// After an error (table not created yet, a network fault) the database tile cache is skipped for a minute, then tried
+// again: one passing fault must not send every later tile of this server instance to the publishers.
+let dbCacheOffUntil = 0;
+const dbCacheOk = () => Date.now() >= dbCacheOffUntil;
+const dbCacheFault = () => { dbCacheOffUntil = Date.now() + 60_000; };
+/** A database read slower than this is given up; the tile is then fetched from the publisher. */
+const DB_READ_LIMIT = 2500;
 
 async function dbGet(db: Db | null, key: string, z: number, x: number, y: number, maxAge: number): Promise<CacheRow | null> {
-  if (!db || !dbCacheOk) return null;
+  if (!db || !dbCacheOk()) return null;
   try {
-    const { data, error } = await db.from('public_gis_tiles').select('records, truncated, fetched_at').eq('layer_id', key).eq('z', z).eq('x', x).eq('y', y).maybeSingle();
-    if (error) { dbCacheOk = false; return null; }
+    const read = db.from('public_gis_tiles').select('records, truncated, fetched_at').eq('layer_id', key).eq('z', z).eq('x', x).eq('y', y).maybeSingle();
+    const r = await Promise.race([read, new Promise<'slow'>((res) => setTimeout(() => res('slow'), DB_READ_LIMIT))]);
+    if (r === 'slow') return null;
+    const { data, error } = r;
+    if (error) { dbCacheFault(); return null; }
     if (!data || !Array.isArray(data.records)) return null;
     const at = Date.parse(data.fetched_at);
     if (!Number.isFinite(at) || Date.now() - at > maxAge) return null;
     return { records: data.records, truncated: data.truncated, fetchedAt: data.fetched_at, at };
-  } catch { dbCacheOk = false; return null; }
+  } catch { dbCacheFault(); return null; }
 }
 async function dbPut(db: Db | null, key: string, z: number, x: number, y: number, r: TileResult) {
-  if (!db || !dbCacheOk) return;
+  if (!db || !dbCacheOk()) return;
   const [w, s, e, n] = tileBBox(z, x, y);
   try {
     const { error } = await db.from('public_gis_tiles').upsert({ layer_id: key, z, x, y, records: r.records, truncated: r.truncated, record_count: r.records.length, fetched_at: r.fetchedAt, west: w, south: s, east: e, north: n });
-    if (error) dbCacheOk = false;
-  } catch { dbCacheOk = false; }
+    if (error) dbCacheFault();
+  } catch { dbCacheFault(); }
 }
 
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
@@ -236,11 +250,11 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   const edited = lastEditOf(layer.id);
   const maxAge = Math.min(ttlFor(cls), edited ? Math.max(0, Date.now() - edited) : Infinity);
   const m = memory.get(key);
-  if (m && Date.now() - m.at < maxAge) return m;
+  if (m && Date.now() - m.at < maxAge) return { ...m, via: 'mem' };
   if (inflight.has(key)) return inflight.get(key)!;
   const p = (async (): Promise<TileResult> => {
     const cached = await dbGet(db, cacheId, z, x, y, maxAge);
-    if (cached) { remember(key, cached); return cached; }
+    if (cached) { remember(key, cached); return { ...cached, via: 'db' }; }
     try {
       let records: RefRecord[]; let truncated = false;
       if (layer.adapter === 'osm') records = normalizeOsm(await queryOverpass(bbox));
@@ -252,10 +266,12 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
       remember(key, { ...res, at: Date.now() });
-      // Durable copies: the tile (fast re-serving) and, for detail tiles, the normalized records in PostGIS. Bounded wait.
+      // Durable copies: the tile (fast re-serving) and, for detail tiles, the normalized records in PostGIS. Written
+      // after the answer is sent where the platform allows it; otherwise waited for, bounded.
       const meta = ov ? undefined : store ?? metaFor(layer.id);
-      await Promise.race([Promise.all([dbPut(db, cacheId, z, x, y, res), meta ? storeRecords(db, meta, records) : null]), new Promise((r) => setTimeout(r, 4000))]);
-      return res;
+      const writes = Promise.all([dbPut(db, cacheId, z, x, y, res), meta ? storeRecords(db, meta, records) : null]);
+      if (!inBackground(writes)) await Promise.race([writes, new Promise((r) => setTimeout(r, 4000))]);
+      return { ...res, via: 'src' };
     } catch (e) {
       const stale = m ?? null;
       const msg = e instanceof HttpError ? e.message : 'The service did not answer.';
@@ -430,4 +446,11 @@ export async function checkDiscovered(d: unknown): Promise<DiscoveredLayer> {
   if (!okLayer || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');
   const id = `d-${createHash('sha1').update(u.toString().toLowerCase()).digest('hex').slice(0, 12)}`;
   return { id, url: u.toString(), title: String(x.title ?? '').slice(0, 120), service: String(x.service ?? '').slice(0, 120), owner: String(x.owner ?? '').slice(0, 80), layer: x.layer, noun: String(x.noun ?? 'Utility').slice(0, 60), geometry: x.geometry, countInCell: 0 };
+}
+
+/** Counts of where a tile's layer answers came from, e.g. { mem: 3, src: 1 } (timing logs). */
+export function tileSources(results: Record<string, TileResult>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of Object.values(results)) { const k = r.via ?? 'store'; out[k] = (out[k] ?? 0) + 1; }
+  return out;
 }

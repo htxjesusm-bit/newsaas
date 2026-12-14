@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "regions": ["pdx1"],
   "rewrites": [
     {
       "source": "/((?!api/).*)",

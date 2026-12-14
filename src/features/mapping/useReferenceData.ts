@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '@/features/billing/client';
+import { api, apiLines } from '@/features/billing/client';
+import { freshFor, getTiles, putTile } from './tileStore';
 import type { GisFeature } from '@/core/gis/types';
 import {
   DISCOVERED_MIN_ZOOM, DISCOVERED_OVERVIEW_ZOOM, DISCOVERED_TILE_ZOOM, DISCOVERY_MIN_ZOOM, cellKey, foldDuplicates, intersects, originOf, originOfDiscovered, tileBBox, tilesFor, toFeature,
@@ -37,7 +38,10 @@ export function originOfCloud(l: CloudLayerInfo): RefOrigin {
 type Tile = { bbox: BBox; r: TileResult; ov: boolean; n: number };
 /** Records kept in memory across all layers (oldest tiles out of view are dropped first). */
 const MAX_RECORDS = 160_000;
-const PARALLEL = 6;
+/** Requests in flight at once (HTTP/2 to the API, so not limited to 6 per host). */
+const PARALLEL = 10;
+/** A tile request still open after this long is given up (its layers are retried on the next view change). */
+const REQUEST_TIMEOUT = 45_000;
 /** Requests cover the view plus this share of its size on each side, so short pans show lines at once. */
 const PAD = 0.2;
 /** Lines already loaded stay on screen this many zoom levels below the zoom they load at. */
@@ -81,15 +85,15 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debounced, setDebounced] = useState<MapView | null>(null);
 
-  // Batched redraw: at most every 150 ms however many tiles arrive.
+  // Batched redraw: at most every 150 ms however many tiles (or streamed layers) arrive.
   const bump = () => { if (!flushTimer.current) flushTimer.current = setTimeout(() => { flushTimer.current = null; setVersion((v) => v + 1); }, 150); };
   useEffect(() => () => { if (flushTimer.current) clearTimeout(flushTimer.current); }, []);
 
-  // The first view is used at once; later moves wait until the map has been still for 250 ms.
+  // The first view is used at once; later moves wait until the map has been still for 150 ms.
   useEffect(() => {
     if (!view) return;
     if (!latest.current) { latest.current = view; setDebounced(view); return; }
-    const t = setTimeout(() => { latest.current = view; setDebounced(view); }, 250);
+    const t = setTimeout(() => { latest.current = view; setDebounced(view); }, 150);
     return () => clearTimeout(t);
   }, [view]);
 
@@ -193,9 +197,10 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
     for (const j of jobs) for (const l of j.layers) pending.current.add(`${l.id}|${j.z}/${j.x}/${j.y}`);
     bump();
     let i = 0;
+    let net = jobs;
     const run = async () => {
-      while (i < jobs.length) {
-        const j = jobs[i++];
+      while (i < net.length) {
+        const j = net[i++];
         const keys = j.layers.map((l) => `${l.id}|${j.z}/${j.x}/${j.y}`);
         // The user has moved on: drop requests for tiles no longer near the view or no longer at this zoom's tier.
         const now = latest.current;
@@ -204,27 +209,66 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
         const reg = j.layers.filter((l) => !l.discovered && !l.cloud).map((l) => l.id);
         const disc = j.layers.flatMap((l) => (l.discovered ? [l.discovered] : []));
         const isCloud = j.layers.every((l) => l.cloud);
+        const bbox = tileBBox(j.z, j.x, j.y);
+        const answered = new Set<string>();
+        let streamError = '';
+        // Each layer is drawn the moment its answer arrives (streamed), not when the slowest layer of the tile is done.
+        const take = (id: string, t: TileResult | undefined) => {
+          const n = j.layers.findIndex((l) => l.id === id);
+          if (n < 0 || !t || !Array.isArray(t.records)) return;
+          tiles.current.set(keys[n], { bbox, r: t, ov: j.ov, n: t.records.length });
+          failed.current.delete(keys[n]); pending.current.delete(keys[n]); answered.add(keys[n]);
+          if (!j.layers[n].cloud) putTile(keys[n], t, j.ov);
+          bump();
+        };
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT);
         try {
-          const r = await api<{ results: Record<string, TileResult> }>('/api/gis/public', { method: 'POST', body: isCloud
+          await apiLines('/api/gis/public', isCloud
             ? { companyId, action: 'cloud_tile', z: j.z, x: j.x, y: j.y, layers: j.layers.map((l) => l.id) }
-            : { companyId, action: 'tile', z: j.z, x: j.x, y: j.y, layers: reg, discovered: disc, ...(j.ov ? { overview: true } : {}) } });
-          const bbox = tileBBox(j.z, j.x, j.y);
-          j.layers.forEach((l, n) => {
-            const t = r?.results?.[l.id];
-            const res = t && Array.isArray(t.records) ? t : { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: 'No answer for this layer.' };
-            tiles.current.set(keys[n], { bbox, r: res, ov: j.ov, n: res.records.length });
+            : { companyId, action: 'tile', z: j.z, x: j.x, y: j.y, layers: reg, discovered: disc, stream: true, ...(j.ov ? { overview: true } : {}) },
+          (line) => {
+            const o = line as { id?: string; r?: TileResult; results?: Record<string, TileResult>; error?: string };
+            if (o.results) for (const [id, t] of Object.entries(o.results)) take(id, t);
+            else if (typeof o.id === 'string') take(o.id, o.r);
+            else if (typeof o.error === 'string') streamError = o.error;
+          }, ctl.signal);
+          if (streamError) throw new Error(streamError); // the server failed part-way: what was not sent is retried
+          j.layers.forEach((_l, n) => {
+            if (answered.has(keys[n])) return;
+            tiles.current.set(keys[n], { bbox, r: { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: 'No answer for this layer.' }, ov: j.ov, n: 0 });
             failed.current.delete(keys[n]);
           });
         } catch (e) {
-          // Not kept, so the next view change retries.
-          for (const k of keys) failed.current.set(k, (e as Error).message);
-        }
+          // Not kept, so the next view change retries. Layers already answered stay.
+          for (const k of keys) if (!answered.has(k)) failed.current.set(k, (e as Error).message);
+        } finally { clearTimeout(timer); }
         for (const k of keys) pending.current.delete(k);
         trim(padded(latest.current?.bounds ?? bounds, PAD));
         bump();
       }
     };
-    for (let k = 0; k < Math.min(PARALLEL, jobs.length); k++) void run();
+    // Tiles kept in this browser are drawn at once. Fresh ones need no request; older ones are drawn and refreshed.
+    void (async () => {
+      const stored = await getTiles(jobs.flatMap((j) => j.layers.filter((l) => !l.cloud).map((l) => `${l.id}|${j.z}/${j.x}/${j.y}`)));
+      if (stored.size) {
+        const now = Date.now();
+        for (const j of jobs) {
+          const bbox = tileBBox(j.z, j.x, j.y);
+          j.layers = j.layers.filter((l) => {
+            const k = `${l.id}|${j.z}/${j.x}/${j.y}`;
+            const st = stored.get(k);
+            if (!st) return true;
+            if (!tiles.current.has(k)) tiles.current.set(k, { bbox, r: st.r, ov: st.ov, n: st.r.records.length });
+            if (now - Date.parse(st.r.fetchedAt) < freshFor(l.origin.class)) { pending.current.delete(k); return false; }
+            return true;
+          });
+        }
+        net = jobs.filter((j) => j.layers.length);
+        bump();
+      }
+      for (let k = 0; k < Math.min(PARALLEL, net.length); k++) void run();
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, debounced, layers, hidden, companyId]);
 

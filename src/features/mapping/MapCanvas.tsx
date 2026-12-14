@@ -54,6 +54,9 @@ interface Props {
   onRotate?: (bearing: number, pitch: number) => void;
   /** Visible area and zoom, after every move (used to load public records for the area). */
   onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
+  /** Where the map first opens (read once). Opening there directly, rather than jumping after load, lets map data
+   *  start loading while the base map is still loading. */
+  initialView?: { c: LatLng; z: number };
   /** Map service layers (WMS, WMTS/XYZ, ArcGIS MapServer), bottom first, drawn over the basemap and under the records. */
   overlays?: MapOverlay[];
   /** Georeferenced drawings (company files), placed by their control-point fit; drawn under the records. */
@@ -207,7 +210,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   // Create the map once.
   useEffect(() => {
     const m = new maplibregl.Map({
-      container: el.current!, style: baseStyle(cb.current.base), center: [-95.6, 30.0], zoom: 9, maxPitch: 70,
+      container: el.current!, style: baseStyle(cb.current.base), center: cb.current.initialView ? lngLat(cb.current.initialView.c) : [-95.6, 30.0], zoom: cb.current.initialView?.z ?? 9, maxPitch: 70,
       attributionControl: { compact: true }, doubleClickZoom: false, dragRotate: true, touchPitch: true,
     });
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-right');
@@ -313,6 +316,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const report = () => { const b = m.getBounds(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom()); };
     // Reported on every move (the page's first jump to the saved or default view included) and once the map has loaded.
     m.on('moveend', report); m.on('load', report);
+    if (cb.current.initialView) setTimeout(report, 0); // the opening view is known now: no need to wait for the base map
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
     const ro = new ResizeObserver(() => m.resize());

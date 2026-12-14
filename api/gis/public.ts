@@ -1,16 +1,15 @@
-import { handler, rateLimit, requireActiveSubscription, requireMember, db } from '../_lib/db.js';
+import { handler, rateLimit, requireActiveSubscription, requireMember, requireViewer, db } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
 import { cloudAction } from '../_lib/giscloudRoutes.js';
 import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeoJSON, parseBBox, parseSourceUrl, queryArcGIS, queryWFS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
-import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { cellOf, discoverCell, tileSources, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { tileAction } from '../_lib/tileAction.js';
 import { detectInBox, imageryStatus } from '../_lib/imagery.js';
 import { opsAction } from '../_lib/engine/ops.js';
 import { documentAction } from '../_lib/engine/documents.js';
-import { catalogStates, storeTile } from '../_lib/engine/serve.js';
 import { workerAuthorized, workerTick } from '../_lib/engine/worker.js';
-import { layerIdFor } from '../_lib/engine/discovery.js';
 
 /** Roles that may import map data (matches collection_roles for gis.* in the database). */
 const IMPORT_ROLES = ['owner', 'admin', 'project_manager', 'foreman'];
@@ -36,7 +35,7 @@ const CATALOG = {
  * Returns public reference data for the visible map area as GeoJSON for the import review. Nothing is saved
  * here: the user reviews the records and imports them like a file, under their own company and permissions.
  */
-export default handler(['POST', 'GET'], async (req) => {
+export default handler(['POST', 'GET'], async (req, res) => {
   // Scheduled background job (Vercel Cron, daily): source health, publisher edit dates, failure logging.
   if (req.method === 'GET') {
     const secret = process.env.CRON_SECRET;
@@ -60,11 +59,16 @@ export default handler(['POST', 'GET'], async (req) => {
   // Data operations center (platform administrators) and drawing extraction (company map editors).
   if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
   if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
-  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown };
+  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown; stream?: unknown };
   const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'imagery_detect';
-  const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);
-  const { data: co } = await db().from('companies').select('billing_exempt').eq('id', m.companyId).maybeSingle();
-  if (!co?.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
+  const t0 = performance.now();
+  let m: Awaited<ReturnType<typeof requireViewer>>;
+  if (viewing) m = await requireViewer(req, body.companyId);
+  else {
+    m = await requireMember(req, body.companyId, IMPORT_ROLES);
+    await requireActiveSubscription(m.companyId, m.userId); // passes billing-exempt companies too
+  }
+  const authMs = performance.now() - t0;
 
   if (body.action === 'catalog') {
     rateLimit(`gis-catalog:${m.userId}`, 120, 3600_000);
@@ -84,32 +88,33 @@ export default handler(['POST', 'GET'], async (req) => {
   }
   if (body.action === 'tile') {
     rateLimit(`gis-tile:${m.userId}`, 4000, 3600_000);
-    const [z, x, y] = validTile(body.z, body.x, body.y);
-    const ids = Array.isArray(body.layers) ? body.layers.filter((v): v is string => typeof v === 'string').slice(0, 20) : [];
-    const disc = Array.isArray(body.discovered) ? body.discovered.slice(0, 15) : [];
-    const results: Record<string, TileResult> = {};
-    const cache = db();
-    const overview = body.overview === true;
-    const opts = { overview };
-    const states = await catalogStates(cache, disc.flatMap((d) => (d && typeof (d as { url?: unknown }).url === 'string' ? [layerIdFor(String((d as { url: string }).url))] : [])));
-    await Promise.all([
-      ...(overview ? registryOverviewLayersFor(ids, z) : registryLayersFor(ids, z)).map(async (l) => { results[l.id] = await layerTile(l, l.source.class, z, x, y, cache, undefined, opts); }),
-      ...(z === (overview ? 14 : 16) ? disc.map(async (d) => {
-        try {
-          const v = await checkDiscovered(d);
-          const st = states.get(v.id);
-          if (st && (st.review === 'rejected' || st.review === 'disabled')) { results[v.id] = { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: 'This layer was withdrawn after review.' }; return; }
-          // Approved and collected: served from Ractify's store (versions and evidence included). Overview tiles still
-          // come simplified from the publisher, which keeps the store free of generalized geometry.
-          if (st?.review === 'approved' && st.harvested && !overview) { Object.assign(results, await storeTile(cache!, [v.id], tileBBox(z, x, y))); return; }
-          if (overview && v.geometry !== 'line') return;
-          const host = new URL(v.url).hostname;
-          results[v.id] = await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache,
-            { id: v.id, sourceId: `disc:${v.id}`, agency: v.owner ? `${v.owner} (${host})` : host, url: v.url, cls: 'discovered', confidence: 'unknown' }, opts);
-        } catch (e) { results[String((d as { id?: string })?.id ?? 'discovered')] = { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: e instanceof HttpError ? e.message : 'Layer rejected.' }; }
-      }) : []),
-    ]);
-    return { z, x, y, results };
+    validTile(body.z, body.x, body.y); // a bad tile is a 400 before any answer starts
+    const log = (z: number, ov: boolean, layers: number, results: Record<string, TileResult>) => {
+      const n = Object.values(results).reduce((a, r) => a + r.records.length, 0);
+      console.info(`[tile-perf] ${JSON.stringify({ z, ov, layers, records: n, authMs: Math.round(authMs), workMs: Math.round(performance.now() - t0 - authMs), src: tileSources(results), stream: body.stream === true })}`);
+    };
+    // Streamed: one JSON line per layer as soon as it is ready, then {"done":true}. A slow publisher never holds back
+    // the layers that are ready, and the browser draws each as it arrives.
+    if (body.stream === true) {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Server-Timing', `auth;dur=${authMs.toFixed(0)}`);
+      res.status(200);
+      res.flushHeaders?.();
+      try {
+        const out = await tileAction(body, db(), (id, r) => { res.write(`${JSON.stringify({ id, r })}\n`); });
+        res.end(`${JSON.stringify({ done: true })}\n`);
+        log(out.z, out.overview, out.layers, out.results);
+      } catch (e) {
+        // The answer has started, so the error goes in the stream: layers not yet sent are retried by the browser.
+        console.error(e);
+        res.end(`${JSON.stringify({ error: e instanceof HttpError ? e.message : 'Unexpected server error.' })}\n`);
+      }
+      return;
+    }
+    const out = await tileAction(body, db());
+    res.setHeader('Server-Timing', `auth;dur=${authMs.toFixed(0)}, tile;dur=${(performance.now() - t0 - authMs).toFixed(0)}`);
+    log(out.z, out.overview, out.layers, out.results);
+    return { z: out.z, x: out.x, y: out.y, results: out.results };
   }
   if (body.action === 'discover') {
     rateLimit(`gis-discover:${m.userId}`, 60, 3600_000);

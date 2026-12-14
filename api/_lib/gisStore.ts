@@ -45,7 +45,11 @@ const pickAttr = (a: Record<string, string>, re: RegExp) => Object.entries(a).fi
 
 export function toRows(meta: LayerMeta, records: StoredRecord[]) {
   const edited = lastEditOf(meta.id);
-  return records.map((r) => ({
+  // One row per source record: a batch naming the same record twice (paged answers that overlap, or a layer
+  // without object ids) would fail the whole upsert ("ON CONFLICT DO UPDATE ... a second time").
+  const byId = new Map<string, StoredRecord>();
+  for (const r of records) byId.set(r.id.slice(meta.id.length + 1) || r.id, r);
+  return [...byId.values()].map((r) => ({
     layer_id: meta.id, source_record_id: r.id.slice(meta.id.length + 1) || r.id, source_id: meta.sourceId, category: r.layer, noun: r.noun, name: r.name, label: r.label ?? null,
     owner: pickAttr(r.a, /^(owner|operator)$/i) ?? null, agency: meta.agency, source_url: meta.url ?? null, source_class: meta.cls, confidence: meta.confidence,
     license: meta.license ?? null, attributes: r.a, installed: pickAttr(r.a, /install|year built|start_date/i) ?? null,

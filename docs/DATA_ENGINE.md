@@ -42,6 +42,20 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
    - Dense cells split themselves into quarters.
 6. **Serve.** The map asks per tile. Approved, collected layers are answered from PostGIS (`public_gis_store_tile`, spatial index) with an evidence block per record. Rejected or disabled layers are no longer served.
 
+## Map loading speed
+- **Where the time went (measured 2026-12-14).** Before this change, a tile request in production took 1.4 s at the median, before any data was sent:
+  - Functions ran in Washington (iad1) while the database is in Oregon. `vercel.json` now pins them to Portland (`pdx1`).
+  - Every request repeated the sign-in, membership and subscription reads. `requireViewer` (in `api/_lib/db.ts`) now keeps a passed check for 60 s per token and company. Refusals are never kept.
+  - A freshly fetched tile waited up to 4 s for its database writes. The writes now finish after the answer is sent (`api/_lib/background.ts`).
+  - A single database error turned the tile cache off for the life of the server instance. It now pauses for 60 s, and a cache read slower than 2.5 s falls through to the publisher.
+- **Streaming.** `tile` with `stream: true` answers one JSON line per layer as soon as that layer is ready (`api/_lib/tileAction.ts`), so a slow publisher never holds back the others.
+- **Browser copy.** Public tiles are kept in IndexedDB (`src/features/mapping/tileStore.ts`) for 7 days, at most 5,000 tiles.
+  - Each copy keeps the server's `fetchedAt` unchanged, so a record never looks newer than it is.
+  - Copies are drawn at once. Official and regional records are asked for again after 12 h, discovered layers after 3 h, community data after 1 h.
+  - GIS Cloud (company) records are never kept in the browser.
+- **Opening.** The map opens directly at the last or default view and loads data while the base map loads. Requests run 10 at a time, wait 150 ms after the map stops moving, and give up after 45 s.
+- **Measuring.** Each tile logs `[tile-perf]` with `authMs`, `workMs` and where each layer came from (`mem`, `db`, `src`), and sends a `Server-Timing` header.
+
 ## Admin: Data operations (`/data-ops`)
 - **Access.** Only users listed in `platform_admins` can open it. The list is seeded from `developer_access`; the server checks it on every call.
 - **Contents:**

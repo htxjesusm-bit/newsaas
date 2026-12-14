@@ -207,6 +207,13 @@ export function MappingPage() {
   // Where the map opens: traced assets or the chosen project; otherwise where this user last looked; otherwise the
   // company's records; otherwise street level in downtown Houston, where published city utility records load at once.
   const lastViewKey = `gis.lastView.${company.id}`;
+  // Opening view, known before the map exists: where this user last looked, else the default. A project or traced
+  // assets still move the map once their records are placed (below).
+  const [initialView] = useState<{ c: LatLng; z: number } | undefined>(() => {
+    if (projectId !== 'all' || highlightParam) return undefined;
+    try { const last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null') as { c: LatLng; z: number } | null; if (last && Array.isArray(last.c) && last.c.length === 2 && last.c.every(Number.isFinite) && Number.isFinite(last.z)) return last; } catch { /* none */ }
+    return DEFAULT_VIEW;
+  });
   const placed = useRef<string | null>(null);
   const defaulted = useRef(false);
   const viewRef = useRef(view); viewRef.current = view;
@@ -449,7 +456,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank}
+          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 

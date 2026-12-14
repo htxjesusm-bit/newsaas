@@ -44,6 +44,52 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   return json as T;
 }
 
+/**
+ * POST that answers in JSON lines (application/x-ndjson): `onLine` is called with each line as it arrives. A plain
+ * JSON answer (an older server) is passed to `onLine` once, whole. Errors as for api().
+ */
+export async function apiLines(path: string, body: unknown, onLine: (line: unknown) => void, signal?: AbortSignal): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const t = await token();
+  if (t) headers.Authorization = `Bearer ${t}`;
+  let res: Response;
+  try {
+    res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw new Error('The server took too long to answer.');
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('ndjson') || !res.body) {
+    const text = await res.text();
+    let json: unknown = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
+    if (res.status === 401) await supabase?.auth.signOut();
+    if (!res.ok) throw new Error((json as { error?: string } | null)?.error ?? `Request failed (${res.status}).`);
+    if (json === null) throw new Error('Map data functions are not available in this environment (they run on Vercel).');
+    onLine(json);
+    return;
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value) buf += dec.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+        if (line) onLine(JSON.parse(line));
+      }
+      if (done) break;
+    }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw new Error('The server took too long to answer.');
+    throw e;
+  }
+  if (buf.trim()) onLine(JSON.parse(buf));
+}
+
 export const money = (cents: number, currency = 'usd') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { HttpError } from './stripe.js';
@@ -77,6 +78,35 @@ export async function companyAccess(companyId: string, userId?: string) {
   }
   console.info('access', JSON.stringify({ company: companyId.slice(0, 8), user: userId?.slice(0, 8), reason }));
   return { hasAccess: reason !== null, reason, subscription: sub as null | { status: string; plan: string | null; current_period_end: string | null } };
+}
+
+/**
+ * Member + subscription check for read-only map requests (tiles, catalog, coverage), which a map view makes dozens
+ * of. The token is verified once, then membership and access are read together, and the answer is kept for 60 s per
+ * token and company on this server instance, so the following requests skip the database round trips. A token that
+ * fails, a non-member or an inactive subscription is never cached; changes to roles or billing apply within 60 s.
+ */
+const viewerCache = new Map<string, { m: Member; until: number }>();
+const VIEWER_TTL = 60_000;
+export async function requireViewer(req: VercelRequest, companyId: unknown): Promise<Member> {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+  if (!token) throw new HttpError(401, 'Sign in to continue.');
+  if (typeof companyId !== 'string' || !companyId) throw new HttpError(400, 'companyId is required.');
+  const key = `${createHash('sha256').update(token).digest('base64url')}|${companyId}`;
+  const hit = viewerCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.m;
+  const user = await authUser(req);
+  const [mem, access] = await Promise.all([
+    db().from('company_members').select('role').eq('user_id', user.id).eq('company_id', companyId).maybeSingle(),
+    companyAccess(companyId, user.id),
+  ]);
+  if (mem.error) throw new HttpError(500, 'Could not verify membership.');
+  if (!mem.data) throw new HttpError(403, 'You do not belong to this company.');
+  if (!access.hasAccess) throw new HttpError(402, 'An active subscription is required.');
+  const m: Member = { userId: user.id, email: user.email, companyId, role: mem.data.role };
+  if (viewerCache.size > 2000) viewerCache.delete(viewerCache.keys().next().value!);
+  viewerCache.set(key, { m, until: Date.now() + VIEWER_TTL });
+  return m;
 }
 
 /** Server-side subscription gate: throws 402 unless companyAccess() allows the caller. */

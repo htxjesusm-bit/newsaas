@@ -12,6 +12,7 @@ vi.mock('../_lib/db.js', async () => {
       if (roles && !roles.includes(state.role)) throw new HttpError(403, 'Your role does not allow this action.');
       return { userId: 'u1', companyId, role: state.role };
     },
+    requireViewer: async (_req: unknown, companyId: string) => ({ userId: 'u1', companyId, role: state.role }),
     requireActiveSubscription: async () => ({}),
     rateLimit: () => { if (state.limited) throw new HttpError(429, 'Too many requests.'); },
     db: () => ({ from: () => { const c = { select: () => c, eq: () => c, maybeSingle: async () => ({ data: { billing_exempt: true }, error: null }) }; return c; } }),
@@ -92,6 +93,24 @@ describe('/api/gis/public automatic reference data', () => {
     expect(res['coh-hydrant'].error).toBeTruthy();
     expect(res['eia-gas']).toBeUndefined(); // EIA tiles are z10, not z16
     expect(calls.every((u) => u.includes('geometry=') && u.includes('outSR=4326'))).toBe(true);
+  });
+
+  it('streamed: one line per layer as it is ready, then done; errors stay per layer', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (String(url).includes('wHydrant')) return new Response('bad gateway', { status: 502 });
+      return new Response(JSON.stringify({ features: [{ attributes: { OBJECTID: 12 }, geometry: { paths: [[[-95.37, 29.76], [-95.369, 29.761]]] } }] }), { status: 200 });
+    });
+    const out: string[] = []; const headers: Record<string, string> = {};
+    const res = { code: 0, writableEnded: false, setHeader(k: string, v: string) { headers[k.toLowerCase()] = v; }, status(c: number) { this.code = c; return this; }, json() { throw new Error('streamed answers are not JSON'); },
+      write(c: string) { out.push(c); return true; }, end(c?: string) { if (c) out.push(c); this.writableEnded = true; } };
+    await route({ method: 'POST', body: { companyId: 'c1', action: 'tile', ...tile, layers: ['coh-water-main', 'coh-hydrant'], stream: true }, query: {}, headers: {} } as never, res as never);
+    expect(res.code).toBe(200);
+    expect(headers['content-type']).toContain('application/x-ndjson');
+    const lines = out.join('').trim().split('\n').map((l) => JSON.parse(l) as { id?: string; r?: { records: unknown[]; error?: string }; done?: boolean });
+    expect(lines.at(-1)).toEqual({ done: true });
+    const by = Object.fromEntries(lines.filter((l) => l.id).map((l) => [l.id, l.r]));
+    expect(by['coh-water-main']!.records).toHaveLength(1);
+    expect(by['coh-hydrant']!.error).toBeTruthy();
   });
 
   it('overview tiles: lines only, simplified by the publisher, joined into routes, never stored as records', async () => {
