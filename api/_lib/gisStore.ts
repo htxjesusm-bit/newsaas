@@ -15,7 +15,13 @@ export interface StoredRecord {
   id: string; layer: string; noun: string; name: string; label?: string;
   g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] }; a: Record<string, string>;
 }
-export interface LayerMeta { id: string; sourceId: string; agency: string; url?: string; cls: string; confidence: string; license?: string }
+export interface LayerMeta {
+  id: string; sourceId: string; agency: string; url?: string; cls: string; confidence: string; license?: string;
+  /** Evidence class given to the records (default from the source class, in the database). */
+  evidenceClass?: string;
+  /** Coordinate system the publisher stores the data in. */
+  crs?: string;
+}
 export interface SourceHealth {
   layerId: string; status: 'ok' | 'degraded' | 'down' | 'unknown'; lastChecked?: string; lastOk?: string; lastError?: string;
   lastEdit?: string; recordCount?: number; crs?: string; failures: number;
@@ -44,6 +50,10 @@ export function toRows(meta: LayerMeta, records: StoredRecord[]) {
     owner: pickAttr(r.a, /^(owner|operator)$/i) ?? null, agency: meta.agency, source_url: meta.url ?? null, source_class: meta.cls, confidence: meta.confidence,
     license: meta.license ?? null, attributes: r.a, installed: pickAttr(r.a, /install|year built|start_date/i) ?? null,
     source_updated: edited ? new Date(edited).toISOString().slice(0, 10) : null, geojson: JSON.stringify(geojson(r.g)),
+    evidence_class: meta.evidenceClass ?? null, source_crs: meta.crs ?? healthOf(meta.id)?.crs ?? null,
+    // Only what the source itself states: a collection / data-source code or a stated accuracy. Never derived.
+    verification_method: pickAttr(r.a, /^(data ?source|data source \(city code\)|datasourcetype|source ?method|collection ?method|capture ?method|val_method|validation method)$/i) ?? null,
+    positional_accuracy: pickAttr(r.a, /^(horiz(ontal)?[ _]?acc(uracy)?|positional[ _]accuracy|accuracy|gps[ _]accuracy)$/i) ?? null,
   }));
 }
 

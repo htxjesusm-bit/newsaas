@@ -8,6 +8,7 @@ import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { mergeLines, simplify } from './generalize.js';
+import { catalogLayersFor } from './engine/serve.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
 
 /** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
@@ -22,6 +23,8 @@ export interface RefRecord {
   a: Record<string, string>;
   /** 1 when the geometry was simplified for a zoomed-out view (display only; the full record loads at detail zoom). */
   s?: 1;
+  /** Evidence details, for records served from the PostGIS store (see engine/serve.ts). */
+  e?: { cls: string; v: number; ret: string; upd?: string; vm?: string; acc?: string; crs?: string; url?: string };
 }
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 /** A layer found by discovery (not in the registry). */
@@ -29,6 +32,10 @@ export interface DiscoveredLayer {
   id: string; url: string; title: string; service: string; owner: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
   /** Coordinate system the publisher stores, license / credit text, and last data edit, as the service states them. */
   crs?: string; copyright?: string; lastEdit?: string;
+  /** Catalog review: approved by a Ractify administrator, or catalogued and waiting for review. Absent: found by search only. */
+  reviewed?: 'approved' | 'pending';
+  /** Records are collected in Ractify's store and served from it. */
+  stored?: boolean;
 }
 
 const MAX_PER_LAYER_TILE = 4000;
@@ -290,7 +297,7 @@ export { overviewZoomOf };
 
 // ---------------------------------------------------------------- discovery
 
-const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main', 'storm sewer', 'storm drain', 'hydrant', 'manhole', 'gas main', 'fiber', 'electric line', 'water line', 'sanitary sewer', 'storm inlet', 'conduit', 'telecommunication'];
+export const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main', 'storm sewer', 'storm drain', 'hydrant', 'manhole', 'gas main', 'fiber', 'electric line', 'water line', 'sanitary sewer', 'storm inlet', 'conduit', 'telecommunication'];
 const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|district|basin|parcel|easement|project|break|leak|odor|survey|report|request|complaint|inspection|test|training|demo|copy|sample|abandon|proposed|future|planned|plan\b|dashboard|tweet|damage|flood|retention|service area|coverage|availability|ccn|buffer|heat ?map|density|grid|index|cip)\w*/i;
 
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
@@ -317,9 +324,14 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     return null;
   }
   if (/reclaim|reuse|non-?potable|purple pipe/.test(t)) return { layer: 'water', noun: 'Reclaimed (non-potable) water main' };
+  // Service connections are not mains: kept apart so a lateral is never shown as a main.
+  if (/lateral|service ?lines?/.test(t) && /water|potable/.test(t) && !/sewer|sanitary|waste/.test(t)) return { layer: 'water', noun: 'Water service line (lateral)' };
+  if (/lateral|service ?lines?/.test(t) && /sewer|sanitary|waste/.test(t)) return { layer: 'sewer', noun: 'Sewer service lateral' };
   if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
   if (/sewer|sanitary|wastewater|gravity main|force main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
   if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
+  // Names written the other way round ("County Main Line, Water", "Mains - Water"); never surface water features.
+  if (/\bwater\b/.test(t) && /\b(mains?|lines?|pipes?|pipelines?)\b/.test(t) && !/watershed|waterway|water ?body|surface water|shoreline|coast/.test(t)) return { layer: 'water', noun: 'Water main' };
   if (/\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas line' };
   if (/fiber|fibre|telecom|communication|conduit/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
   if (/electric|power line|transmission line|primary|overhead/.test(t)) return { layer: 'electric', noun: 'Electric line' };
@@ -343,6 +355,15 @@ const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_re
  * the area. Where an official registry source already covers a utility type, copies of it are skipped.
  */
 export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
+  const [found, cat] = await Promise.all([searchCell(cell, db), catalogLayersFor(db, cell)]);
+  // Catalog entries win (they carry review state); layers an administrator rejected or disabled are left out.
+  const byId = new Map<string, DiscoveredLayer>();
+  for (const l of found) if (!cat.blocked.has(l.id)) byId.set(l.id, l);
+  for (const l of cat.layers) byId.set(l.id, { ...l, countInCell: byId.get(l.id)?.countInCell ?? l.countInCell });
+  return [...byId.values()].sort((a, b) => Number(b.reviewed === 'approved') - Number(a.reviewed === 'approved') || b.countInCell - a.countInCell).slice(0, 25);
+}
+
+async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]> {
   const key = cell.join(',');
   const WEEK = 7 * 24 * 3600_000;
   const hit = discoverMemory.get(key);

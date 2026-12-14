@@ -4,7 +4,12 @@ import { cloudAction } from '../_lib/giscloudRoutes.js';
 import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeoJSON, parseBBox, parseSourceUrl, queryArcGIS, queryWFS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
-import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, registryOverviewLayersFor, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { opsAction } from '../_lib/engine/ops.js';
+import { documentAction } from '../_lib/engine/documents.js';
+import { catalogStates, storeTile } from '../_lib/engine/serve.js';
+import { workerAuthorized, workerTick } from '../_lib/engine/worker.js';
+import { layerIdFor } from '../_lib/engine/discovery.js';
 
 /** Roles that may import map data (matches collection_roles for gis.* in the database). */
 const IMPORT_ROLES = ['owner', 'admin', 'project_manager', 'foreman'];
@@ -37,11 +42,23 @@ export default handler(['POST', 'GET'], async (req) => {
     if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new HttpError(401, 'Not authorized.');
     if (req.query?.job !== 'health') throw new HttpError(400, 'Unknown job.');
     const results = await checkSources(db());
-    return { checked: results.length, down: results.filter((r) => r.status === 'down').map((r) => r.layerId), degraded: results.filter((r) => r.status === 'degraded').map((r) => r.layerId) };
+    // The same daily call also works the data engine queue (backup for the database scheduler).
+    let worker: unknown = null;
+    try { worker = await workerTick(db(), 200_000); } catch (e) { worker = { error: e instanceof Error ? e.message : 'worker failed' }; }
+    return { checked: results.length, down: results.filter((r) => r.status === 'down').map((r) => r.layerId), degraded: results.filter((r) => r.status === 'degraded').map((r) => r.layerId), worker };
+  }
+  // Data engine worker, started by pg_cron in the database every 10 minutes (migration 20261214000003).
+  if (req.query?.job === 'worker') {
+    if (!(await workerAuthorized(req, db()))) throw new HttpError(401, 'Not authorized.');
+    return { worker: await workerTick(db()) };
   }
 
   // Company GIS Cloud connection (own roles, own per-company cache): see giscloudRoutes.ts.
   if (typeof (req.body as { action?: unknown } | undefined)?.action === 'string' && String((req.body as { action: string }).action).startsWith('cloud_')) return cloudAction(req, req.body as Record<string, unknown>);
+  const act = String((req.body as { action?: unknown } | undefined)?.action ?? '');
+  // Data operations center (platform administrators) and drawing extraction (company map editors).
+  if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
+  if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
   const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown };
   const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage';
   const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);
@@ -67,11 +84,17 @@ export default handler(['POST', 'GET'], async (req) => {
     const cache = db();
     const overview = body.overview === true;
     const opts = { overview };
+    const states = await catalogStates(cache, disc.flatMap((d) => (d && typeof (d as { url?: unknown }).url === 'string' ? [layerIdFor(String((d as { url: string }).url))] : [])));
     await Promise.all([
       ...(overview ? registryOverviewLayersFor(ids, z) : registryLayersFor(ids, z)).map(async (l) => { results[l.id] = await layerTile(l, l.source.class, z, x, y, cache, undefined, opts); }),
       ...(z === (overview ? 14 : 16) ? disc.map(async (d) => {
         try {
           const v = await checkDiscovered(d);
+          const st = states.get(v.id);
+          if (st && (st.review === 'rejected' || st.review === 'disabled')) { results[v.id] = { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: 'This layer was withdrawn after review.' }; return; }
+          // Approved and collected: served from Ractify's store (versions and evidence included). Overview tiles still
+          // come simplified from the publisher, which keeps the store free of generalized geometry.
+          if (st?.review === 'approved' && st.harvested && !overview) { Object.assign(results, await storeTile(cache!, [v.id], tileBBox(z, x, y))); return; }
           if (overview && v.geometry !== 'line') return;
           const host = new URL(v.url).hostname;
           results[v.id] = await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache,

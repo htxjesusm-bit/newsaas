@@ -10,6 +10,7 @@ import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
+import { signedUrl } from '@/core/files/storage';
 import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
@@ -55,6 +56,8 @@ interface Props {
   onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
   /** Map service layers (WMS, WMTS/XYZ, ArcGIS MapServer), bottom first, drawn over the basemap and under the records. */
   overlays?: MapOverlay[];
+  /** Georeferenced drawings (company files), placed by their control-point fit; drawn under the records. */
+  drawingImages?: { id: string; file: string; corners: [[number, number], [number, number], [number, number], [number, number]] }[];
   /** Zoomed-out pictures of public networks, drawn under the records (see networkImages.ts). */
   networkImages?: NetworkImage[];
   /** Spatial query on screen: its shape and the buffer distance, drawn at true ground size. */
@@ -378,6 +381,28 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o.opacity, 'raster-fade-duration': 0 } }, 'poly-fill');
     }
   }, [ready, props.overlays, props.base]);
+
+  // Georeferenced drawings: signed URLs for the private files, then image sources at the fitted corners.
+  const dKey = (props.drawingImages ?? []).map((d) => `${d.id}|${d.corners.flat().join(',')}`).join('\n');
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    let live = true;
+    void (async () => {
+      const items = await Promise.all((props.drawingImages ?? []).map(async (d) => { try { return { ...d, url: await signedUrl(d.file) }; } catch { return null; } }));
+      if (!live) return;
+      for (const l of m.getStyle().layers.filter((x) => x.id.startsWith('dwg-'))) m.removeLayer(l.id);
+      for (const id of Object.keys(m.getStyle().sources).filter((x) => x.startsWith('dwg-'))) m.removeSource(id);
+      for (const d of items) {
+        if (!d) continue;
+        const id = `dwg-${d.id}`;
+        m.addSource(id, { type: 'image', url: d.url, coordinates: d.corners });
+        m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0.7, 'raster-fade-duration': 0 } }, 'poly-fill');
+      }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, dKey, props.base]);
 
   // Network images: under all records; shown only between their zoom range, only over the publisher's coverage.
   const niKey = (props.networkImages ?? []).map((n) => `${n.id}|${n.tiles}|${props.opacity[n.layer] ?? 1}`).join('\n');

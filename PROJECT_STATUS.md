@@ -1,4 +1,4 @@
-# PROJECT_STATUS (updated 2026-12-13)
+# PROJECT_STATUS (updated 2026-12-14)
 
 ## 1. Completed work
 - **Demo removed.** No demo mode, sample companies, fake people, fake projects or fake figures in the app or on the website. Sample datasets now live only in `src/test/fixtures/` for unit tests and are not in the production bundle (bundle scanned and confirmed clean). Without Supabase configuration the app shows "Not configured". The only exception is an empty, dev-only test workspace (`VITE_LOCAL_TEST=1`), which production builds strip out.
@@ -69,6 +69,16 @@
   - **Permissions:** Finance is hidden without finance access, and New project without project management.
   - **One list of pages:** `src/core/navigation.ts` feeds the section tabs, menus, breadcrumbs and search. A test checks that every link has a route.
 
+- **Utility data engine (2026-12-14):** see `docs/DATA_ENGINE.md`.
+  - **Pipeline:** nationwide discovery (ArcGIS Hub per state plus data.gov), then layer inspection, then admin review, then scheduled collection into PostGIS. Collection keeps versions and marks records a publisher removed.
+  - **Matching:** records from different sources are matched and the results reviewed, never merged.
+  - **Map:** serves approved, collected layers from the store with an evidence block per record.
+  - **Admin page:** `/data-ops` for platform admins.
+  - **Drawings panel on the map:** upload, AI extraction (needs review), control-point placement with RMSE, and tracing that links each record to its drawing.
+  - **Basemap:** USGS aerial added.
+  - **Live check:** a real 2,928-record water layer was collected through PostGIS (re-collecting created no false versions). Matching against a shifted copy found 2,827 of 2,928 same-asset pairs; the unmatched ones are 0–1 m pieces. The check also found and fixed false matches between junction pieces.
+  - **Needs migrations 20261214000002/3 applied** (see section 3).
+
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
 1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.
@@ -82,9 +92,23 @@
 - **Vercel (project `rivary`):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_URL`, `STRIPE_WEBHOOK_SECRET`, six `STRIPE_PRICE_*` values, `VITE_MAPBOX_TOKEN`, the `VITE_BRAND_*` values, and optionally `ANTHROPIC_API_KEY`. Template: `.env.example`.
 - **Stripe test mode:** create products/prices, the webhook endpoint and the Customer Portal (`docs/DEPLOYMENT.md` §2). Confirm that the `STRIPE_SECRET_KEY` already in Vercel is a test key (`sk_test_`).
 - **Supabase:** all migrations applied 2026-12-13; the CLI is linked (`npx supabase login` once per codespace), so new migrations go out with `npx supabase db push --linked`. Still to do: redirect URLs, email templates and SMTP.
+- **Data engine migrations (not applied yet):** `20261214000002_data_engine.sql` and `20261214000003_data_engine_schedule.sql`. The Supabase CLI here is not logged in: run `! npx supabase login`, then `npx supabase db push --linked` (or paste both into the SQL editor). The 10-minute worker needs pg_cron and pg_net enabled (Database → Extensions); without them only the daily cron runs it. After applying, `/data-ops` opens for accounts in `platform_admins`.
+- **Optional:** a Mapillary token for street-level detections (not built without one).
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
 ## 4. Tests actually run (2026-12-14, local)
+- 2026-12-14 (data engine): typecheck pass (app and API); `npm test` 253/253, including:
+  - 7 PostGIS engine tests: versions, removals, queue, leases, matching, summary.
+  - 21 engine tests.
+  - 4 georeferencing tests.
+
+  `npm run test:e2e` 96 passed, 1 skipped. network-images failed once under load and passed on rerun.
+
+  Live runs:
+  - Colorado discovery queued 21 inspections and catalogued 5 real water layers with counts, CRS and completeness.
+  - A real 2,928-record layer was collected into PostGIS and matched.
+
+  Not run against the live database: the migrations are not applied yet.
 - 2026-12-14 (navigation): `npm test` 221/221 (new src/core/navigation.test.ts: no dead links, breadcrumbs); `npm run test:e2e` 97 passed, 1 skipped (the phone-only test on desktop; new e2e/navigation.spec.ts: section row, page menus by mouse and keyboard, breadcrumbs, back/forward, refresh on deep links, page not found, project related pages, dashboard figures, search to pages, account menu, tablet menu, phone tab bar with no sideways overflow); build pass.
 - 2026-12-14 (network images): `npm test` 213/213; `npm run test:e2e` 92/92 (new e2e/network-images.spec.ts); build pass; screenshots against the real Houston services at z10.5 and z12.5.
 - 2026-12-14 (GIS Cloud, real-data fixes): `npm test` 210/210 (WKT geometry, stable record keys, lon/lat bounds with 4326, Web Mercator extents, tiles outside a layer's extent skipped); real Honolulu sewer features from the account converted; `npm run test:e2e` 91/91; build pass.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
@@ -24,6 +24,9 @@ import { removeStoredFile } from '@/core/files/storage';
 import { ReviewPanel } from './ReviewPanel';
 import { ImportPanel, type IncomingData } from './ImportPanel';
 import { SourcesPanel } from './SourcesPanel';
+import { DrawingsPanel } from './DrawingsPanel';
+import { imageCorners } from '@/core/gis/georef';
+import type { GisDocument } from '@/core/gis/types';
 import { AiPanel } from './AiPanel';
 import { useReferenceData, type MapView } from './useReferenceData';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
@@ -37,13 +40,13 @@ import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, Limi
 /** Downtown Houston at street level: City of Houston water, wastewater and storm records are published here. */
 const DEFAULT_VIEW: { c: LatLng; z: number } = { c: [29.7589, -95.3677], z: 16.2 };
 
-type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'ai' | 'views' | 'info';
+type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'drawings' | 'ai' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
   { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
-  { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database },
+  { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database }, { id: 'drawings', label: 'Drawings', icon: FileImage },
   { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Status', icon: Info },
 ];
 
@@ -82,6 +85,23 @@ export function MappingPage() {
   const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth < 760 ? null : 'layers'));
   const [tool, setTool] = useState<Tool>({ mode: 'none' });
   const [picking, setPicking] = useState<false | 'point' | 'path'>(false);
+  // Drawings: a pending control-point click on the map, and the drawing records are being traced from.
+  const georefPick = useRef<((p: LatLng) => void) | null>(null);
+  const [georefArmed, setGeorefArmed] = useState(false);
+  const armMapPick = useCallback((cb: ((p: LatLng) => void) | null) => { georefPick.current = cb; setGeorefArmed(!!cb); }, []);
+  const [tracingId, setTracingId] = useState<string | null>(null);
+  const docs = useMemo(() => data.gis.documents ?? [], [data.gis.documents]);
+  const setDocs = useCallback((fn: (d: GisDocument[]) => GisDocument[]) => update((d) => ({ ...d, gis: { ...d.gis, documents: fn(d.gis.documents ?? []) } })), [update]);
+  const syncRef = useRef(sync); syncRef.current = sync;
+  const waitForSave = useCallback(async () => {
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (syncRef.current.status === 'saved' && syncRef.current.pending === 0) return;
+      if (syncRef.current.status === 'error') throw new Error(syncRef.current.message ?? 'Changes could not be saved, so the drawing cannot be read yet.');
+    }
+    throw new Error('Changes have not reached the server yet. Try again in a moment.');
+  }, []);
+  const drawingImages = useMemo(() => docs.filter((d) => d.georef && d.image).map((d) => ({ id: d.id, file: d.image!.file, corners: imageCorners({ ...d.georef!, residualsM: [] }, d.image!.width, d.image!.height) })), [docs]);
   const [capDraft, setCapDraft] = useState<CaptureDraft>({});
   const [flash, setFlash] = useState('');
   const [menu, setMenu] = useState<{ at: LatLng; x: number; y: number } | null>(null);
@@ -235,6 +255,7 @@ export function MappingPage() {
   };
   const onMapClick = (p: LatLng) => {
     setMenu(null);
+    if (georefPick.current) { georefPick.current(p); return; }
     if (tool.mode === 'reshape') { setTool({ ...tool, points: tool.kind === 'point' ? [p] : [...tool.points, p] }); return; }
     if (tool.mode !== 'none') {
       const single = (tool.mode === 'draw' && LAYER_BY_ID[tool.layer].geometry === 'point') || (tool.mode === 'query' && tool.shape === 'point');
@@ -258,12 +279,15 @@ export function MappingPage() {
     const def = LAYER_BY_ID[r.layer];
     const geometry = def.geometry === 'point' ? { kind: 'point' as const, at: r.points[0] } : isClosed(r.layer) ? { kind: 'polygon' as const, ring: r.points } : { kind: 'line' as const, path: r.points };
     const now = new Date().toISOString();
+    const traced = r.kind === 'record' ? docs.find((d) => d.id === tracingId && d.georef) : undefined;
+    const tracedNote = traced ? `Digitized from drawing “${traced.title}” (${traced.fileName}), placed with ${traced.georef!.points} control points${traced.georef!.rmseM !== null ? `, RMSE ${traced.georef!.rmseM.toFixed(2)} m` : ', error not checked'}` : '';
     const id = addFeature({
       projectId: r.projectId, layer: r.layer, name: r.name, label: def.noun, thirdParty: def.thirdParty || undefined,
       confidence: r.kind === 'proposal' ? 'proposed' : 'recorded', source: r.kind === 'proposal' ? 'Drawn in the map editor (design proposal)' : r.source,
       status: r.kind === 'proposal' ? 'Proposed design' : 'Recorded', constructionStatus: r.kind === 'proposal' && !def.thirdParty ? 'planned' : undefined,
       geometry, details: geometry.kind === 'line' ? { 'Drawn length': formatLength(pathLengthM(geometry.path)) } : {}, connectedTo: [], documents: [], collectionMethod: 'drawn',
-      evidence: r.kind === 'record' ? [{ id: uid('ev'), kind: 'documented', at: now, by: user.name, method: r.source }] : undefined,
+      ...(traced ? { collectionMethod: 'digitized' as const, documents: [traced.file], details: { ...(geometry.kind === 'line' ? { 'Drawn length': formatLength(pathLengthM(geometry.path)) } : {}), 'Source drawing': traced.title } } : {}),
+      evidence: r.kind === 'record' ? [{ id: uid('ev'), kind: 'documented', at: now, by: user.name, method: traced ? `${tracedNote}; ${r.source}` : r.source }] : undefined,
     }, r.kind === 'proposal' ? 'Proposal drawn on the map.' : `Record drawn on the map from: ${r.source}`);
     setTool({ mode: 'none' });
     if (!on.has(r.layer)) setOn((s) => new Set(s).add(r.layer));
@@ -403,6 +427,8 @@ export function MappingPage() {
                 onShow={(imp, ids) => { const set = new Set(ids); if (imp.projectId && projectId !== 'all' && imp.projectId !== projectId) setParams({ project: imp.projectId }); else if (projectId !== 'all' && all.some((f) => set.has(f.id) && f.projectId !== projectId)) setParams({}); setOn((s) => new Set([...s, ...(Object.keys(imp.layers) as LayerId[])])); const pts = all.filter((f) => set.has(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }}
                 onRemove={(imp) => { const n = all.filter((f) => f.importId === imp.id).length; removeImport(imp.id); say(`${n} imported record${n === 1 ? '' : 's'} removed. The import stays in the list as removed.`); }}
                 onIncoming={(d) => { setIncoming(d); open('import'); }} />}
+              {panel === 'drawings' && <DrawingsPanel companyId={company.id} docs={docs} setDocs={setDocs} projects={activeProjects} canEdit={canWriteCollection(role, 'gis.documents')} aiReady={!!ai.status?.enabled && !!ai.status.configured}
+                userName={user.name} waitForSave={waitForSave} armMapPick={armMapPick} tracingId={tracingId} setTracingId={setTracingId} onZoomTo={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'sources' && <GisCloudPanel companyId={company.id} cloud={ref.cloud} onChanged={ref.reloadCloud} />}
               {panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} />}
               {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...ref.features].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
@@ -413,9 +439,9 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} networkImages={netImages} analysis={analysis} groupRank={groupRank}
+          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
-            draft={draft} picking={!!picking} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
+            draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
           <div className="gisx__top">
           {safetyOpen && <div className="gisx__safety" role="note"><AlertTriangle size={14} /> <span>{SAFETY_NOTICE}</span><button className="gicon" aria-label="Hide notice" onClick={() => setSafetyOpen(false)}><X size={13} /></button></div>}

@@ -1,0 +1,78 @@
+# Utility data engine
+
+How Ractify finds, checks, collects, matches and serves public utility records. Server code is in `api/_lib/engine/`. The database side is in migrations `20261214000002_data_engine.sql` and `20261214000003_data_engine_schedule.sql`.
+
+## Rules the code enforces
+- **No invented records.** Every stored feature comes from a source layer, a company file or a person's tracing.
+- **Inspection before use.** A layer is classified from its actual fields, geometry and record count, not from its title:
+  - Service areas, availability maps, tables and polygon layers are rejected.
+  - Layers needing a login or token are never read.
+- **Review before collection.** Discovered layers stay *pending* until a platform admin approves them.
+  - A *restricted* license blocks approval.
+  - Approval allows collection and display. It never makes a record verified.
+- **Evidence classes.** Every feature carries one of: official_record, digitized_drawing, customer_record, field_collected, independently_verified, ai_inferred, unverified_observation.
+  - A public source can only be *official_record* or *unverified_observation*.
+  - Verification method, accuracy and CRS are copied only when the source states them.
+  - ASCE 38 levels are never assigned automatically.
+- **AI stays advisory.**
+  - AI match notes are labeled "advice, not a decision" and never change a match's status.
+  - Drawing extraction quotes coordinates as written and never produces map positions.
+- **Nothing is overwritten.**
+  - Changed records keep their earlier versions (`public_gis_feature_versions`).
+  - Records a publisher removed are marked `removed_at`, not deleted.
+  - Matches link records and never merge them.
+
+## Pipeline (runs without anyone signed in)
+1. **Schedule.** pg_cron calls `/api/gis/public?job=worker` every 10 minutes with a token from `gis_worker_config`. The daily Vercel cron also runs the worker.
+   - Each tick enqueues due collections and searches 2 more states.
+   - It checks source health daily and runs data.gov weekly.
+   - It then works the `gis_jobs` queue: leases, backoff retries (2 min × 4ⁿ, up to 12 h), and de-duplication by key.
+2. **Discover.** Searches ArcGIS Hub inside each state's bounding box (from Census TIGERweb), plus data.gov (CKAN).
+   - Datasets that span half the country are skipped.
+   - Downloadable files are listed for review but not read automatically.
+3. **Inspect.** Reads each layer's definition, count, extent (reprojected to WGS 84), CRS, last edit date and copyright, plus a 25-record sample with field completeness.
+4. **Collect** (approved layers only). Pages by object id, 1,000 records per page, with a 300 ms pause.
+   - It resumes across runs when time runs out and backs off when the service is busy.
+   - It records versions on change and marks removed records.
+   - It reschedules itself by the source's refresh interval.
+5. **Match.** Compares records from different sources in 0.05° cells:
+   - Lines: Hausdorff distance, overlap, and shared length (pieces that only meet at a junction are not matches).
+   - Points: distance.
+   - Attributes: size and material compared; conflicts are kept as conflicts.
+   - Dense cells split themselves into quarters.
+6. **Serve.** The map asks per tile. Approved, collected layers are answered from PostGIS (`public_gis_store_tile`, spatial index) with an evidence block per record. Rejected or disabled layers are no longer served.
+
+## Admin: Data operations (`/data-ops`)
+- **Access.** Only users listed in `platform_admins` can open it. The list is seeded from `developer_access`; the server checks it on every call.
+- **Contents:**
+  - Totals and sources by state and type.
+  - Stored records by type and evidence.
+  - Failed and recent jobs, with retry.
+  - Review queue: approve, reject, disable, license, evidence class, refresh interval, notes, re-inspect, collect now.
+  - Matches: confirm, reject, ask AI.
+  - Coverage gaps per state.
+- Every admin action is logged as a job row.
+
+## Drawings (map → Drawings)
+1. Upload a PDF or image to the company's private files (`<company>/drawings/…`).
+2. **Read with AI** (needs the company's AI assistant on and `ANTHROPIC_API_KEY`) extracts the drawing's text, as quoted text and not map positions:
+   - Title block, dates, scale, coordinate systems and datums.
+   - Grid coordinates, stations and benchmarks.
+   - Utilities, legend, candidate control points and uncertainties.
+   - Whether GeoPDF markers are present.
+3. A person marks it reviewed.
+4. **Place on the map.** A person pairs at least 3 spots on the drawing with the same spots on the map. The fit is an affine least-squares fit in Web Mercator (`src/core/gis/georef.ts`):
+   - With 4 or more points, it shows each point's residual and the RMSE.
+   - With exactly 3 points, the fit is exact but marked "cannot be checked".
+   - For a PDF, the person adds a PNG or JPEG of the sheet to place it.
+5. **Trace records over this drawing** with the Draw tool. The saved records are `digitized`, link to the drawing file, and note the fit's error.
+
+## Imagery
+- **USGS aerial basemap** (The National Map, USDA NAIP, public domain).
+- **Not built yet:**
+  - Computer-vision detection of poles, manholes and hydrants. It needs a licensed imagery or street-level source (for example a Mapillary token). Any result would be stored as *ai_inferred* supporting evidence, never as a location.
+  - Downloadable files from data.gov (Shapefile, GeoJSON, KML). They are listed for review, but there is no automatic reader yet.
+
+## Limits
+- **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.
+- **Hosting.** Vercel Hobby allows 12 functions, so all engine actions go through `/api/gis/public` (`ops_*`, `doc_*`, `job=worker`).

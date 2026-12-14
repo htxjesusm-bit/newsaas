@@ -4,7 +4,7 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
-import { SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
+import { EVIDENCE_CLASS, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
 import { VerificationBadge, VerificationSection } from './VerificationSection';
 import type { GisFeature } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
@@ -76,8 +76,8 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
   return (
     <div className="gstack">
       <div><p className="geyebrow">{r.class === 'company_gis' ? 'GIS Cloud record' : 'Public record'} · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
-      <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{SOURCE_CLASS[r.class].label}</Badge><VerificationBadge f={f} others={others} /></div>
-      <p className="gsub">{SOURCE_CLASS[r.class].hint}</p>
+      <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{r.class === 'discovered' && r.reviewed ? 'Discovered public layer (reviewed)' : SOURCE_CLASS[r.class].label}</Badge><VerificationBadge f={f} others={others} /></div>
+      <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog, then reviewed by Ractify for content and terms. Not verified in the field.' : SOURCE_CLASS[r.class].hint}</p>
       {r.simplified && <p className="gnote">Simplified for this zoom level: the line is generalized for display and the source attributes are not loaded yet. Use Zoom to for the full record.</p>}
       <dl className="gfacts">
         <div><dt>What it is</dt><dd>{r.noun}</dd></div>
@@ -90,6 +90,14 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>
         <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
         <div><dt>Quality level</dt><dd>None assigned. ASCE 38 levels need documented investigation; a published map record is not one.</dd></div>
+        {r.evidence && <>
+          <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>
+          <div><dt>Verification stated by source</dt><dd>{r.evidence.verificationMethod ?? 'None stated'}</dd></div>
+          {r.evidence.statedAccuracy && <div><dt>Accuracy stated by source</dt><dd>{r.evidence.statedAccuracy}</dd></div>}
+          <div><dt>Source coordinate system</dt><dd>{r.evidence.sourceCrs ?? 'Not stated'} (shown in WGS 84)</dd></div>
+          {r.evidence.publisherUpdated && <div><dt>Record edited by publisher</dt><dd>{r.evidence.publisherUpdated.slice(0, 10)}</dd></div>}
+          <div><dt>Stored by Ractify</dt><dd>{new Date(r.evidence.storedAt).toLocaleDateString()}{r.evidence.version > 1 ? ` · version ${r.evidence.version} (changed by the publisher since first collected)` : ''}</dd></div>
+        </>}
       </dl>
       <VerificationSection f={f} others={others} coverage={coverage} onSelect={onSelect} />
       {Object.keys(f.details).length > 0 && <><h4 className="gh">Attributes from the source</h4><dl className="gfacts">{Object.entries(f.details).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}

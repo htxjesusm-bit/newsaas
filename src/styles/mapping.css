@@ -343,3 +343,9 @@
 .gisx__spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(191, 219, 254, .35); border-top-color: #bfdbfe; animation: gisx-spin .8s linear infinite; display: inline-block; }
 @keyframes gisx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gisx__spin { animation: none; } }
+
+/* Drawings: control points on the drawing image */
+.gdoc { position: relative; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #fff; }
+.gdoc img { display: block; width: 100%; height: auto; user-select: none; }
+.gdoc__pt { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; background: #e5262a; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; pointer-events: none; box-shadow: 0 0 0 2px #fff; }
+.gdoc__pt--pending { background: #f59e0b; }

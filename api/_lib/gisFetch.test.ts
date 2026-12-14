@@ -36,6 +36,10 @@ describe('public GIS retrieval', () => {
     expect(classifyLayer('Storm Main', 'Storm & Sewer System Data', 'line')?.layer).toBe('storm');
     expect(classifyLayer('Hydrant', 'Water System', 'point')?.layer).toBe('water');
     expect(classifyLayer('Water Service Area', 'Utilities', 'line')).toBeNull();
+    expect(classifyLayer('County Main Line, Water', '', 'line')?.noun).toBe('Water main');
+    expect(classifyLayer('Water Lateral Lines', '', 'line')?.noun).toBe('Water service line (lateral)');
+    expect(classifyLayer('Sewer Laterals', '', 'line')?.noun).toBe('Sewer service lateral');
+    expect(classifyLayer('Watershed Lines', '', 'line')).toBeNull();
     expect(classifyLayer('Prop_Telecom_UG', 'ALL_PROJECTED_UTILITIES', 'line')).toBeNull();
     expect(classifyLayer('Fiber', 'Broadband availability', 'line')).toBeNull();
     expect(classifyLayer('Streets', 'Transportation', 'line')).toBeNull();

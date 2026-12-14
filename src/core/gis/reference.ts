@@ -30,11 +30,29 @@ export interface RefRecord {
   g: { t: 'p'; c: [number, number] } | { t: 'l'; c: [number, number][] }; a: Record<string, string>;
   /** 1: simplified overview record (no attributes, generalized line). */
   s?: 1;
+  /** Evidence kept with records served from the shared store: class, version, when stored, publisher's date, and
+   * only what the source itself states about verification, accuracy and coordinate system. */
+  e?: { cls: string; v: number; ret: string; upd?: string; vm?: string; acc?: string; crs?: string; url?: string };
 }
+
+/** Evidence classes. Only field work makes a record verified; none of these public classes does. */
+export const EVIDENCE_CLASS: Record<string, string> = {
+  official_record: 'Official documented record',
+  digitized_drawing: 'Digitized from a drawing',
+  customer_record: 'Customer-provided record',
+  field_collected: 'Field-collected',
+  independently_verified: 'Independently verified',
+  ai_inferred: 'AI-inferred (not a location)',
+  unverified_observation: 'Unverified observation',
+};
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 export interface DiscoveredLayer {
   id: string; url: string; title: string; service: string; owner: string; layer: LayerId; noun: string; geometry: 'line' | 'point'; countInCell: number;
   crs?: string; copyright?: string; lastEdit?: string;
+  /** Ractify's review of the layer: approved (content and terms checked) or pending. Never field verification. */
+  reviewed?: 'approved' | 'pending';
+  /** Served from Ractify's store, collected on a schedule, instead of live from the publisher. */
+  stored?: boolean;
 }
 
 export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> = {
@@ -74,7 +92,7 @@ export const cellKey = (lat: number, lng: number) => `${Math.floor(lng / 0.2)}:$
 
 // ---------------------------------------------------------------- records → map features
 
-export interface RefOrigin { sourceId: string; layerId: string; sourceName: string; provider: string; class: SourceClass; confidence: Confidence; license: string; accuracy: string; limitations: string; updated: string; homepage?: string; owner?: string; attribution: string }
+export interface RefOrigin { sourceId: string; layerId: string; sourceName: string; provider: string; class: SourceClass; confidence: Confidence; license: string; accuracy: string; limitations: string; updated: string; homepage?: string; owner?: string; attribution: string; reviewed?: 'approved' | 'pending' }
 
 export function originOf(src: CatalogSource, layerId: string): RefOrigin {
   return { sourceId: src.id, layerId, sourceName: src.name, provider: src.provider, class: src.class, confidence: src.confidence, license: src.license, accuracy: src.accuracy, limitations: src.limitations, updated: src.updated, homepage: src.homepage, attribution: src.attribution };
@@ -83,9 +101,12 @@ export function originOfDiscovered(d: DiscoveredLayer): RefOrigin {
   const host = (() => { try { return new URL(d.url).hostname; } catch { return d.url; } })();
   return {
     sourceId: `disc:${d.id}`, layerId: d.id, sourceName: `${d.service || d.title} (${d.title})`, provider: d.owner ? `${d.owner} on ${host}` : host, class: 'discovered', confidence: 'unknown',
-    license: 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.', limitations: 'Found automatically; the publisher, completeness and currency have not been reviewed.',
+    license: 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.',
+    limitations: d.reviewed === 'approved'
+      ? 'Found automatically, then reviewed by Ractify (it holds utility records and may be used). Completeness and currency are the publisher’s; not verified in the field.'
+      : 'Found automatically; the publisher, completeness and currency have not been reviewed.',
     updated: d.lastEdit ? `Publisher’s last edit ${d.lastEdit.slice(0, 10)}` : 'Not stated by the publisher', homepage: d.url, owner: d.owner,
-    attribution: d.copyright || (d.owner ? `${d.owner} (${host})` : host),
+    attribution: d.copyright || (d.owner ? `${d.owner} (${host})` : host), reviewed: d.reviewed,
   };
 }
 
@@ -98,7 +119,8 @@ export function toFeature(r: RefRecord, o: RefOrigin, retrievedAt: string): GisF
     confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: o.class === 'company_gis' ? 'GIS Cloud record (not field verified)' : 'Public record (not verified)',
     geometry, details: r.s ? { 'Source records in this route': r.a.n ?? '1' } : r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
     collectionMethod: o.class === 'company_gis' ? 'other' : 'public_dataset', attribution: o.attribution,
-    reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt },
+    reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt, ...(o.reviewed === 'approved' ? { reviewed: true } : {}),
+      ...(r.e ? { evidence: { cls: r.e.cls, version: r.e.v, storedAt: r.e.ret, publisherUpdated: r.e.upd, verificationMethod: r.e.vm, statedAccuracy: r.e.acc, sourceCrs: r.e.crs, url: r.e.url } } : {}) },
   };
 }
 

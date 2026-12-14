@@ -23,7 +23,7 @@ const nested = <S extends 'gis' | 'fiber' | 'ops' | 'resources' | 'finance' | 'a
 export const COLLECTIONS: Collection[] = [
   top('projects'), top('staff'), top('deadlines'), top('crews'), top('tasks'), top('alerts'), top('shortages'), top('approvals'),
   { kind: 'map', name: 'plans', get: (d) => d.plans, set: (d, v) => ({ ...d, plans: v as DashboardData['plans'] }) },
-  nested('gis', 'features'), nested('gis', 'captures'), nested('gis', 'views'), nested('gis', 'imports'),
+  nested('gis', 'features'), nested('gis', 'captures'), nested('gis', 'views'), nested('gis', 'imports'), nested('gis', 'documents'),
   nested('fiber', 'cables'), nested('fiber', 'nodes'), nested('fiber', 'splices'), nested('fiber', 'tests'),
   nested('fiber', 'strands', ((s: { cableId: string; strand: number }) => `${s.cableId}:${s.strand}`) as never),
   nested('ops', 'workOrders'), nested('ops', 'reports'), nested('ops', 'issues'), nested('ops', 'logs'),

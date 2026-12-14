@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, CreditCard, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { CompanySwitcher } from './CompanySwitcher';
 import { useSession } from '@/core/company/SessionProvider';
 import { ROLE_LABELS } from '@/core/auth/permissions';
@@ -14,6 +15,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
   const { user, company, role, data, isLocal, sync } = useSession();
   const { status, signOut } = useAuth();
   const navigate = useNavigate();
+  const platformAdmin = usePlatformAdmin(status === 'signed_in');
   const [read, setRead] = useState<Set<string>>(new Set());
 
   const notifications = data.alerts.filter((a) => a.severity !== 'info');
@@ -94,6 +96,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             </div>
             <Link className="menu__item" to="/account" onClick={close}><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
             <Link className="menu__item" to="/billing" onClick={close}><CreditCard size={16} /> <span className="menu__grow">Billing</span></Link>
+            {platformAdmin && <Link className="menu__item" to="/data-ops" onClick={close}><DatabaseZap size={16} /> <span className="menu__grow">Data operations</span></Link>}
             {status === 'signed_in'
               ? <button className="menu__item" onClick={() => { if (pendingChanges() > 0 && !window.confirm('Some changes have not reached the server yet (you may be offline). Signing out will discard them. Sign out anyway?')) return; void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
               : <Link className="menu__item" to="/home"><LogOut size={16} /> <span className="menu__grow">Leave test workspace</span></Link>}

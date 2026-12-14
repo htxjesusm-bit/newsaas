@@ -137,6 +137,11 @@ export interface ReferenceInfo {
   /** Publishing account, for discovered layers. */
   owner?: string;
   retrievedAt: string;
+  /** Discovered layer approved in Ractify's source review (content and terms). Not field verification. */
+  reviewed?: boolean;
+  /** Kept with records from the shared store. verificationMethod, statedAccuracy and sourceCrs are only what the
+   * source states; nothing is filled in by Ractify. */
+  evidence?: { cls: string; version: number; storedAt: string; publisherUpdated?: string; verificationMethod?: string; statedAccuracy?: string; sourceCrs?: string; url?: string };
 }
 
 export type CaptureType = 'gps' | 'photo' | 'video' | 'voice' | 'measurement' | 'depth' | 'asset' | 'progress' | 'discovery' | 'damage' | 'asbuilt' | 'note';
@@ -226,10 +231,41 @@ export interface GisData {
   views: SavedMapView[];
   /** Import history (data sources). Older company data may not have it. */
   imports?: GisImport[];
+  /** Engineering drawings, as-builts and permits uploaded for digitizing. */
+  documents?: GisDocument[];
+}
+
+/** A drawing stored in the company's private files, its AI extraction (needs review) and a person's georeferencing. */
+export interface GisDocument {
+  id: string;
+  title: string;
+  fileName: string;
+  /** sb://company-files/<path> */
+  file: string;
+  /** Storage path, <companyId>/drawings/… (read by the server for extraction). */
+  path: string;
+  mediaType: string;
+  size: number;
+  projectId?: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: 'uploaded' | 'needs_review' | 'reviewed' | 'extraction_failed';
+  extraction?: Record<string, unknown> | null;
+  extractionError?: string | null;
+  extractedAt?: string;
+  extractedBy?: string;
+  geoPdfMarkers?: string[];
+  reviewedBy?: string;
+  reviewedAt?: string;
+  /** Image placed on the map: the drawing itself, or for a PDF a page image the person adds. */
+  image?: { file: string; width: number; height: number; page?: number };
+  controlPoints?: { id: string; px: [number, number]; at: [number, number]; note?: string }[];
+  georef?: { m: [number, number, number, number, number, number]; rmseM: number | null; points: number; at: string; by: string };
+  history: { at: string; by: string; text: string }[];
 }
 
 export type ViewLevel = 'simple' | 'field' | 'engineering';
-export type BaseMap = 'street' | 'satellite' | 'terrain' | 'dark' | 'light';
+export type BaseMap = 'street' | 'satellite' | 'aerial' | 'terrain' | 'dark' | 'light';
 
 export interface SavedMapView {
   id: ID;

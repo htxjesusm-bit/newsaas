@@ -25,9 +25,9 @@ const publicTiles = (url: string, attribution: string, maxZoom = 19): TileSource
 const custom = (k: string) => str((env as Record<string, unknown>)[`VITE_MAP_${k}_URL`]);
 const customAttr = (k: string) => str((env as Record<string, unknown>)[`VITE_MAP_${k}_ATTRIBUTION`]);
 
-export type BaseMapId = 'street' | 'satellite' | 'terrain' | 'dark' | 'light';
+export type BaseMapId = 'street' | 'satellite' | 'aerial' | 'terrain' | 'dark' | 'light';
 export const BASEMAPS: { id: BaseMapId; label: string; dark: boolean }[] = [
-  { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
+  { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'aerial', label: 'USGS aerial', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
   { id: 'light', label: 'Light', dark: false }, { id: 'dark', label: 'Dark', dark: true },
 ];
 /** Opens on a street map so roads, labels and places are recognizable. */
@@ -39,13 +39,18 @@ const ESRI_ATTR = 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors';
 // Labels and roads for imagery; place labels for the gray canvases (the canvases themselves have no text).
 const HYBRID = [{ url: esri('Reference/World_Transportation'), maxZoom: 19 }, { url: esri('Reference/World_Boundaries_and_Places'), maxZoom: 19 }];
 
+/** USGS National Map imagery (mostly USDA NAIP aerial photos, US only): public domain. Capture dates vary by state
+ * (typically 1–3 years old); the service does not report a date per tile. */
+const USGS_AERIAL: TileSource = { url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', attribution: 'USGS The National Map: orthoimagery (USDA NAIP), public domain; capture dates vary by state', maxZoom: 19, overlays: HYBRID };
+
 /** Basemap tiles. Mapbox when VITE_MAPBOX_TOKEN is set; otherwise custom URLs, then public evaluation servers. */
 export const TILES: Record<BaseMapId, TileSource> = token
-  ? { street: mapbox('streets-v12'), satellite: mapbox('satellite-streets-v12'), terrain: mapbox('outdoors-v12'), dark: mapbox('dark-v11'), light: mapbox('light-v11') }
+  ? { aerial: USGS_AERIAL, street: mapbox('streets-v12'), satellite: mapbox('satellite-streets-v12'), terrain: mapbox('outdoors-v12'), dark: mapbox('dark-v11'), light: mapbox('light-v11') }
   : {
       street: custom('STREET') ? publicTiles(custom('STREET'), customAttr('STREET')) : publicTiles(esri('World_Street_Map'), `© ${ESRI_ATTR}`),
       satellite: custom('SATELLITE') ? publicTiles(custom('SATELLITE'), customAttr('SATELLITE'))
         : { ...publicTiles(esri('World_Imagery'), `Imagery © Esri, Maxar, Earthstar Geographics · Labels © ${ESRI_ATTR}`), overlays: HYBRID },
+      aerial: USGS_AERIAL,
       terrain: custom('TERRAIN') ? publicTiles(custom('TERRAIN'), customAttr('TERRAIN')) : publicTiles(esri('World_Topo_Map'), `© ${ESRI_ATTR}`),
       // The gray canvases have real detail to zoom 16; closer in, tiles are enlarged (softer) under sharp labels.
       dark: custom('DARK') ? publicTiles(custom('DARK'), customAttr('DARK'))
