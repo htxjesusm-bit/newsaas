@@ -221,3 +221,12 @@ describe('store records and documents', () => {
     expect(geoPdfMarkers(new TextEncoder().encode('%PDF-1.4 plain drawing'))).toEqual([]);
   });
 });
+
+describe('reuse terms', () => {
+  it('a layer whose terms forbid reuse is rejected as restricted', async () => {
+    const { REUSE_FORBIDDEN } = await import('./discovery');
+    expect(REUSE_FORBIDDEN.test('Reuse of this data is not permitted without prior authorization. The Baker Institute reserves all rights.')).toBe(true);
+    expect(REUSE_FORBIDDEN.test('City of Seattle, Seattle Department of Transportation')).toBe(false);
+    expect(REUSE_FORBIDDEN.test('For internal use only')).toBe(true);
+  });
+});

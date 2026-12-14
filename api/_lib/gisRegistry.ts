@@ -6,6 +6,7 @@
  * Records from these sources are shared reference data (the same for every company); they are never copied into a
  * company's own records unless a user saves one deliberately.
  */
+import { FIBER_SOURCES, UNCONNECTED_FIBER } from './fiberSources.js';
 export type RefLayerId =
   | 'water' | 'sewer' | 'storm' | 'gas' | 'pipeline' | 'electric' | 'telecom' | 'utility'
   | 'pole' | 'handhole' | 'vault' | 'cabinet' | 'fiber_route';
@@ -214,6 +215,8 @@ export const SOURCES: RefSource[] = [
       { id: 'osm-utilities', title: 'OpenStreetMap utilities', layer: 'utility', noun: 'Mapped feature', geometry: 'line', adapter: 'osm', tileZoom: 14, minZoom: 14.5, coverage: [-180, -85, 180, 85] },
     ],
   },
+  // Government-published fiber networks (see fiberSources.ts for how they were found and what was left out).
+  ...FIBER_SOURCES,
 ];
 
 export const UNCONNECTED: UnconnectedSource[] = [
@@ -235,6 +238,7 @@ export const UNCONNECTED: UnconnectedSource[] = [
     contents: 'Private distribution networks.', reason: 'Not public. Obtain records from the owner (data-sharing agreement or project request) and import them; request locates through Texas 811.' },
   { id: 'texas-rrc-download', provider: 'Railroad Commission of Texas', name: 'Pipeline layers by county (download)', homepage: 'https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/', status: 'download_only',
     contents: 'Same pipelines as the connected RRC service, as county shapefiles.', reason: 'Already connected through the live RRC service; the shapefiles can also be imported in Data sources.' },
+  ...UNCONNECTED_FIBER,
 ];
 
 export const ALL_LAYERS = SOURCES.flatMap((src) => src.layers.map((l) => ({ ...l, source: src })));

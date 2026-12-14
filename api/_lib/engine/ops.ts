@@ -16,7 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { VercelRequest } from '@vercel/node';
 import { authUser, db, rateLimit } from '../db.js';
 import { HttpError } from '../stripe.js';
-import { DISCOVERY_TERMS } from '../gisFetch.js';
+import { ENGINE_TERMS } from './discovery.js';
 import { queueDiscovery } from './discovery.js';
 import { harvestable, type SourceRow } from './harvest.js';
 import { enqueue, logAdminAction, type JobKind } from './jobs.js';
@@ -205,7 +205,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
 async function workerStatus() {
   const { data } = await db().from('gis_worker_config').select('updated_at').eq('id', true).maybeSingle();
   const { data: last } = await db().from('gis_jobs').select('finished_at').eq('kind', 'schedule_refresh').eq('status', 'done').order('finished_at', { ascending: false }).limit(1);
-  return { scheduled: !!data, lastScheduleRun: last?.[0]?.finished_at ?? null, termsPerState: DISCOVERY_TERMS.length };
+  return { scheduled: !!data, lastScheduleRun: last?.[0]?.finished_at ?? null, termsPerState: ENGINE_TERMS.length };
 }
 
 let client: Anthropic | null = null;

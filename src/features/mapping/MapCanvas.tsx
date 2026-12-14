@@ -84,6 +84,19 @@ const HL = '#22d3ee';
 const lngLat = (p: LatLng): [number, number] => [p[1], p[0]];
 const DASH: Record<string, 'solid' | 'dash' | 'dot' | 'dashdot'> = { recorded: 'solid', field_verified: 'solid', proposed: 'dash', estimated: 'dot', unknown: 'dot', outdated: 'dashdot' };
 
+/** Public fiber records: line style from what the record states. Proposed dashed, abandoned dash-dot, aerial long
+ * dashes, underground solid; schematic sources stay dotted (their confidence is "estimated"). Width by stated tier. */
+function fiberDash(f: GisFeature): string | undefined {
+  const x = f.reference?.fiber;
+  if (!x) return undefined;
+  if (x.status === 'proposed') return 'dash';
+  if (x.status === 'abandoned') return 'dashdot';
+  if (f.confidence === 'estimated') return 'dot';
+  return x.place === 'aerial' ? 'aerial' : undefined;
+}
+const TIER_WIDTH = { long_haul: 1.7, middle_mile: 1.35, last_mile: 1, drop: 0.7 } as const;
+const fiberWidth = (f: GisFeature) => (f.reference?.fiber?.tier ? TIER_WIDTH[f.reference.fiber.tier] : 1);
+
 function colorFor(f: GisFeature, mode: ColorMode): string {
   if (mode === 'status') return f.constructionStatus ? CONSTRUCTION[f.constructionStatus].color : f.thirdParty ? '#52525b' : '#a1a1aa';
   if (mode === 'quality') return f.quality ? QUALITY[f.quality.level].color : '#52525b';
@@ -157,7 +170,7 @@ const ORDER: Record<string, number> = { utility: 0, construction: 1, fiber: 2, f
 const STOPS: [number, number, number][] = [[4, 1.1, 1.2], [10, 1.4, 1.6], [13, 1.5, 1.9], [16, 1.8, 2.4], [18, 2.4, 3.3], [20, 3.4, 4.6]]; // zoom, utility width, own width
 /** Zoom-scaled line width; `pad` widens it for outlines and halos (zoom must stay the top-level input). */
 const widthExpr = (pad = 0, scale = 1): maplibregl.ExpressionSpecification =>
-  ['interpolate', ['linear'], ['zoom'], ...STOPS.flatMap(([z, u, o]) => [z, ['case', ['get', 'util'], u * scale + pad, o * scale + pad]])] as maplibregl.ExpressionSpecification;
+  ['interpolate', ['linear'], ['zoom'], ...STOPS.flatMap(([z, u, o]) => [z, ['+', ['*', ['coalesce', ['get', 'wm'], 1], ['case', ['get', 'util'], u * scale, o * scale]], pad]])] as maplibregl.ExpressionSpecification;
 const W = widthExpr();
 const W_CASE = widthExpr(1.4);
 /** Below this zoom every line and area also gets a dot at its middle, so short routes never vanish. */
@@ -219,7 +232,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111114', 'line-width': widthExpr(8), 'line-opacity': 0.65 } });
       m.addLayer({ id: 'line-sel2', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': widthExpr(5), 'line-opacity': 1 } });
       m.addLayer({ id: 'line-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'casing'], 'line-width': W_CASE, 'line-opacity': ['*', 0.32, ['get', 'op']], 'line-blur': 0.6 } });
-      for (const [k, dash] of [['solid', undefined], ['dash', [4, 2.5]], ['dot', [1.6, 2]], ['dashdot', [5, 2, 1.6, 2]]] as const) {
+      for (const [k, dash] of [['solid', undefined], ['dash', [4, 2.5]], ['dot', [1.6, 2]], ['dashdot', [5, 2, 1.6, 2]], ['aerial', [7, 1.2]]] as const) {
         m.addLayer({ id: `line-${k}`, type: 'line', source: 'lines', filter: ['==', ['get', 'dash'], k], layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round', 'line-sort-key': sortKey }, paint: { 'line-color': ['get', 'color'], 'line-width': W, 'line-opacity': ['get', 'op'], ...(dash ? { 'line-dasharray': [...dash] } : {}) } });
       }
       // Other owners' utilities carry a thin light center stripe so they read apart from the company's own lines.
@@ -336,7 +349,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: DASH[f.confidence] ?? 'solid', tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: fiberDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';

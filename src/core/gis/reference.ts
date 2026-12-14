@@ -33,7 +33,20 @@ export interface RefRecord {
   /** Evidence kept with records served from the shared store: class, version, when stored, publisher's date, and
    * only what the source itself states about verification, accuracy and coordinate system. */
   e?: { cls: string; v: number; ret: string; upd?: string; vm?: string; acc?: string; crs?: string; url?: string };
+  /** Fiber/telecom: placement, tier, status, owner, fiber count, each only as the record states it (see api/_lib/fiber.ts). */
+  x?: FiberFacts;
 }
+export interface FiberFacts {
+  place?: 'aerial' | 'underground' | 'submarine';
+  tier?: 'long_haul' | 'middle_mile' | 'last_mile' | 'drop';
+  status?: 'existing' | 'proposed' | 'abandoned';
+  owner?: string;
+  fibers?: number;
+  from: Partial<Record<'place' | 'tier' | 'status' | 'owner' | 'fibers', string>>;
+}
+export const FIBER_PLACE = { aerial: 'Aerial (on poles)', underground: 'Underground', submarine: 'Submarine' } as const;
+export const FIBER_TIER = { long_haul: 'Long-haul / backbone', middle_mile: 'Middle-mile', last_mile: 'Last-mile / distribution', drop: 'Service drop' } as const;
+export const FIBER_STATUS = { existing: 'Existing', proposed: 'Proposed / planned', abandoned: 'Abandoned / inactive' } as const;
 
 /** Evidence classes. Only field work makes a record verified; none of these public classes does. */
 export const EVIDENCE_CLASS: Record<string, string> = {
@@ -116,10 +129,11 @@ export function toFeature(r: RefRecord, o: RefOrigin, retrievedAt: string): GisF
     id: `ref:${r.id}`, companyId: '', layer: r.layer,
     name: r.s ? `${r.noun} route (simplified)` : r.name || `${r.noun} ${r.id.split(':').slice(1).join(':')}`,
     label: r.s ? (Number(r.a.n) > 1 ? `${r.a.n} ${r.noun.toLowerCase()} records joined for this zoom` : `${r.noun}, simplified for this zoom`) : r.label || r.noun,
-    confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: o.class === 'company_gis' ? 'GIS Cloud record (not field verified)' : 'Public record (not verified)',
+    // A record that states it is proposed is drawn as proposed whatever the source's general confidence.
+    confidence: r.x?.status === 'proposed' ? 'proposed' : o.confidence, source: `${o.provider}: ${o.sourceName}`, status: o.class === 'company_gis' ? 'GIS Cloud record (not field verified)' : 'Public record (not verified)',
     geometry, details: r.s ? { 'Source records in this route': r.a.n ?? '1' } : r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
     collectionMethod: o.class === 'company_gis' ? 'other' : 'public_dataset', attribution: o.attribution,
-    reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt, ...(o.reviewed === 'approved' ? { reviewed: true } : {}),
+    reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt, ...(o.reviewed === 'approved' ? { reviewed: true } : {}), ...(r.x ? { fiber: r.x } : {}),
       ...(r.e ? { evidence: { cls: r.e.cls, version: r.e.v, storedAt: r.e.ret, publisherUpdated: r.e.upd, verificationMethod: r.e.vm, statedAccuracy: r.e.acc, sourceCrs: r.e.crs, url: r.e.url } } : {}) },
   };
 }

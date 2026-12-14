@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
+import { fiberFacts, type FiberFacts } from './fiber.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
@@ -25,6 +26,8 @@ export interface RefRecord {
   s?: 1;
   /** Evidence details, for records served from the PostGIS store (see engine/serve.ts). */
   e?: { cls: string; v: number; ret: string; upd?: string; vm?: string; acc?: string; crs?: string; url?: string };
+  /** Fiber and telecom records: placement, tier, status, owner and fiber count, only as the record states them. */
+  x?: FiberFacts;
 }
 export interface TileResult { records: RefRecord[]; truncated: boolean; fetchedAt: string; error?: string }
 /** A layer found by discovery (not in the registry). */
@@ -91,7 +94,8 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
     if (layer.fields) for (const [k, label, fm] of layer.fields) { const v = fmtAttr(a[k], fm); if (v) attrs[label] = v; }
     else for (const [k, v] of Object.entries(a).slice(0, 25)) { if (/^(shape|globalid|objectid|fid)/i.test(k)) continue; const t = fmtAttr(v, /date/i.test(k) ? 'date' : undefined); if (t) attrs[k] = t; }
     const d = layer.describe?.(a) ?? { name: `${layer.noun} ${oid ?? out.length + 1}` };
-    const base = { layer: layer.layer, noun: layer.noun, name: d.name.slice(0, 120), label: d.label?.slice(0, 120) || undefined, symbol: layer.symbol, a: attrs };
+    const x = layer.layer === 'telecom' ? fiberFacts(a) : undefined;
+    const base = { layer: layer.layer, noun: layer.noun, name: d.name.slice(0, 120), label: d.label?.slice(0, 120) || undefined, symbol: layer.symbol, a: attrs, ...(x ? { x } : {}) };
     const g = f.geometry;
     if (!g) continue;
     if (typeof g.x === 'number' && typeof g.y === 'number') out.push({ ...base, id: `${layer.id}:${oid}`, g: { t: 'p', c: pt([g.x, g.y]) } });
@@ -360,6 +364,9 @@ export async function discoverCell(cell: BBox, db: Db | null = null): Promise<Di
   const byId = new Map<string, DiscoveredLayer>();
   for (const l of found) if (!cat.blocked.has(l.id)) byId.set(l.id, l);
   for (const l of cat.layers) byId.set(l.id, { ...l, countInCell: byId.get(l.id)?.countInCell ?? l.countInCell });
+  // Fiber and telecom layers found automatically are often carrier route maps re-posted by other accounts under
+  // unknown terms, and routes are sensitive. They are shown only after an administrator approves them.
+  for (const [id, l] of byId) if (l.layer === 'telecom' && l.reviewed !== 'approved') byId.delete(id);
   return [...byId.values()].sort((a, b) => Number(b.reviewed === 'approved') - Number(a.reviewed === 'approved') || b.countInCell - a.countInCell).slice(0, 25);
 }
 

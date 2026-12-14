@@ -137,6 +137,8 @@ export interface ReferenceInfo {
   /** Publishing account, for discovered layers. */
   owner?: string;
   retrievedAt: string;
+  /** Fiber/telecom facts stated by the record (placement, tier, status, owner, fiber count) and the field each came from. */
+  fiber?: import('./reference').FiberFacts;
   /** Discovered layer approved in Ractify's source review (content and terms). Not field verification. */
   reviewed?: boolean;
   /** Kept with records from the shared store. verificationMethod, statedAccuracy and sourceCrs are only what the

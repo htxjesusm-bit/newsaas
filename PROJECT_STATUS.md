@@ -79,6 +79,8 @@
   - **Live check:** a real 2,928-record water layer was collected through PostGIS (re-collecting created no false versions). Matching against a shifted copy found 2,827 of 2,928 same-asset pairs; the unmatched ones are 0–1 m pieces. The check also found and fixed false matches between junction pieces.
   - **Needs migrations 20261214000002/3 applied** (see section 3).
 
+- **Fiber data** (2026-12-14). Government-published fiber from 11 publishers now loads automatically, in UT, VT, WA, IA, CO, OH, CA and FL. Lines are styled by stated placement, status and tier. Discovered telecom layers need admin approval before they are shown. See `docs/DATA_ENGINE.md` § Fiber.
+
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
 1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.
@@ -97,6 +99,12 @@
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
 ## 4. Tests actually run (2026-12-14, local)
+- 2026-12-14 (fiber):
+  - Typecheck and build pass.
+  - `npm test`: 266/266.
+  - Playwright: 97 passed, 1 skipped. Two failed under load (a browser crash, and the network-image test) and passed on rerun.
+  - Live tiles at zoom 16 and 14 for all 15 fiber layers.
+  - Position check against Census TIGER roads.
 - 2026-12-14 (data engine): typecheck pass (app and API); `npm test` 253/253, including:
   - 7 PostGIS engine tests: versions, removals, queue, leases, matching, summary.
   - 21 engine tests.

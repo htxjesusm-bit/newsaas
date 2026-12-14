@@ -235,7 +235,8 @@ export function Legend({ on, level, colorMode, conflicts, counts = {}, publicSou
           <div className="glegend__r"><i className="gdash gdash--solid" /> Recorded / verified</div>
           <div className="glegend__r"><i className="gdash gdash--dash" /> Proposed</div>
           <div className="glegend__r"><i className="gdash gdash--dot" /> Estimated / unknown</div>
-          <div className="glegend__r"><i className="gdash gdash--dashdot" /> Outdated</div>
+          <div className="glegend__r"><i className="gdash gdash--dashdot" /> Outdated (public fiber: abandoned)</div>
+          {counts.telecom ? <div className="glegend__r"><i className="gdash gdash--aerial" /> Public fiber stated as aerial (thicker = long-haul/middle-mile, thinner = drop)</div> : null}
           {on.has('progress') && <div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#2db35a', height: 5 }} /> As-built (field recorded)</div>}
           {conflicts && <div className="glegend__r"><i className="gwarn-dot" /> Potential conflict</div>}
           {publicSources.length > 0 && <><div className="glegend__sep" /><p className="gsub">Public records in view (faded, no white core; not verified):</p>{publicSources.slice(0, 6).map((p) => <div key={p.name} className="glegend__src">{p.name} · {p.n.toLocaleString()} · {CLASS_SHORT[p.cls] ?? p.cls}</div>)}</>}

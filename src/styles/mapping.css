@@ -86,6 +86,7 @@
 .glegend__sep { height: 1px; background: var(--border); margin: 4px 0; }
 .gdash { width: 22px; height: 0; border-top: 3px solid #d4d4d8; flex: none; }
 .gdash--dash { border-top-style: dashed; } .gdash--dot { border-top-style: dotted; } .gdash--dashdot { border-top-style: dashed; border-top-color: #f87171; }
+.gdash--aerial { border-top: none; height: 3px; background: repeating-linear-gradient(90deg, currentColor 0 10px, transparent 10px 12px); }
 .gwarn-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--g-red); border: 2px solid #fff; flex: none; }
 
 /* Swatches */

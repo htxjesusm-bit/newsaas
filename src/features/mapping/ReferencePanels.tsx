@@ -4,7 +4,7 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
-import { EVIDENCE_CLASS, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
+import { EVIDENCE_CLASS, FIBER_PLACE, FIBER_STATUS, FIBER_TIER, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
 import { VerificationBadge, VerificationSection } from './VerificationSection';
 import type { GisFeature } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
@@ -90,6 +90,14 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>
         <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
         <div><dt>Quality level</dt><dd>None assigned. ASCE 38 levels need documented investigation; a published map record is not one.</dd></div>
+        {r.fiber && <>
+          {r.fiber.place && <div><dt>Placement</dt><dd>{FIBER_PLACE[r.fiber.place]} <span className="gsub">(stated in “{r.fiber.from.place}”)</span></dd></div>}
+          {r.fiber.tier && <div><dt>Network tier</dt><dd>{FIBER_TIER[r.fiber.tier]} <span className="gsub">(stated in “{r.fiber.from.tier}”)</span></dd></div>}
+          {r.fiber.status && <div><dt>Status</dt><dd>{FIBER_STATUS[r.fiber.status]} <span className="gsub">(stated in “{r.fiber.from.status}”)</span></dd></div>}
+          {r.fiber.owner && <div><dt>Owner</dt><dd>{r.fiber.owner} <span className="gsub">(as recorded in “{r.fiber.from.owner}”; not confirmed)</span></dd></div>}
+          {r.fiber.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers} <span className="gsub">(stated in “{r.fiber.from.fibers}”)</span></dd></div>}
+        </>}
+        {f.layer === 'telecom' && !r.fiber?.place && <div><dt>Placement</dt><dd>Not stated by the source (aerial or underground unknown)</dd></div>}
         {r.evidence && <>
           <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>
           <div><dt>Verification stated by source</dt><dd>{r.evidence.verificationMethod ?? 'None stated'}</dd></div>

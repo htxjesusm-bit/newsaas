@@ -182,6 +182,7 @@ export function MappingPage() {
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'zoom')) out[l.id] = { short: 'Zoom in', long: 'Public records for this layer load when you zoom in to street level.' };
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading public records for this area.' };
       else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
+      else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'None public', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run. Import the owner’s records under Import.' };
       else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'No public source has records of this type here, and none imported. Import the owner’s records under Import.' : 'No records imported. Turn on public reference data, or import the owner’s records.') : 'Nothing imported or drawn yet.' };
     }
     return out;

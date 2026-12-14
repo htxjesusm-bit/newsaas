@@ -5,6 +5,7 @@
  *   instead of the publisher's server.
  * - The catalog adds its reviewed and pending layers to area discovery, so the map finds them without a new search.
  */
+import { fiberFacts } from '../fiber.js';
 import type { DiscoveredLayer, RefRecord, TileResult } from '../gisFetch.js';
 import type { BBox, RefLayerId } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
@@ -48,7 +49,8 @@ export function storeRowToRecord(r: StoreRow): RefRecord[] {
   try { g = JSON.parse(r.geojson); } catch { return []; }
   const e: RecordEvidence = { cls: r.evidence_class, v: r.version, ret: r.retrieved_at, ...(r.source_updated ? { upd: r.source_updated } : {}), ...(r.verification_method ? { vm: r.verification_method } : {}),
     ...(r.positional_accuracy ? { acc: r.positional_accuracy } : {}), ...(r.source_crs ? { crs: r.source_crs } : {}), ...(r.source_url ? { url: r.source_url } : {}) };
-  const base = { layer: r.category as RefLayerId, noun: r.noun ?? 'Utility record', name: r.name ?? `${r.noun ?? 'Record'} ${r.source_record_id}`, label: r.label ?? undefined, a: r.attributes ?? {}, e };
+  const x = r.category === 'telecom' ? fiberFacts(r.attributes ?? {}) : undefined;
+  const base = { layer: r.category as RefLayerId, noun: r.noun ?? 'Utility record', name: r.name ?? `${r.noun ?? 'Record'} ${r.source_record_id}`, label: r.label ?? undefined, a: r.attributes ?? {}, e, ...(x ? { x } : {}) };
   const id = `${r.layer_id}:${r.source_record_id}`;
   const c = g.coordinates as number[] | number[][] | number[][][];
   const pt = (p: number[]) => [p[0], p[1]] as [number, number];

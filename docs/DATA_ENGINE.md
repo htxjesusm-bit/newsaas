@@ -73,6 +73,36 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
   - Computer-vision detection of poles, manholes and hydrants. It needs a licensed imagery or street-level source (for example a Mapillary token). Any result would be stored as *ai_inferred* supporting evidence, never as a location.
   - Downloadable files from data.gov (Shapefile, GeoJSON, KML). They are listed for review, but there is no automatic reader yet.
 
+## Fiber (2026-12-14)
+- **Search.** ArcGIS Hub in all 56 states and territories, 8 fiber and telecom terms. It found 1,900 services and 1,807 layers, which were checked with the engine's own inspection. Of these, 790 are telecom line layers with 5.8M records, but most are carrier maps re-posted by other accounts under unknown terms.
+- **Loaded automatically** (`api/_lib/fiberSources.ts`). These are 15 layers from 11 government publishers:
+  - UDOT, statewide in Utah right of way (third-party owners appear as UDOT recorded them).
+  - Vermont state-owned routes.
+  - Seattle SDOT.
+  - Dubuque IA.
+  - Anacortes WA, the municipal FTTH network (MST tails and drops; the customer-address field is never read).
+  - Aspen CO (cable and conduit).
+  - Kaysville UT (cable and conduit).
+  - Kettering, Centerville and Oakwood OH. These are schematic, so they are drawn as *estimated*.
+  - Santa Barbara CA (fiber and signal communication lines).
+  - St. Augustine FL.
+  - Arlington WA.
+- **Not loaded, with the reason recorded** (`UNCONNECTED_FIBER`):
+  - Vermont "Fiber Routes" layers: these are roads where service is available, not cables.
+  - FCC and NTIA availability.
+  - Carrier maps re-posted by third parties: the terms are not established, and an admin can review them.
+  - The Baker Institute layer: it forbids reuse.
+- **Discovered telecom layers** are never shown until an admin approves them. The engine rejects layers whose terms forbid reuse, and the state sweep adds 5 fiber-specific terms.
+- **Classification** (`api/_lib/fiber.ts`). Placement, tier, status, owner and fiber count are read only from each record's own fields, and the panel names the field. Codes the publisher does not explain are ignored.
+- **Map styling:**
+  - Aerial: long dashes.
+  - Proposed: dashed.
+  - Abandoned: dash-dot.
+  - Estimated or schematic: dotted.
+  - Width follows the stated tier.
+  - When an area has no public fiber, the Telecom layer says so.
+- **Verified live.** All 15 layers return records at zoom 16 and 14 (overview). Sampled lines are 0–31 m from Census TIGER road centerlines, with no CRS shift.
+
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.
 - **Hosting.** Vercel Hobby allows 12 functions, so all engine actions go through `/api/gis/public` (`ops_*`, `doc_*`, `job=worker`).

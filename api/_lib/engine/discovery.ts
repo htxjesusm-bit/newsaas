@@ -14,6 +14,10 @@
 import { createHash } from 'node:crypto';
 import { assertPublicHost, fetchJson } from '../publicGis.js';
 import { classifyLayer, DISCOVERY_TERMS } from '../gisFetch.js';
+
+/** State sweeps search these: the map's own area terms plus fiber terms that found most of the published networks
+ * in the 2026-12-14 nationwide search (cities often name layers "Fiber Optic Line", "Fiber Cable" or "Conduit"). */
+export const ENGINE_TERMS = [...DISCOVERY_TERMS, 'fiber optic', 'fiber cable', 'communication conduit', 'signal fiber', 'telecom conduit'];
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
 import { enqueue, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
@@ -34,7 +38,7 @@ type HubFeature = { properties: Record<string, string>; geometry?: { coordinates
 export async function discoverState(job: Job, { db }: JobContext): Promise<JobOutcome> {
   const st = STATE_INDEX.get(String(job.payload.state));
   const term = String(job.payload.term ?? '');
-  if (!st || !DISCOVERY_TERMS.includes(term)) return { status: 'done', result: { skipped: 'unknown state or term' } };
+  if (!st || !ENGINE_TERMS.includes(term)) return { status: 'done', result: { skipped: 'unknown state or term' } };
   const start = Number(job.payload.start ?? 1);
   const q = new URLSearchParams({ limit: '100', startindex: String(start), bbox: st.bbox.join(','), q: term });
   const d = await fetchJson(`${HUB}?${q}`, {}, 8_000_000, 30_000) as { features?: HubFeature[]; numberMatched?: number };
@@ -69,7 +73,7 @@ type CkanPkg = { id: string; name: string; title: string; license_title?: string
 
 export async function discoverDataGov(job: Job, { db }: JobContext): Promise<JobOutcome> {
   const term = String(job.payload.term ?? '');
-  if (!DISCOVERY_TERMS.includes(term)) return { status: 'done', result: { skipped: 'unknown term' } };
+  if (!ENGINE_TERMS.includes(term)) return { status: 'done', result: { skipped: 'unknown term' } };
   const start = Number(job.payload.start ?? 0);
   const q = new URLSearchParams({ q: `"${term}"`, rows: '50', start: String(start), fq: 'res_format:(GeoJSON OR Shapefile OR KML OR KMZ OR "Esri REST" OR "ArcGIS GeoServices REST API" OR WFS OR GeoPackage)' });
   const d = await fetchJson(`${CKAN}?${q}`, {}, 10_000_000, 30_000) as { success?: boolean; result?: { count?: number; results?: CkanPkg[] } };
@@ -153,6 +157,8 @@ export interface Inspection {
   extent?: [number, number, number, number] | null; crs?: string; lastEdit?: string; copyright?: string; sample?: Record<string, number>;
 }
 
+export const REUSE_FORBIDDEN = /(reuse|redistribution|reproduction|use) of (this|these|the) (data|information|layer)[^.]{0,40}(is|are) (not permitted|prohibited|forbidden)[^.]*|not for (public )?(distribution|redistribution|release)|proprietary and confidential|for internal use only|do not (distribute|redistribute|share)/i;
+
 /** Inspects one layer URL (…/FeatureServer/3). Pure read; the caller stores the result. */
 export async function inspectLayer(url: string, serviceTitle: string): Promise<Inspection> {
   const layerId = layerIdFor(url);
@@ -165,6 +171,9 @@ export async function inspectLayer(url: string, serviceTitle: string): Promise<I
   const geometry = info.geometryType === 'esriGeometryPolyline' ? 'line' : info.geometryType === 'esriGeometryPoint' || info.geometryType === 'esriGeometryMultipoint' ? 'point' : info.geometryType === 'esriGeometryPolygon' ? 'polygon' : 'none';
   const fields = (info.fields ?? []).map((f) => String(f.name ?? '')).filter((n) => n && !SKIP_FIELDS.test(n)).slice(0, 80);
   if (geometry === 'none') return { ...base, geometry, decision: 'not_utility', reason: 'Table without geometry.', fields };
+  // Terms stated by the publisher that forbid reuse are respected: the layer is never collected or shown.
+  const terms = `${info.copyrightText ?? ''} ${String(info.description ?? '').replace(/<[^>]+>/g, ' ')}`;
+  if (REUSE_FORBIDDEN.test(terms)) return { ...base, geometry, decision: 'rejected', reason: `The publisher's terms forbid reuse: “${(terms.match(REUSE_FORBIDDEN)?.[0] ?? '').trim()}”.`, fields, copyright: info.copyrightText?.trim().slice(0, 400) || undefined, category: 'restricted' };
   const c = classifyLayer(info.name ?? '', serviceTitle, geometry === 'polygon' ? 'line' : geometry, fields);
   if (!c) return { ...base, geometry, decision: 'not_utility', reason: 'Name and fields do not describe a utility network.', fields };
   if (geometry === 'polygon') return { ...base, geometry, decision: 'not_utility', reason: 'Polygon layer: service areas, parcels, easements or boundaries are not utility lines or structures.', fields, category: c.layer };
@@ -255,18 +264,18 @@ async function saveCatalogued(db: Db, i: Inspection, job: Job) {
 async function saveRejected(db: Db, i: Inspection, job: Job) {
   const { data: prev } = await db.from('public_gis_sources').select('layer_id').eq('layer_id', i.layerId).maybeSingle();
   const inspection = { inspected: true, at: new Date().toISOString(), geometry: i.geometry, reason: i.reason };
-  if (prev) { await db.from('public_gis_sources').update({ inspection, review_status: 'rejected', review_note: `Automatic: ${i.reason}`, updated_at: new Date().toISOString() }).eq('layer_id', i.layerId); return; }
+  if (prev) { await db.from('public_gis_sources').update({ inspection, review_status: 'rejected', review_note: `Automatic: ${i.reason}`, ...(/forbid reuse/.test(i.reason) ? { license_status: 'restricted' } : {}), updated_at: new Date().toISOString() }).eq('layer_id', i.layerId); return; }
   await db.from('public_gis_sources').insert({
     layer_id: i.layerId, source_id: `disc:${i.layerId}`, kind: 'discovered', url: i.url, title: i.title.slice(0, 200), provider: String(job.payload.owner ?? '') || new URL(i.url).hostname,
-    category: i.category ?? null, review_status: 'rejected', review_note: `Automatic: ${i.reason}`, discovered_via: String(job.payload.via ?? 'arcgis_hub'),
-    auth_required: /login|token/.test(i.reason), license_status: /login|token/.test(i.reason) ? 'restricted' : 'unreviewed', inspection, status: 'unknown',
+    category: i.category === 'restricted' ? null : i.category ?? null, review_status: 'rejected', review_note: `Automatic: ${i.reason}`, discovered_via: String(job.payload.via ?? 'arcgis_hub'),
+    auth_required: /login|token/.test(i.reason), license_status: /login|token|forbid reuse/.test(i.reason) ? 'restricted' : 'unreviewed', inspection, status: 'unknown',
   });
 }
 
 /** Queues discovery for some states (all terms), and data.gov for every term. */
 export async function queueDiscovery(db: Db, states: string[], by = 'schedule', includeDataGov = false) {
   let n = 0;
-  for (const s of states) for (const term of DISCOVERY_TERMS) if (await enqueue(db, 'discover_state', `discover:${s}:${term}:1`, { state: s, term, start: 1 }, { priority: 6, by })) n++;
-  if (includeDataGov) for (const term of DISCOVERY_TERMS) if (await enqueue(db, 'discover_datagov', `datagov:${term}:0`, { term, start: 0 }, { priority: 7, by })) n++;
+  for (const s of states) for (const term of ENGINE_TERMS) if (await enqueue(db, 'discover_state', `discover:${s}:${term}:1`, { state: s, term, start: 1 }, { priority: 6, by })) n++;
+  if (includeDataGov) for (const term of ENGINE_TERMS) if (await enqueue(db, 'discover_datagov', `datagov:${term}:0`, { term, start: 0 }, { priority: 7, by })) n++;
   return n;
 }
