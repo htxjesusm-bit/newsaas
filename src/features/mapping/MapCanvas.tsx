@@ -73,7 +73,14 @@ interface Props {
   groupRank?: Record<string, number>;
   /** 3D: real ground elevation under the imagery and records, hill shading, and extruded buildings. */
   threeD?: boolean;
+  /** 3D cutaway: the ground dimmed and drop lines from the surface, to inspect the pipes beneath it. */
+  cutaway?: boolean;
+  /** Every loaded record, for finding the structure (manhole, inlet) at a pipe's end even outside the view. */
+  structures?: GisFeature[];
+  /** What the underground layer is drawing (3D, street level). */
+  onUnderground?: (s: UndergroundStats | null) => void;
 }
+export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; waitingForTerrain: number }
 
 /** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
 const COORD_FORMATS = [{ id: 'dd', label: 'WGS 84' }, { id: 'dms', label: 'WGS 84 DMS' }, ...CRS_PRESETS.filter((p) => p.id !== 'EPSG:4326').map((p) => ({ id: p.id, label: p.label.replace(/\s*\(EPSG:\d+\)/, '') }))];
@@ -212,6 +219,8 @@ const MARK_MAX_ZOOM = 13;
 /** 3D source and layer ids. */
 const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill', BLD_SRC = 'bld', BLD = 'bld-3d';
 
+type UndergroundModule = typeof import('./underground3d');
+
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
 
 export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, ref) {
@@ -226,6 +235,10 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   cb.current = props;
 
   const searchMarker = useRef<maplibregl.Marker | null>(null);
+  /** The 3D pipe layer (loaded with three.js only when 3D is turned on). */
+  const ug = useRef<InstanceType<UndergroundModule['UndergroundLayer']> | null>(null);
+  const ugMod = useRef<UndergroundModule | null>(null);
+  const [ugReady, setUgReady] = useState(0);
   useImperativeHandle(ref, () => ({
     placeMarker: (at, label) => {
       searchMarker.current?.remove();
@@ -317,8 +330,14 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks'];
     m.on('mousemove', (e) => {
       setCursor([e.lngLat.lat, e.lngLat.lng]);
-      const hit = m.getLayer('pins') ? m.queryRenderedFeatures(e.point, { layers: interactive }) : [];
       const busy = cb.current.draft || cb.current.picking;
+      const pipe = !busy ? ug.current?.pick(e.point) : undefined;
+      if (pipe && ugMod.current) {
+        m.getCanvas().style.cursor = 'pointer';
+        hover.setLngLat(e.lngLat).setHTML(`<b>${esc(pipe.name)}</b><br>${esc(ugMod.current.describeVertical(pipe))}`).addTo(m);
+        return;
+      }
+      const hit = m.getLayer('pins') ? m.queryRenderedFeatures(e.point, { layers: interactive }) : [];
       m.getCanvas().style.cursor = busy ? 'crosshair' : hit.length ? 'pointer' : '';
       // Public records carry no tooltip text on the map (tens of thousands of lines); it is built on hover.
       const f = hit.find((h) => h.properties?.tip || refById.current.has(String(h.properties?.id)));
@@ -336,6 +355,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         if (cb.current.onDraftMove && m.queryRenderedFeatures(e.point, { layers: ['draft-pts'] }).length) return;
         cb.current.onMapClick(p); return;
       }
+      // 3D pipes first: they are drawn over everything at street level.
+      const pipe = ug.current?.pick(e.point);
+      if (pipe) { cb.current.onPick({ kind: 'feature', id: pipe.id }); return; }
       const hits = m.queryRenderedFeatures(e.point, { layers: interactive });
       const cl = hits.find((h) => h.layer.id === 'clusters');
       if (cl) {
@@ -422,6 +444,45 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     }, 'poly-fill');
     m.setTerrain({ source: DEM, exaggeration: TERRAIN.exaggeration });
   }, [props.threeD, ready]);
+
+  // 3D underground pipes: three.js is loaded only now, and the layer sits on top of the map.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !props.threeD) return;
+    let live = true;
+    void import('./underground3d').then((mod) => {
+      if (!live || m.getLayer(mod.UNDERGROUND_LAYER)) return;
+      ugMod.current = mod;
+      const layer = new mod.UndergroundLayer({ colorOf: (f) => utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa' });
+      layer.onChange = (st) => cb.current.onUnderground?.({ ...st });
+      ug.current = layer;
+      m.addLayer(layer);
+      setUgReady((n) => n + 1);
+    });
+    return () => {
+      live = false;
+      if (ug.current && m.getLayer(ug.current.id)) m.removeLayer(ug.current.id);
+      ug.current = null;
+      cb.current.onUnderground?.(null);
+    };
+  }, [props.threeD, ready]);
+  useEffect(() => { ug.current?.setData(props.features, props.structures); }, [props.features, props.structures, ugReady]);
+  useEffect(() => { ug.current?.setSelected(props.selectedId); }, [props.selectedId, ugReady]);
+
+  // Cutaway: the surface dimmed (imagery, shading, buildings) so the pipes beneath read clearly; the flat lines on
+  // the surface stay as the reference for where each runs.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const on = !!props.cutaway && !!props.threeD;
+    ug.current?.setCutaway(on);
+    for (const l of m.getStyle().layers) {
+      if (l.id === 'base' || l.id.startsWith('base-ov')) m.setPaintProperty(l.id, 'raster-opacity', on ? 0.38 : 1);
+    }
+    if (m.getLayer('bg')) m.setPaintProperty('bg', 'background-color', on ? '#0b1220' : '#e8e6e1');
+    if (m.getLayer(BLD)) m.setPaintProperty(BLD, 'fill-extrusion-opacity', on ? 0.18 : ['interpolate', ['linear'], ['zoom'], BUILDINGS.minZoom, 0, BUILDINGS.minZoom + 1, 0.75]);
+    if (m.getLayer(HILL)) m.setPaintProperty(HILL, 'hillshade-exaggeration', on ? 0.15 : 0.35);
+  }, [props.cutaway, props.threeD, props.base, ready, ugReady]);
 
   // Data.
   useEffect(() => {

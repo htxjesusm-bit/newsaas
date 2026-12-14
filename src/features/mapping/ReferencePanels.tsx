@@ -4,7 +4,10 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
-import { depthOf } from '@/core/gis/depth';
+import { pipeVertical } from '@/core/gis/vertical';
+import { depthOf, FT_PER_M } from '@/core/gis/depth';
+/** Depth to top of pipe at the two ends, feet. */
+const coverText = (c: [number, number]) => { const [a, b] = c.map((x) => x * FT_PER_M); return Math.abs(a - b) < 0.15 ? `${a.toFixed(1)} ft` : `${Math.min(a, b).toFixed(1)}–${Math.max(a, b).toFixed(1)} ft`; };
 import { EVIDENCE_CLASS, FIBER_PLACE, FIBER_STATUS, FIBER_TIER, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
 import { VerificationSection } from './VerificationSection';
 import { VERIFICATION, validateRecord } from '@/core/gis/verification';
@@ -80,6 +83,8 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
   const k = kind ? UTILITY_KINDS[kind] : null;
   const { facts, other } = utilityFacts(f.details);
   const d = depthOf(f);
+  // Vertical position as the 3D view places it: rim minus invert with a structure from the same publisher, etc.
+  const pv = g.kind === 'line' ? pipeVertical(f, others) : null;
   const v = validateRecord(f, { others });
   const ver = VERIFICATION[v.status];
   const fiberOwner = r.fiber?.owner && !facts.some((x) => x.key === 'owner') ? r.fiber.owner : null;
@@ -98,7 +103,10 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         {r.fiber?.tier && <div><dt>Network tier</dt><dd>{FIBER_TIER[r.fiber.tier]}</dd></div>}
         {r.fiber?.status && <div><dt>Status</dt><dd>{FIBER_STATUS[r.fiber.status]}</dd></div>}
         {r.fiber?.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers}</dd></div>}
-        {d && <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `About ${d.ft} ft (approximate: typical for this type; the source states no depth)` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div>}
+        {pv && pv.basis !== 'estimated'
+          ? <div><dt>Depth</dt><dd>{pv.coverM ? `Top of pipe ${coverText(pv.coverM)} below ground. ` : ''}{pv.note}.</dd></div>
+          : d && <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `About ${d.ft} ft (approximate: typical for this type; the source states no depth)${pv?.note.includes('invert elevations are on record') ? '. Invert elevations are on record, but no rim elevation from the same publisher is loaded at its ends to relate them to the ground.' : ''}` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div>}
+        {pv && <div><dt>Size used in 3D</dt><dd>{pv.diameterStated ? `${(pv.diameterM / 0.0254).toFixed(pv.diameterM / 0.0254 < 10 ? 1 : 0)} in` : pv.diameterNote}</dd></div>}
         {g.kind === 'line' && !r.simplified && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
         {at && <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at[0].toFixed(6)}, {at[1].toFixed(6)}</dd></div>}
         <div><dt>Source</dt><dd>{r.provider}{r.sourceName && r.sourceName !== r.provider ? <> · {r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</> : null}</dd></div>

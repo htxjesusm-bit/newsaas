@@ -1,0 +1,184 @@
+{
+ "source": "City of Houston Public Works open data: sGravityMain FeatureServer/0 and WasteWater_gx MapServer/17, retrieved 2026-12-14 (downtown/midtown Houston). Real public records, used unchanged; labels as Ractify stores them.",
+ "mains": [
+  {
+   "oid": 78404,
+   "path": [
+    [
+     29.7516428902103,
+     -95.370377735017
+    ],
+    [
+     29.7518048478411,
+     -95.370242831602
+    ],
+    [
+     29.7518090433327,
+     -95.3702395553047
+    ],
+    [
+     29.751908378939,
+     -95.3701619831351
+    ],
+    [
+     29.7520989315905,
+     -95.3700117635947
+    ]
+   ],
+   "details": {
+    "Diameter": "24 in",
+    "Material": "RCP",
+    "Upstream invert (ft, city datum)": "24.6",
+    "Downstream invert (ft, city datum)": "25.09"
+   }
+  },
+  {
+   "oid": 78416,
+   "path": [
+    [
+     29.7514001701996,
+     -95.3718411265155
+    ],
+    [
+     29.7520698870708,
+     -95.3713117505473
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Material": "PVC",
+    "Upstream invert (ft, city datum)": "35.84",
+    "Downstream invert (ft, city datum)": "32.89"
+   }
+  },
+  {
+   "oid": 78417,
+   "path": [
+    [
+     29.7513993962056,
+     -95.3719042363242
+    ],
+    [
+     29.7514001701996,
+     -95.3718411265155
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Material": "PVC",
+    "Upstream invert (ft, city datum)": "40.58",
+    "Downstream invert (ft, city datum)": "35.84"
+   }
+  },
+  {
+   "oid": 78440,
+   "path": [
+    [
+     29.7510176550052,
+     -95.3708533455243
+    ],
+    [
+     29.7510535491108,
+     -95.3708261838209
+    ],
+    [
+     29.7510567332059,
+     -95.3708237743587
+    ],
+    [
+     29.7511466220177,
+     -95.3707557537991
+    ],
+    [
+     29.7513505219144,
+     -95.3706014583539
+    ],
+    [
+     29.7515648991498,
+     -95.3704392336616
+    ],
+    [
+     29.7515886840983,
+     -95.3704212349358
+    ],
+    [
+     29.7516428902103,
+     -95.370377735017
+    ]
+   ],
+   "details": {
+    "Diameter": "24 in",
+    "Material": "RCP",
+    "Upstream invert (ft, city datum)": "25.07",
+    "Downstream invert (ft, city datum)": "24.6"
+   }
+  }
+ ],
+ "manholes": [
+  {
+   "oid": 183186,
+   "name": "Sewer manhole II188086",
+   "at": [
+    29.751642890210313,
+    -95.37037773501696
+   ],
+   "details": {
+    "Rim elevation (ft, city datum)": "44.43",
+    "Manhole depth recorded by City (ft)": "19.83",
+    "Flow elevation (ft)": "24.6"
+   }
+  },
+  {
+   "oid": 182929,
+   "name": "Sewer manhole II188085",
+   "at": [
+    29.752098931590556,
+    -95.37001176359466
+   ],
+   "details": {
+    "Rim elevation (ft, city datum)": "43.57",
+    "Manhole depth recorded by City (ft)": "19.58",
+    "Flow elevation (ft)": "23.99"
+   }
+  },
+  {
+   "oid": 183358,
+   "name": "Sewer manhole II188138",
+   "at": [
+    29.751400170199567,
+    -95.37184112651549
+   ],
+   "details": {
+    "Rim elevation (ft, city datum)": "44.87",
+    "Manhole depth recorded by City (ft)": "9.3",
+    "Flow elevation (ft)": "35.84"
+   }
+  },
+  {
+   "oid": 182963,
+   "name": "Sewer manhole II188137",
+   "at": [
+    29.752069887070803,
+    -95.3713117505473
+   ],
+   "details": {
+    "Rim elevation (ft, city datum)": "45.63",
+    "Manhole depth recorded by City (ft)": "12.7",
+    "Flow elevation (ft)": "32.89"
+   }
+  },
+  {
+   "oid": 183580,
+   "name": "Sewer manhole II188087",
+   "at": [
+    29.751017655005246,
+    -95.37085334552431
+   ],
+   "details": {
+    "Rim elevation (ft, city datum)": "43.9",
+    "Manhole depth recorded by City (ft)": "18.83",
+    "Flow elevation (ft)": "25.07"
+   }
+  }
+ ]
+}

@@ -9,6 +9,7 @@ import { utilityKindOf } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, PITCH_3D, type BaseMapId } from '@/config/map';
+import { PIPES_MIN_ZOOM } from './pipesZoom';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
@@ -20,7 +21,7 @@ import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import { useAssistantStatus } from '@/core/ai/assistant';
 import { uid } from '@/core/ids';
-import { MapCanvas, type ColorMode, type MapHandle, type Pick } from './MapCanvas';
+import { MapCanvas, type ColorMode, type MapHandle, type Pick, type UndergroundStats } from './MapCanvas';
 import { MapSearch, type SearchHit } from './MapSearch';
 import { AssetPanel } from './AssetPanel';
 import { ToolsPanel, isClosed, type DrawResult, type Tool } from './ToolsPanel';
@@ -139,6 +140,9 @@ export function MappingPage() {
   const [pitch, setPitch] = useState(0);
   /** 3D: terrain, hill shading and buildings (the tilt alone leaves the ground flat). */
   const [threeD, setThreeD] = useState(false);
+  /** 3D cutaway: the ground dimmed, drop lines from the surface to the pipes. */
+  const [cutaway, setCutaway] = useState(false);
+  const [ugStats, setUgStats] = useState<UndergroundStats | null>(null);
   const [safetyOpen, setSafetyOpen] = useState(true);
   const [incoming, setIncoming] = useState<IncomingData | null>(null);
   const [view, setView] = useState<MapView | null>(null);
@@ -483,7 +487,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank} threeD={threeD}
+          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -492,6 +496,11 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {threeD && <span className="gisx__chip is-blue" role="status" title="3D pipes are placed from depths on record (measured depth, or rim minus invert from the same publisher). Translucent pipes are estimated at a typical depth for their type.">
+              <Box size={12} /> {!ugStats || (view?.zoom ?? 0) < PIPES_MIN_ZOOM ? 'Zoom in to street level to see underground pipes in 3D'
+                : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No underground lines in view')
+                : `${ugStats.pipes} underground pipe${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} placed from records, ${ugStats.estimated} estimated (translucent)`}
+            </span>}
             {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
             {coverageNote && <button className={`gisx__chip${coverageNote.tone === 'warn' ? ' is-amber' : ' is-blue'}`} onClick={() => open('layers')} role="status">{coverageNote.text}</button>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}
@@ -502,7 +511,8 @@ export function MappingPage() {
           </div>
           </div>
           <div className="gisx__tools">
-            <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { const next = !threeD; setThreeD(next); map.current?.setPitch(next ? PITCH_3D : 0); }} title={threeD ? 'Back to a flat 2D map' : '3D view: imagery on real terrain with 3D buildings. Drag with the right mouse button or two fingers to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>
+            <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { const next = !threeD; setThreeD(next); if (!next) setCutaway(false); map.current?.setPitch(next ? PITCH_3D : 0); }} title={threeD ? 'Back to a flat 2D map' : '3D view: imagery on real terrain with 3D buildings. Drag with the right mouse button or two fingers to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>
+            {threeD && <button className={`gisx__tool${cutaway ? ' is-on' : ''}`} onClick={() => setCutaway(!cutaway)} aria-pressed={cutaway} title={cutaway ? 'Back to the normal satellite view' : 'Underground view: dim the ground and show drop lines from the surface to each pipe'}><Layers size={16} /><span>{cutaway ? 'Surface' : 'Underground'}</span></button>}
             {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>
