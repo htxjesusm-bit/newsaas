@@ -56,7 +56,7 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
           {status?.configured && !status.enabled && (
             <p className="notice">The assistant is turned off for {company.name}. {status.canManage ? <Link className="link" to="/ai/setup" onClick={onClose}>Turn it on in Setup</Link> : 'Ask an owner or admin to turn it on.'}</p>
           )}
-          {ready && msgs.length === 0 && <p className="sub">Ask about your projects, crews, field reports, materials, quality records or job costs. Answers come only from your company’s records and list the records used. The assistant cannot change anything.</p>}
+          {ready && msgs.length === 0 && <p className="sub">Ask about your projects, map records, field reports, fiber or materials. Answers come only from your company’s records and list the records used. The assistant cannot change anything.</p>}
           {msgs.map((m, i) => (
             <div key={i} className={`chat chat--${m.role}`}>
               <p className="chat__text">{m.content}</p>

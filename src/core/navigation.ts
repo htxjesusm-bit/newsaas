@@ -27,30 +27,17 @@ export const SECTION_PAGES: Record<string, NavPage[]> = {
     { to: '/operations/foreman', label: 'Foreman', hint: 'The crew lead view' },
   ],
   resources: [
-    { to: '/resources', label: 'Overview', end: true, hint: 'Workforce and assets at a glance' }, { to: '/resources/people', label: 'People', hint: 'Employees and certifications' },
-    { to: '/resources/crews', label: 'Crews', hint: 'Crew makeup and leads' }, { to: '/resources/schedule', label: 'Schedule', hint: 'Who works where, and when' },
-    { to: '/resources/equipment', label: 'Equipment', hint: 'Machines and tools' }, { to: '/resources/fleet', label: 'Fleet', hint: 'Vehicles' },
-    { to: '/resources/materials', label: 'Materials', hint: 'Inventory and shortages' }, { to: '/resources/requests', label: 'Requests', hint: 'Material requests' },
-    { to: '/resources/allocation', label: 'Allocation', hint: 'Resources by project' },
+    { to: '/resources', label: 'Inventory', end: true, hint: 'Materials on hand and low stock' }, { to: '/resources/requests', label: 'Requests', hint: 'Material requests' },
+    { to: '/resources/allocation', label: 'Allocation', hint: 'Materials by project' },
   ],
   ai: [
     { to: '/ai', label: 'Smart checks', end: true, hint: 'Rule-based checks on your records' }, { to: '/ai/automations', label: 'Automations', hint: 'Rules that watch your records' },
     { to: '/ai/notifications', label: 'Notifications', hint: 'Open checks to review' }, { to: '/ai/activity', label: 'Activity', hint: 'Who reviewed and changed what' },
     { to: '/ai/setup', label: 'AI assistant setup', hint: 'The assistant and its rules' },
   ],
-  finance: [
-    { to: '/finance', label: 'Overview', end: true, hint: 'Profit and cost at a glance' }, { to: '/finance/budgets', label: 'Budgets', hint: 'Budget per project' },
-    { to: '/finance/costs', label: 'Job costs', hint: 'Recorded costs' }, { to: '/finance/change-orders', label: 'Change orders', hint: 'Scope and price changes' },
-    { to: '/finance/revenue', label: 'Billing & retainage', hint: 'Invoices and retainage' }, { to: '/finance/library', label: 'Cost library', hint: 'Unit prices' },
-    { to: '/finance/data', label: 'Export', hint: 'CSV for accounting' },
-  ],
-  quality: [
-    { to: '/quality', label: 'Inspections', end: true, hint: 'QC and safety inspections' }, { to: '/quality/deficiencies', label: 'Deficiencies', hint: 'Punch list items' },
-    { to: '/quality/incidents', label: 'Safety incidents', hint: 'Incidents and near misses' }, { to: '/quality/closeout', label: 'Closeout', hint: 'Turnover packages' },
-  ],
 };
 
-/** Pages outside the nine sections: the research agent (top bar) and the account menu's pages. */
+/** Pages outside the sections: the research agent (top bar) and the account menu's pages. */
 export const ACCOUNT_PAGES: NavPage[] = [
   { to: '/research', label: 'Research agent', hint: 'AI search: underground and aerial infrastructure, GIS records' },
   { to: '/account', label: 'Account settings', hint: 'Profile, password and company' },

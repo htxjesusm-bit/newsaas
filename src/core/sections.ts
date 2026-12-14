@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  LayoutDashboard, FolderKanban, Map, Cable, HardHat, Users, Sparkles, Landmark, ShieldCheck,
+  LayoutDashboard, FolderKanban, Map, Cable, HardHat, Package, Sparkles,
 } from 'lucide-react';
 
 export type SectionStatus = 'available' | 'planned';
@@ -20,7 +20,7 @@ export interface SectionDef {
 }
 
 /**
- * Single registry for the nine product sections. Navigation, routing, search and
+ * Single registry for the product sections. Navigation, routing, search and
  * the roadmap placeholder pages are all driven from this list. To build a section,
  * implement its feature module, flip `status` to 'available' and register its
  * route element in `src/App.tsx`.
@@ -28,8 +28,8 @@ export interface SectionDef {
 export const SECTIONS: SectionDef[] = [
   {
     id: 'dashboard', number: 1, path: '/', label: 'Dashboard', icon: LayoutDashboard, status: 'available',
-    title: 'Company Dashboard & Business Management',
-    summary: 'Run the business from one place: projects, crews, alerts, approvals and performance.',
+    title: 'Company Dashboard',
+    summary: 'Projects, field work, alerts and tasks in one place.',
     planned: [],
   },
   {
@@ -73,12 +73,10 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: 'resources', number: 6, path: '/resources', label: 'People & Equipment', icon: Users, status: 'available',
-    title: 'Employees, Crews, Equipment & Materials',
-    summary: 'Workforce, certifications, equipment fleet and material inventory.',
+    id: 'resources', number: 6, path: '/resources', label: 'Materials', icon: Package, status: 'available',
+    title: 'Materials',
+    summary: 'Material inventory, requests and project allocations.',
     planned: [
-      { title: 'Employees & crews', description: 'Roles, certifications and crew composition.' },
-      { title: 'Equipment', description: 'Fleet status, assignment and maintenance.' },
       { title: 'Materials', description: 'Inventory, orders and project allocations.' },
     ],
   },
@@ -88,28 +86,7 @@ export const SECTIONS: SectionDef[] = [
     summary: 'Assistive tools that summarize, flag risk and automate repetitive paperwork.',
     planned: [
       { title: 'Universal assistant', description: 'Ask questions across your company records.' },
-      { title: 'Risk flags', description: 'Early warning on schedule, cost and material issues.' },
-      { title: 'Document automation', description: 'Draft reports and closeout packages for review.' },
-    ],
-  },
-  {
-    id: 'finance', number: 8, path: '/finance', label: 'Finance', icon: Landmark, status: 'available',
-    title: 'Financial Management, Estimating & Job Costing',
-    summary: 'Estimates, budgets, invoicing and live job cost against plan.',
-    planned: [
-      { title: 'Estimating', description: 'Unit-price estimates for bores, trench, aerial and splicing.' },
-      { title: 'Job costing', description: 'Labor, equipment and material cost versus budget.' },
-      { title: 'Invoicing', description: 'Progress billing and receivables tracking.' },
-    ],
-  },
-  {
-    id: 'quality', number: 9, path: '/quality', label: 'Quality & Safety', icon: ShieldCheck, status: 'available',
-    title: 'Quality Control, Safety, Documentation & Project Closeout',
-    summary: 'Inspections, safety programs, documents and closeout packages.',
-    planned: [
-      { title: 'Inspections', description: 'QC checklists and punch lists.' },
-      { title: 'Safety', description: 'Toolbox talks, incidents and training records.' },
-      { title: 'Closeout', description: 'As-builts, test results and turnover documents.' },
+      { title: 'Risk flags', description: 'Early warning on schedule and material issues.' },
     ],
   },
 ];

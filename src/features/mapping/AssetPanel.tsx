@@ -47,7 +47,7 @@ export function AssetPanel({ feature, level, features, compareWith, onSelect, on
   const g = feature.geometry;
   const suggestion = highestSupported(feature.evidence);
   const reasons = useMemo(() => explainConfidence(feature), [feature]);
-  const crew = data.resources.crews.find((x) => x.id === feature.crewId);
+  const crew = data.crews.map((x) => ({ id: x.id, name: x.crew })).find((x) => x.id === feature.crewId);
   const resolve = (name: string) => features.find((f) => f.name === name);
 
   const copy = async () => { try { await navigator.clipboard.writeText(fmt(c)); setMsg('Coordinates copied.'); } catch { setMsg('Copy is not available in this browser.'); } };
@@ -181,7 +181,7 @@ export function AssetPanel({ feature, level, features, compareWith, onSelect, on
           updateFeature(feature.id, { confidence: 'field_verified', lastVerified: new Date().toISOString(), needsVerification: false, evidence: [...(feature.evidence ?? []), { id: uid('ev'), kind: 'observed', at: new Date().toISOString(), by: user.name, method: note, accuracyM: acc }] }, `Field verification recorded: ${note}`);
           setMode('none');
         }} />}
-        {mode === 'edit' && <EditForm feature={feature} crews={data.resources.crews} projects={data.projects.filter((p) => !p.archivedAt)} onCancel={() => setMode('none')} onSave={(patch) => { updateFeature(feature.id, patch, 'Record edited.'); setMode('none'); }} />}
+        {mode === 'edit' && <EditForm feature={feature} crews={data.crews.map((x) => ({ id: x.id, name: x.crew }))} projects={data.projects.filter((p) => !p.archivedAt)} onCancel={() => setMode('none')} onSave={(patch) => { updateFeature(feature.id, patch, 'Record edited.'); setMode('none'); }} />}
         {mode === 'delete' && (
           <div className="gconfirm" role="alertdialog" aria-label="Confirm delete">
             <p><b>Delete {feature.name}?</b> The record, its evidence and history are removed for everyone in the company. Field records linked to it are kept. This cannot be undone.</p>

@@ -8,8 +8,7 @@ export function GettingStarted() {
   const { data, can } = useSession();
   if (data.projects.length > 0 || !can('projects.manage')) return null;
   const steps = [
-    { done: data.resources.employees.length > 0, label: 'Add your employees', hint: 'People you assign to crews and projects.', to: '/resources/people' },
-    { done: data.resources.crews.length > 0, label: 'Set up your crews', hint: 'Boring, aerial, splicing and other crews with their foreman.', to: '/resources/crews' },
+    { done: data.gis.features.length > 0, label: 'Open the map', hint: 'Utility records, fiber routes and GIS data for your area, in 2D and 3D.', to: '/mapping' },
     { done: false, label: 'Create your first project', hint: 'Customer, location, dates and scope. Readiness checks start automatically.', to: '/projects/new' },
     ...(can('company.settings') ? [{ done: false, label: 'Invite your team and add your company logo', hint: 'Each team member gets their own sign-in and role.', to: '/account' }] : []),
   ];

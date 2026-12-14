@@ -58,8 +58,8 @@ export function CtaBand({ title = "Ready to see what's beneath?", text = 'Create
 
 export function FeaturesPage() {
   return (
-    <MarketingPage title="Features" description="Every Ractify module: projects and readiness, mapping and GIS, fiber records, field operations, crews and materials, job costing, quality and closeout, smart checks and the AI assistant.">
-      <PageHero label="Features" title="One workspace for planning, building and documenting underground networks." lede="Each module works on its own and shares data with the rest, so a project, its map, its crews, its costs and its closeout documents stay connected." />
+    <MarketingPage title="Features" description="Every Ractify module: mapping and GIS, AI infrastructure search, fiber records, projects and readiness, field operations, materials and smart checks.">
+      <PageHero label="Features" title="One workspace for planning, building and documenting underground networks." lede="Each module works on its own and shares data with the rest, so a project, its map, its utility records and its field work stay connected." />
       <section className="lp-section" style={{ paddingTop: 0 }}>
         <div className="lp-wrap lp-grid lp-grid--2">
           {FEATURES.map((f, i) => {
@@ -85,25 +85,23 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
   {
     id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic',
     pitch: 'Plan, build and document fiber routes end to end.',
-    text: 'Keep the route, the strands and the paperwork together, from the first proposed bore to the closeout package your customer signs.',
+    text: 'Keep the route, the strands and the records together, from the first proposed bore to the as-built.',
     points: [
       'Fiber routes, bore paths, conduit, handholes, vaults and cabinets on one layered map',
       'Screen proposed bores against recorded utilities before crews mobilize',
       'Strand-level assignments with standard color codes, splice records per closure and strand tracing',
       'OTDR and power-meter results with attached files and reviewer sign-off',
-      'Closeout checklists, customer acceptance and a printable closeout package',
     ],
     crews: ['Splicing and testing teams', 'Aerial construction crews'],
   },
   {
     id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications',
     pitch: 'Keep every crew, permit and work order moving.',
-    text: 'Run several crews and projects at once, with the readiness, scheduling and job costing an outside-plant operation needs.',
+    text: 'Run several projects at once, with the maps, readiness and field records an outside-plant operation needs.',
     points: [
       'Readiness checklists for permits, rights-of-way, easements, 811 locates and materials',
       'Work orders and daily reports with production quantities, photos and delays, approved by the office',
-      'Crews, certifications with expiry warnings, equipment and schedules with conflict detection',
-      'Budgets, cost entries, change orders, progress billing and retainage on every job',
+      'Utility and fiber records for any US location, with AI search across GIS sources',
       'Seven roles, from owner to read-only viewer, so office, engineering and field each see the right things',
     ],
     crews: ['OSP prime contractors and subcontractors', 'Project managers and office staff'],
@@ -111,13 +109,13 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
   {
     id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction',
     pitch: "Dig with a clearer picture of what's already there.",
-    text: 'Bring the records you have about the ground into one place, labeled by how far each one can be trusted, and keep crews working safely.',
+    text: 'Bring the records you have about the ground into one place, labeled by how far each one can be trusted, and see them in 2D or 3D below the real terrain.',
     points: [
       'Recorded utilities marked proposed, recorded, field-verified, estimated, outdated or unknown',
       'Design screening flags bores and trenches that cross or run close to recorded utilities',
       'Locate tickets, potholing and unexpected utilities logged with GPS and photos',
       'Field entries saved on the device in poor coverage and sent when the connection returns',
-      'Inspections, deficiencies and safety incidents tracked to closeout',
+      'Underground utilities drawn as 3D pipes at their recorded or typical depth',
     ],
     crews: ['Directional boring and trenching contractors', 'Foremen and field crews'],
   },
@@ -125,8 +123,8 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
 
 export function SolutionsPage() {
   const roles: [string, string, Accent][] = [
-    ['Owners & executives', 'Backlog, project health, profitability and approvals at a glance.', 'red'],
-    ['Project managers', 'Readiness, schedules, change orders, costs and customer closeout.', 'blue'],
+    ['Owners & executives', 'Project health, maps and approvals at a glance.', 'red'],
+    ['Project managers', 'Readiness, routes, utility conflicts and field progress.', 'blue'],
     ['Foremen', "Today's work orders, crew reports, issues and production in a few taps.", 'green'],
     ['Field crews & technicians', 'Record work, photos, measurements and splice or test data from the job site.', 'red'],
   ];
@@ -227,7 +225,7 @@ export function ContactPage() {
 export function SecurityPage() {
   const items: [typeof Lock, string, string, Accent][] = [
     [ShieldCheck, 'Company isolation in the database', "Every record carries its company. PostgreSQL row-level security checks membership, role and subscription on every read and write, so another company's data can't be reached even by calling the API directly.", 'red'],
-    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Financial records are limited to owners, admins and project managers. Daily-report approval is limited to reviewers.', 'blue'],
+    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers. Daily-report approval is limited to reviewers.', 'blue'],
     [FileLock2, 'Private file storage', 'Photos, drawings and test files are stored privately per company and opened through links that expire after an hour.', 'green'],
     [Lock, 'Sign-in protection', 'Strong password rules, a long-lived sign-in token kept in a secure cookie that page scripts cannot read, and "sign out everywhere" to end every session.', 'red'],
     [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch our servers.', 'blue'],

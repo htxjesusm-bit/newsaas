@@ -24,9 +24,24 @@ for (const path of PUBLIC) {
 
 const APP = ['/', '/projects', '/projects/new', '/mapping', '/fiber', '/fiber/closures', '/fiber/trace', '/fiber/capacity', '/fiber/testing', '/operations',
   '/operations/work-orders', '/operations/reports', '/operations/reports/new', '/operations/issues', '/operations/field', '/operations/foreman',
-  '/resources', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/materials',
-  '/ai', '/ai/automations', '/ai/notifications', '/finance', '/finance/budgets', '/finance/costs', '/finance/change-orders', '/finance/revenue', '/finance/library', '/finance/data',
-  '/quality', '/quality/deficiencies', '/quality/incidents', '/quality/closeout', '/account', '/billing'];
+  '/resources', '/resources/requests', '/resources/allocation',
+  '/ai', '/ai/automations', '/ai/notifications', '/ai/setup', '/research', '/account', '/billing'];
+
+// Features removed 2026-12-14: no route, no navigation entry.
+const REMOVED = ['/finance', '/finance/costs', '/quality', '/quality/incidents', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/fleet'];
+test('removed features (finance, quality and safety, people, equipment) are gone from navigation and routes', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await expect(page.locator('main h1').first()).toBeVisible({ timeout: 15_000 });
+  for (const name of [/^Finance$/, /Quality/, /People/, /Equipment/, /Fleet/, /^Crews$/, /^Schedule$/]) await expect(page.getByRole('navigation').getByRole('link', { name })).toHaveCount(0);
+  for (const path of REMOVED) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toContainText(/Nothing buried here|no page at this address/);
+  }
+  await page.goto('/resources/materials');
+  await expect(page).toHaveURL(/\/resources$/);
+  expect(errors).toEqual([]);
+});
 
 for (const path of APP) {
   test(`app route ${path} renders with an empty company`, async ({ page }) => {
@@ -85,31 +100,20 @@ test('project lifecycle: create, archive, restore, delete', async ({ page }) => 
   await expect(page.locator('main').getByText('E2E Lateral')).toHaveCount(0);
 });
 
-test('quality: failed inspection item becomes a deficiency that can be corrected and verified', async ({ page }) => {
-  await createProject(page, 'QA Project');
-  await nav(page, 'Quality & Safety');
-  await page.getByLabel('Project *').selectOption({ label: 'QA Project' });
-  await page.getByRole('button', { name: 'Start inspection' }).click();
-  const fails = page.getByRole('button', { name: 'Fail' });
-  const passes = page.getByRole('button', { name: 'Pass' });
-  const n = await passes.count();
-  await fails.first().click();
-  for (let i = 1; i < n; i++) await passes.nth(i).click();
-  await page.getByRole('button', { name: 'Complete inspection' }).click();
-  await expect(page.getByText('Completed', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Deficiencies' }).click();
-  await page.getByPlaceholder('What was done to correct it').fill('Re-dug and re-set to spec');
-  await page.getByRole('button', { name: 'Mark corrected' }).click();
-  await page.getByRole('button', { name: 'Verify correction' }).click();
-  await expect(page.getByText('No deficiencies to show.')).toBeVisible();
-  await page.getByRole('link', { name: 'Closeout' }).click();
-  await expect(page.getByRole('heading', { name: 'Project closeout' })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption({ label: 'QA Project' });
-  await page.getByRole('button', { name: 'Start closeout checklist' }).click();
-  await page.getByLabel('As-built drawings submitted').check();
-  await page.getByLabel('Customer representative *').fill('Pat Customer');
-  await page.getByRole('button', { name: 'Record acceptance' }).click();
-  await expect(page.getByText(/Accepted by/)).toBeVisible();
+test('materials: add a material, request it for a project, approve and see the allocation page', async ({ page }) => {
+  await createProject(page, 'Materials Project');
+  await nav(page, 'Materials');
+  await expect(page).toHaveURL(/\/resources$/);
+  await page.getByRole('button', { name: 'Add material' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add material' });
+  await dlg.getByLabel('SKU').fill('CND-2');
+  await dlg.getByLabel('Name').fill('2 in HDPE conduit');
+  await dlg.getByLabel('Unit (ft, ea…)').fill('ft');
+  await dlg.getByLabel('On hand').fill('500');
+  await dlg.getByRole('button', { name: 'Add material' }).click();
+  await expect(page.locator('main').getByText('2 in HDPE conduit').first()).toBeVisible();
+  await page.getByRole('link', { name: 'Allocation' }).click();
+  await expect(page.locator('main').getByText('Materials Project').first()).toBeVisible();
 });
 
 test('unknown routes show a page instead of a blank screen', async ({ page }) => {
@@ -151,31 +155,23 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
 
 test('smart capitalization: on blur, on save, names as typed, never on emails @mobile', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/resources/people');
-  await page.getByRole('button', { name: /add employee/i }).first().click();
-  const name = page.getByLabel('Full name');
-  await name.pressSequentially('patrick mcdonald jr');
-  await expect(name).toHaveValue('Patrick Mcdonald Jr'); // names: only first letters while typing, nothing rewritten
-  const title = page.getByLabel('Job title');
-  await title.pressSequentially('lead fiber splicer');
-  await expect(title).toHaveValue('lead fiber splicer'); // other fields: untouched while typing
-  const email = page.getByLabel('Email');
-  await email.fill('patrick.mcd@example.com');
-  await expect(name).toHaveValue('Patrick McDonald Jr'); // tidied once the field is left
-  await page.getByLabel('Emergency contact').fill('mary o\'neil');
-  await page.getByLabel('Job title').press('Enter'); // saved without leaving the field: the save path formats it
-  await expect(email).toHaveCount(0);
-  await expect(page.getByText('Patrick McDonald Jr').first()).toBeVisible();
-  await expect(page.getByText('Lead Fiber Splicer').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Patrick McDonald Jr' }).first().click();
-  await expect(page.getByRole('dialog').getByText('patrick.mcd@example.com')).toBeVisible(); // emails never change
-  await expect(page.getByRole('dialog').getByText("Mary O'Neil")).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.goto('/projects/new');
+  const name = page.getByLabel('Project name *');
+  await name.pressSequentially('katy heights fiber lateral');
+  await expect(name).toHaveValue('katy heights fiber lateral'); // untouched while typing
+  const customer = page.getByLabel('Customer *');
+  await customer.fill('gulf coast broadband llc');
+  await expect(name).toHaveValue('Katy Heights Fiber Lateral'); // tidied once the field is left
+  const city = page.getByLabel('City, State *');
+  await city.fill('katy, tx');
+  await expect(customer).toHaveValue('Gulf Coast Broadband LLC');
+  await page.getByLabel('Street address *').click();
+  await expect(city).toHaveValue('Katy, TX');
 
   // Headings and navigation labels use title case.
-  await page.goto('/finance');
-  await expect(page.getByRole('link', { name: 'Job Costs', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Billing & Retainage', exact: true })).toBeVisible();
+  await page.goto('/operations');
+  await expect(page.getByRole('link', { name: 'Work Orders', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Daily Reports', exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

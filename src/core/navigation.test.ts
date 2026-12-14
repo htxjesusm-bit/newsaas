@@ -41,7 +41,11 @@ describe('navigation registry', () => {
     expect(sectionOf('/')?.id).toBe('dashboard');
     expect(sectionOf('/operations/work-orders/wo1')?.id).toBe('operations');
     expect(pageOf('/operations/work-orders/wo1')?.to).toBe('/operations/work-orders');
-    expect(pageOf('/finance')?.label).toBe('Overview');
+    expect(pageOf('/resources')?.label).toBe('Inventory');
+    // Removed features (2026-12-14) have no section and no page.
+    for (const p of ['/finance', '/quality', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/fleet']) expect(pageOf(p)?.to === p).toBe(false);
+    expect(sectionOf('/finance')).toBeUndefined();
+    expect(sectionOf('/quality')).toBeUndefined();
   });
 });
 

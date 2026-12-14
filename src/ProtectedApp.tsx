@@ -1,14 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { FinLayout } from '@/features/finance/FinLayout';
-import { FinOverview } from '@/features/finance/Overview';
-import { Budgets } from '@/features/finance/Budgets';
-import { Costs } from '@/features/finance/Costs';
-import { ChangeOrders } from '@/features/finance/ChangeOrders';
-import { Revenue } from '@/features/finance/Revenue';
-import { Library } from '@/features/finance/Library';
-import { FinData } from '@/features/finance/DataTab';
-import { QualityLayout, Inspections, Deficiencies, Incidents, CloseoutPage } from '@/features/quality/Quality';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { SECTIONS } from '@/core/sections';
 import { AppShell } from '@/layout/AppShell';
 import { Dashboard } from '@/features/dashboard/Dashboard';
@@ -37,11 +28,6 @@ import { Issues } from '@/features/operations/Issues';
 import { Progress as OpsProgress } from '@/features/operations/Progress';
 import { FieldDocs } from '@/features/operations/FieldDocs';
 import { ResLayout } from '@/features/resources/ResLayout';
-import { ResOverview } from '@/features/resources/Overview';
-import { People } from '@/features/resources/People';
-import { Crews } from '@/features/resources/Crews';
-import { Schedule } from '@/features/resources/Schedule';
-import { EquipmentPage, FleetPage } from '@/features/resources/Equipment';
 import { MaterialsPage, RequestsPage } from '@/features/resources/Materials';
 import { Allocation } from '@/features/resources/Allocation';
 import { AiLayout } from '@/features/ai/AiLayout';
@@ -103,13 +89,8 @@ export default function ProtectedApp() {
               <Route path="foreman" element={<Foreman />} />
             </Route>
             <Route path="resources" element={<ResLayout />}>
-              <Route index element={<ResOverview />} />
-              <Route path="people" element={<People />} />
-              <Route path="crews" element={<Crews />} />
-              <Route path="schedule" element={<Schedule />} />
-              <Route path="equipment" element={<EquipmentPage />} />
-              <Route path="fleet" element={<FleetPage />} />
-              <Route path="materials" element={<MaterialsPage />} />
+              <Route index element={<MaterialsPage />} />
+              <Route path="materials" element={<Navigate to="/resources" replace />} />
               <Route path="requests" element={<RequestsPage />} />
               <Route path="allocation" element={<Allocation />} />
             </Route>
@@ -119,21 +100,6 @@ export default function ProtectedApp() {
               <Route path="notifications" element={<AiNotifications />} />
               <Route path="activity" element={<AiActivity />} />
               <Route path="setup" element={<AiSetup />} />
-            </Route>
-            <Route path="finance" element={<FinLayout />}>
-              <Route index element={<FinOverview />} />
-              <Route path="budgets" element={<Budgets />} />
-              <Route path="costs" element={<Costs />} />
-              <Route path="change-orders" element={<ChangeOrders />} />
-              <Route path="revenue" element={<Revenue />} />
-              <Route path="library" element={<Library />} />
-              <Route path="data" element={<FinData />} />
-            </Route>
-            <Route path="quality" element={<QualityLayout />}>
-              <Route index element={<Inspections />} />
-              <Route path="deficiencies" element={<Deficiencies />} />
-              <Route path="incidents" element={<Incidents />} />
-              <Route path="closeout" element={<CloseoutPage />} />
             </Route>
             {SECTIONS.filter((s) => s.status === 'planned').map((s) => (
               <Route key={s.id} path={s.path} element={<SectionPlaceholder />} />

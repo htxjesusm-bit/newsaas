@@ -13,8 +13,8 @@ import { api, money, type Interval, type PlansResponse } from './client';
 const VALUE = [
   { icon: Route, title: 'Better-informed excavation planning', text: 'See recorded utilities, bore paths and structures on one map, each labeled by how far it can be trusted, and screen designs against recorded utilities before crews mobilize. It supports 811 locates and potholing; it never replaces them.' },
   { icon: Layers, title: 'Less time hunting for records', text: 'Permits, locate tickets, as-builts, splice records, test results and photos stay with the project they belong to, so research starts in one place instead of inboxes and shared drives.' },
-  { icon: Eye, title: 'Every project in view', text: 'Readiness, schedule, field production and job cost for every active job on one dashboard, with smart checks that show the rule and the numbers behind each alert.' },
-  { icon: ClipboardList, title: 'Organized from bid to closeout', text: 'Estimates, daily reports, change orders, inspections and a printable closeout package, so the work is documented while it happens rather than reconstructed afterwards.' },
+  { icon: Eye, title: 'Every project in view', text: 'Readiness, schedule and field production for every active job on one dashboard, with smart checks that show the rule and the numbers behind each alert.' },
+  { icon: ClipboardList, title: 'Documented as it happens', text: 'Work orders, daily reports, field captures and as-built positions, so the work is documented while it happens rather than reconstructed afterwards.' },
 ];
 
 const BILLING_FAQ = [
@@ -54,7 +54,7 @@ export function Pricing() {
 
   return (
     <MarketingPage title="Pricing" description="Ractify plans for fiber, telecom and underground construction contractors: Starter, Professional, Business and Enterprise. Every plan includes every module.">
-      <PageHero label="Pricing" title="Infrastructure intelligence, priced for the work ahead." lede="Every plan includes the complete platform: mapping, underground records, fiber, field, finance and closeout. Choose the plan that fits the size of your team.">
+      <PageHero label="Pricing" title="Infrastructure intelligence, priced for the work ahead." lede="Every plan includes the complete platform: mapping and GIS, underground records, AI infrastructure search, fiber and field records. Choose the plan that fits the size of your team.">
         <div style={{ display: 'flex', justifyContent: 'center' }} data-reveal>
           <div className="lp-toggle" role="radiogroup" aria-label="Billing period">
             {(['month', 'year'] as const).map((i) => (
@@ -102,7 +102,7 @@ export function Pricing() {
 
       <section className="lp-section lp-blue" aria-labelledby="modules-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">The complete platform, from first locate to final closeout.</h2></div>
+          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">The complete platform, from first locate to as-built.</h2></div>
           <div className="lp-grid lp-grid--4">
             {FEATURES.map((f, i) => (
               <Link key={f.id} to={`/features#${f.id}`} className={`lp-card lp-module lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal style={{ ['--d' as string]: `${(i % 4) * 0.06}s` }}>

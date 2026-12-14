@@ -79,12 +79,15 @@ describe('research agent loop', () => {
     expect(r.usage).toEqual({ input: 10, output: 5 });
   });
 
-  it('hides finance records from roles without finance access, for managers too only what they may read', async () => {
+  it('never reads records of removed features (finance and financial approvals, quality, people, equipment); staff only for managers', async () => {
     const reg = new Registry();
     const crew = await runTool('search_company_records', { query: 'katy', kinds: null }, ctx('crew'), reg, {});
     expect(crew.text).not.toContain('secret');
-    expect(canRead('finance.costs', 'crew')).toBe(false);
-    expect(canRead('finance.costs', 'project_manager')).toBe(true);
+    for (const c of ['finance.costs', 'quality.incidents', 'resources.employees', 'resources.equipment', 'resources.vehicles', 'resources.shifts', 'resources.crews']) expect(canRead(c, 'owner')).toBe(false);
+    expect(canRead('resources.materials', 'crew')).toBe(true);
+    expect(canRead('approvals', 'owner')).toBe(false);
+    expect(canRead('staff', 'crew')).toBe(false);
+    expect(canRead('staff', 'project_manager')).toBe(true);
   });
 
   it('collects web citations and search queries', async () => {
@@ -141,7 +144,7 @@ describe('research agent loop', () => {
 });
 
 describe('actions, focus modes and the new tools', () => {
-  it('validates actions: projects must be this company\'s, finance only for managers, map moves recorded', async () => {
+  it('validates actions: projects must be this company\'s, removed pages refused, map moves recorded', async () => {
     const reg = new Registry();
     const s1 = st();
     await runTool('open_project', { project_id: 'p1' }, ctx(), reg, s1 as never);
@@ -153,7 +156,7 @@ describe('actions, focus modes and the new tools', () => {
       { type: 'map_layers', types: ['water'], label: 'Map: show water' },
     ]);
     await expect(runTool('open_project', { project_id: 'p9' }, ctx(), reg, st() as never)).rejects.toThrow(/No project of this company/);
-    await expect(runTool('open_page', { page: 'finance' }, ctx('crew'), reg, st() as never)).rejects.toThrow(/cannot open/);
+    for (const page of ['finance', 'crews', 'equipment', 'inspections', 'schedule']) await expect(runTool('open_page', { page }, ctx('owner'), reg, st() as never)).rejects.toThrow(/Unknown page/);
     await expect(runTool('open_page', { page: '../../admin' }, ctx(), reg, st() as never)).rejects.toThrow(/Unknown page/);
     await expect(runTool('map_open_record', { feature_id: 'nope' }, ctx(), reg, st() as never)).rejects.toThrow(/No company map record/);
   });

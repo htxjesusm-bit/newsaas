@@ -8,19 +8,19 @@ import { Button } from '@/components/ui/Button';
 
 export interface ProjectFormValues {
   name: string; client: string; address: string; location: string; lat: string; lng: string;
-  workType: WorkType; scope: string; contractValue: string; startDate: string; endDate: string; managerId: string;
+  workType: WorkType; scope: string; startDate: string; endDate: string; managerId: string;
 }
 
 export const valuesFromProject = (p: Project): ProjectFormValues => ({
   name: p.name, client: p.client, address: p.address, location: p.location,
   lat: p.gps ? String(p.gps.lat) : '', lng: p.gps ? String(p.gps.lng) : '',
-  workType: p.workType, scope: p.scope, contractValue: String(p.contractValueUsd || ''),
+  workType: p.workType, scope: p.scope,
   startDate: p.startDate, endDate: p.dueDate, managerId: p.managerId ?? '',
 });
 
 export const emptyValues: ProjectFormValues = {
   name: '', client: '', address: '', location: '', lat: '', lng: '', workType: 'Directional Boring',
-  scope: '', contractValue: '', startDate: '', endDate: '', managerId: '',
+  scope: '', startDate: '', endDate: '', managerId: '',
 };
 
 /** Converts validated form values into project fields. */
@@ -28,7 +28,7 @@ export function projectFieldsFromValues(v: ProjectFormValues) {
   const hasGps = v.lat.trim() !== '' && v.lng.trim() !== '';
   return {
     name: v.name.trim(), client: v.client.trim(), address: v.address.trim(), location: v.location.trim(),
-    workType: v.workType, scope: v.scope.trim(), contractValueUsd: Number(v.contractValue) || 0,
+    workType: v.workType, scope: v.scope.trim(),
     startDate: v.startDate, dueDate: v.endDate, managerId: v.managerId || undefined,
     gps: hasGps ? { lat: Number(v.lat), lng: Number(v.lng) } : undefined,
   };
@@ -47,14 +47,13 @@ function validate(v: ProjectFormValues) {
   const hasLat = v.lat.trim() !== '', hasLng = v.lng.trim() !== '';
   if (hasLat !== hasLng) e.lat = 'Enter both latitude and longitude, or leave both empty.';
   else if (hasLat && (!(Math.abs(Number(v.lat)) <= 90) || !(Math.abs(Number(v.lng)) <= 180))) e.lat = 'Latitude must be -90 to 90 and longitude -180 to 180.';
-  if (v.contractValue && !(Number(v.contractValue) >= 0)) e.contractValue = 'Enter a positive dollar amount.';
   return e;
 }
 
 export function ProjectForm({ initial, submitLabel, onSubmit, children, disabled }: {
   initial: ProjectFormValues; submitLabel: string; onSubmit: (v: ProjectFormValues) => void; children?: React.ReactNode; disabled?: boolean;
 }) {
-  const { data, can } = useSession();
+  const { data } = useSession();
   const [v, setV] = useState(initial);
   const [errors, setErrors] = useState<ReturnType<typeof validate>>({});
   const [geoMsg, setGeoMsg] = useState('');
@@ -107,9 +106,6 @@ export function ProjectForm({ initial, submitLabel, onSubmit, children, disabled
         </Field>
         <Field label="Start date *" error={errors.startDate}><input className="input" type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
         <Field label="End date *" error={errors.endDate}><input className="input" type="date" value={v.endDate} onChange={(e) => set('endDate', e.target.value)} /></Field>
-        {can('finance.view') && (
-          <Field label="Contract value (USD)" error={errors.contractValue}><input className="input" inputMode="decimal" value={v.contractValue} onChange={(e) => set('contractValue', e.target.value)} /></Field>
-        )}
         <Field label="Scope of work" wide hint="What is being built, where, and any known constraints."><textarea className="textarea" rows={4} value={v.scope} onChange={(e) => set('scope', e.target.value)} /></Field>
       </fieldset>
       {children}

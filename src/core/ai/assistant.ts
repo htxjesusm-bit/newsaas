@@ -31,9 +31,9 @@ export function sourceLink(s: Source): string {
   const map: Record<string, string> = {
     projects: `/projects/${s.id}`, plans: `/projects/${s.id}`, tasks: '/', 'fiber.cables': `/fiber/cables/${s.id}`, 'fiber.nodes': `/fiber/closures/${s.id}`,
     'ops.reports': `/operations/reports/${s.id}`, 'ops.workOrders': `/operations/work-orders/${s.id}`, 'ops.issues': '/operations/issues',
-    'gis.features': '/mapping', 'quality.deficiencies': '/quality/deficiencies', 'quality.inspections': '/quality', 'quality.incidents': '/quality/incidents',
+    'gis.features': '/mapping',
   };
-  return map[s.collection] ?? (s.collection.startsWith('finance.') ? '/finance' : s.collection.startsWith('resources.') ? '/resources' : '/');
+  return map[s.collection] ?? (s.collection.startsWith('resources.') ? '/resources' : '/');
 }
 
 export interface MapContext { selectedId?: string; at?: [number, number]; radiusM?: number }

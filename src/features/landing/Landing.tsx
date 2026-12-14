@@ -207,9 +207,9 @@ function Platform() {
 
 function Solutions() {
   const cols: { id: string; c: Accent; icon: typeof Route; title: string; pitch: string; points: string[] }[] = [
-    { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['Route, splice and strand records in one place', 'Screen proposed bores against recorded utilities', 'Test results and closeout packages ready for the customer'] },
+    { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['Route, splice and strand records in one place', 'Screen proposed bores against recorded utilities', 'OTDR and power-meter results with reviewer sign-off'] },
     { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Keep every crew, permit and work order moving.', points: ['Work orders, daily reports and production tracking', 'Permit and locate requirements with due dates', 'Role-based access for office, engineering and field'] },
-    { id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Inspections, deficiencies and incidents tracked to closeout'] },
+    { id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Underground utilities in 3D at their recorded depth'] },
   ];
   return (
     <section id="solutions" className="lp-section lp-green lp-glow-bg" aria-labelledby="solutions-title">
@@ -291,8 +291,8 @@ function AiInAction() {
 function WhyRactify() {
   const items: { icon: typeof MapIcon; title: string; text: string; c: Accent }[] = [
     { icon: TriangleAlert, c: 'red', title: 'Catch conflicts early', text: 'Screen planned bores and trenches against recorded utilities before the rig shows up.' },
-    { icon: Zap, c: 'blue', title: 'Faster job planning', text: 'Permits, locates, crews and materials tracked in one plan instead of scattered spreadsheets.' },
-    { icon: ShieldCheck, c: 'green', title: 'Safer crews', text: 'Inspections, incidents and certification expiry dates tracked and flagged.' },
+    { icon: Zap, c: 'blue', title: 'Faster job planning', text: 'Permits, locates, routes and materials tracked in one plan instead of scattered spreadsheets.' },
+    { icon: ShieldCheck, c: 'green', title: 'Records you can trust', text: 'Every utility record labeled verified, source-reported, approximate or unverified, with its source.' },
     { icon: Layers, c: 'red', title: 'Everything in one place', text: 'Maps, records, documents, photos and reports for every project, together.' },
     { icon: Users, c: 'blue', title: 'Share with your team', text: 'Invite office, engineering and field leads, each with the right level of access.' },
     { icon: Smartphone, c: 'green', title: 'Works in the field', text: 'Mobile-friendly, and changes made without signal sync when the connection returns.' },

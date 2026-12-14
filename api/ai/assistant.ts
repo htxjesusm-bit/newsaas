@@ -6,6 +6,7 @@ import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
 import { openaiConfigured } from '../_lib/research/agent.js';
 import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
+import { isRemovedCollection } from '../_lib/removedCollections.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
 function recordStatus(d: Record<string, unknown>): VerificationStatus {
@@ -35,9 +36,10 @@ const MAX_CONTEXT_CHARS = 300_000;
 let client: Anthropic | null = null;
 const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
-/** Mirrors core/data/permissions.ts read rules: finance and staff/approval records are manager-only. */
+/** Mirrors core/data/permissions.ts read rules: staff/approval records are manager-only; removed features are never read. */
 function canRead(collection: string, role: string) {
-  if (collection.startsWith('finance.') || collection === 'approvals' || collection === 'staff' || collection === 'ai.rules') return MANAGERS.includes(role);
+  if (isRemovedCollection(collection)) return false;
+  if (collection === 'approvals' || collection === 'staff' || collection === 'ai.rules') return MANAGERS.includes(role);
   return true;
 }
 
@@ -53,13 +55,12 @@ function labelFor(collection: string, d: Record<string, unknown>) {
   return typeof v === 'string' ? v.slice(0, 80) : collection;
 }
 
-const SYSTEM = `You are the assistant inside a construction-management application used by a fiber-optic / telecommunications contractor.
+const SYSTEM = `You are the assistant inside Ractify, a GIS mapping and infrastructure application used by a fiber-optic / telecommunications contractor.
 Answer the user's question using ONLY the company records provided in the <records> block. Each record starts with an id in square brackets, like [projects:abc123].
 Rules:
 - Cite every record you rely on by writing its id in square brackets exactly as given. Do not invent ids.
 - If the records do not contain the answer, say so plainly and suggest where in the app the user could record or find it. Never guess figures, dates, locations or names.
 - Never state or imply that an area is clear of underground utilities, that excavation is safe, that test results are certified, or that a permit or approval exists unless a record says so. Remind the user that 811 locates and field verification are required when digging is discussed.
-- Estimates and projections must be labeled as such. Financial records are internal job-costing data, not the software subscription.
 - You cannot change any data. If the user asks you to make a change, explain where in the app they can do it.
 - Be concise and practical. Use short paragraphs or bullet lists. US units and dates.
 Map and infrastructure rules:

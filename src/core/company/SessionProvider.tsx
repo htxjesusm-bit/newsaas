@@ -37,7 +37,6 @@ interface SessionValue {
   /** Reloads memberships, e.g. after accepting an invitation. */
   reload: (companyId?: string) => void;
   toggleTask: (id: string) => void;
-  decideApproval: (id: string, decision: 'approved' | 'rejected') => void;
   addProject: (project: Project, plan: ProjectPlan) => void;
   updateProject: (id: string, patch: Partial<Project>, activity?: string) => void;
   /** Removes a project and its plan. Linked records in other sections are kept and show as unlinked. */
@@ -165,8 +164,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * People shown in project pickers (manager, team, assignees): stored staff, plus employees from
-   * People & Equipment, plus the signed-in user, so a brand-new company can assign work immediately.
+   * People shown in project pickers (manager, team, assignees): stored staff plus the signed-in user, so a brand-new company can assign work immediately.
    * Derived for display only; the stored `staff` collection is never overwritten with it.
    */
   const view = useMemo(() => {
@@ -175,11 +173,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const MANAGERS = ['owner', 'admin', 'project_manager'];
     const people: StaffMember[] = [...d.staff];
     const has = (id: string) => people.some((p) => p.id === id);
-    for (const e of d.resources.employees) {
-      if (!has(e.id) && e.status !== 'inactive') people.push({ id: e.id, companyId: e.companyId, name: e.name, title: e.jobTitle, canManageProjects: MANAGERS.includes(e.role) });
-    }
-    const meByEmail = d.resources.employees.some((e) => e.email && e.email.toLowerCase() === boot.user.email.toLowerCase());
-    if (!has(boot.user.id) && !meByEmail) people.unshift({ id: boot.user.id, companyId: current.companyId, name: boot.user.name, title: 'You', canManageProjects: MANAGERS.includes(current.role) });
+    if (!has(boot.user.id)) people.unshift({ id: boot.user.id, companyId: current.companyId, name: boot.user.name, title: 'You', canManageProjects: MANAGERS.includes(current.role) });
     return { ...d, staff: people };
   }, [loaded, boot, current]);
 
@@ -260,7 +254,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       update: mutate,
       updateFiber: (fn) => mutate((d) => ({ ...d, fiber: fn(d.fiber) })),
-      decideApproval: (id, decision) => mutate((d) => ({ ...d, approvals: d.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)) })),
     };
   }, [boot, current, loaded, view, switchCompany, mutate, sync, syncError, reload]);
 

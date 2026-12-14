@@ -7,12 +7,11 @@ import { opsFor } from './demoOps';
  */
 import type { Company, Membership, User, DashboardData } from '@/core/data/types';
 import { day, ago } from './demoDates';
-import { financeFor } from './demoFinance';
 import { defaultAi } from '@/core/ai/findings';
 import { resourcesFor } from './demoResources';
 import { buildPlan, EXTRA_PROJECTS, PROJECT_DETAILS, STAFF, type BaseProject } from './demoProjects';
 
-type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops' | 'resources' | 'ai' | 'finance' | 'quality'> & { projects: BaseProject[] };
+type BaseDashboard = Omit<DashboardData, 'projects' | 'plans' | 'staff' | 'gis' | 'fiber' | 'ops' | 'resources' | 'ai'> & { projects: BaseProject[] };
 
 export const DEMO_USER: User = { id: 'u1', name: 'Jordan Ellis', email: 'jordan@example.com' };
 
@@ -116,8 +115,6 @@ function finalize(companyId: string, base: BaseDashboard): DashboardData {
     ops: opsFor(companyId),
     resources: resourcesFor(companyId),
     ai: defaultAi(companyId),
-    finance: financeFor(companyId),
-    quality: { inspections: [], deficiencies: [], incidents: [], closeout: [] },
   };
 }
 

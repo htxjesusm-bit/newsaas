@@ -11,7 +11,7 @@ import { headingCase } from '@/core/text/case';
 export function useNavSections() {
   const { can } = useSession();
   const pages = (s: SectionDef): NavPage[] => (SECTION_PAGES[s.id] ?? []).filter((p) => p.to !== '/projects/new' || can('projects.manage'));
-  return SECTIONS.filter((s) => s.id !== 'finance' || can('finance.view')).map((s) => ({ s, pages: pages(s) }));
+  return SECTIONS.map((s) => ({ s, pages: pages(s) }));
 }
 
 const SHORT: Record<string, string> = { dashboard: 'Home', projects: 'Projects', mapping: 'Map', operations: 'Field' };

@@ -1,5 +1,5 @@
 import type { DashboardData } from '@/core/data/types';
-import { findConflicts, certIssues, expiry, lowStock, serviceDue } from '@/core/resources/logic';
+import { lowStock } from '@/core/resources/logic';
 import { daysBetween, todayIso } from '@/core/format';
 import type { AiData, Finding, FindingSeverity } from './types';
 
@@ -36,14 +36,10 @@ export function computeFindings(d: DashboardData, today = todayIso()): Finding[]
     for (const r of plan?.requirements ?? []) if (r.status !== 'complete' && r.dueDate && r.dueDate < today) out.push({ id: `req:${p.id}:${r.id}`, category: 'Planning', severity: r.status === 'missing' ? 'high' : 'medium', projectId: p.id, title: `${r.category} overdue: ${r.title}`, detail: `${p.name} — due ${r.dueDate}, status ${r.status}.`, basis: 'Rule: readiness requirement is not complete and its due date has passed.', evidence: [{ label: p.name, to: `/projects/${p.id}` }] });
     for (const k of plan?.risks ?? []) if (k.status === 'open' && k.severity === 'high') out.push({ id: `risk:${p.id}:${k.id}`, category: 'Planning', severity: 'high', projectId: p.id, title: `Open high risk: ${k.title}`, detail: `${p.name} — ${k.detail}`, basis: 'Rule: risk is open with severity "high" (recorded by your team).', evidence: [{ label: p.name, to: `/projects/${p.id}` }] });
   }
-  for (const a of d.approvals.filter((x) => x.status === 'pending')) out.push({ id: `approval:${a.id}`, category: 'Approvals', severity: 'low', title: `Pending approval: ${a.title}`, detail: a.kind, basis: 'Rule: approval is still pending.', evidence: [{ label: 'Dashboard approvals', to: '/#approvals' }] });
-  for (const s of d.shortages) if (s.onHand < s.needed) out.push({ id: `short:${s.id}`, category: 'Materials', severity: s.neededBy <= today ? 'high' : 'medium', projectId: s.projectId, title: `Shortage: ${s.item}`, detail: `${pName(s.projectId)} needs ${s.needed.toLocaleString()} ${s.unit} by ${s.neededBy}; ${s.onHand.toLocaleString()} on hand.`, basis: `Rule: on hand (${s.onHand}) is less than needed (${s.needed}). High if the needed-by date has passed.`, evidence: [{ label: 'Materials', to: '/resources/materials' }] });
+  for (const s of d.shortages) if (s.onHand < s.needed) out.push({ id: `short:${s.id}`, category: 'Materials', severity: s.neededBy <= today ? 'high' : 'medium', projectId: s.projectId, title: `Shortage: ${s.item}`, detail: `${pName(s.projectId)} needs ${s.needed.toLocaleString()} ${s.unit} by ${s.neededBy}; ${s.onHand.toLocaleString()} on hand.`, basis: `Rule: on hand (${s.onHand}) is less than needed (${s.needed}). High if the needed-by date has passed.`, evidence: [{ label: 'Materials', to: '/resources' }] });
 
   const r = d.resources;
-  findConflicts(r).forEach((c, i) => out.push({ id: `conflict:${c.shiftIds.join('+') || i}`, category: 'Workforce', severity: 'high', title: c.kind, detail: c.text, basis: 'Rule: overlapping shifts for the same crew or person, or a person scheduled while on leave.', evidence: [{ label: 'Schedule', to: '/resources/schedule' }] }));
-  for (const e of r.employees) for (const c of certIssues(e)) out.push({ id: `cert:${c.id}`, category: 'Workforce', severity: expiry(c.expires) === 'expired' ? 'high' : 'medium', title: `${e.name}: ${c.name} ${expiry(c.expires) === 'expired' ? 'expired' : 'expiring'}`, detail: `Expires ${c.expires}.`, basis: 'Rule: certification expiry date is in the past (high) or within 60 days.', evidence: [{ label: e.name, to: '/resources/people' }] });
-  for (const e of r.equipment) if (e.status === 'out_of_service' || serviceDue(e)) out.push({ id: `equip:${e.id}`, category: 'Equipment', severity: e.status === 'out_of_service' ? 'medium' : 'low', title: `${e.code} ${e.name}: ${e.status === 'out_of_service' ? 'out of service' : 'service due'}`, detail: e.nextServiceDue ? `Next service ${e.nextServiceDue}.` : 'No service date recorded.', basis: 'Rule: equipment is out of service, or next service is within 14 days.', evidence: [{ label: e.code, to: '/resources/equipment' }] });
-  for (const m of r.materials) if (lowStock(m)) out.push({ id: `stock:${m.id}`, category: 'Materials', severity: 'medium', title: `Low stock: ${m.name}`, detail: `${m.onHand.toLocaleString()} ${m.unit} on hand; reorder point ${m.reorderPoint.toLocaleString()}.`, basis: 'Rule: on hand is at or below the reorder point.', evidence: [{ label: m.name, to: '/resources/materials' }] });
+  for (const m of r.materials) if (lowStock(m)) out.push({ id: `stock:${m.id}`, category: 'Materials', severity: 'medium', title: `Low stock: ${m.name}`, detail: `${m.onHand.toLocaleString()} ${m.unit} on hand; reorder point ${m.reorderPoint.toLocaleString()}.`, basis: 'Rule: on hand is at or below the reorder point.', evidence: [{ label: m.name, to: '/resources' }] });
 
   return out.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
 }
@@ -53,6 +49,6 @@ export const defaultAi = (companyId: string): AiData => ({
   rules: [
     { id: 'rule-sched', companyId, name: 'Notify me about high-priority schedule problems', category: 'Schedule', minSeverity: 'high', enabled: true, createdBy: 'Default' },
     { id: 'rule-field', companyId, name: 'Notify me about high-priority field problems', category: 'Field', minSeverity: 'high', enabled: true, createdBy: 'Default' },
-    { id: 'rule-work', companyId, name: 'Notify me about workforce issues', category: 'Workforce', minSeverity: 'medium', enabled: true, createdBy: 'Default' },
+    { id: 'rule-mat', companyId, name: 'Notify me about material shortages', category: 'Materials', minSeverity: 'medium', enabled: true, createdBy: 'Default' },
   ],
 });

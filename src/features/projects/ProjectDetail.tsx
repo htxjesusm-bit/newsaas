@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { MapPin, UserRound, CalendarClock, Map as MapIcon, HardHat, ClipboardList, Landmark } from 'lucide-react';
+import { MapPin, UserRound, CalendarClock, Map as MapIcon, HardHat, ClipboardList } from 'lucide-react';
 import { useCrumbTitle } from '@/layout/Crumbs';
 import { useSession } from '@/core/company/SessionProvider';
 import { formatDate } from '@/core/format';
@@ -102,7 +102,6 @@ export function ProjectDetail() {
           <Link className="related__link" to={`/mapping?project=${encodeURIComponent(id)}`}><MapIcon size={14} aria-hidden /> Map</Link>
           <Link className="related__link" to={`/operations/work-orders?project=${encodeURIComponent(id)}`}><HardHat size={14} aria-hidden /> Work orders</Link>
           <Link className="related__link" to={`/operations/reports?project=${encodeURIComponent(id)}`}><ClipboardList size={14} aria-hidden /> Daily reports</Link>
-          {can('finance.view') && <Link className="related__link" to={`/finance/budgets?project=${encodeURIComponent(id)}`}><Landmark size={14} aria-hidden /> Budget</Link>}
         </nav>
       </header>
 

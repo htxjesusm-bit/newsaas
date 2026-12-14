@@ -32,12 +32,14 @@ test('section row, page menus by mouse and keyboard, breadcrumbs, back and forwa
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0); // no left sidebar
 
   // Every section is one click away and becomes the active one.
-  for (const [label, url, h1] of [['Projects', '/projects', 'Projects'], ['Fiber Networks', '/fiber', 'Fiber Networks'], ['Quality & Safety', '/quality', 'Quality & Safety'], ['People & Equipment', '/resources', 'People & Equipment']] as const) {
+  for (const [label, url, h1] of [['Projects', '/projects', 'Projects'], ['Fiber Networks', '/fiber', 'Fiber Networks'], ['Materials', '/resources', 'Materials'], ['Mapping & GIS', '/mapping', '']] as const) {
     await main(page).getByRole('link', { name: label, exact: true }).click();
     await expect(page).toHaveURL(url);
     await expect(main(page).getByRole('link', { name: label, exact: true })).toHaveClass(/is-active/);
-    await expect(page.locator('main h1').first()).toContainText(h1);
+    if (h1) await expect(page.locator('main h1').first()).toContainText(h1);
   }
+  // Removed sections are not in the navigation.
+  for (const gone of ['Finance', 'Quality & Safety', 'People & Equipment']) await expect(main(page).getByRole('link', { name: gone, exact: true })).toHaveCount(0);
 
   // A section's page menu: mouse.
   await main(page).getByRole('button', { name: 'Field Operations pages' }).click();
@@ -50,33 +52,33 @@ test('section row, page menus by mouse and keyboard, breadcrumbs, back and forwa
   await expect(crumbs(page)).toHaveText(/Dashboard.*Field Operations.*Daily Reports/);
 
   // Keyboard: open, arrow down, Escape returns focus to the button; Enter on an item navigates.
-  const btn = main(page).getByRole('button', { name: 'Finance pages' });
+  const btn = main(page).getByRole('button', { name: 'Fiber Networks pages' });
   await btn.focus();
   await page.keyboard.press('Enter');
-  const fin = page.getByRole('dialog', { name: 'Finance pages' });
+  const fin = page.getByRole('dialog', { name: 'Fiber Networks pages' });
   await expect(fin.getByRole('link').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(fin).toHaveCount(0);
   await expect(btn).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
-  await expect(fin.getByRole('link', { name: /Job Costs/ })).toBeFocused();
+  await expect(fin.getByRole('link', { name: /Route Tracing/ })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/finance/costs');
+  await expect(page).toHaveURL('/fiber/trace');
 
   // Breadcrumbs lead back up; browser back and forward follow.
-  await crumbs(page).getByRole('link', { name: 'Finance' }).click();
-  await expect(page).toHaveURL('/finance');
-  await page.goBack(); await expect(page).toHaveURL('/finance/costs');
+  await crumbs(page).getByRole('link', { name: 'Fiber Networks' }).click();
+  await expect(page).toHaveURL('/fiber');
+  await page.goBack(); await expect(page).toHaveURL('/fiber/trace');
   await page.goBack(); await expect(page).toHaveURL('/operations/reports');
-  await page.goForward(); await expect(page).toHaveURL('/finance/costs');
+  await page.goForward(); await expect(page).toHaveURL('/fiber/trace');
   await crumbs(page).getByRole('link', { name: 'Dashboard' }).click();
   await expect(page).toHaveURL('/');
 });
 
 test('deep links load directly and survive a refresh; unknown addresses say so', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const [url, tab] of [['/resources/fleet', 'Fleet'], ['/quality/closeout', 'Closeout'], ['/ai/setup', 'AI Assistant Setup'], ['/fiber/testing', 'Testing']] as const) {
+  for (const [url, tab] of [['/resources/requests', 'Requests'], ['/fiber/capacity', 'Capacity'], ['/ai/setup', 'AI Assistant Setup'], ['/fiber/testing', 'Testing']] as const) {
     await page.goto(url);
     await expect(page.getByRole('link', { name: tab, exact: true }).and(page.locator('.fb-tabs__link'))).toHaveClass(/is-active/, { timeout: 15_000 });
     await page.reload();
@@ -102,9 +104,7 @@ test('dashboard figures, a project and its related pages, search to any page, ac
   await related.getByRole('link', { name: 'Daily reports' }).click();
   await expect(page).toHaveURL(`/operations/reports?project=${id}`);
   await page.goBack();
-  await related.getByRole('link', { name: 'Budget' }).click();
-  await expect(page).toHaveURL(`/finance/budgets?project=${id}`);
-  await page.goBack();
+  await expect(related.getByRole('link', { name: 'Budget' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Tasks' }).click();
   await expect(page).toHaveURL(`/projects/${id}/tasks`);
   await expect(crumbs(page)).toHaveText(/Nav Test Ring/);
@@ -120,10 +120,10 @@ test('dashboard figures, a project and its related pages, search to any page, ac
   // Search finds pages, not only records.
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: 'Search' });
-  await search.getByRole('textbox', { name: 'Search' }).fill('change orders');
-  await expect(search.getByRole('option', { name: /Finance: Change orders/ })).toBeVisible();
+  await search.getByRole('textbox', { name: 'Search' }).fill('route tracing');
+  await expect(search.getByRole('option', { name: /Fiber Networks: Route tracing/ })).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/finance/change-orders');
+  await expect(page).toHaveURL('/fiber/trace');
   await page.keyboard.press('Control+k');
   await search.getByRole('textbox', { name: 'Search' }).fill('nav test ring');
   await search.getByRole('option', { name: /Nav Test Ring/ }).click();
@@ -139,14 +139,14 @@ test('dashboard figures, a project and its related pages, search to any page, ac
 
 test('tablet: the section row becomes a menu with every section and page', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
-  await page.goto('/resources/crews');
+  await page.goto('/resources/requests');
   await expect(main(page)).toBeHidden();
   await page.getByRole('button', { name: 'Open navigation' }).click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
-  await expect(drawer.getByRole('link', { name: 'Crews' })).toHaveClass(/is-active/); // current section open
-  await drawer.getByRole('button', { name: 'Show Quality & Safety pages' }).click();
-  await drawer.getByRole('link', { name: 'Safety Incidents' }).click();
-  await expect(page).toHaveURL('/quality/incidents');
+  await expect(drawer.getByRole('link', { name: 'Requests' })).toHaveClass(/is-active/); // current section open
+  await drawer.getByRole('button', { name: 'Show Fiber Networks pages' }).click();
+  await drawer.getByRole('link', { name: 'Route Tracing' }).click();
+  await expect(page).toHaveURL('/fiber/trace');
   await expect(drawer).toHaveCount(0);
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.keyboard.press('Escape');
@@ -163,10 +163,11 @@ test('phone: bottom tab bar and full menu; nothing overflows @mobile', async ({ 
   await expect(tabs.getByRole('link', { name: 'Projects' })).toHaveClass(/is-active/);
   await tabs.getByRole('link', { name: 'Field' }).click();
   await expect(page).toHaveURL('/operations');
+  await expect(page.locator('main h1').first()).toBeVisible(); // page settled: a route change closes the menu
   await tabs.getByRole('button', { name: 'All sections' }).click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
-  await drawer.getByRole('link', { name: 'Finance' }).click();
-  await expect(page).toHaveURL('/finance');
+  await drawer.getByRole('link', { name: 'Materials' }).click();
+  await expect(page).toHaveURL('/resources');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   // The map has its own bottom bar: the app tab bar steps aside.

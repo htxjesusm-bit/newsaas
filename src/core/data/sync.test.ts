@@ -43,8 +43,9 @@ describe('collections', () => {
     expect(d.upserts).toEqual([]);
   });
   it('diff handles nested and map collections', () => {
-    const next = { ...demo, finance: { ...demo.finance, retainagePct: { ...demo.finance.retainagePct, p1: 7.5 } } };
-    expect(diff(demo, next).upserts).toEqual([{ collection: 'finance.retainagePct', id: 'p1', data: 7.5 }]);
+    const plan = demo.plans[Object.keys(demo.plans)[0]];
+    const next = { ...demo, plans: { ...demo.plans, zz: plan } };
+    expect(diff(demo, next).upserts).toEqual([{ collection: 'plans', id: 'zz', data: plan }]);
   });
 });
 

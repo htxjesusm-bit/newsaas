@@ -85,13 +85,12 @@ export const COMPARISON: { group: string; rows: { label: string; values: [Cell, 
   ] },
   { group: 'Operations', rows: [
     { label: 'Field work orders & daily reports, offline capable', values: [true, true, true, true] },
-    { label: 'Crews, equipment & materials', values: [true, true, true, true] },
-    { label: 'Estimating, job costing & change orders', values: [true, true, true, true] },
-    { label: 'Inspections, safety & closeout packages', values: [true, true, true, true] },
+    { label: 'Material inventory, requests & allocations', values: [true, true, true, true] },
   ] },
   { group: 'Insight & AI', rows: [
     { label: 'Smart checks that show the rule and numbers behind each alert', values: [true, true, true, true] },
     { label: 'Optional AI assistant with cited sources', values: [true, true, true, true] },
+    { label: 'AI infrastructure search with cited sources', values: [true, true, true, true] },
     { label: 'Audit trail of changes', values: [true, true, true, true] },
   ] },
   { group: 'Service', rows: [

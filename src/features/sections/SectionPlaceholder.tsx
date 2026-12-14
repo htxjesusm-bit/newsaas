@@ -13,7 +13,7 @@ export function SectionPlaceholder() {
   return (
     <div className="stack">
       <header className="page-head">
-        <p className="eyebrow">Section {section.number} of 9</p>
+        <p className="eyebrow">Section {section.number} of {SECTIONS.length}</p>
         <h1><section.icon size={26} aria-hidden /> {section.title}</h1>
         <p className="lede">{section.summary}</p>
         <PlaceholderTag>Not built yet</PlaceholderTag>

@@ -19,7 +19,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
 
   const all = useMemo<Result[]>(() => [
     ...sections.map(({ s }) => ({ id: `s-${s.id}`, group: 'Sections', label: s.label, hint: s.summary, icon: s.icon, to: s.path })),
-    // Every page of every section, so "change orders" or "fleet" goes straight there.
+    // Every page of every section, so "work orders" or "requests" goes straight there.
     ...sections.flatMap(({ s, pages }) => pages.filter((p) => p.to !== s.path).map((p) => ({ id: `p-${p.to}`, group: 'Pages', label: `${s.label}: ${p.label}`, hint: p.hint, icon: s.icon, to: p.to }))),
     ...ACCOUNT_PAGES.map((p) => ({ id: `p-${p.to}`, group: 'Pages', label: p.label, hint: p.hint, icon: FileText, to: p.to })),
     ...data.projects.map((p) => ({ id: p.id, group: 'Projects', label: p.name, hint: p.client, icon: FolderKanban, to: `/projects/${p.id}` })),
@@ -30,11 +30,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
     ...data.ops.issues.map((i) => ({ id: i.id, group: 'Field operations', label: `${i.kind}: ${i.description.slice(0, 50)}`, hint: i.status, icon: TriangleAlert, to: '/operations/issues' })),
     ...data.crews.map((c) => ({ id: c.id, group: 'Crews', label: c.crew, hint: c.lead, icon: Users, to: '/#crews' })),
     ...data.tasks.map((t) => ({ id: t.id, group: 'Tasks', label: t.title, icon: ClipboardList, to: t.projectId ? `/projects/${t.projectId}/tasks` : '/#tasks' })),
-    ...data.resources.employees.map((e) => ({ id: e.id, group: 'People & equipment', label: e.name, hint: e.jobTitle, icon: HardHat, to: '/resources/people' })),
-    ...data.resources.crews.map((c) => ({ id: c.id, group: 'People & equipment', label: c.name, hint: 'Crew', icon: HardHat, to: '/resources/crews' })),
-    ...data.resources.equipment.map((e) => ({ id: e.id, group: 'People & equipment', label: `${e.code} ${e.name}`, hint: e.category, icon: Briefcase, to: '/resources/equipment' })),
-    ...data.resources.materials.map((m) => ({ id: m.id, group: 'People & equipment', label: m.name, hint: m.sku, icon: Briefcase, to: '/resources/materials' })),
-    ...data.approvals.map((a) => ({ id: a.id, group: 'Approvals', label: a.title, hint: a.kind, icon: Briefcase, to: '/#approvals' })),
+    ...data.resources.materials.map((m) => ({ id: m.id, group: 'Materials', label: m.name, hint: m.sku, icon: Briefcase, to: '/resources' })),
     ...data.alerts.map((a) => ({ id: a.id, group: 'Alerts', label: a.title, icon: TriangleAlert, to: a.projectId ? `/projects/${a.projectId}` : '/#alerts' })),
     ...data.shortages.map((m) => ({ id: m.id, group: 'Materials', label: m.item, hint: 'Shortage', icon: LayoutGrid, to: '/#materials' })),
   ], [data, sections]);

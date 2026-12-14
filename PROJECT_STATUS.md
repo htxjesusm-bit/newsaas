@@ -2,7 +2,7 @@
 
 ## 1. Completed work
 - **Demo removed.** No demo mode, sample companies, fake people, fake projects or fake figures in the app or on the website. Sample datasets now live only in `src/test/fixtures/` for unit tests and are not in the production bundle (bundle scanned and confirmed clean). Without Supabase configuration the app shows "Not configured". The only exception is an empty, dev-only test workspace (`VITE_LOCAL_TEST=1`), which production builds strip out.
-- **Empty states.** A new company sees a "Get started" checklist (employees → crews → first project → invite team). Every module shows a proper empty state. New companies can assign themselves as project manager right away; this was broken before.
+- **Empty states.** A new company sees a "Get started" checklist (open the map → first project → invite team). Every module shows a proper empty state. New companies can assign themselves as project manager right away; this was broken before.
 - **Public website** (`src/features/site/`):
   - Pages: home, features, who it's for, pricing (live Stripe prices), FAQ, contact, security, with sign up / sign in navigation and a footer.
   - Draft Terms, Privacy and Acceptable Use pages, clearly marked "not in effect".
@@ -17,14 +17,12 @@
   - Every record is scoped to its company by Postgres row-level security (membership, role, subscription), with a private file bucket per company and an audit log.
   - Company name and logo can be set per company.
 - **App modules now real and routed:**
-  - Finance: overview, budgets, job costs, change orders, billing & retainage, cost library, CSV export.
-  - Quality & Safety: inspections (failed items create deficiencies), deficiency correct/verify flow, safety incidents, closeout checklist with customer acceptance and print/PDF.
+  - **Removed 2026-12-14 (owner's request; Ractify is a GIS/infrastructure product):** Finance (budgets, job costs, change orders, billing & retainage, cost library, CSV, dashboard money figures, financial approvals), Quality & Safety (inspections, deficiencies, incidents, closeout), People (employees, certifications), crew roster and schedules, Equipment and Fleet. Their stored rows stay in `company_records` untouched (no migration); the app and AI ignore them (`api/_lib/removedCollections.ts`). Resources is now **Materials** (inventory, requests, allocation). Kept: field operations crews on work orders, daily reports, readiness items.
   - Projects can be archived/restored, and deleted with typed confirmation (only when they have no linked records).
-  - Dashboard money figures (backlog, receivables, monthly performance) are calculated from records.
 - **AI assistant** (`api/ai/assistant.ts`):
   - Uses the official Anthropic SDK with model `claude-opus-5-5`, with refusal fallbacks set to "default".
   - Off until a company owner or admin turns it on.
-  - Sends only records the user's role may read (finance is manager-only), cites its sources, is read-only, and keeps its key on the server only.
+  - Sends only records the user's role may read (records of removed features are never read), cites its sources, is read-only, and keeps its key on the server only.
 - **Map provider is configurable:** set `VITE_MAPBOX_TOKEN` for Mapbox tiles and geocoding.
 - Removed remaining "not built" roadmap lists, "Soon" labels and stale "session only" wording.
 
@@ -67,7 +65,7 @@
   - **Unknown in-app addresses:** show "Page not found" with that section's pages (they used to jump silently to the dashboard).
   - **Narrower screens:** below 1240 px a menu panel lists every section and page. Phones get a bottom tab bar (Home, Projects, Map, Field, More), which steps aside on the map, since the map has its own bar.
   - **Menus:** work with arrow keys, Home/End and Escape (focus returns to the button), and stay on screen.
-  - **Permissions:** Finance is hidden without finance access, and New project without project management.
+  - **Permissions:** New project is hidden without project management.
   - **One list of pages:** `src/core/navigation.ts` feeds the section tabs, menus, breadcrumbs and search. A test checks that every link has a route.
 
 - **Utility data engine (2026-12-14):** see `docs/DATA_ENGINE.md`.
@@ -140,14 +138,12 @@
 - `npm test`: **36/36 pass**.
   - 18 database RLS / tenant-isolation tests on real Postgres (PGlite).
   - 8 offline sync tests.
-  - 4 dashboard metric tests.
   - 6 AI route tests: key required, company opt-in, company scoping, finance hidden from non-managers, citations validated, toggle restricted to admins.
 - `npm run test:e2e` (Playwright, Chromium): **69/69 pass**.
   - All public pages on desktop and phone layouts.
   - All 38 app routes with an empty company, checking for no console errors, no sample text and no "Soon" items.
   - Get-started checklist on a phone layout.
   - Project create → archive → restore → delete.
-  - Quality flow: inspection → deficiency → correct → verify → closeout and acceptance.
 - `vite build` (production): **pass**. The bundle contains no sample or test-workspace data.
 - **Not tested** (needs your credentials): real Supabase sign-up and email delivery, Stripe checkout and webhooks, a live AI call, file uploads to real storage.
 

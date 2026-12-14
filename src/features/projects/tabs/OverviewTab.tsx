@@ -1,15 +1,13 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { useSession } from '@/core/company/SessionProvider';
 import { formatDate, formatDue, formatNumber } from '@/core/format';
 import { REQ_STATE, nextRequiredAction, readiness, reqState, blockers } from '@/core/projects/meta';
 import { Card } from '@/components/ui/Card';
 import { Badge, ProgressBar } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
-import { money, ReqBadge, useStaffName, type TabProps } from '../shared';
+import { ReqBadge, useStaffName, type TabProps } from '../shared';
 
 export function OverviewTab({ project, plan }: TabProps) {
-  const { can } = useSession();
   const staffName = useStaffName();
   const r = readiness(plan.requirements);
   const base = `/projects/${project.id}`;
@@ -18,7 +16,6 @@ export function OverviewTab({ project, plan }: TabProps) {
   const facts: [string, string][] = [
     ['Customer', project.client], ['Project type', project.workType], ['Address', project.address],
     ['Manager', staffName(project.managerId)], ['Start', formatDate(project.startDate)], ['End', formatDate(project.dueDate)],
-    ['Contract value', can('finance.view') ? money(project.contractValueUsd) : 'Restricted to finance roles'],
   ];
 
   return (

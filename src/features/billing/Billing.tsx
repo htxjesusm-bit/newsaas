@@ -80,7 +80,7 @@ export function Billing() {
         <div>
           <p className="eyebrow">{company.name}</p>
           <h1>Billing &amp; subscription</h1>
-          <p className="lede">Your software subscription. This is separate from your project budgets and job costing.</p>
+          <p className="lede">Your Ractify software subscription.</p>
         </div>
       </div>
 

@@ -1,13 +1,13 @@
 import { SECTION_PAGES } from '@/core/navigation';
 import { SectionLayout } from '@/layout/SectionLayout';
 
-export const RES_NOTE = 'Payroll, time clocks and purchasing systems are not connected; record those in your existing tools.';
+export const RES_NOTE = 'Purchasing systems are not connected; record orders in your existing tools.';
 const TABS = SECTION_PAGES.resources;
 
 export function ResLayout() {
   return (
-    <SectionLayout eyebrow="Resources" title="People & Equipment" tabsLabel="People and equipment sections"
-      lede="Your employees, crews, equipment, vehicles and materials, and where each one is needed."
+    <SectionLayout eyebrow="Materials" title="Materials" tabsLabel="Materials sections"
+      lede="Fiber, conduit, handholes and other material on hand, requested and allocated to projects."
       notice={RES_NOTE} tabs={TABS} />
   );
 }

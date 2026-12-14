@@ -40,7 +40,7 @@ export function TeamTab({ project, plan, canManage }: TabProps) {
           {plan.team.length === 0 && <li className="empty">No team members yet.</li>}
         </ul>
       </Card>
-      <Card title="Crews working on this project" subtitle="From today’s crew activity" action={<Link className="link" to="/resources/schedule">Crew schedule →</Link>}>
+      <Card title="Crews working on this project" subtitle="From today’s crew activity" action={<Link className="link" to="/operations">Field operations →</Link>}>
         {crews.length === 0 ? <p className="empty">No crews are currently active on this project.</p> : (
           <ul className="list">{crews.map((c) => <li key={c.id} className="list__item"><div className="list__grow"><strong>{c.crew}</strong><span className="sub">Lead {c.lead} · {c.headcount} people · {c.task}</span></div><Badge tone={c.state === 'working' ? 'success' : c.state === 'standby' ? 'warning' : 'info'} dot>{c.state}</Badge></li>)}</ul>
         )}

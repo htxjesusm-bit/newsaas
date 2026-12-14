@@ -12,6 +12,7 @@
 import { HttpError } from '../stripe.js';
 import { distanceBetween, fmtLatLng, geomPts, validGeom } from './geo.js';
 import { geocode, type Get } from './places.js';
+import { isRemovedCollection } from '../removedCollections.js';
 import { searchUtilities, sourcesForArea, UTILITY_TYPES, type CompanyFeature } from './utilities.js';
 import { brief, Registry, type AgentAction, type Geom, type LatLng, type MapPanel, type ResearchResult, type ResultInput, type ToolLogEntry } from './types.js';
 import type { Db } from '../gisStore.js';
@@ -75,14 +76,13 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 const TYPES = Object.keys(UTILITY_TYPES);
 
-/** Pages the agent may open (fixed list; finance only for managers, checked when the action is made). */
+/** Pages the agent may open (fixed list; a page marked managers is checked against the role when the action is made). */
 export const PAGES: Record<string, { to: string; label: string; managers?: boolean }> = {
   dashboard: { to: '/', label: 'Dashboard' }, projects: { to: '/projects', label: 'Projects' }, new_project: { to: '/projects/new', label: 'New project' },
   map: { to: '/mapping', label: 'Infrastructure map' }, work_orders: { to: '/operations/work-orders', label: 'Work orders' }, daily_reports: { to: '/operations/reports', label: 'Daily reports' },
   field_documentation: { to: '/operations/documentation', label: 'Field documentation' }, issues: { to: '/operations/issues', label: 'Field issues' },
-  crews: { to: '/resources/crews', label: 'Crews' }, schedule: { to: '/resources/schedule', label: 'Schedule' }, equipment: { to: '/resources/equipment', label: 'Equipment' },
-  materials: { to: '/resources/materials', label: 'Materials' }, fiber_inventory: { to: '/fiber', label: 'Fiber inventory' }, route_tracing: { to: '/fiber/trace', label: 'Fiber route tracing' },
-  inspections: { to: '/quality', label: 'Inspections' }, finance: { to: '/finance', label: 'Finance', managers: true }, research: { to: '/research', label: 'Research' }, ai_setup: { to: '/ai/setup', label: 'AI setup' },
+  materials: { to: '/resources', label: 'Materials' }, fiber_inventory: { to: '/fiber', label: 'Fiber inventory' }, route_tracing: { to: '/fiber/trace', label: 'Fiber route tracing' },
+  research: { to: '/research', label: 'Research' }, ai_setup: { to: '/ai/setup', label: 'AI setup' },
 };
 
 /**
@@ -118,9 +118,9 @@ export const TOOLS = [
   fn('list_utility_sources', 'List who publishes utility records for an area (official, regional, community and discovered sources, with contents, accuracy and limits) and researched sources that are not connected, with the reason.', {
     latitude: { type: 'number' }, longitude: { type: 'number' },
   }),
-  fn('search_company_records', 'Search this company\'s own Ractify records: projects, map records (routes, bores, assets, utilities), work orders and equipment. Only records the user may read.', {
+  fn('search_company_records', 'Search this company\'s own Ractify records: projects, map records (routes, bores, assets, utilities) and work orders. Only records the user may read.', {
     query: { type: 'string', description: 'Words to match, e.g. a project name, asset id, street or customer.' },
-    kinds: { type: ['array', 'null'], items: { type: 'string', enum: ['projects', 'map_records', 'work_orders', 'equipment'] } },
+    kinds: { type: ['array', 'null'], items: { type: 'string', enum: ['projects', 'map_records', 'work_orders'] } },
   }),
   fn('get_project_details', 'Details of one of this company\'s projects with its linked records: work orders, daily reports, open issues, map records, field captures and bore routes (counts and the latest ones).', {
     project_id: { type: 'string' },
@@ -164,7 +164,7 @@ function latLng(a: Record<string, unknown>): LatLng {
 }
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 export const canRead = (collection: string, role: string) =>
-  !(collection.startsWith('finance.') || ['approvals', 'staff', 'ai.rules'].includes(collection)) || MANAGERS.includes(role);
+  !isRemovedCollection(collection) && (!['approvals', 'staff', 'ai.rules'].includes(collection) || MANAGERS.includes(role));
 
 /** Underground or aerial, only where the record or its layer says so; otherwise undefined (not stated). */
 const AERIAL_LAYERS = new Set(['aerial', 'pole']);
@@ -246,8 +246,8 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
     }
     case 'search_company_records': {
       const words = String(args.query ?? '').toLowerCase().split(/\s+/).filter((w) => w.length > 1).slice(0, 8);
-      const kinds = Array.isArray(args.kinds) && args.kinds.length ? (args.kinds as string[]) : ['projects', 'map_records', 'work_orders', 'equipment'];
-      const cols: Record<string, string> = { projects: 'projects', map_records: 'gis.features', work_orders: 'ops.workOrders', equipment: 'resources.equipment' };
+      const kinds = Array.isArray(args.kinds) && args.kinds.length ? (args.kinds as string[]) : ['projects', 'map_records', 'work_orders'];
+      const cols: Record<string, string> = { projects: 'projects', map_records: 'gis.features', work_orders: 'ops.workOrders' };
       const want = new Set(kinds.map((k) => cols[k]).filter(Boolean));
       const hits = (await ctx.rows()).filter((r) => want.has(r.collection) && canRead(r.collection, ctx.role) && words.every((w) => JSON.stringify(r.data).toLowerCase().includes(w))).slice(0, 25);
       const rs = hits.map((r) => add(`rec:${r.collection}:${r.id}`, companyResult(r)));

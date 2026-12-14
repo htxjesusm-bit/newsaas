@@ -61,10 +61,10 @@ describe('/api/ai/assistant', () => {
     expect(ctx).toContain('Katy Lateral');
     expect(ctx).not.toContain('Secret cost');
   });
-  it('includes finance for managers', async () => {
-    state.role = 'project_manager';
+  it('never reads records of removed features (finance, quality, people, equipment), not even for owners', async () => {
+    state.role = 'owner';
     await call('POST', { companyId: 'c1', question: 'costs?' });
-    expect(JSON.stringify(sent[0].system)).toContain('Secret cost');
+    expect(JSON.stringify(sent[0].system)).not.toContain('Secret cost');
   });
   it('returns only sources that exist in the records', async () => {
     const r = await call('POST', { companyId: 'c1', question: 'status?' });

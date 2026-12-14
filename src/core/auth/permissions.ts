@@ -7,18 +7,17 @@ export type Role = 'owner' | 'admin' | 'project_manager' | 'engineer' | 'foreman
 
 export type Permission =
   | 'dashboard.view'
-  | 'finance.view'
   | 'approvals.decide'
   | 'projects.manage'
   | 'company.settings'
   | 'field.submit';
 
-const ALL: Permission[] = ['dashboard.view', 'finance.view', 'approvals.decide', 'projects.manage', 'company.settings', 'field.submit'];
+const ALL: Permission[] = ['dashboard.view', 'approvals.decide', 'projects.manage', 'company.settings', 'field.submit'];
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   owner: ALL,
   admin: ALL,
-  project_manager: ['dashboard.view', 'finance.view', 'approvals.decide', 'projects.manage', 'field.submit'],
+  project_manager: ['dashboard.view', 'approvals.decide', 'projects.manage', 'field.submit'],
   engineer: ['dashboard.view', 'field.submit'],
   foreman: ['dashboard.view', 'projects.manage', 'field.submit'],
   crew: ['dashboard.view', 'field.submit'],

@@ -3,7 +3,6 @@ import type { DashboardData } from './types';
 /**
  * How `DashboardData` maps onto rows of `company_records` (one row per record).
  * Array collections use a key function; map collections (`plans`, `finance.retainagePct`) use the map key.
- * Derived values (backlog, receivables, performance) are NOT stored: see core/dashboard/metrics.ts.
  */
 export interface Row { collection: string; id: string; data: unknown }
 
@@ -14,25 +13,23 @@ export type Collection = Arr | Map_;
 const byId = (x: { id: string }) => x.id;
 const top = <K extends keyof DashboardData>(k: K, key: (x: never) => string = byId as never): Arr =>
   ({ kind: 'array', name: k, get: (d) => d[k] as unknown[], set: (d, v) => ({ ...d, [k]: v }), key });
-const nested = <S extends 'gis' | 'fiber' | 'ops' | 'resources' | 'finance' | 'ai' | 'quality', K extends string>(s: S, k: K, key: (x: never) => string = byId as never): Arr => ({
+const nested = <S extends 'gis' | 'fiber' | 'ops' | 'resources' | 'ai', K extends string>(s: S, k: K, key: (x: never) => string = byId as never): Arr => ({
   kind: 'array', name: `${s}.${k}`, key,
   get: (d) => ((d[s] as unknown as Record<string, unknown[]>)[k]) ?? [],
   set: (d, v) => ({ ...d, [s]: { ...(d[s] as object), [k]: v } }),
 });
 
 export const COLLECTIONS: Collection[] = [
-  top('projects'), top('staff'), top('deadlines'), top('crews'), top('tasks'), top('alerts'), top('shortages'), top('approvals'),
+  top('projects'), top('staff'), top('deadlines'), top('crews'), top('tasks'), top('alerts'), top('shortages'),
   { kind: 'map', name: 'plans', get: (d) => d.plans, set: (d, v) => ({ ...d, plans: v as DashboardData['plans'] }) },
   nested('gis', 'features'), nested('gis', 'captures'), nested('gis', 'views'), nested('gis', 'imports'), nested('gis', 'documents'),
   nested('fiber', 'cables'), nested('fiber', 'nodes'), nested('fiber', 'splices'), nested('fiber', 'tests'),
   nested('fiber', 'strands', ((s: { cableId: string; strand: number }) => `${s.cableId}:${s.strand}`) as never),
   nested('ops', 'workOrders'), nested('ops', 'reports'), nested('ops', 'issues'), nested('ops', 'logs'),
-  ...(['employees', 'crews', 'shifts', 'equipment', 'vehicles', 'materials', 'requests'] as const).map((k) => nested('resources', k)),
-  nested('finance', 'budgets', ((b: { projectId: string; category: string }) => `${b.projectId}:${b.category}`) as never),
-  ...(['costs', 'changeOrders', 'billings', 'library', 'estimates', 'activity'] as const).map((k) => nested('finance', k)),
-  { kind: 'map', name: 'finance.retainagePct', get: (d) => d.finance.retainagePct, set: (d, v) => ({ ...d, finance: { ...d.finance, retainagePct: v as Record<string, number> } }) },
+  // People, crews, schedules, equipment, fleet, finance and quality/safety were removed (2026-12-14). Their stored rows
+  // are left untouched in company_records: unknown collections are ignored on load and never deleted.
+  ...(['materials', 'requests'] as const).map((k) => nested('resources', k)),
   nested('ai', 'reviews', ((r: { findingId: string }) => r.findingId) as never), nested('ai', 'rules'), nested('ai', 'activity'),
-  ...(['inspections', 'deficiencies', 'incidents', 'closeout'] as const).map((k) => nested('quality', k)),
 ];
 
 /** Every stored row for a company's data. */

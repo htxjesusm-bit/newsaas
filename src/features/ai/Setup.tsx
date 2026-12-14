@@ -40,7 +40,7 @@ export function AiSetup() {
   return (
     <div className="stack">
       <Card title="AI assistant and research agent" action={badge}>
-        <p>The <strong>assistant</strong> answers questions about your company’s records (projects, field reports, crews, materials, quality and, for managers, job costs). The <strong>research agent</strong> (Research, in the top bar and on the map) searches underground and aerial infrastructure (fiber, telecom, water, sewer, storm, gas, electric) in your records, connected GIS sources, public GIS data and the web. Both show their sources and cannot change anything.</p>
+        <p>The <strong>assistant</strong> answers questions about your company’s records (projects, map records, field reports, fiber and materials). The <strong>research agent</strong> (Research, in the top bar and on the map) searches underground and aerial infrastructure (fiber, telecom, water, sewer, storm, gas, electric) in your records, connected GIS sources, public GIS data and the web. Both show their sources and cannot change anything.</p>
         <p className="sub">When AI is on, each assistant question and the records your role can see are sent to Anthropic; each research question, the map area it is about, and the matching records your role can see are sent to OpenAI (not stored by OpenAI for training). Turn it off at any time.</p>
         {status && <p className="sub">Assistant: {status.configured ? 'available' : 'not available on this server'} · Research agent: {status.research?.configured ? 'available' : 'not available on this server'}</p>}
         {error && <p className="notice notice--warn" role="alert">{error}</p>}
@@ -54,7 +54,6 @@ export function AiSetup() {
         <ul>
           <li>Answers only from your records and cites them. If the records don’t say, it says so.</li>
           <li>Never confirms utility locations, excavation safety, certified test results or approvals that are not recorded. 811 locates and field verification are always required.</li>
-          <li>Financial records are included only for owners, admins and project managers.</li>
           <li>Read-only: it cannot create, edit, approve or send anything.</li>
         </ul>
       </Card>

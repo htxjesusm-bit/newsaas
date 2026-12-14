@@ -34,6 +34,14 @@ export function openaiProblem(e: unknown): string {
   return 'The AI service had a problem. Try again.';
 }
 
+/** OpenAI's own status and error code/type (never the message, which can name the organization), for admins. */
+function openaiCode(e: unknown): string {
+  if (!(e instanceof OpenAI.APIError)) return '';
+  const x = e as { code?: unknown; type?: unknown; error?: { code?: unknown; type?: unknown } };
+  const parts = [e.status, x.code ?? x.error?.code, x.type ?? x.error?.type].filter((v) => typeof v === 'string' || typeof v === 'number').map(String).filter((v) => /^[\w.-]{1,60}$/.test(v));
+  return parts.length ? ` (OpenAI: ${[...new Set(parts)].join(', ')})` : '';
+}
+
 /**
  * Owner/admin connection test: is the key accepted, can the account use the configured model, and does a tiny
  * generation succeed (billing). Also lists the GPT models the account can use.
@@ -54,7 +62,7 @@ export async function connectionTest(): Promise<{ ok: boolean; model: string; st
     const t0 = Date.now();
     await c.responses.create({ model, input: 'Reply with the word OK.', max_output_tokens: 64, store: false });
     steps.push({ step: 'Test request', ok: true, detail: `Answered in ${Date.now() - t0} ms.` });
-  } catch (e) { steps.push({ step: 'Test request', ok: false, detail: openaiProblem(e) }); }
+  } catch (e) { steps.push({ step: 'Test request', ok: false, detail: `${openaiProblem(e)}${openaiCode(e)}` }); }
   return { ok: steps.every((x) => x.ok), model, steps, models };
 }
 

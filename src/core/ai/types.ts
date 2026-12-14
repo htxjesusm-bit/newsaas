@@ -1,7 +1,7 @@
 import type { ID } from '@/core/data/types';
 
-export type FindingCategory = 'Schedule' | 'Field' | 'Workforce' | 'Equipment' | 'Materials' | 'Planning' | 'Approvals';
-export const CATEGORIES: FindingCategory[] = ['Schedule', 'Field', 'Workforce', 'Equipment', 'Materials', 'Planning', 'Approvals'];
+export type FindingCategory = 'Schedule' | 'Field' | 'Materials' | 'Planning' | 'Approvals';
+export const CATEGORIES: FindingCategory[] = ['Schedule', 'Field', 'Materials', 'Planning', 'Approvals'];
 export type FindingSeverity = 'high' | 'medium' | 'low';
 
 export interface Evidence { label: string; to: string }

@@ -1,14 +1,10 @@
 import { isActiveProject } from '@/core/projects/meta';
-import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { monthlyPerformance } from '@/core/dashboard/metrics';
-import { Check, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
-import { daysFromToday, formatDue, formatNumber, formatUsd, formatUsdCompact, timeAgo } from '@/core/format';
+import { daysFromToday, formatDue, formatNumber, timeAgo } from '@/core/format';
 import type { CrewState, ProjectStatus, Severity } from '@/core/data/types';
 import { Card, EmptyState } from '@/components/ui/Card';
 import { Badge, ProgressBar, type Tone } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 
 const STATUS: Record<ProjectStatus, { label: string; tone: Tone }> = {
   on_track: { label: 'On track', tone: 'success' },
@@ -100,40 +96,6 @@ export function AlertsCard() {
   );
 }
 
-export function ApprovalsCard() {
-  const { data, can, decideApproval } = useSession();
-  const pending = data.approvals.filter((a) => a.status === 'pending');
-  const decided = data.approvals.filter((a) => a.status !== 'pending');
-  const projectName = useProjectName();
-  const canDecide = can('approvals.decide');
-  return (
-    <Card id="approvals" title="Pending approvals" subtitle={pending.length ? `${pending.length} waiting on a decision` : 'Nothing waiting'}>
-      {pending.length === 0 && decided.length === 0 && <EmptyState>No approvals.</EmptyState>}
-      <ul className="list">
-        {pending.map((a) => (
-          <li key={a.id} className="list__item list__item--stack">
-            <div className="list__grow">
-              <strong>{a.title}</strong>
-              <span className="sub">{a.kind} · {a.requestedBy}{a.amountUsd ? ` · ${formatUsd(a.amountUsd)}` : ''}{projectName(a.projectId) ? ' · ' : ''}<ProjectLink id={a.projectId} /></span>
-            </div>
-            {canDecide ? (
-              <div className="btn-row">
-                <Button size="sm" variant="primary" icon={<Check size={14} />} onClick={() => decideApproval(a.id, 'approved')}>Approve</Button>
-                <Button size="sm" variant="secondary" icon={<X size={14} />} onClick={() => decideApproval(a.id, 'rejected')}>Reject</Button>
-              </div>
-            ) : <Badge tone="neutral">Awaiting approver</Badge>}
-          </li>
-        ))}
-        {decided.map((a) => (
-          <li key={a.id} className="list__item is-done">
-            <div className="list__grow"><strong>{a.title}</strong></div>
-            <Badge tone={a.status === 'approved' ? 'success' : 'danger'}>{a.status === 'approved' ? 'Approved' : 'Rejected'}</Badge>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
 
 export function TasksCard() {
   const { data, toggleTask } = useSession();
@@ -167,7 +129,7 @@ export function DeadlinesCard() {
   const { data } = useSession();
   const rows = [...data.deadlines].sort((a, b) => a.date.localeCompare(b.date));
   return (
-    <Card id="deadlines" title="Upcoming deadlines" subtitle="Next 2 weeks" action={<More to="/resources/schedule">Schedule</More>}>
+    <Card id="deadlines" title="Upcoming deadlines" subtitle="Next 2 weeks" action={<More to="/projects">Projects</More>}>
       {rows.length === 0 ? <EmptyState>No upcoming deadlines.</EmptyState> : (
         <ul className="list">
           {rows.map((d) => (
@@ -188,7 +150,7 @@ export function DeadlinesCard() {
 export function MaterialsCard() {
   const { data } = useSession();
   return (
-    <Card id="materials" title="Material shortages" subtitle="Needed before work can continue" action={<More to="/resources/materials">Materials</More>}>
+    <Card id="materials" title="Material shortages" subtitle="Needed before work can continue" action={<More to="/resources">Materials</More>}>
       {data.shortages.length === 0 ? <EmptyState>No shortages.</EmptyState> : (
         <ul className="list">
           {data.shortages.map((m) => {
@@ -214,7 +176,7 @@ export function CrewsCard() {
   const { data } = useSession();
   const projectName = useProjectName();
   return (
-    <Card id="crews" title="Crew activity" subtitle="Current status by crew" flush action={<More to="/resources/crews">Crews</More>}>
+    <Card id="crews" title="Crew activity" subtitle="Current status by crew" flush action={<More to="/operations">Field operations</More>}>
       {data.crews.length === 0 ? <EmptyState>No crews.</EmptyState> : (
         <ul className="list list--pad">
           {data.crews.map((c) => (
@@ -233,33 +195,3 @@ export function CrewsCard() {
   );
 }
 
-export function PerformanceCard() {
-  const { data } = useSession();
-  const rows = useMemo(() => monthlyPerformance(data), [data]);
-  const billed = rows.reduce((s, r) => s + r.billedUsd, 0);
-  const cost = rows.reduce((s, r) => s + r.costUsd, 0);
-  const margin = billed ? Math.round(((billed - cost) / billed) * 100) : 0;
-  const max = Math.max(1, ...rows.map((r) => r.billedUsd));
-  return (
-    <Card id="performance" title="Business performance" subtitle="Billed vs. cost, last 6 months (current month partial)"
-      action={<More to="/finance">Finance</More>}>
-      <div className="perf-summary">
-        <div><span className="sub">Billed</span><strong>{formatUsdCompact(billed)}</strong></div>
-        <div><span className="sub">Cost</span><strong>{formatUsdCompact(cost)}</strong></div>
-        <div><span className="sub">Gross margin</span><strong>{margin}%</strong></div>
-      </div>
-      <div className="chart" role="img" aria-label={`Monthly billed and cost. ${rows.map((r) => `${r.month}: billed ${formatUsdCompact(r.billedUsd)}, cost ${formatUsdCompact(r.costUsd)}`).join('; ')}`}>
-        {rows.map((r) => (
-          <div key={r.month} className="chart__col">
-            <div className="chart__bars">
-              <div className="chart__bar chart__bar--billed" style={{ height: `${(r.billedUsd / max) * 100}%` }} title={`Billed ${formatUsd(r.billedUsd)}`} />
-              <div className="chart__bar chart__bar--cost" style={{ height: `${(r.costUsd / max) * 100}%` }} title={`Cost ${formatUsd(r.costUsd)}`} />
-            </div>
-            <span className="sub">{r.month}</span>
-          </div>
-        ))}
-      </div>
-      <div className="legend"><span><i className="legend__sw legend__sw--billed" /> Billed</span><span><i className="legend__sw legend__sw--cost" /> Cost</span></div>
-    </Card>
-  );
-}
