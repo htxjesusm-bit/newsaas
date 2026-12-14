@@ -19,7 +19,10 @@ const upsert = async (rows: object[]) => Number((await db.query<{ n: number }>('
 beforeAll(async () => {
   db = new PGlite({ extensions: { postgis } });
   await db.exec(readFileSync(join(__dirname, 'stubs.sql'), 'utf8'));
-  for (const f of readdirSync(join(dir, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, 'migrations', f), 'utf8'));
+  for (const f of readdirSync(join(dir, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) {
+    const sql = readFileSync(join(dir, 'migrations', f), 'utf8');
+    if (!sql.startsWith('-- requires-extensions:')) await db.exec(sql); // pg_cron / pg_net: hosted Supabase only
+  }
 }, 60_000);
 
 describe('versioned public records', () => {

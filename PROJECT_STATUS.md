@@ -81,6 +81,8 @@
 
 - **Fiber data** (2026-12-14). Government-published fiber from 11 publishers now loads automatically, in UT, VT, WA, IA, CO, OH, CA and FL. Lines are styled by stated placement, status and tier. Discovered telecom layers need admin approval before they are shown. See `docs/DATA_ENGINE.md` § Fiber.
 
+- **Imagery detection, depth and 3D view** (2026-12-14, committed locally and NOT deployed yet: waiting for approval). Migration `20261214000004_enable_cron_net.sql` was added and is not applied yet. See `docs/DATA_ENGINE.md` § Imagery.
+
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
 1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.

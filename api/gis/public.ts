@@ -5,6 +5,7 @@ import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeo
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
 import { cellOf, checkDiscovered, discoverCell, layerTile, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { detectInBox, imageryStatus } from '../_lib/imagery.js';
 import { opsAction } from '../_lib/engine/ops.js';
 import { documentAction } from '../_lib/engine/documents.js';
 import { catalogStates, storeTile } from '../_lib/engine/serve.js';
@@ -60,7 +61,7 @@ export default handler(['POST', 'GET'], async (req) => {
   if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
   if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
   const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown };
-  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage';
+  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'imagery_detect';
   const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);
   const { data: co } = await db().from('companies').select('billing_exempt').eq('id', m.companyId).maybeSingle();
   if (!co?.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
@@ -69,6 +70,12 @@ export default handler(['POST', 'GET'], async (req) => {
     rateLimit(`gis-catalog:${m.userId}`, 120, 3600_000);
     await loadHealth(db());
     return { ...CATALOG, health: sourceHealthList() };
+  }
+  if (body.action === 'imagery_detect') {
+    const st = imageryStatus();
+    if (!st.configured) return { status: 'needs_license', ...st, records: [], requests: 0 };
+    rateLimit(`gis-imagery:${m.userId}`, 120, 3600_000);
+    return detectInBox(parseBBox(body.bbox, 'arcgis') as [number, number, number, number]);
   }
   if (body.action === 'coverage') {
     rateLimit(`gis-coverage:${m.userId}`, 300, 3600_000);

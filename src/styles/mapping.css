@@ -350,3 +350,6 @@
 .gdoc img { display: block; width: 100%; height: auto; user-select: none; }
 .gdoc__pt { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; background: #e5262a; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; pointer-events: none; box-shadow: 0 0 0 2px #fff; }
 .gdoc__pt--pending { background: #f59e0b; }
+.modal:has(.gdepth3d) { max-width: min(980px, 94vw); }
+.gdepth3d { display: flex; flex-direction: column; gap: 10px; }
+.gdepth3d__c { width: 100%; height: min(56vh, 540px); background: #111114; border-radius: 8px; cursor: grab; touch-action: none; }

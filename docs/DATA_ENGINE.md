@@ -69,8 +69,17 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 
 ## Imagery
 - **USGS aerial basemap** (The National Map, USDA NAIP, public domain).
+- **Pole and junction-box detection** (`api/_lib/imagery.ts`, Layers panel → Detect from street imagery):
+  - It uses Mapillary map features when `IMAGERY_API_KEY` is set on the server (`IMAGERY_PROVIDER` defaults to `mapillary`).
+  - Results are *ai_inferred* and shown as estimated, with Mapillary attribution. They are not saved.
+  - Without a key, nothing is called and the panel says "Needs imagery license".
+  - Mapillary has no transformer or cabinet class, so cabinets appear as junction boxes.
+- **Depth and 3D** (`src/core/gis/depth.ts`, Layers panel → Open 3D depth view):
+  - Recorded depth comes from `depthM` or the depth profile. If neither exists, a typical depth by type is shown and labelled estimated (water 4 ft, gas 3, pipeline 3, sewer 6, storm 4, fiber or conduit 2, duct bank 3, bore 4; telecom and electric only when stated underground).
+  - Estimates are never written to records, so conflict and quality checks still see "no depth on file".
+  - The 3D view uses a flat ground plane (there is no terrain data), and its vertical exaggeration is labelled.
+- **Road position check:** run `npx tsx scripts/check-fiber-alignment.mts`. It uses OpenStreetMap (Overpass) and automatically falls back to Census TIGER, logging which source was used.
 - **Not built yet:**
-  - Computer-vision detection of poles, manholes and hydrants. It needs a licensed imagery or street-level source (for example a Mapillary token). Any result would be stored as *ai_inferred* supporting evidence, never as a location.
   - Downloadable files from data.gov (Shapefile, GeoJSON, KML). They are listed for review, but there is no automatic reader yet.
 
 ## Fiber (2026-12-14)

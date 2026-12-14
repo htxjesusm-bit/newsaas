@@ -1,3 +1,5 @@
+import { ImageryDetect } from './ImageryDetect';
+import { Depth3DView } from './Depth3DView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
@@ -117,6 +119,10 @@ export function MappingPage() {
   const [refPrefs, setRefPrefs] = useStored<{ auto: boolean; hidden: string[] }>(`gis.public.${company.id}`, { auto: true, hidden: [] });
   const refHidden = useMemo(() => new Set(refPrefs.hidden), [refPrefs.hidden]);
   const ref = useReferenceData(company.id, view, refPrefs.auto, refHidden);
+  // Objects detected in licensed street imagery (ImageryDetect), shown with public reference records.
+  const [detected, setDetected] = useState<GisFeature[]>([]);
+  const [depthBox, setDepthBox] = useState<[number, number, number, number] | null>(null);
+  const refFeatures = useMemo(() => (detected.length ? [...ref.features, ...detected] : ref.features), [ref.features, detected]);
   const [overlays, setOverlays] = useStoredList<MapOverlay>(`gis.overlays.${company.id}`);
   const [groupOrder, setGroupOrder] = useStoredList<string>(`gis.groupOrder.${company.id}`);
   const groupRank = useMemo(() => (groupOrder.length ? Object.fromEntries(groupOrder.map((g, i) => [g, groupOrder.length - i])) : undefined), [groupOrder]);
@@ -131,20 +137,20 @@ export function MappingPage() {
   const notDrawn = useMemo(() => inScope.flatMap((f) => { const why = !LAYER_BY_ID[f.layer] ? `Unknown layer "${String(f.layer)}".` : geometryProblem(f.geometry); return why ? [{ f, why }] : []; }), [inScope]);
   const scoped = useMemo(() => (notDrawn.length ? inScope.filter((f) => !notDrawn.some((n) => n.f.id === f.id)) : inScope), [inScope, notDrawn]);
   // Records another loaded source disputes (company records compared with public and other company records).
-  const compareAll = useMemo(() => (ref.features.length ? [...all, ...ref.features] : all), [all, ref.features]);
-  const conflictingSet = useMemo(() => conflictingIds(ref.features.length ? [...scoped, ...ref.features] : scoped), [scoped, ref.features]);
+  const compareAll = useMemo(() => (refFeatures.length ? [...all, ...refFeatures] : all), [all, refFeatures]);
+  const conflictingSet = useMemo(() => conflictingIds(refFeatures.length ? [...scoped, ...refFeatures] : scoped), [scoped, refFeatures]);
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
   // Zoomed-out network images from public map services (pictures; records load when zoomed in).
   const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
-  const refShown = useMemo(() => ref.features.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [ref.features, on, level, filters, conflictingSet]);
+  const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
-  const conflictsAll = useMemo(() => analyzeConflicts(ref.features.length ? [...scoped, ...ref.features] : scoped, settings), [scoped, ref.features, settings]);
+  const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
   const captures = useMemo(() => data.gis.captures.filter((c) => (projectId === 'all' || !c.projectId || c.projectId === projectId)), [data.gis.captures, projectId]);
   const shownCaptures = useMemo(() => (on.has('captures') && levelAtLeast(level, 'field') ? captures.filter((c) => matchCapture(c, filters)) : []), [captures, on, level, filters]);
-  const counts = useMemo(() => { const c: Record<string, number> = { captures: captures.length, progress: scoped.filter((f) => f.actual?.length).length }; for (const f of scoped) c[f.layer] = (c[f.layer] ?? 0) + 1; for (const f of ref.features) c[f.layer] = (c[f.layer] ?? 0) + 1; return c; }, [scoped, captures, ref.features]);
-  const choices = useMemo(() => filterChoices(ref.features.length ? [...scoped, ...ref.features] : scoped), [scoped, ref.features]);
+  const counts = useMemo(() => { const c: Record<string, number> = { captures: captures.length, progress: scoped.filter((f) => f.actual?.length).length }; for (const f of scoped) c[f.layer] = (c[f.layer] ?? 0) + 1; for (const f of refFeatures) c[f.layer] = (c[f.layer] ?? 0) + 1; return c; }, [scoped, captures, refFeatures]);
+  const choices = useMemo(() => filterChoices(refFeatures.length ? [...scoped, ...refFeatures] : scoped), [scoped, refFeatures]);
   // Where street-level public records exist (official or discovered layers covering the view), and where they do not.
   const coverageNote = useMemo(() => {
     if (!refPrefs.auto || !view || !ref.catalog) return null;
@@ -188,7 +194,7 @@ export function MappingPage() {
     return out;
   }, [counts, visible, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status]);
   const selectedOwn = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
-  const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? ref.features.find((f) => f.id === sel.id) : undefined;
+  const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? refFeatures.find((f) => f.id === sel.id) : undefined;
   // Keep a selected public record while the map moves away from it.
   const keptRef = useRef<GisFeature | undefined>(undefined);
   if (selectedRefLive) keptRef.current = selectedRefLive;
@@ -403,6 +409,9 @@ export function MappingPage() {
               </LayersPanel>}
               {panel === 'layers' && <PublicDataSection images={netImages} enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
+              {panel === 'layers' && <ImageryDetect companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} onResult={setDetected} />}
+              {panel === 'layers' && <section className="gstack grefsec" aria-label="3D depth view"><h4 className="gh">Underground in 3D</h4><p className="gsub">Underground assets in this view at their recorded depth, or at a typical depth for their type (marked estimated).</p><div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => setDepthBox(map.current?.bounds() ?? null)}><Box size={14} /> Open 3D depth view</button></div></section>}
+              {depthBox && <Depth3DView features={[...drawn, ...refShown]} bounds={depthBox} onClose={() => setDepthBox(null)} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected?.reference
                 ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit} others={compareAll} onSelect={selectFeature}
@@ -414,8 +423,8 @@ export function MappingPage() {
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={conflicts} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
-              {panel === 'analyze' && <AnalysisPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} selected={selected} shown={drawn} loaded={ref.features.length ? [...scoped, ...ref.features] : scoped}
-                onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...ref.features].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'analyze' && <AnalysisPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} selected={selected} shown={drawn} loaded={refFeatures.length ? [...scoped, ...refFeatures] : scoped}
+                onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...refFeatures].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'tools' && <ToolsPanel tool={tool} setTool={(t) => { setTool(t); if (t.mode !== 'none') setPicking(false); }} canDraw={canEdit} projects={activeProjects} defaultProject={projectId === 'all' ? undefined : projectId} onSave={saveDrawn} />}
               {panel === 'capture' && <CapturePanel projects={activeProjects} features={all} captures={captures} draft={capDraft} setDraft={setCapDraft} picking={picking} canReview={isManager}
                 setPicking={(b) => { setPicking(b); if (b) setTool({ mode: 'none' }); }} onSubmit={(c) => { addCapture(c); setPicking(false); }} onFocus={focusCapture} me={me} onRemove={(c) => void removeCapture(c)} />}
@@ -432,7 +441,7 @@ export function MappingPage() {
                 userName={user.name} waitForSave={waitForSave} armMapPick={armMapPick} tracingId={tracingId} setTracingId={setTracingId} onZoomTo={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'sources' && <GisCloudPanel companyId={company.id} cloud={ref.cloud} onChanged={ref.reloadCloud} />}
               {panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} />}
-              {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...ref.features].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...refFeatures].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
               {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
             </div>
@@ -464,7 +473,7 @@ export function MappingPage() {
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>
           <Legend on={on} level={level} colorMode={colorMode} conflicts={showConflicts && conflicts.length > 0} counts={counts} publicSources={refSources} />
-          {inScope.length === 0 && ref.features.length === 0 && tool.mode === 'none' && !picking && !emptyClosed && (
+          {inScope.length === 0 && refFeatures.length === 0 && tool.mode === 'none' && !picking && !emptyClosed && (
             <div className="gisx__empty" role="status">
               <div className="ghead-row"><b>No infrastructure records {projectId === 'all' ? 'in this company yet' : 'in this project yet'}</b><button className="gicon" aria-label="Close" onClick={() => setEmptyClosed(true)}><X size={14} /></button></div>
               <p>{all.length ? `Your company has ${all.length.toLocaleString()} record${all.length === 1 ? '' : 's'}, none in this project. Choose “All projects” or import for this project.` : sync.status === 'error' ? 'The map could not save or load changes. Reload the page; if this continues, check the connection.' : 'Nothing has been imported or drawn yet, so only the basemap is shown. Import your GIS files (or the owner’s records), load public reference data, or draw what you know.'}</p>

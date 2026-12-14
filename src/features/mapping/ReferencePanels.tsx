@@ -4,6 +4,7 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
+import { depthOf } from '@/core/gis/depth';
 import { EVIDENCE_CLASS, FIBER_PLACE, FIBER_STATUS, FIBER_TIER, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
 import { VerificationBadge, VerificationSection } from './VerificationSection';
 import type { GisFeature } from '@/core/gis/types';
@@ -97,6 +98,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
           {r.fiber.owner && <div><dt>Owner</dt><dd>{r.fiber.owner} <span className="gsub">(as recorded in “{r.fiber.from.owner}”; not confirmed)</span></dd></div>}
           {r.fiber.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers} <span className="gsub">(stated in “{r.fiber.from.fibers}”)</span></dd></div>}
         </>}
+        {(() => { const d = depthOf(f); return d ? <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `Estimated ${d.ft} ft: typical for this asset type. The source states no depth.` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div> : null; })()}
         {f.layer === 'telecom' && !r.fiber?.place && <div><dt>Placement</dt><dd>Not stated by the source (aerial or underground unknown)</dd></div>}
         {r.evidence && <>
           <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>

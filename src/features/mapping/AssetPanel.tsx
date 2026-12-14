@@ -1,3 +1,4 @@
+import { depthOf } from '@/core/gis/depth';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Copy, Crosshair, ExternalLink, FilePlus2, Flag, Move, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -72,7 +73,7 @@ export function AssetPanel({ feature, level, features, compareWith, onSelect, on
         {g.kind === 'line' && <div><dt>Length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
         {g.kind === 'polygon' && <div><dt>Area</dt><dd>{formatArea(polygonAreaM2(g.ring))}</dd></div>}
         <div><dt>Location (WGS 84)</dt><dd>{fmt(c)}</dd></div>
-        <div><dt>Depth</dt><dd>{typeof feature.depthM === 'number' ? `${feature.depthM.toFixed(2)} m (${(feature.depthM * 3.2808).toFixed(1)} ft), ${feature.depthSource ?? 'source not stated'}` : feature.depthProfile?.length ? `${feature.depthProfile.length} profile station(s)` : 'Not recorded'}</dd></div>
+        <div><dt>Depth</dt><dd>{typeof feature.depthM === 'number' ? `${feature.depthM.toFixed(2)} m (${(feature.depthM * 3.2808).toFixed(1)} ft), ${feature.depthSource ?? 'source not stated'}` : feature.depthProfile?.length ? `${feature.depthProfile.length} profile station(s)` : (() => { const d = depthOf(feature); return d ? `Not recorded. Estimated ${d.ft} ft (typical for this asset type; enter a real depth to replace it)` : 'Not recorded'; })()}</dd></div>
         <div><dt>Source</dt><dd>{feature.source || 'Not recorded'}</dd></div>
         <div><dt>Collected by</dt><dd>{feature.collectionMethod ? COLLECTION_METHOD[feature.collectionMethod]?.label ?? feature.collectionMethod : 'Not stated'}</dd></div>
         {feature.dataDate && <div><dt>Data date</dt><dd>{formatDate(feature.dataDate)}</dd></div>}

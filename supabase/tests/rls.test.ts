@@ -10,7 +10,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { collectionRoles } from '../../src/core/data/permissions';
 
 const dir = join(__dirname, '..');
-const migrations = readdirSync(join(dir, 'migrations')).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(dir, 'migrations', f), 'utf8'));
+const migrations = readdirSync(join(dir, 'migrations')).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(dir, 'migrations', f), 'utf8'))
+  // Migrations that need server extensions PGlite lacks (pg_cron, pg_net) run on hosted Supabase only.
+  .filter((sql) => !sql.startsWith('-- requires-extensions:'));
 
 const U = {
   a: '00000000-0000-0000-0000-00000000000a', b: '00000000-0000-0000-0000-00000000000b', crew: '00000000-0000-0000-0000-0000000000c0',
