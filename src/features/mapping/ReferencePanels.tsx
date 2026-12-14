@@ -6,7 +6,9 @@ import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
 import { depthOf } from '@/core/gis/depth';
 import { EVIDENCE_CLASS, FIBER_PLACE, FIBER_STATUS, FIBER_TIER, SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
-import { VerificationBadge, VerificationSection } from './VerificationSection';
+import { VerificationSection } from './VerificationSection';
+import { VERIFICATION, validateRecord } from '@/core/gis/verification';
+import { UTILITY_KINDS, meaningful, utilityFacts, utilityKindOf } from '@/core/gis/utilityKind';
 import type { GisFeature } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
 import { Badge } from '@/components/ui/Badge';
@@ -74,47 +76,57 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
   const g = f.geometry;
   const pts = geometryPoints(g);
   const at = g.kind === 'point' ? g.at : pts[Math.floor(pts.length / 2)];
+  const kind = utilityKindOf(f);
+  const k = kind ? UTILITY_KINDS[kind] : null;
+  const { facts, other } = utilityFacts(f.details);
+  const d = depthOf(f);
+  const v = validateRecord(f, { others });
+  const ver = VERIFICATION[v.status];
+  const fiberOwner = r.fiber?.owner && !facts.some((x) => x.key === 'owner') ? r.fiber.owner : null;
   return (
     <div className="gstack">
-      <div><p className="geyebrow">{r.class === 'company_gis' ? 'GIS Cloud record' : 'Public record'} · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
-      <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{r.class === 'discovered' && r.reviewed ? 'Discovered public layer (reviewed)' : SOURCE_CLASS[r.class].label}</Badge><VerificationBadge f={f} others={others} /></div>
-      <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog, then reviewed by Ractify for content and terms. Not verified in the field.' : SOURCE_CLASS[r.class].hint}</p>
-      {r.simplified && <p className="gnote">Simplified for this zoom level: the line is generalized for display and the source attributes are not loaded yet. Use Zoom to for the full record.</p>}
+      <div className="gutil-head">
+        {k && <i className="gutil-sw" style={{ background: k.color }} aria-hidden />}
+        <div><p className="geyebrow">{k ? k.label : LAYER_BY_ID[f.layer]?.label}{r.class === 'company_gis' ? ' · GIS Cloud record' : ''}</p><h3>{f.name}</h3>{f.label && f.label !== f.name && <p className="gsub">{f.label}</p>}</div>
+      </div>
+      {r.simplified && <p className="gnote">Zoom in to see detailed utility records and infrastructure points: this line is the simplified overview, without its source attributes.</p>}
       <dl className="gfacts">
-        <div><dt>What it is</dt><dd>{r.noun}</dd></div>
-        <div><dt>{r.class === 'company_gis' ? 'From' : 'Published by'}</dt><dd>{r.provider}</dd></div>
-        <div><dt>Dataset</dt><dd>{r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</dd></div>
-        <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at ? `${at[0].toFixed(6)}, ${at[1].toFixed(6)}` : '—'} (WGS 84)</dd></div>
+        <div><dt>Type</dt><dd>{k ? k.label : r.noun}</dd></div>
+        {fiberOwner && <div><dt>Owner</dt><dd>{fiberOwner}</dd></div>}
+        {facts.map((x) => <div key={x.key}><dt>{x.label}</dt><dd>{x.value}</dd></div>)}
+        {r.fiber?.place && <div><dt>Placement</dt><dd>{FIBER_PLACE[r.fiber.place]}</dd></div>}
+        {r.fiber?.tier && <div><dt>Network tier</dt><dd>{FIBER_TIER[r.fiber.tier]}</dd></div>}
+        {r.fiber?.status && <div><dt>Status</dt><dd>{FIBER_STATUS[r.fiber.status]}</dd></div>}
+        {r.fiber?.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers}</dd></div>}
+        {d && <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `About ${d.ft} ft (approximate: typical for this type; the source states no depth)` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div>}
         {g.kind === 'line' && !r.simplified && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
-        <div><dt>Source updated</dt><dd>{r.updated}</dd></div>
-        <div><dt>Retrieved</dt><dd>{new Date(r.retrievedAt).toLocaleString()}</dd></div>
-        <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>
-        <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
-        <div><dt>Quality level</dt><dd>None assigned. ASCE 38 levels need documented investigation; a published map record is not one.</dd></div>
-        {r.fiber && <>
-          {r.fiber.place && <div><dt>Placement</dt><dd>{FIBER_PLACE[r.fiber.place]} <span className="gsub">(stated in “{r.fiber.from.place}”)</span></dd></div>}
-          {r.fiber.tier && <div><dt>Network tier</dt><dd>{FIBER_TIER[r.fiber.tier]} <span className="gsub">(stated in “{r.fiber.from.tier}”)</span></dd></div>}
-          {r.fiber.status && <div><dt>Status</dt><dd>{FIBER_STATUS[r.fiber.status]} <span className="gsub">(stated in “{r.fiber.from.status}”)</span></dd></div>}
-          {r.fiber.owner && <div><dt>Owner</dt><dd>{r.fiber.owner} <span className="gsub">(as recorded in “{r.fiber.from.owner}”; not confirmed)</span></dd></div>}
-          {r.fiber.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers} <span className="gsub">(stated in “{r.fiber.from.fibers}”)</span></dd></div>}
-        </>}
-        {(() => { const d = depthOf(f); return d ? <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `Estimated ${d.ft} ft: typical for this asset type. The source states no depth.` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div> : null; })()}
-        {f.layer === 'telecom' && !r.fiber?.place && <div><dt>Placement</dt><dd>Not stated by the source (aerial or underground unknown)</dd></div>}
-        {r.evidence && <>
-          <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>
-          <div><dt>Verification stated by source</dt><dd>{r.evidence.verificationMethod ?? 'None stated'}</dd></div>
-          {r.evidence.statedAccuracy && <div><dt>Accuracy stated by source</dt><dd>{r.evidence.statedAccuracy}</dd></div>}
-          <div><dt>Source coordinate system</dt><dd>{r.evidence.sourceCrs ?? 'Not stated'} (shown in WGS 84)</dd></div>
-          {r.evidence.publisherUpdated && <div><dt>Record edited by publisher</dt><dd>{r.evidence.publisherUpdated.slice(0, 10)}</dd></div>}
-          <div><dt>Stored by Ractify</dt><dd>{new Date(r.evidence.storedAt).toLocaleDateString()}{r.evidence.version > 1 ? ` · version ${r.evidence.version} (changed by the publisher since first collected)` : ''}</dd></div>
-        </>}
+        {at && <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at[0].toFixed(6)}, {at[1].toFixed(6)}</dd></div>}
+        <div><dt>Source</dt><dd>{r.provider}{r.sourceName && r.sourceName !== r.provider ? <> · {r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</> : null}</dd></div>
+        {v.status !== 'unknown' && <div><dt>Verification</dt><dd><Badge tone={ver.tone} dot>{ver.label}</Badge></dd></div>}
+        <div><dt>Retrieved</dt><dd>{new Date(r.retrievedAt).toLocaleString()}{meaningful(r.updated) ? ` · source updated ${r.updated}` : ''}</dd></div>
       </dl>
-      <VerificationSection f={f} others={others} coverage={coverage} onSelect={onSelect} />
-      {Object.keys(f.details).length > 0 && <><h4 className="gh">Attributes from the source</h4><dl className="gfacts">{Object.entries(f.details).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
-      <p className="gwarn"><AlertTriangle size={13} /> {r.limitations}</p>
+      {other.length > 0 && <><h4 className="gh">Other attributes</h4><dl className="gfacts">{other.map(([key, val]) => <div key={key}><dt>{key}</dt><dd>{val}</dd></div>)}</dl></>}
+      <details className="gsrc__why"><summary>About this source and its accuracy</summary>
+        <div className="gstack">
+          <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog, then reviewed by Ractify for content and terms.' : SOURCE_CLASS[r.class].hint}</p>
+          <dl className="gfacts">
+            {meaningful(r.accuracy) && <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>}
+            <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
+            {r.evidence && <>
+              <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>
+              {r.evidence.verificationMethod && <div><dt>Verification stated by source</dt><dd>{r.evidence.verificationMethod}</dd></div>}
+              {r.evidence.sourceCrs && <div><dt>Source coordinate system</dt><dd>{r.evidence.sourceCrs} (shown in WGS 84)</dd></div>}
+              {r.evidence.publisherUpdated && <div><dt>Record edited by publisher</dt><dd>{r.evidence.publisherUpdated.slice(0, 10)}</dd></div>}
+              <div><dt>Stored by Ractify</dt><dd>{new Date(r.evidence.storedAt).toLocaleDateString()}{r.evidence.version > 1 ? ` · version ${r.evidence.version}` : ''}</dd></div>
+            </>}
+          </dl>
+          <p className="gsub">{r.limitations}</p>
+          <VerificationSection f={f} others={others} coverage={coverage} onSelect={onSelect} />
+        </div>
+      </details>
       <div className="gbtns">
         <button className="btn btn--secondary btn--sm" onClick={() => onZoom(f)}><Crosshair size={14} /> Zoom to</button>
-        <button className="btn btn--secondary btn--sm" onClick={() => onAsk(`Explain this public record (${f.name}, ${r.noun} from ${r.provider}) and how far it can be relied on for planning work here.`)}><Sparkles size={14} /> Ask AI</button>
+        <button className="btn btn--secondary btn--sm" onClick={() => onAsk(`Explain this utility record (${f.name}, ${r.noun} from ${r.provider}) and how far it can be relied on for planning work here.`)}><Sparkles size={14} /> Ask AI</button>
       </div>
       {canCopy && !r.simplified && (
         <details className="gsrc__why"><summary>Save a copy to company records</summary>

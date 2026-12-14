@@ -5,6 +5,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
+import { utilityKindOf } from '@/core/gis/utilityKind';
+import { defaultLayers } from '@/core/gis/companyType';
+import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
@@ -37,7 +40,7 @@ import { copyForCompany } from '@/core/gis/reference';
 import { AnalysisPanel, ExportSection, OverlaysSection } from './GisPanels';
 import type { MapOverlay } from '@/core/gis/overlays';
 import type { Geometry } from '@/core/gis/types';
-import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, Legend, LimitsPanel, ViewsPanel } from './Panels';
+import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, LimitsPanel, ViewsPanel } from './Panels';
 
 /** Downtown Houston at street level: City of Houston water, wastewater and storm records are published here. */
 const DEFAULT_VIEW: { c: LatLng; z: number } = { c: [29.7589, -95.3677], z: 16.2 };
@@ -76,11 +79,33 @@ export function MappingPage() {
   const ai = useAssistantStatus();
 
   const [level, setLevel] = useState<ViewLevel>('field');
-  const [base, setBase] = useState<BaseMapId>(DEFAULT_BASEMAP);
+  // Layers, filters and basemap: the user's saved choices for this company (account copy, see mapPrefs.ts), else the
+  // defaults for the company's type.
+  const saved = useMemo(() => localMapPrefs(company.id, user.id), [company.id, user.id]);
+  const [base, setBase] = useState<BaseMapId>(() => (saved?.base && BASEMAPS.some((b) => b.id === saved.base) ? saved.base : DEFAULT_BASEMAP));
   const [colorMode, setColorMode] = useState<ColorMode>('layer');
-  const [on, setOn] = useState<Set<LayerId>>(() => new Set(LAYERS.filter((l) => l.defaultOn).map((l) => l.id)));
+  const [on, setOn] = useState<Set<LayerId>>(() => (saved?.layers ? new Set(saved.layers.filter((id) => LAYERS.some((l) => l.id === id))) : defaultLayers(company.companyType)));
   const [opacity, setOpacityMap] = useState<Record<string, number>>({});
-  const [filters, setFilters] = useState<MapFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<MapFilters>(() => (saved?.filters ? { ...EMPTY_FILTERS, ...saved.filters } : EMPTY_FILTERS));
+  const prefsReady = useRef(false);
+  useEffect(() => {
+    let live = true;
+    prefsReady.current = false;
+    accountMapPrefs(company.id).then((p) => {
+      if (!live) return;
+      if (p && (!saved || p.at > saved.at)) {
+        if (p.layers) setOn(new Set(p.layers.filter((id) => LAYERS.some((l) => l.id === id))));
+        if (p.filters) setFilters({ ...EMPTY_FILTERS, ...p.filters });
+        if (p.base && BASEMAPS.some((b) => b.id === p.base)) setBase(p.base);
+      }
+    }).catch(() => { /* the browser copy stands */ }).finally(() => { if (live) setTimeout(() => { prefsReady.current = true; }, 0); });
+    return () => { live = false; };
+  }, [company.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!prefsReady.current) return;
+    saveMapPrefs(company.id, user.id, { layers: [...on], filters, base });
+  }, [on, filters, base, company.id, user.id]);
+  useEffect(() => { const h = () => void flushMapPrefs(); window.addEventListener('pagehide', h); return () => { window.removeEventListener('pagehide', h); void flushMapPrefs(); }; }, []);
   const [settings, setSettings] = useStored<ConflictSettings>(`gis.conflicts.${company.id}`, DEFAULT_SETTINGS);
   const [showConflicts, setShowConflicts] = useState(true);
   const [sel, setSel] = useState<Pick | undefined>();
@@ -113,7 +138,6 @@ export function MappingPage() {
   const [bearing, setBearing] = useState(0);
   const [pitch, setPitch] = useState(0);
   const [safetyOpen, setSafetyOpen] = useState(true);
-  const [emptyClosed, setEmptyClosed] = useState(false);
   const [incoming, setIncoming] = useState<IncomingData | null>(null);
   const [view, setView] = useState<MapView | null>(null);
   const [refPrefs, setRefPrefs] = useStored<{ auto: boolean; hidden: string[] }>(`gis.public.${company.id}`, { auto: true, hidden: [] });
@@ -158,13 +182,13 @@ export function MappingPage() {
     const [w, so, e, n] = view.bounds;
     const pictured = netImages.filter((im) => view.zoom >= im.minZoom && view.zoom < im.maxZoom && im.coverage[0] < e && im.coverage[2] > w && im.coverage[1] < n && im.coverage[3] > so);
     if (pictured.length) return { tone: 'info', text: `At this distance ${[...new Set(pictured.map((im) => im.provider))].join(', ')} ${pictured.length > 1 ? 'networks are' : 'network is'} drawn as images by the publisher (${pictured.map((im) => im.title.toLowerCase()).join(', ')}). Zoom in to load the records you can click.` };
-    if (view.zoom < 13 && !local.some((st) => st.count)) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Local utility lines load from neighborhood zoom (about 14) and in full at street level.' };
-    if (local.some((st) => st.simplified) && !local.some((st) => st.state === 'loading')) return { tone: 'info', text: 'Local utility lines are simplified at this zoom. Zoom in to street level for full records and points.' };
-    if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for local utility records here…' : 'No street-level utility records are published for this area. Showing regional pipelines, transmission lines and OpenStreetMap only.' };
-    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: local.some((st) => st.count) ? 'Showing local utility lines already loaded. Zoom in to load more of this area.' : 'Local utility records are available here. Zoom in to load them.' };
+    if (view.zoom < 13 && !local.some((st) => st.count)) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Zoom in to see detailed utility records and infrastructure points.' };
+    // Shown only while what is on screen is the simplified overview: never once detailed records are loaded here.
+    if (local.some((st) => st.simplified) && !local.some((st) => st.state === 'loading' || (st.count && !st.simplified))) return { tone: 'info', text: 'Zoom in to see detailed utility records and infrastructure points.' };
+    if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for utilities here…' : 'Showing the utilities available from connected sources for this area: regional pipelines, transmission lines and OpenStreetMap.' };
+    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: local.some((st) => st.count) ? 'Zoom in to see detailed utility records and infrastructure points.' : 'Utilities are available here. Zoom in to see detailed utility records and infrastructure points.' };
     return null;
   }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering, netImages]);
-  const refSources = useMemo(() => { const m = new Map<string, { name: string; cls: string; n: number }>(); for (const f of refShown) { const r = f.reference!; const e = m.get(r.sourceId) ?? { name: r.provider, cls: r.class, n: 0 }; e.n++; m.set(r.sourceId, e); } return [...m.values()].sort((a, b) => b.n - a.n); }, [refShown]);
   // Why a layer shows nothing, so "empty" is never ambiguous: not connected, nothing added, other projects, bad coordinates, or hidden.
   const layerWhy = useMemo(() => {
     const out: Record<string, { short: string; long: string }> = {};
@@ -185,8 +209,8 @@ export function MappingPage() {
       const elsewhere = elsewhereBy[l.id] ?? 0;
       if (sync.status === 'error') out[l.id] = { short: 'Not synced', long: `Changes are not being saved (${sync.message ?? 'server error'}). Reload to check what is stored.` };
       else if (bad) out[l.id] = { short: 'Not drawn', long: `${bad} record${bad === 1 ? ' has' : 's have'} coordinates that cannot be drawn. See the list below.` };
-      else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'zoom')) out[l.id] = { short: 'Zoom in', long: 'Public records for this layer load when you zoom in to street level.' };
-      else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading public records for this area.' };
+      else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'zoom')) out[l.id] = { short: 'Zoom in', long: 'Utilities for this layer load when you zoom in to street level.' };
+      else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading utilities for this area.' };
       else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
       else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'None public', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run. Import the owner’s records under Import.' };
       else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'No public source has records of this type here, and none imported. Import the owner’s records under Import.' : 'No records imported. Turn on public reference data, or import the owner’s records.') : 'Nothing imported or drawn yet.' };
@@ -281,7 +305,8 @@ export function MappingPage() {
 
   const pick = (h: SearchHit) => {
     if (h.kind === 'ai') { setAiPending(h.label.replace(/^Ask AI: “|”$/g, '')); open('ai'); return; }
-    if (h.kind === 'address' || h.kind === 'coords' || h.kind === 'capture') { map.current?.flyTo(h.at, 18); if (h.kind === 'address') say('Address located. Address search positions are approximate.'); if (h.kind === 'capture') onPick({ kind: 'capture', id: h.id }); return; }
+    if (h.kind === 'suggest') return;
+    if (h.kind === 'address' || h.kind === 'coords' || h.kind === 'capture') { map.current?.flyTo(h.at, 18); if (h.kind !== 'capture') map.current?.placeMarker(h.at, h.label); if (h.kind === 'address') say(`${h.label}: located. Address positions are approximate.`); if (h.kind === 'capture') onPick({ kind: 'capture', id: h.id }); return; }
     if (h.kind === 'project') { setParams({ project: h.id }); return; }
     const f = all.find((x) => x.id === h.id);
     if (f) { if (projectId !== 'all' && f.projectId !== projectId) setParams(f.projectId ? { project: f.projectId } : {}); zoomTo(f); selectFeature(f.id); }
@@ -381,7 +406,7 @@ export function MappingPage() {
     <div className={`gisx${BASEMAPS.find((b) => b.id === base)?.dark ? '' : ' gisx--lightmap'}`}>
       <header className="gisx__bar">
         <div className="gisx__title"><span className="gisx__dot" aria-hidden /> <h1>Infrastructure map</h1></div>
-        <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} />
+        <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} near={() => map.current?.view().center ?? null} />
         <label className="sr-only" htmlFor="gproj">Project</label>
         <select id="gproj" className="select gisx__proj" value={projectId} onChange={(e) => setParams(e.target.value === 'all' ? {} : { project: e.target.value })}>
           <option value="all">All projects</option>
@@ -404,7 +429,7 @@ export function MappingPage() {
 
         {panel && (
           <aside className="gisx__panel" aria-label={RAIL.find((r) => r.id === panel)?.label}>
-            <div className="gisx__phead"><h2>{RAIL.find((r) => r.id === panel)?.label === 'Details' ? (selectedCapture ? 'Field record' : 'Asset details') : RAIL.find((r) => r.id === panel)?.label}</h2><button className="gicon" onClick={() => setPanel(null)} aria-label="Close panel"><X size={16} /></button></div>
+            <div className="gisx__phead"><h2>{RAIL.find((r) => r.id === panel)?.label === 'Details' ? (selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : RAIL.find((r) => r.id === panel)?.label}</h2><button className="gicon" onClick={() => setPanel(null)} aria-label="Close panel"><X size={16} /></button></div>
             <div className="gisx__pbody">
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
@@ -465,9 +490,9 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
-            {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading public records for this area…</span>}
+            {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
             {coverageNote && <button className={`gisx__chip${coverageNote.tone === 'warn' ? ' is-amber' : ' is-blue'}`} onClick={() => open('layers')} role="status">{coverageNote.text}</button>}
-            {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Public reference records in view: read-only, not verified">{refShown.length.toLocaleString()} public record{refShown.length === 1 ? '' : 's'} in view</button>}
+            {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}
             {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
             {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
@@ -479,17 +504,9 @@ export function MappingPage() {
             {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>
-          <Legend on={on} level={level} colorMode={colorMode} conflicts={showConflicts && conflicts.length > 0} counts={counts} publicSources={refSources} />
-          {inScope.length === 0 && refFeatures.length === 0 && tool.mode === 'none' && !picking && !emptyClosed && (
-            <div className="gisx__empty" role="status">
-              <div className="ghead-row"><b>No infrastructure records {projectId === 'all' ? 'in this company yet' : 'in this project yet'}</b><button className="gicon" aria-label="Close" onClick={() => setEmptyClosed(true)}><X size={14} /></button></div>
-              <p>{all.length ? `Your company has ${all.length.toLocaleString()} record${all.length === 1 ? '' : 's'}, none in this project. Choose “All projects” or import for this project.` : sync.status === 'error' ? 'The map could not save or load changes. Reload the page; if this continues, check the connection.' : 'Nothing has been imported or drawn yet, so only the basemap is shown. Import your GIS files (or the owner’s records), load public reference data, or draw what you know.'}</p>
-              <div className="gbtns">
-                {canEdit && <button className="btn btn--primary btn--sm" onClick={() => open('import')}><FileUp size={14} /> Import GIS data</button>}
-                {canEdit && <button className="btn btn--secondary btn--sm" onClick={() => open('sources')}><Database size={14} /> Public data</button>}
-                {canEdit && <button className="btn btn--secondary btn--sm" onClick={() => open('tools')}><PenTool size={14} /> Draw a route</button>}
-                <button className="btn btn--secondary btn--sm" onClick={() => open('capture')}><Camera size={14} /> Field record</button>
-              </div>
+          {sync.status === 'error' && <div className="gisx__empty" role="alert"><p>The map could not save or load changes. Reload the page; if this continues, check the connection.</p></div>}
+          {import.meta.env.DEV && localTestMode && inScope.length === 0 && (
+            <div className="gisx__devcard">
               {import.meta.env.DEV && localTestMode && (
                 <button className="glink" onClick={async () => {
                   const { devSampleFeatures } = await import('./devSample');

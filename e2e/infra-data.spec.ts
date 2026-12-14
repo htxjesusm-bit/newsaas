@@ -165,7 +165,7 @@ test('public reference data comes in for review as estimated, unverified, attrib
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Public data' }).click();
+  await railBtn(page, 'Data sources').click();
   await panel(page).locator('.gcard').filter({ hasText: 'Natural gas transmission pipelines' }).getByRole('button', { name: 'Load for the visible area' }).click();
 
   // Lands in the import review with honest defaults, nothing saved yet.
@@ -233,11 +233,10 @@ test('public records load automatically for the area on screen, with their sourc
 
   // Street level: records arrive with no button, the failing layer is reported, the other still draws.
   await view(page, 29.76, -95.37, 16.5);
-  await expect(page.locator('.gisx__chip', { hasText: /public records? in view/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.gisx__chip', { hasText: /utilit(y|ies) in view/ })).toBeVisible({ timeout: 10_000 });
   const src = panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' });
   await expect(src).toContainText('in view');
   await expect(src).toContainText('Valves: The service did not answer. Other sources are unaffected.');
-  await expect(page.locator('.glegend')).toContainText('Test City Public Works (fictional)');
   await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^ref:t-main:/)]));
 
   // Moving a little re-uses retrieved tiles instead of asking again for them.
@@ -253,12 +252,17 @@ test('public records load automatically for the area on screen, with their sourc
   await view(page, (s2 + n) / 2, (w + e) / 2, 17);
   const hit = await screenOf(page, (w + e) / 2, (s2 + n) / 2);
   await page.mouse.click(hit.x, hit.y);
-  await expect(panel(page)).toContainText('Public record');
+  await expect(page.locator('.gisx__phead h2')).toHaveText('Utility details');
   const facts = panel(page).locator('.gfacts').first();
+  await expect(facts).toContainText('Water main');
   await expect(facts).toContainText('Test City Public Works (fictional)');
-  await expect(facts).toContainText('Not stated by the publisher');
-  await expect(panel(page)).toContainText('Official published record');
-  // Verification: a published record is records-based, never verified, and its checks are listed.
+  await expect(facts).toContainText('Records-based');
+  await expect(facts).toContainText('Retrieved');
+  // Only stated fields: no "Unknown", "Not reviewed" or "not stated" rows.
+  await expect(facts).not.toContainText(/Unknown|Not reviewed|Not stated/);
+  // Source class, limits and validation checks stay available, collapsed.
+  await panel(page).getByText('About this source and its accuracy').click();
+  await expect(panel(page)).toContainText('Published by the owning agency');
   const verify = panel(page).getByRole('region', { name: 'Verification' });
   await expect(verify).toContainText('Records-based');
   await expect(verify).toContainText('No documented field verification.');
@@ -390,7 +394,6 @@ test('map service layers: a tile service is drawn, reordered and removed; keys i
 
   // Coordinate readout: WGS 84 → DMS → Texas South Central State Plane.
   const coords = page.locator('.map-coords');
-  await page.locator('.gisx__empty').getByRole('button', { name: 'Close' }).click(); // the empty-company card covers the map center
   const c = await screenOf(page, -95.37, 29.76);
   await page.mouse.move(c.x - 40, c.y - 40); await page.mouse.move(c.x, c.y, { steps: 4 });
   await expect(coords).toContainText(/29\.76\d{4}, -95\.37\d{4}/);

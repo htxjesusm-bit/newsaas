@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 import { BASEMAPS, MAP_PROVIDER, type BaseMapId } from '@/config/map';
-import { CATEGORY_LABEL, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
+import { CATEGORY_LABEL, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
 import { VERIFICATION, VERIFICATION_ORDER } from '@/core/gis/verification';
@@ -212,36 +212,6 @@ export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
               : <button className="gicon" aria-label={`Delete view ${v.name}`} onClick={() => setConfirm(v.id)}><Trash2 size={15} /></button>)}
           </li>
         ))}</ul>
-      )}
-    </div>
-  );
-}
-
-const CLASS_SHORT: Record<string, string> = { company_gis: 'GIS Cloud', official_record: 'official record', regional_dataset: 'regional', community: 'community', discovered: 'discovered, not reviewed' };
-export function Legend({ on, level, colorMode, conflicts, counts = {}, publicSources = [] }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean; counts?: Record<string, number>; publicSources?: { name: string; cls: string; n: number }[] }) {
-  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1440);
-  const shown = LAYERS.filter((l) => on.has(l.id) && levelAtLeast(level, l.minLevel));
-  return (
-    <div className={`glegend${open ? '' : ' is-closed'}`}>
-      <button className="glegend__t" onClick={() => setOpen(!open)} aria-expanded={open}>Legend {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
-      {open && (
-        <div className="glegend__b">
-          {colorMode === 'layer' && shown.filter((l) => counts[l.id]).map((l) => <div key={l.id} className="glegend__r"><Swatch l={l} /> {l.label}<em> · {counts[l.id].toLocaleString()}</em></div>)}
-          {colorMode === 'layer' && shown.some((l) => !counts[l.id]) && <p className="gsub">{shown.filter((l) => !counts[l.id]).length} layer{shown.filter((l) => !counts[l.id]).length === 1 ? '' : 's'} on with no records here.</p>}
-          {colorMode === 'status' && <>{CONSTRUCTION_ORDER.map((s) => <div key={s} className="glegend__r"><i className="gsw gsw--line" style={{ background: CONSTRUCTION[s].color }} /> {CONSTRUCTION[s].label}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> Not set / third-party</div></>}
-          {colorMode === 'quality' && <>{QUALITY_ORDER.map((q) => <div key={q} className="glegend__r"><i className="gsw gsw--line" style={{ background: QUALITY[q].color }} /> {q}</div>)}<div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#52525b' }} /> No quality level</div></>}
-          {shown.length === 0 && colorMode === 'layer' && <p className="gsub">No layers shown.</p>}
-          <div className="glegend__sep" />
-          <div className="glegend__r"><i className="gdash gdash--solid" /> Recorded / verified</div>
-          <div className="glegend__r"><i className="gdash gdash--dash" /> Proposed</div>
-          <div className="glegend__r"><i className="gdash gdash--dot" /> Estimated / unknown</div>
-          <div className="glegend__r"><i className="gdash gdash--dashdot" /> Outdated (public fiber: abandoned)</div>
-          {counts.telecom ? <div className="glegend__r"><i className="gdash gdash--aerial" /> Public fiber stated as aerial (thicker = long-haul/middle-mile, thinner = drop)</div> : null}
-          {on.has('progress') && <div className="glegend__r"><i className="gsw gsw--line" style={{ background: '#2db35a', height: 5 }} /> As-built (field recorded)</div>}
-          {conflicts && <div className="glegend__r"><i className="gwarn-dot" /> Potential conflict</div>}
-          {publicSources.length > 0 && <><div className="glegend__sep" /><p className="gsub">Public records in view (faded, no white core; not verified):</p>{publicSources.slice(0, 6).map((p) => <div key={p.name} className="glegend__src">{p.name} · {p.n.toLocaleString()} · {CLASS_SHORT[p.cls] ?? p.cls}</div>)}</>}
-          {colorMode === 'layer' && <p className="gsub">Symbol ring = position status ({CONFIDENCE_ORDER.slice(0, 3).map((c) => CONFIDENCE[c].label).join(', ')}…).</p>}
-        </div>
       )}
     </div>
   );

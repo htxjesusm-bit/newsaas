@@ -1,3 +1,4 @@
+import { COMPANY_TYPES, isCompanyType } from '@/core/gis/companyType';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { companyCase, personCase } from '@/core/text/case';
 import { Button } from '@/components/ui/Button';
@@ -118,6 +119,7 @@ function PasswordCard({ email }: { email: string }) {
 function CompanyCard() {
   const { company } = useSession();
   const [name, setName] = useState(company.name);
+  const [ctype, setCtype] = useState<string>(company.companyType ?? '');
   const [logo, setLogo] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [m, setM] = useState<Msg>(null);
@@ -127,7 +129,10 @@ function CompanyCard() {
     const logoErr = logo ? checkLogo(logo) : null;
     if (logoErr) { setM({ kind: 'error', text: logoErr }); return; }
     setBusy(true);
-    const { error } = await sb().from('companies').update({ name: companyCase(name.trim()) }).eq('id', company.id);
+    const cur = await sb().from('companies').select('settings').eq('id', company.id).maybeSingle();
+    if (cur.error) { setBusy(false); setM({ kind: 'error', text: 'Could not save the company.' }); return; }
+    const settings = { ...((cur.data?.settings as Record<string, unknown> | null) ?? {}), ...(isCompanyType(ctype) ? { companyType: ctype } : {}) };
+    const { error } = await sb().from('companies').update({ name: companyCase(name.trim()), settings }).eq('id', company.id);
     if (error) { setBusy(false); setM({ kind: 'error', text: 'Could not save the company.' }); return; }
     try { if (logo) await uploadLogo(company.id, logo); setM({ kind: 'success', text: 'Company saved. Reload the page to see the change everywhere.' }); }
     catch (err) { setM({ kind: 'error', text: (err as Error).message }); }
@@ -137,6 +142,7 @@ function CompanyCard() {
     <Card title="Company profile">
       <form onSubmit={save} className="form">
         <Field label="Company name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Company type" hint="Sets which utilities new team members see first on the map. Each person's own layer and filter choices are kept."><select value={ctype} onChange={(e) => setCtype(e.target.value)}><option value="" disabled>Choose…</option>{COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.shows})</option>)}</select></Field>
         <Field label="Replace logo" hint="PNG, JPEG or WebP, up to 2 MB"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
         <Msg m={m} /><div><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save company'}</Button></div></form>
     </Card>

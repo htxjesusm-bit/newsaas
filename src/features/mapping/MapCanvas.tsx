@@ -5,6 +5,8 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { utilityColor } from '@/core/gis/utilityKind';
+import { labelAnchor } from '@/core/gis/labels';
 import { BASEMAPS, TILES, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
@@ -28,6 +30,8 @@ export interface MapHandle {
   resetNorth: () => void;
   /** Visible area as [west, south, east, north], or null before the map loads. */
   bounds: () => [number, number, number, number] | null;
+  /** Drops (or with null removes) the search result marker, labeled with what was found. */
+  placeMarker: (at: LatLng | null, label?: string) => void;
 }
 
 export type ColorMode = 'layer' | 'status' | 'quality';
@@ -82,7 +86,7 @@ export function formatCoord(p: LatLng, fmt: string): string {
   return `E ${x.toFixed(2)} N ${y.toFixed(2)} ${unit}`;
 }
 
-const SEL = '#e5262a';
+const SEL = '#f8fafc'; // selection: white ring (red now means underground fiber)
 const HL = '#22d3ee';
 const lngLat = (p: LatLng): [number, number] => [p[1], p[0]];
 const DASH: Record<string, 'solid' | 'dash' | 'dot' | 'dashdot'> = { recorded: 'solid', field_verified: 'solid', proposed: 'dash', estimated: 'dot', unknown: 'dot', outdated: 'dashdot' };
@@ -100,10 +104,23 @@ function fiberDash(f: GisFeature): string | undefined {
 const TIER_WIDTH = { long_haul: 1.7, middle_mile: 1.35, last_mile: 1, drop: 0.7 } as const;
 const fiberWidth = (f: GisFeature) => (f.reference?.fiber?.tier ? TIER_WIDTH[f.reference.fiber.tier] : 1);
 
+/** The name written along a utility line: its record name, or else its descriptive label. */
+function lineName(f: GisFeature): string | undefined {
+  const t = (f.name?.trim() || f.label?.trim() || '').replace(GLYPH_OK, '').replace(/\s+/g, ' ').trim();
+  return t ? (t.length > 48 ? `${t.slice(0, 47)}…` : t) : undefined;
+}
+/** Mixes two #rrggbb colors (t = share of b). */
+function mix(a: string, b: string, t: number): string {
+  const p = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
 function colorFor(f: GisFeature, mode: ColorMode): string {
   if (mode === 'status') return f.constructionStatus ? CONSTRUCTION[f.constructionStatus].color : f.thirdParty ? '#52525b' : '#a1a1aa';
   if (mode === 'quality') return f.quality ? QUALITY[f.quality.level].color : '#52525b';
-  return LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa';
+  return utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa';
 }
 
 /** Draws pin, warning and cluster images on demand (no external sprite or font server needed). */
@@ -147,9 +164,20 @@ function baseParts(t: TileSource) {
   });
   return { sources, layers };
 }
+/**
+ * Fonts for utility names along lines: Noto Sans Medium (SIL Open Font License, public/fonts/OFL.txt), served from
+ * this site so a third-party outage can never stop line tiles from drawing. Only the ranges in public/fonts exist,
+ * so names are limited to those characters (lineName).
+ */
+const GLYPHS = `${window.location.origin}/fonts/{fontstack}/{range}.pbf`;
+/** Characters with glyphs served (U+0000–U+04FF Latin, Greek, Cyrillic; U+2000–U+20FF punctuation). */
+const GLYPH_OK = /[^\u0000-\u04ff\u2000-\u20ff]/g;
+/** Utility names appear from this zoom (street level), where there is room to read them along the line. */
+export const LABEL_MIN_ZOOM = 16;
+
 function baseStyle(base: BaseMapId): StyleSpecification {
   const { sources, layers } = baseParts(TILES[base]);
-  return { version: 8, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
+  return { version: 8, glyphs: GLYPHS, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
 }
 
 /** Tooltip for a public record (built on hover). */
@@ -192,7 +220,19 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   const cb = useRef(props);
   cb.current = props;
 
+  const searchMarker = useRef<maplibregl.Marker | null>(null);
   useImperativeHandle(ref, () => ({
+    placeMarker: (at, label) => {
+      searchMarker.current?.remove();
+      searchMarker.current = null;
+      if (!at || !map.current) return;
+      const el = document.createElement('div');
+      el.className = 'gsearch-marker';
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', label ? `Search result: ${label}` : 'Search result');
+      el.title = label ?? '';
+      searchMarker.current = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLat(at)).addTo(map.current);
+    },
     flyTo: (c, zoom) => map.current?.flyTo({ center: lngLat(c), zoom: zoom ?? Math.max(map.current.getZoom(), 17), duration: 700 }),
     fit: (pts) => {
       if (!pts.length || !map.current) return;
@@ -221,6 +261,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.on('load', () => {
       m.addSource('polys', { type: 'geojson', data: EMPTY });
       m.addSource('lines', { type: 'geojson', data: EMPTY });
+      m.addSource('labels', { type: 'geojson', data: EMPTY });
       m.addSource('actual', { type: 'geojson', data: EMPTY });
       m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 16 });
       m.addSource('warn', { type: 'geojson', data: EMPTY });
@@ -244,7 +285,15 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'marks', type: 'circle', source: 'marks', maxzoom: MARK_MAX_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.8, 12, 3], 'circle-stroke-color': ['get', 'casing'], 'circle-stroke-width': 0.8, 'circle-opacity': ['get', 'op'], 'circle-stroke-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 18, 3.4], 'line-opacity': 0.95 } });
       m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.62, 16, 0.75] } });
-      m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 0.66, 19, 0.85], 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
+      m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 0.66, 19, 0.85], 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
+      // Utility names: once per line, at the middle of its length, turned along the line there and kept upright. Names
+      // that would collide with another name, a structure pin or a warning are left out (MapLibre collision), so
+      // crowded areas stay readable; they appear as the user zooms in and room opens up.
+      m.addLayer({ id: 'line-label', type: 'symbol', source: 'labels', minzoom: LABEL_MIN_ZOOM,
+        layout: { 'text-field': ['get', 'lbl'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10.5, 19, 12.5],
+          'text-rotate': ['get', 'rot'], 'text-rotation-alignment': 'map', 'text-pitch-alignment': 'viewport', 'text-padding': 6, 'text-letter-spacing': 0.02,
+          'text-offset': [0, -0.85], 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-max-width': 30 },
+        paint: { 'text-color': ['get', 'lcolor'], 'text-halo-color': ['get', 'lhalo'], 'text-halo-width': 1.6, 'text-halo-blur': 0.3, 'text-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'warn', type: 'symbol', source: 'warn', layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': 0.72 } });
       // Spatial query: buffer (width/radius set from meters per zoom) and the query outline.
       m.addSource('qbuf', { type: 'geojson', data: EMPTY });
@@ -342,7 +391,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const { features, captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
-    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
+    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
@@ -363,7 +412,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
         if (!pub) marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
-        lines.push({ type: 'Feature', properties: { ...props0, op: showProgress && f.actual ? props0.op * 0.55 : props0.op }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
+        const lineOp = showProgress && f.actual ? props0.op * 0.55 : props0.op;
+        lines.push({ type: 'Feature', properties: { ...props0, op: lineOp }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
+        const lbl = lineName(f);
+        const anchor = lbl ? labelAnchor(g.path) : null;
+        if (lbl && anchor) labels.push({ type: 'Feature', properties: { lbl, rot: anchor.rot, z: props0.z, op: lineOp, lcolor: mix(color, dark ? '#ffffff' : '#000000', dark ? 0.45 : 0.3), lhalo: dark ? '#0b0b0d' : '#ffffff' }, geometry: { type: 'Point', coordinates: lngLat(anchor.at) } });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
       }
     }
@@ -379,6 +432,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
     (m.getSource('polys') as GeoJSONSource).setData({ type: 'FeatureCollection', features: polys });
     (m.getSource('lines') as GeoJSONSource).setData({ type: 'FeatureCollection', features: lines });
+    (m.getSource('labels') as GeoJSONSource).setData({ type: 'FeatureCollection', features: labels });
     (m.getSource('actual') as GeoJSONSource).setData({ type: 'FeatureCollection', features: actual });
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });

@@ -1,3 +1,4 @@
+import { COMPANY_TYPES, isCompanyType } from '@/core/gis/companyType';
 import { useEffect, useState, type FormEvent } from 'react';
 import { companyCase, placeCase } from '@/core/text/case';
 import { Button } from '@/components/ui/Button';
@@ -17,12 +18,14 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [timezone, setTimezone] = useState('America/Chicago');
+  const [companyType, setCompanyType] = useState('');
   const [logo, setLogo] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     document.title = 'Set up your company';
+    sb().auth.getUser().then(({ data }) => { const t = data.user?.user_metadata?.company_type; if (isCompanyType(t)) setCompanyType((c) => c || t); });
     sb().from('profiles').select('business_name').eq('user_id', user.id).maybeSingle().then(({ data }) => { if (data?.business_name) setName((n) => n || data.business_name); });
   }, [user.id]);
 
@@ -31,10 +34,11 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (name.trim().length < 2) { setError('Enter your company name.'); return; }
+    if (!isCompanyType(companyType)) { setError('Choose your company type.'); return; }
     const logoErr = logo ? checkLogo(logo) : null;
     if (logoErr) { setError(logoErr); return; }
     setBusy(true); setError(null);
-    const { data, error: err } = await sb().rpc('create_company', { p_name: companyCase(name.trim()), p_settings: { location: placeCase(location.trim()), timezone, units: 'imperial' } });
+    const { data, error: err } = await sb().rpc('create_company', { p_name: companyCase(name.trim()), p_settings: { location: placeCase(location.trim()), timezone, units: 'imperial', companyType } });
     if (err || typeof data !== 'string') { setBusy(false); setError('Could not create your company. Please try again.'); return; }
     if (logo) { try { await uploadLogo(data, logo); } catch { /* company exists; logo can be added later in Account settings */ } }
     onDone(data);
@@ -49,6 +53,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
       <hr className="divider" />
       <form onSubmit={submit} className="form" noValidate>
         <Field label="Company name"><input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="organization" /></Field>
+        <Field label="Company type" hint="Sets which utilities your team sees first on the map."><select value={companyType} onChange={(e) => setCompanyType(e.target.value)} required><option value="" disabled>Choose…</option>{COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
         <Field label="Headquarters" hint="City and state, e.g. Houston, TX"><input value={location} onChange={(e) => setLocation(e.target.value)} /></Field>
         <Field label="Time zone"><select value={timezone} onChange={(e) => setTimezone(e.target.value)}>{TIMEZONES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="Logo (optional)" hint="PNG, JPEG or WebP, up to 2 MB. You can change it later."><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>

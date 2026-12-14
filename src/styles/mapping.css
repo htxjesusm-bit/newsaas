@@ -353,3 +353,10 @@
 .modal:has(.gdepth3d) { max-width: min(980px, 94vw); }
 .gdepth3d { display: flex; flex-direction: column; gap: 10px; }
 .gdepth3d__c { width: 100%; height: min(56vh, 540px); background: #111114; border-radius: 8px; cursor: grab; touch-action: none; }
+.gutil-head { display: flex; gap: 10px; align-items: flex-start; }
+.gutil-sw { flex: none; width: 6px; align-self: stretch; min-height: 34px; border-radius: 3px; }
+.gsearch__sw { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }
+.gsearch__pin { flex: none; margin-top: 2px; color: var(--muted, #a1a1aa); }
+.gsearch-marker { width: 26px; height: 34px; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33s11-11.6 11-20A11 11 0 0 0 2 13c0 8.4 11 20 11 20z' fill='%23111114' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='13' r='4.2' fill='%23fff'/%3E%3C/svg%3E"); filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); pointer-events: none; }
+.gsearch__src { padding: 4px 9px 2px; font-size: 11px; border-top: 1px solid var(--border); margin-top: 3px; }
+.gisx__devcard { position: absolute; left: 10px; bottom: 58px; z-index: 3; padding: 6px 10px; background: rgba(20,20,23,.88); border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }

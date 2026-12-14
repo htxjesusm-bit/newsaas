@@ -73,7 +73,7 @@ export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> 
   regional_dataset: { label: 'Regional dataset', hint: 'State or national map; positions can be off by hundreds of feet.' },
   community: { label: 'Community mapped', hint: 'OpenStreetMap volunteers; incomplete and unverified.' },
   company_gis: { label: 'Company GIS (GIS Cloud)', hint: 'Your company’s own GIS Cloud data, loaded with its API key and visible only to your company. Records-based: not field verified unless verification is documented.' },
-  discovered: { label: 'Discovered public layer (not reviewed)', hint: 'Found automatically in a public GIS catalog for this area; publisher and quality not reviewed.' },
+  discovered: { label: 'Discovered public layer', hint: 'Found automatically in a public GIS catalog for this area; publisher and quality not reviewed.' },
 };
 
 /** Discovered layers are loaded at the same detail as city layers. */

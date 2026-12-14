@@ -46,19 +46,18 @@ function watchTiles(page: Page) {
   return bad;
 }
 
-test('the map opens on a real street basemap with labels and shows an honest empty state', async ({ page }) => {
+test('the map opens on satellite imagery with labels, without an empty-company popup', async ({ page }) => {
   const bad = watchTiles(page);
   await page.goto('/mapping');
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/No infrastructure records in this company yet/)).toBeVisible();
+  await expect(page.getByText(/No infrastructure records/)).toHaveCount(0);
   await expect(panel(page).getByText('Nothing imported or drawn yet.').first()).toBeVisible();
   await page.waitForFunction(() => !!window.__ractifyMap);
   const style = await page.evaluate(() => Object.keys(window.__ractifyMap!.getStyle().sources));
   expect(style).toContain('base');
   await view(page, 29.7604, -95.3698, 15);
-  // Tiles came back as images from the street map service.
-  const tileCount = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /World_Street_Map/.test(e.name)).length);
-  expect(tileCount).toBeGreaterThan(3);
+  // Tiles came back as images from the imagery service.
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /World_Imagery/.test(e.name)).length), { timeout: 15_000 }).toBeGreaterThan(3);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-empty-street-z15.png` });
   expect(bad).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { isCompanyType } from '@/core/gis/companyType';
 import type { Company, DashboardData, Membership, User } from './types';
 import { companyCase, personCase, placeCase } from '@/core/text/case';
 import type { Repository } from './repository';
@@ -39,11 +40,11 @@ export const supabaseRepository: Repository = {
     const { data, error } = await sb().from('company_members').select('company_id, role, companies(id, name, logo_url, settings)').eq('user_id', userId);
     if (error) throw new Error('Could not load your companies.');
     return (data ?? []).flatMap((row) => {
-      const c = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as { id: string; name: string; logo_url: string | null; settings: { location?: string } | null } | null;
+      const c = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as { id: string; name: string; logo_url: string | null; settings: { location?: string; companyType?: string } | null } | null;
       if (!c) return [];
       // Shown with smart capitalization (new names are already saved that way); the stored row is not rewritten.
       const name = companyCase(c.name);
-      const company: Company = { id: c.id, name, logoUrl: c.logo_url ?? undefined, location: placeCase(c.settings?.location ?? ''), accentInitials: initials(name) };
+      const company: Company = { id: c.id, name, logoUrl: c.logo_url ?? undefined, location: placeCase(c.settings?.location ?? ''), accentInitials: initials(name), companyType: isCompanyType(c.settings?.companyType) ? c.settings.companyType : undefined };
       const m: Membership = { userId, companyId: c.id, role: row.role as Role };
       return [{ ...m, company }];
     });

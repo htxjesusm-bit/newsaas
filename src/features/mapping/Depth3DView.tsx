@@ -1,3 +1,4 @@
+import { utilityColor } from '@/core/gis/utilityKind';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { LAYER_BY_ID } from '@/core/gis/meta';
@@ -29,7 +30,7 @@ export function buildItems(features: GisFeature[], bounds: BBox): { items: Item[
     if (!d) { skipped++; continue; }
     if (items.length >= MAX_ITEMS) break;
     d.kind === 'estimated' ? estimated++ : recorded++;
-    items.push({ pts: path.map(local), depthM: d.ft / FT_PER_M, estimated: d.kind === 'estimated', color: LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa', point: g.kind === 'point', name: f.name });
+    items.push({ pts: path.map(local), depthM: d.ft / FT_PER_M, estimated: d.kind === 'estimated', color: utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa', point: g.kind === 'point', name: f.name });
   }
   return { items, skipped, recorded, estimated };
 }

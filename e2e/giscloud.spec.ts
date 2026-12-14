@@ -88,6 +88,8 @@ test('an admin connects GIS Cloud, chooses a layer, and its records load on the 
   await page.mouse.click(box.x + p.x, box.y + p.y);
   await expect(panel(page)).toContainText('GIS Cloud record');
   await expect(panel(page)).toContainText('Your GIS Cloud account');
+  await expect(panel(page).locator('.gfacts').first()).toContainText('Records-based');
+  await panel(page).getByText('About this source and its accuracy').click();
   const verify = panel(page).getByRole('region', { name: 'Verification' });
   await expect(verify).toContainText('Records-based');
   await expect(verify).toContainText('No documented field verification.');

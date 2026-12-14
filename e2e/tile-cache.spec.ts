@@ -79,5 +79,6 @@ test('records stream in per layer, are kept in the browser, and a repeat visit d
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => tileBodies.length, { timeout: 30_000 }).toBeGreaterThan(n);
   await expect(page.locator('.gisx__loading')).toHaveCount(0, { timeout: 30_000 });
-  expect((await drawn(page)).sort()).toEqual(before);
+  // Fresh records replace the stale copies; the redraw is asynchronous.
+  await expect.poll(async () => (await drawn(page)).sort(), { timeout: 15_000 }).toEqual(before);
 });

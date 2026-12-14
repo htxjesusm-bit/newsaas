@@ -36,15 +36,16 @@ export interface LayerDef {
 }
 
 /**
- * Colors: company fiber network in Ractify blue tones; third-party utilities in the APWA uniform color code that
- * locators and crews already know (electric red, gas yellow, telecom orange, water blue, sewer green); construction
- * in neutral and violet tones. Ractify red is reserved for warnings, conflicts and selection.
+ * Colors: every utility line uses the color of its utility kind (see utilityKind.ts): water blue, gravity sewer
+ * brown, storm green, underground fiber red, aerial fiber orange, gas yellow, electric purple, telecommunications
+ * conduit magenta, unknown gray. Structures carry their network's color with a letter. Construction layers use
+ * neutral and teal tones.
  */
 export const LAYERS: LayerDef[] = [
-  { id: 'fiber_route', label: 'Fiber routes & cable', noun: 'Fiber route', group: 'Fiber network', category: 'fiber', color: '#2f6fd0', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'FC' },
-  { id: 'aerial', label: 'Aerial lines', noun: 'Aerial span', group: 'Fiber network', category: 'fiber', color: '#6ea8f7', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'AE' },
-  { id: 'conduit', label: 'Conduits', noun: 'Conduit run', group: 'Fiber network', category: 'fiber', color: '#0ea5c6', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'CD' },
-  { id: 'duct_bank', label: 'Duct banks', noun: 'Duct bank', group: 'Fiber network', category: 'fiber', color: '#1e3a8a', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'DB' },
+  { id: 'fiber_route', label: 'Fiber routes & cable', noun: 'Fiber route', group: 'Fiber network', category: 'fiber', color: '#dc2626', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'FC' },
+  { id: 'aerial', label: 'Aerial lines', noun: 'Aerial span', group: 'Fiber network', category: 'fiber', color: '#f97316', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'AE' },
+  { id: 'conduit', label: 'Conduits', noun: 'Conduit run', group: 'Fiber network', category: 'fiber', color: '#db2777', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'CD' },
+  { id: 'duct_bank', label: 'Duct banks', noun: 'Duct bank', group: 'Fiber network', category: 'fiber', color: '#db2777', geometry: 'line', minLevel: 'field', defaultOn: true, design: true, prefix: 'DB' },
   { id: 'pole', label: 'Poles', noun: 'Pole', group: 'Structures', category: 'fiber', color: '#8b6b4a', geometry: 'point', symbol: 'P', minLevel: 'field', defaultOn: true, prefix: 'PL' },
   { id: 'handhole', label: 'Handholes', noun: 'Handhole', group: 'Structures', category: 'fiber', color: '#2563eb', geometry: 'point', symbol: 'H', minLevel: 'field', defaultOn: true, prefix: 'HH' },
   { id: 'vault', label: 'Vaults', noun: 'Vault', group: 'Structures', category: 'fiber', color: '#1e3a8a', geometry: 'point', symbol: 'V', minLevel: 'field', defaultOn: true, prefix: 'VT' },
@@ -52,18 +53,18 @@ export const LAYERS: LayerDef[] = [
   { id: 'splice_closure', label: 'Splice closures', noun: 'Splice closure', group: 'Structures', category: 'fiber', color: '#7c3aed', geometry: 'point', symbol: 'S', minLevel: 'field', defaultOn: true, prefix: 'SC' },
   { id: 'fdp', label: 'Distribution points', noun: 'Fiber distribution point', group: 'Structures', category: 'fiber', color: '#0891b2', geometry: 'point', symbol: 'D', minLevel: 'field', defaultOn: true, prefix: 'FDP' },
   { id: 'osp_other', label: 'Other OSP', noun: 'OSP asset', group: 'Structures', category: 'fiber', color: '#64748b', geometry: 'point', symbol: 'O', minLevel: 'field', defaultOn: true, prefix: 'OSP' },
-  { id: 'bore_path', label: 'Bore paths', noun: 'Directional bore', group: 'Construction', category: 'construction', color: '#e5262a', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'BP' },
+  { id: 'bore_path', label: 'Bore paths', noun: 'Directional bore', group: 'Construction', category: 'construction', color: '#14b8a6', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'BP' },
   { id: 'trench', label: 'Trenches', noun: 'Trench', group: 'Construction', category: 'construction', color: '#f4f4f5', geometry: 'line', minLevel: 'simple', defaultOn: true, design: true, prefix: 'TR' },
   { id: 'excavation', label: 'Excavation areas', noun: 'Excavation area', group: 'Construction', category: 'construction', color: '#e5262a', geometry: 'polygon', minLevel: 'simple', defaultOn: true, design: true, prefix: 'EX' },
   { id: 'boundary', label: 'Project boundaries', noun: 'Construction boundary', group: 'Construction', category: 'construction', color: '#a1a1aa', geometry: 'polygon', minLevel: 'simple', defaultOn: true, design: true, prefix: 'PB' },
   { id: 'progress', label: 'As-built progress', noun: 'As-built path', group: 'Construction', category: 'construction', color: '#2db35a', geometry: 'line', minLevel: 'simple', defaultOn: true, prefix: 'AB' },
-  { id: 'electric', label: 'Electric', noun: 'Electric line', group: 'Other utilities', category: 'utility', color: '#facc15', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'ELE' },
-  { id: 'gas', label: 'Gas', noun: 'Gas line', group: 'Other utilities', category: 'utility', color: '#f97316', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'GAS' },
-  { id: 'pipeline', label: 'Oil & liquids pipelines', noun: 'Pipeline', group: 'Other utilities', category: 'utility', color: '#d946ef', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'PPL' },
-  { id: 'telecom', label: 'Telecom (others)', noun: 'Telecom line', group: 'Other utilities', category: 'utility', color: '#ef4444', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'TEL' },
-  { id: 'water', label: 'Water', noun: 'Water line', group: 'Other utilities', category: 'utility', color: '#3b82f6', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'WTR' },
-  { id: 'sewer', label: 'Sewer (wastewater)', noun: 'Sewer line', group: 'Other utilities', category: 'utility', color: '#a0522d', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'SWR' },
-  { id: 'storm', label: 'Storm drainage', noun: 'Storm sewer', group: 'Other utilities', category: 'utility', color: '#22d3ee', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'STM' },
+  { id: 'electric', label: 'Electric', noun: 'Electric line', group: 'Other utilities', category: 'utility', color: '#9333ea', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'ELE' },
+  { id: 'gas', label: 'Gas', noun: 'Gas line', group: 'Other utilities', category: 'utility', color: '#eab308', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'GAS' },
+  { id: 'pipeline', label: 'Oil & liquids pipelines', noun: 'Pipeline', group: 'Other utilities', category: 'utility', color: '#eab308', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'PPL' },
+  { id: 'telecom', label: 'Telecom fiber (others)', noun: 'Telecom line', group: 'Other utilities', category: 'utility', color: '#dc2626', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'TEL' },
+  { id: 'water', label: 'Water', noun: 'Water line', group: 'Other utilities', category: 'utility', color: '#2563eb', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'WTR' },
+  { id: 'sewer', label: 'Sewer (wastewater)', noun: 'Sewer line', group: 'Other utilities', category: 'utility', color: '#8b5a2b', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'SWR' },
+  { id: 'storm', label: 'Storm drainage', noun: 'Storm sewer', group: 'Other utilities', category: 'utility', color: '#16a34a', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'STM' },
   { id: 'utility', label: 'Other recorded utilities', noun: 'Utility', group: 'Other utilities', category: 'utility', color: '#9ca3af', geometry: 'line', minLevel: 'field', defaultOn: true, thirdParty: true, prefix: 'UTL' },
   { id: 'captures', label: 'Field captures', noun: 'Field capture', group: 'Field', category: 'field', color: '#fafafa', geometry: 'point', symbol: '◎', minLevel: 'field', defaultOn: true, prefix: 'CAP' },
 ];

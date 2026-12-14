@@ -22,6 +22,8 @@ export interface Company {
   logoUrl?: string;
   location: string;
   accentInitials: string;
+  /** Contractor type chosen at sign-up or in Account settings; decides the utility layers new users start with. */
+  companyType?: import('@/core/gis/companyType').CompanyType;
 }
 
 export interface User {

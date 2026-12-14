@@ -1,3 +1,4 @@
+import type { LatLng } from '@/core/gis/types';
 /**
  * MAP PROVIDER. Set VITE_MAPBOX_TOKEN (a PUBLIC "pk." token restricted to your domain) to use Mapbox street
  * and satellite tiles plus Mapbox address search. Without it the app falls back to the public OpenStreetMap
@@ -30,8 +31,8 @@ export const BASEMAPS: { id: BaseMapId; label: string; dark: boolean }[] = [
   { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'aerial', label: 'USGS aerial', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
   { id: 'light', label: 'Light', dark: false }, { id: 'dark', label: 'Dark', dark: true },
 ];
-/** Opens on a street map so roads, labels and places are recognizable. */
-export const DEFAULT_BASEMAP: BaseMapId = 'street';
+/** Opens on satellite imagery with road and place labels, where utilities read against what is on the ground. */
+export const DEFAULT_BASEMAP: BaseMapId = 'satellite';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const esri = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}`;
@@ -72,4 +73,44 @@ export async function geocode(q: string): Promise<{ hits: GeocodeHit[]; source: 
   if (!r.ok) throw new Error(String(r.status));
   const j: { place_id: number; display_name: string; lat: string; lon: string }[] = await r.json();
   return { source: 'OpenStreetMap Nominatim', hits: j.map((x) => ({ id: String(x.place_id), label: x.display_name, at: [parseFloat(x.lat), parseFloat(x.lon)] })) };
+}
+
+/** An address suggestion while typing. Coordinates come with it (Mapbox) or from resolveSuggestion (Esri). */
+export interface AddressSuggestion { id: string; label: string; at?: LatLng; magicKey?: string }
+
+/**
+ * Address autocomplete for the search box. Real geocoder suggestions only, never composed locally:
+ * - Mapbox Geocoding v6 (autocomplete) when VITE_MAPBOX_TOKEN is set;
+ * - otherwise the Esri World Geocoding Service suggest operation, which is made for search-as-you-type and is used
+ *   here for display only (results are not stored). Nominatim's usage policy forbids autocomplete, so it is kept
+ *   for explicit searches (geocode above).
+ * Results are biased toward the map center so nearby streets come first.
+ */
+export async function suggestAddresses(q: string, near: LatLng | null, signal?: AbortSignal): Promise<{ hits: AddressSuggestion[]; source: string }> {
+  const text = q.trim();
+  if (text.length < 3) return { hits: [], source: '' };
+  if (token) {
+    const prox = near ? `&proximity=${near[1].toFixed(4)},${near[0].toFixed(4)}` : '';
+    const r = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?country=us&autocomplete=true&limit=6${prox}&q=${encodeURIComponent(text)}&access_token=${token}`, { signal });
+    if (!r.ok) throw new Error(String(r.status));
+    const j: { features: { id: string; properties: { full_address?: string; name: string }; geometry: { coordinates: [number, number] } }[] } = await r.json();
+    return { source: 'Mapbox', hits: j.features.map((f) => ({ id: f.id, label: f.properties.full_address ?? f.properties.name, at: [f.geometry.coordinates[1], f.geometry.coordinates[0]] as LatLng })) };
+  }
+  const loc = near ? `&location=${near[1].toFixed(4)},${near[0].toFixed(4)}` : '';
+  const r = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?f=json&countryCode=USA&maxSuggestions=6${loc}&text=${encodeURIComponent(text)}`, { signal });
+  if (!r.ok) throw new Error(String(r.status));
+  const j: { suggestions?: { text: string; magicKey: string; isCollection: boolean }[]; error?: { message: string } } = await r.json();
+  if (j.error) throw new Error(j.error.message);
+  return { source: 'Esri World Geocoder', hits: (j.suggestions ?? []).filter((s) => !s.isCollection).map((s) => ({ id: s.magicKey, label: s.text.replace(/, USA$/, ''), magicKey: s.magicKey })) };
+}
+
+/** Coordinates for a suggestion (Esri suggestions carry a key, not a position). */
+export async function resolveSuggestion(s: AddressSuggestion, signal?: AbortSignal): Promise<LatLng | null> {
+  if (s.at) return s.at;
+  if (!s.magicKey) return null;
+  const r = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&magicKey=${encodeURIComponent(s.magicKey)}&SingleLine=${encodeURIComponent(s.label)}`, { signal });
+  if (!r.ok) throw new Error(String(r.status));
+  const j: { candidates?: { location: { x: number; y: number }; score: number }[] } = await r.json();
+  const c = j.candidates?.[0];
+  return c ? [c.location.y, c.location.x] : null;
 }

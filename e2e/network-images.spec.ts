@@ -41,7 +41,7 @@ test('zoomed out, a city network is drawn as an image by its publisher; zoomed i
   await expect.poll(() => images.length, { timeout: 15_000 }).toBeGreaterThan(0);
   const u = images[0];
   expect(u.pathname).toBe('/arcgis/rest/services/Water/MapServer/export');
-  expect(JSON.parse(u.searchParams.get('dynamicLayers')!)[0]).toMatchObject({ id: 2, drawingInfo: { renderer: { symbol: { color: [59, 130, 246, 255] } } } });
+  expect(JSON.parse(u.searchParams.get('dynamicLayers')!)[0]).toMatchObject({ id: 2, drawingInfo: { renderer: { symbol: { color: [37, 99, 235, 255] } } } });
   expect(await page.evaluate(() => !!window.__ractifyMap!.getLayer('ni-tc-main'))).toBe(true);
   await openPanel(page, 'Layers');
   await expect(page.getByText('At this distance Test City (fictional) network is drawn as images by the publisher (water mains).')).toBeVisible();
@@ -56,7 +56,10 @@ test('zoomed out, a city network is drawn as an image by its publisher; zoomed i
   // Outside the publisher's coverage nothing is requested.
   const before = images.length;
   await view(page, 40.7, -74.0, 11);
-  expect(images.length).toBe(before);
+  await page.waitForTimeout(1000);
+  // Requests still finishing for the previous (Houston) view may arrive; none is for the area outside coverage.
+  const bboxW = (u: URL) => Number((u.searchParams.get('bbox') ?? 'NaN').split(',')[0]);
+  expect(images.slice(before).filter((u) => bboxW(u) > -8_300_000 && bboxW(u) < -8_200_000)).toEqual([]);
 
   // Street level: records load and no more images are requested.
   await view(page, 29.76, -95.37, 16.2);
