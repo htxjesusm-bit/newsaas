@@ -3,7 +3,8 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
-import { SOURCE_CLASS, type Catalog } from '@/core/gis/reference';
+import { SOURCE_CLASS, type BBox, type Catalog } from '@/core/gis/reference';
+import { VerificationBadge, VerificationSection } from './VerificationSection';
 import type { GisFeature } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
 import { Badge } from '@/components/ui/Badge';
@@ -57,7 +58,8 @@ export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, 
 }
 
 /** Details for a public reference record: who published it, what it is, and what it cannot be relied on for. */
-export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }: {
+export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, others = [], coverage, onSelect }: {
+  others?: GisFeature[]; coverage?: BBox; onSelect?: (id: string) => void;
   f: GisFeature; onZoom: (f: GisFeature) => void; onAsk: (q: string) => void; projects: Project[]; canCopy: boolean; onCopy: (projectId: string | undefined) => void;
 }) {
   const r = f.reference!;
@@ -67,7 +69,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }:
   return (
     <div className="gstack">
       <div><p className="geyebrow">Public record · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
-      <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{SOURCE_CLASS[r.class].label}</Badge><Badge tone="neutral">Not verified</Badge></div>
+      <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{SOURCE_CLASS[r.class].label}</Badge><VerificationBadge f={f} others={others} /></div>
       <p className="gsub">{SOURCE_CLASS[r.class].hint}</p>
       {r.simplified && <p className="gnote">Simplified for this zoom level: the line is generalized for display and the source attributes are not loaded yet. Use Zoom to for the full record.</p>}
       <dl className="gfacts">
@@ -82,6 +84,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy }:
         <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
         <div><dt>Quality level</dt><dd>None assigned. ASCE 38 levels need documented investigation; a published map record is not one.</dd></div>
       </dl>
+      <VerificationSection f={f} others={others} coverage={coverage} onSelect={onSelect} />
       {Object.keys(f.details).length > 0 && <><h4 className="gh">Attributes from the source</h4><dl className="gfacts">{Object.entries(f.details).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
       <p className="gwarn"><AlertTriangle size={13} /> {r.limitations}</p>
       <div className="gbtns">

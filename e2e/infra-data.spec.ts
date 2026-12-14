@@ -98,12 +98,13 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   const hh = await screenOf(page, -95.3615, 29.7521);
   await page.mouse.click(hh.x, hh.y);
   await expect(panel(page).getByRole('heading', { name: 'NET-HH-1' })).toBeVisible();
-  const facts = panel(page).locator('.gfacts');
+  const facts = panel(page).locator('.gfacts').first();
   await expect(facts).toContainText('Utility owner records');
   await expect(facts).toContainText('Network Import Project');
   await expect(facts).toContainText('0.91 m (3.0 ft), record');
   await expect(facts).toContainText('test-network.geojson');
   await expect(facts).toContainText('Never'); // not field verified
+  await expect(panel(page).getByRole('region', { name: 'Verification' })).toContainText('Records-based'); // owner records, no field evidence
 
   // Move it: click the new spot, save, and it is drawn there.
   await panel(page).getByRole('button', { name: 'Move' }).click();
@@ -180,10 +181,11 @@ test('public reference data comes in for review as estimated, unverified, attrib
   await view(page, 29.755, -95.375, 14);
   const hit = await screenOf(page, -95.375, 29.755);
   await page.mouse.click(hit.x, hit.y);
-  const facts = panel(page).locator('.gfacts');
+  const facts = panel(page).locator('.gfacts').first();
   await expect(facts).toContainText('Public dataset');
   await expect(facts).toContainText('U.S. Energy Information Administration (EIA) · U.S. government public data');
   await expect(facts).toContainText('Never');
+  await expect(panel(page).getByRole('region', { name: 'Verification' })).toContainText('Estimated'); // imported as estimated
   await expect(panel(page)).toContainText('Test Pipeline Co (fictional) gas');
 });
 
@@ -256,7 +258,13 @@ test('public records load automatically for the area on screen, with their sourc
   await expect(facts).toContainText('Test City Public Works (fictional)');
   await expect(facts).toContainText('Not stated by the publisher');
   await expect(panel(page)).toContainText('Official published record');
-  await expect(panel(page)).toContainText('Not verified');
+  // Verification: a published record is records-based, never verified, and its checks are listed.
+  const verify = panel(page).getByRole('region', { name: 'Verification' });
+  await expect(verify).toContainText('Records-based');
+  await expect(verify).toContainText('No documented field verification.');
+  await verify.getByText(/Validation checks/).click();
+  await expect(verify).toContainText('Within source coverage');
+  await expect(verify).toContainText('Missing: material, install date, depth.');
   await expect(panel(page)).toContainText('General reference only; verify before digging.');
   await expect(panel(page).getByRole('button', { name: /Delete|Move|Edit shape/ })).toHaveCount(0);
 

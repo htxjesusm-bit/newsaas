@@ -80,6 +80,8 @@ describe('/api/ai/assistant', () => {
       { collection: 'gis.features', id: 'b1', data: { name: 'BP-1', layer: 'bore_path', geometry: { kind: 'line', path: [[29.76, -95.37], [29.76, -95.369]] }, companyId: 'c1' } } as never,
       { collection: 'gis.features', id: 'g1', data: { name: 'GAS-1', layer: 'gas', geometry: { kind: 'line', path: [[29.7599, -95.3695], [29.7601, -95.3695]] }, companyId: 'c1' } } as never,
       { collection: 'gis.features', id: 'w1', data: { name: 'WTR-FAR', layer: 'water', geometry: { kind: 'point', at: [29.8, -95.3] }, companyId: 'c1' } } as never,
+      { collection: 'gis.features', id: 'v1', data: { name: 'GAS-POTHOLED', layer: 'gas', confidence: 'recorded', source: 'Owner map', evidence: [{ kind: 'exposed', method: 'Vacuum excavation', at: '2026-11-02' }], geometry: { kind: 'point', at: [29.9, -95.3] }, companyId: 'c1' } } as never,
+      { collection: 'gis.features', id: 'v2', data: { name: 'GAS-CLAIMED', layer: 'gas', confidence: 'field_verified', source: 'Foreman', geometry: { kind: 'point', at: [29.9, -95.31] }, companyId: 'c1' } } as never,
     );
     // Public services: the City of Houston water main layer answers with one main under the bore; every other service fails.
     vi.stubGlobal('fetch', async (url: string) => (String(url).includes('Houston_Water_Main')
@@ -93,6 +95,13 @@ describe('/api/ai/assistant', () => {
     expect(msg).toContain('[public:ref:coh-water-main:42]');
     expect(msg).toMatch(/City of Houston[^\]]*official published record, not field verified/);
     expect(msg).toContain('could not be checked');
+    // Verification status: computed on the server with the app's rules; a published record is records-based, never verified.
+    expect(msg).toMatch(/official published record, not field verified/);
+    expect(msg).toContain('verification status: Records-based');
+    const ctx = JSON.stringify(sent[0]);
+    expect(ctx).toMatch(/verificationStatus\\":\\"Verified\\",[^\n]*GAS-POTHOLED/);
+    expect(ctx).toMatch(/verificationStatus\\":\\"Not field verified\\",[^\n]*GAS-CLAIMED/);
+    expect(JSON.stringify(sent[0].system)).toContain('never call a record verified because an official or public source contains it');
     expect(r.code).toBe(200);
     RECORDS.splice(2);
   });

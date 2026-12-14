@@ -8,6 +8,7 @@ import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
+import { conflictingIds } from '@/core/gis/verification';
 import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
 import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
@@ -107,9 +108,12 @@ export function MappingPage() {
   // Records whose stored geometry cannot be drawn (bad or projected coordinates, unknown layer) are listed, never drawn at a wrong place.
   const notDrawn = useMemo(() => inScope.flatMap((f) => { const why = !LAYER_BY_ID[f.layer] ? `Unknown layer "${String(f.layer)}".` : geometryProblem(f.geometry); return why ? [{ f, why }] : []; }), [inScope]);
   const scoped = useMemo(() => (notDrawn.length ? inScope.filter((f) => !notDrawn.some((n) => n.f.id === f.id)) : inScope), [inScope, notDrawn]);
-  const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters))), [scoped, on, level, filters, highlightIds]);
+  // Records another loaded source disputes (company records compared with public and other company records).
+  const compareAll = useMemo(() => (ref.features.length ? [...all, ...ref.features] : all), [all, ref.features]);
+  const conflictingSet = useMemo(() => conflictingIds(ref.features.length ? [...scoped, ...ref.features] : scoped), [scoped, ref.features]);
+  const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
-  const refShown = useMemo(() => ref.features.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters)), [ref.features, on, level, filters]);
+  const refShown = useMemo(() => ref.features.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [ref.features, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const conflictsAll = useMemo(() => analyzeConflicts(ref.features.length ? [...scoped, ...ref.features] : scoped, settings), [scoped, ref.features, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
@@ -369,10 +373,11 @@ export function MappingPage() {
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected?.reference
-                ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit}
+                ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit} others={compareAll} onSelect={selectFeature}
+                    coverage={ref.catalog?.sources.flatMap((s) => s.layers).find((l) => l.id === selected.reference!.layerId)?.coverage}
                     onCopy={(pid) => { const id = addFeature(copyForCompany(selected, pid, user.name), `Copied from public record ${selected.name} (${selected.reference!.provider}), retrieved ${selected.reference!.retrievedAt.slice(0, 10)}.`); selectFeature(id); say('Copy saved to company records, marked unverified with its public source.'); }} />
                 : selected
-                ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
+                ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} compareWith={compareAll} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
                     onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} onReshape={startReshape} />
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}

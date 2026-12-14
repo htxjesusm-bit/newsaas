@@ -5,6 +5,7 @@ import { BASEMAPS, MAP_PROVIDER, type BaseMapId } from '@/config/map';
 import { CATEGORY_LABEL, CONFIDENCE, CONFIDENCE_ORDER, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
+import { VERIFICATION, VERIFICATION_ORDER } from '@/core/gis/verification';
 import { formatLength } from '@/core/gis/geo';
 import type { GisFeature, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
@@ -106,7 +107,7 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
   sources: { k: string; n: number }[]; crews: { id: string; name: string }[];
 }) {
   const chip = <K extends keyof MapFilters>(key: K, v: string, label: string) => {
-    const arr = f[key] as unknown as string[];
+    const arr = (f[key] ?? []) as unknown as string[];
     return <button key={v} className={`gchip${arr.includes(v) ? ' is-on' : ''}`} aria-pressed={arr.includes(v)} onClick={() => set({ ...f, [key]: toggleIn(arr, v) })}>{label}</button>;
   };
   return (
@@ -122,7 +123,8 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
         <label className="grow-row"><input type="checkbox" checked={f.lowConfidenceOnly} onChange={(e) => set({ ...f, lowConfidenceOnly: e.target.checked })} /> <span>Only low-confidence records</span></label>
       </fieldset>
       <fieldset className="gfs"><legend>Record origin</legend><div className="gchips">{chip('origins', 'field_verified', 'Field verified')}{chip('origins', 'asbuilt', 'As-built drawings')}{chip('origins', 'customer', 'Customer / owner records')}{chip('origins', 'inferred', 'Inferred (unconfirmed)')}{chip('origins', 'company', 'Other company records')}{chip('origins', 'official_record', 'Official public records')}{chip('origins', 'regional_dataset', 'Regional datasets')}{chip('origins', 'community', 'OpenStreetMap')}{chip('origins', 'discovered', 'Discovered layers')}</div></fieldset>
-      <fieldset className="gfs"><legend>Verification</legend><div className="gchips">{chip('verification', 'verified', 'Verified')}{chip('verification', 'unverified', 'Unverified')}{chip('verification', 'needs_verification', 'Verification requested')}</div></fieldset>
+      <fieldset className="gfs"><legend>Verification status</legend><div className="gchips">{VERIFICATION_ORDER.map((v) => chip('vstatus', v, VERIFICATION[v].label))}{chip('verification', 'needs_verification', 'Verification requested')}</div>
+        <p className="gsub">Verified needs documented field evidence. Being in a source, even an official one, is records-based.</p></fieldset>
       <fieldset className="gfs"><legend>Potential conflicts</legend><div className="gchips">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => chip('severity', s, SEVERITY_LABEL[s]))}</div></fieldset>
       <fieldset className="gfs"><legend>Field capture review</legend><div className="gchips">{chip('captureReview', 'pending', 'Pending')}{chip('captureReview', 'approved', 'Approved')}{chip('captureReview', 'rejected', 'Rejected')}</div></fieldset>
       <fieldset className="gfs"><legend>Latest activity</legend>

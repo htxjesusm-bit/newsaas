@@ -3,6 +3,13 @@ import { db, handler, rateLimit, requireActiveSubscription, requireMember } from
 import { HttpError } from '../_lib/stripe.js';
 import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spatial.js';
 import { publicNear, publicNote } from '../_lib/gisNearby.js';
+import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
+
+/** Verification status of a stored map record (geometry problems are reported separately by the map). */
+function recordStatus(d: Record<string, unknown>): VerificationStatus {
+  const q = d.quality as { level?: string } | undefined;
+  return statusFrom({ confidence: d.confidence as string, constructionStatus: d.constructionStatus as string, evidence: d.evidence as never, collectionMethod: d.collectionMethod as string, details: d.details as never, source: d.source as string, qualityLevel: q?.level }).status;
+}
 
 /**
  * Company AI assistant (read-only Q&A over the company's own records).
@@ -55,6 +62,7 @@ Map and infrastructure rules:
 - Public reference records (ids starting "public:ref:") come from published city, state, federal or OpenStreetMap data retrieved for the map; each line names its source and how reliable it is. Always say which source a public record comes from and that it is not field verified. Never treat a regional dataset or OpenStreetMap record as an exact position, never call a service area or broadband availability a physical line, and never assign a quality level to a public record. If public and company records disagree (for example different diameter, or a company record with no public counterpart), point out the difference and recommend verification; do not pick one as correct. If a source is listed as unavailable, say those records could not be checked.
 - A plan-view crossing or short distance is a POTENTIAL conflict only, never proof of a physical conflict. Say that professional verification (811 locate, potholing) is required.
 - Data confidence: use the record's confidence, evidence and quality (ASCE 38-22 QL-A to QL-D) fields as given. If no quality level is assigned, say so; never assign one.
+- Verification status (field verificationStatus on map records, "verification status" on public records) is computed from the record: ${VERIFICATION_ORDER.map((v) => `${VERIFICATION[v].label} = ${VERIFICATION[v].meaning}`).join(' ')} Report it as given and explain it from the record's evidence, source and collection method. Only documented field evidence (observed, surveyed, geophysical locate, exposed) makes a record Verified; never call a record verified because an official or public source contains it, and never invent verification evidence, positions or depths. When records are Estimated, Conflicting, Not field verified or Unknown near planned excavation, recommend an 811 locate and field verification (for example potholing).
 - Construction progress: only report statuses and as-built data that records contain. Never conclude work is complete from anything else.
 - Label your own interpretations with "Suggestion:" or "Inference:" so they are not mistaken for recorded facts.
 - For a photo: describe what is visible and give possible asset types as "Possible: …" with your uncertainty. A person must confirm before anything is recorded.`;
@@ -101,7 +109,9 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
   let context = '', truncated = false;
   for (const r of visible) {
     const key = `${r.collection}:${r.id}`;
-    const { companyId: _c, history: _h, ...rest } = r.data as Record<string, unknown>;
+    const { companyId: _c, history: _h, ...rest0 } = r.data as Record<string, unknown>;
+    // Map records carry their verification status, computed here with the same rules as the app.
+    const rest = r.collection === 'gis.features' ? { verificationStatus: VERIFICATION[recordStatus(rest0)].label, ...rest0 } : rest0;
     const line = `[${key}] ${JSON.stringify(rest)}\n`;
     if (context.length + line.length > MAX_CONTEXT_CHARS) { truncated = true; break; }
     context += line;

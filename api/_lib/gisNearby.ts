@@ -5,6 +5,7 @@
 import { ALL_LAYERS } from './gisRegistry.js';
 import { layerTile, type RefRecord } from './gisFetch.js';
 import type { MapRecord } from './spatial.js';
+import { VERIFICATION, statusFrom } from './verificationRules.js';
 
 type LatLng = [number, number];
 export interface PublicNear extends MapRecord { provider: string; cls: string; noun: string; attrs: Record<string, string> }
@@ -13,7 +14,7 @@ const CLASS_TEXT: Record<string, string> = {
   official_record: 'official published record, not field verified', regional_dataset: 'regional dataset, positions may be off by hundreds of feet',
   community: 'OpenStreetMap community data, unverified', discovered: 'discovered public layer, publisher not reviewed',
 };
-export const publicNote = (r: PublicNear) => `${r.noun}; source: ${r.provider} (${CLASS_TEXT[r.cls] ?? r.cls})${Object.keys(r.attrs).length ? `; ${Object.entries(r.attrs).slice(0, 4).map(([k, v]) => `${k}: ${v}`).join(', ')}` : ''}`;
+export const publicNote = (r: PublicNear) => `${r.noun}; verification status: ${VERIFICATION[statusFrom({ publicClass: r.cls, publicProvider: r.provider, details: r.attrs }).status].label}; source: ${r.provider} (${CLASS_TEXT[r.cls] ?? r.cls})${Object.keys(r.attrs).length ? `; ${Object.entries(r.attrs).slice(0, 4).map(([k, v]) => `${k}: ${v}`).join(', ')}` : ''}`;
 
 const tileOf = (lat: number, lng: number, z: number) => {
   const n = 2 ** z; const r = (lat * Math.PI) / 180;

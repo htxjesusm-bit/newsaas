@@ -13,6 +13,7 @@ import { uid } from '@/core/ids';
 import { Badge, ProgressBar } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ProfileView } from './ProfileView';
+import { VerificationBadge, VerificationSection } from './VerificationSection';
 
 const fmt = (p: [number, number]) => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`;
 const MANAGERS = ['owner', 'admin', 'project_manager'];
@@ -21,8 +22,10 @@ export function ConfidenceBadge({ c }: { c: Confidence }) {
   return <Badge tone={CONFIDENCE[c].tone} dot>{CONFIDENCE[c].label}</Badge>;
 }
 
-export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNote, onAsk, onDeleted, onReshape }: {
+export function AssetPanel({ feature, level, features, compareWith, onSelect, onZoom, onAddNote, onAsk, onDeleted, onReshape }: {
   feature: GisFeature; level: ViewLevel; features: GisFeature[];
+  /** Records from every loaded source (company and public), for verification and source comparison. */
+  compareWith?: GisFeature[];
   onSelect: (id: string) => void; onZoom: (f: GisFeature) => void; onAddNote: (f: GisFeature) => void; onAsk: (q: string) => void; onDeleted: () => void;
   onReshape?: (f: GisFeature) => void;
 }) {
@@ -56,7 +59,7 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
     <div className="gasset">
       <div className="gasset__head">
         <div><p className="geyebrow">{def?.noun ?? feature.layer}{feature.thirdParty ? ' · third-party record' : ''}</p><h3>{feature.name}</h3><p className="gsub">{feature.label}</p></div>
-        <div className="gasset__badges"><ConfidenceBadge c={feature.confidence} />{feature.quality && <span className="gql" style={{ borderColor: QUALITY[feature.quality.level].color, color: QUALITY[feature.quality.level].color }}>{feature.quality.level}</span>}</div>
+        <div className="gasset__badges"><VerificationBadge f={feature} others={compareWith ?? features} /><ConfidenceBadge c={feature.confidence} />{feature.quality && <span className="gql" style={{ borderColor: QUALITY[feature.quality.level].color, color: QUALITY[feature.quality.level].color }}>{feature.quality.level}</span>}</div>
       </div>
       {feature.thirdParty && <p className="gwarn">{SAFETY_NOTICE}</p>}
       {feature.needsVerification && <p className="gnote">Field verification requested.</p>}
@@ -78,6 +81,7 @@ export function AssetPanel({ feature, level, features, onSelect, onZoom, onAddNo
         <div><dt>Last field verified</dt><dd>{feature.lastVerified ? formatDate(feature.lastVerified) : 'Never'}</dd></div>
         {feature.createdAt && <div><dt>Added</dt><dd>{formatDate(feature.createdAt)}</dd></div>}
       </dl>
+      <VerificationSection f={feature} others={compareWith ?? features} imports={data.gis.imports} onSelect={onSelect} />
 
       {canEdit && !feature.thirdParty && (
         <section className="gsec">

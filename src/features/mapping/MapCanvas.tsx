@@ -1,4 +1,5 @@
 /// <reference types="geojson" />
+import { VERIFICATION, verificationStatus } from '@/core/gis/verification';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
@@ -132,7 +133,7 @@ function baseStyle(base: BaseMapId): StyleSpecification {
 /** Tooltip for a public record (built on hover). */
 function refTip(f: GisFeature): string {
   const r = f.reference!;
-  return `<b>${esc(f.name)}</b><br>${esc(f.label || r.noun)}<br><span style="opacity:.75">${esc(r.provider)} · public record, not verified${r.simplified ? ' · simplified for this zoom' : ''}</span>`;
+  return `<b>${esc(f.name)}</b><br>${esc(f.label || r.noun)}<br><span style="opacity:.75">${esc(r.provider)} · ${VERIFICATION[verificationStatus(f).status].label}, not field verified${r.simplified ? ' · simplified for this zoom' : ''}</span>`;
 }
 /** Outline color: a soft dark halo on light basemaps (lines stand apart from roads and land); on dark and satellite
  * basemaps light lines get a dark outline and the rest a white one. */
@@ -325,7 +326,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
       if (f.reference) refById.current.set(f.id, f);
-      const tip = f.reference ? undefined : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
+      const tip = f.reference ? undefined : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${VERIFICATION[verificationStatus(f).status].label} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
