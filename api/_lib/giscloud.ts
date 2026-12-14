@@ -15,7 +15,33 @@ const UTILITY_LAYERS: RefLayerId[] = ['water', 'sewer', 'storm', 'gas', 'pipelin
 export const isUtilityLayerId = (v: unknown): v is RefLayerId => typeof v === 'string' && (UTILITY_LAYERS as string[]).includes(v);
 
 /** A GIS Cloud layer chosen for the map. */
-export interface CloudLayer { id: string; mapId: string; mapName: string; title: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; enabled: boolean }
+export interface CloudLayer {
+  id: string; mapId: string; mapName: string; title: string; layer: RefLayerId; noun: string; geometry: 'line' | 'point'; enabled: boolean;
+  /** Layer extent in WGS 84 [w, s, e, n], when GIS Cloud states one: tiles outside it are never requested. */
+  extent?: [number, number, number, number];
+}
+
+/**
+ * Feature request parameters. Checked against a real GIS Cloud account (2026-12-14): geometry comes back as WKT in
+ * `__geometry`, attributes under `data`; the output SRID also sets the CRS the `bounds` box is read in, so a
+ * longitude/latitude box needs 4326 (a lon/lat box without it matches nothing on Web Mercator layers). The REST docs
+ * name the parameter `epsg` and the GIS Cloud connector `srid`: both are sent.
+ */
+export const featureParams = (extra: Record<string, string | number>) => ({ geometry: 'wkt', epsg: 4326, srid: 4326, ...extra });
+
+const R_MERC = 6378137;
+const mercToLngLat = (x: number, y: number): [number, number] => [(x / R_MERC) * (180 / Math.PI), (Math.atan(Math.sinh(y / R_MERC)) * 180) / Math.PI];
+/** A layer's extent (x_min, y_min, x_max, y_max as GIS Cloud lists it) in WGS 84; Web Mercator metres are converted. */
+export function extentOf(l: Record<string, unknown>): [number, number, number, number] | undefined {
+  const b = (l.bounds ?? l.extent ?? {}) as Record<string, unknown>;
+  const v = [l.x_min ?? b.xmin ?? b.x_min, l.y_min ?? b.ymin ?? b.y_min, l.x_max ?? b.xmax ?? b.x_max, l.y_max ?? b.ymax ?? b.y_max].map(Number);
+  if (!v.every(Number.isFinite) || v[0] >= v[2] || v[1] >= v[3]) return undefined;
+  const merc = v.some((n) => Math.abs(n) > 180);
+  if (merc && v.some((n) => Math.abs(n) > 20_037_509)) return undefined; // neither degrees nor Web Mercator: unknown CRS
+  const [w, s] = merc ? mercToLngLat(v[0], v[1]) : [v[0], v[1]];
+  const [e, n] = merc ? mercToLngLat(v[2], v[3]) : [v[2], v[3]];
+  return [w, s, e, n].map((x) => Math.round(x * 1e6) / 1e6) as [number, number, number, number];
+}
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -52,7 +78,7 @@ export function geometryOfLayer(l: Record<string, unknown>): 'line' | 'point' | 
   return null;
 }
 
-export interface CloudLayerChoice { id: string; mapId: string; mapName: string; title: string; geometry: 'line' | 'point' | null; type: string; suggested: { layer: RefLayerId; noun: string } | null }
+export interface CloudLayerChoice { id: string; mapId: string; mapName: string; title: string; geometry: 'line' | 'point' | null; type: string; suggested: { layer: RefLayerId; noun: string } | null; extent?: [number, number, number, number] }
 
 /** Every layer of every map the key can read, with a suggested utility type (never applied without a person choosing it). */
 export async function listLayers(key: string, fetcher?: Fetcher): Promise<CloudLayerChoice[]> {
@@ -66,13 +92,31 @@ export async function listLayers(key: string, fetcher?: Fetcher): Promise<CloudL
     for (const l of layers.slice(0, 200)) {
       const id = str(l.id); if (!id) continue;
       const title = str(l.name) || `Layer ${id}`; const geometry = geometryOfLayer(l);
-      out.push({ id, mapId, mapName, title, geometry, type: str(l.type), suggested: geometry ? classifyLayer(title, '', geometry) ?? classifyLayer(title, mapName, geometry) : null });
+      out.push({ id, mapId, mapName, title, geometry, type: str(l.type), extent: extentOf(l), suggested: geometry ? classifyLayer(title, '', geometry) ?? classifyLayer(title, mapName, geometry) : null });
     }
   }
   return out;
 }
 
 type Pos = [number, number];
+const STABLE_KEYS = /^(assetid|asset_id|facilityid|facility_id|globalid|sewerid|pipeid|mainid|ogc_fid|objectid|gid)$/i;
+
+/** Geometry as GeoJSON from WKT text (what GIS Cloud returns), a GeoJSON string or a GeoJSON object. */
+export function parseGeometry(raw: unknown): { type?: string; coordinates?: unknown } | null {
+  if (raw && typeof raw === 'object') return raw as { type?: string; coordinates?: unknown };
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const t = raw.trim();
+  if (t.startsWith('{')) { try { return JSON.parse(t); } catch { return null; } }
+  const m = /^(MULTI)?(POINT|LINESTRING|POLYGON)\s*(?:Z|M|ZM)?\s*\((.*)\)$/is.exec(t);
+  if (!m) return null;
+  const pt = (s: string) => s.trim().split(/\s+/).slice(0, 2).map(Number);
+  const ring = (s: string) => s.replace(/[()]/g, '').split(',').map(pt);
+  const groups = (s: string) => s.split(/\)\s*,\s*\(/).map(ring);
+  const kind = m[2].toUpperCase(); const body = m[3];
+  if (kind === 'POINT') return m[1] ? { type: 'MultiPoint', coordinates: ring(body) } : { type: 'Point', coordinates: pt(body.replace(/[()]/g, '')) };
+  if (kind === 'LINESTRING') return m[1] ? { type: 'MultiLineString', coordinates: groups(body) } : { type: 'LineString', coordinates: ring(body) };
+  return { type: m[1] ? 'MultiPolygon' : 'Polygon', coordinates: [] };
+}
 const okPos = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0] as number) <= 180 && Math.abs(p[1] as number) <= 90;
 
 /**
@@ -82,15 +126,15 @@ const okPos = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && Num
 export function normalizeFeatures(layer: CloudLayer, items: Record<string, unknown>[]): { records: RefRecord[]; skipped: { area: number; bad: number } } {
   const records: RefRecord[] = []; const skipped = { area: 0, bad: 0 };
   for (const f of items) {
-    const fid = str(f.id ?? f.__id ?? f.fid);
-    let g: unknown = f.geometry ?? f.geom;
-    if (typeof g === 'string') { try { g = JSON.parse(g); } catch { g = null; } }
-    const geo = g as { type?: string; coordinates?: unknown } | null;
     const attrsRaw = (f.data ?? f.attributes ?? f.properties ?? {}) as Record<string, unknown>;
+    // A stable key: the record's own ID attribute first (GIS Cloud's __id is a row number on file layers).
+    const keyAttr = Object.keys(attrsRaw).find((k) => STABLE_KEYS.test(k) && str(attrsRaw[k]));
+    const fid = keyAttr ? str(attrsRaw[keyAttr]) : str(f.id ?? f.__id ?? f.fid);
+    const geo = parseGeometry(f.__geometry ?? f.geometry ?? f.geom);
     const a: Record<string, string> = {};
     for (const [k, v] of Object.entries(attrsRaw).slice(0, 40)) { const s = str(typeof v === 'object' ? JSON.stringify(v) : v); if (s) a[k.slice(0, 60)] = s.slice(0, 200); }
-    if (fid) a['GIS Cloud feature ID'] = fid;
-    const name = str(attrsRaw.name ?? attrsRaw.NAME ?? attrsRaw.facilityid ?? attrsRaw.FACILITYID ?? attrsRaw.asset_id ?? attrsRaw.ID) || `${layer.noun} ${fid || records.length + 1}`;
+    const gcId = str(f.__id ?? f.id ?? f.fid); if (gcId) a['GIS Cloud feature ID'] = gcId;
+    const name = str(attrsRaw.name ?? attrsRaw.NAME ?? (keyAttr ? attrsRaw[keyAttr] : undefined)) || `${layer.noun} ${fid || records.length + 1}`;
     const base = { layer: layer.layer, noun: layer.noun, name, a, ...(layer.geometry === 'point' ? { symbol: layer.noun[0] } : {}) };
     const id = (part?: number) => `gc-${layer.id}:${fid || `n${records.length}`}${part !== undefined ? `~${part}` : ''}`;
     const t = geo?.type; const c = geo?.coordinates as unknown[];
@@ -116,12 +160,14 @@ const TTL = 10 * 60_000;
 /** Features of one layer inside a box (WGS 84), cached per company. Failures are returned, never thrown. */
 export async function cloudTile(companyId: string, key: string, layer: CloudLayer, bbox: [number, number, number, number], tileKey: string, fetcher?: Fetcher): Promise<TileResult> {
   const k = `${companyId}|${layer.id}|${tileKey}`;
+  const ex = layer.extent;
+  if (ex && !(bbox[0] < ex[2] && bbox[2] > ex[0] && bbox[1] < ex[3] && bbox[3] > ex[1])) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
   const m = memory.get(k);
   if (m && Date.now() - m.at < TTL) return m.r;
   try {
     const items: Record<string, unknown>[] = []; let total: number | undefined; let page = 1;
     for (; page <= MAX_PAGES; page++) {
-      const r = listOf(await gcGet(`/layers/${encodeURIComponent(layer.id)}/features.json`, key, { geometry: 'geojson', epsg: 4326, bounds: bbox.join(','), perpage: 1000, page }, fetcher));
+      const r = listOf(await gcGet(`/layers/${encodeURIComponent(layer.id)}/features.json`, key, featureParams({ bounds: bbox.join(','), perpage: 1000, page }), fetcher));
       items.push(...r.items); total = r.total ?? total;
       if (r.items.length < 1000) break;
     }

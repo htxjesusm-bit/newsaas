@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { normalizeFeatures, type CloudLayer } from '../_lib/giscloud';
+import { extentOf, normalizeFeatures, parseGeometry, type CloudLayer } from '../_lib/giscloud';
 
 /**
  * GIS Cloud integration through /api/gis/public with a mocked GIS Cloud service and an in-memory table.
- * The maps, layers and features are fictional; response shapes follow https://docs.giscloud.com/rest.
+ * The maps, layers and features are fictional; their shapes are those a real GIS Cloud account returned on 2026-12-14
+ * (geometry as WKT in __geometry, attributes under data, __id a row number, extent as x_min/y_min/x_max/y_max).
  */
 const state = { role: 'owner', company: 'c1', userId: 'u1' };
 const rows = new Map<string, Record<string, unknown>>();
@@ -55,10 +56,11 @@ function giscloud() {
     const u = new URL(String(url));
     if (u.pathname === '/1/maps.json') return Response.json({ type: 'maps', total: 1, page: 1, data: [{ id: 901, name: 'Test Utility Network (fictional)' }] });
     if (u.pathname === '/1/maps/901/layers.json') return Response.json({ type: 'layers', total: 3, data: [
-      { id: 11, name: 'Water Mains', type: 'line' }, { id: 12, name: 'Fire Hydrants', type: 'point' }, { id: 13, name: 'Service Area', type: 'polygon' }] });
+      { id: 11, name: 'Water Mains', type: 'line', x_min: -10617000, y_min: 3467000, x_max: -10612000, y_max: 3476000 }, // Web Mercator metres, around downtown Houston
+      { id: 12, name: 'Fire Hydrants', type: 'point' }, { id: 13, name: 'Service Area', type: 'polygon' }] });
     if (u.pathname === '/1/layers/11/features.json') return Response.json({ type: 'features', total: 2, page: 1, data: [
-      { id: 501, geometry: JSON.stringify({ type: 'LineString', coordinates: [[-95.37, 29.76], [-95.369, 29.7605]] }), data: { FACILITYID: 'WM-501', DIAMETER: '8' } },
-      { id: 502, geometry: { type: 'LineString', coordinates: [[-80, 40], [-80.001, 40]] }, data: {} }] }); // outside the tile: dropped
+      { __id: 0, __xmin: -95.37, __ymin: 29.76, __xmax: -95.369, __ymax: 29.7605, __geometry: 'LINESTRING (-95.37 29.76, -95.369 29.7605)', data: { assetid: 'WM-501', diameter: 8, material: 'PVC' } },
+      { __id: 1, __geometry: 'LINESTRING (-80 40, -80.001 40)', data: { assetid: 'WM-502' } }] }); // outside the tile: dropped
     return new Response('not found', { status: 404 });
   });
 }
@@ -105,13 +107,21 @@ describe('GIS Cloud integration', () => {
     state.role = 'crew';
     // Tile 16/15406/27088 holds -95.37, 29.76.
     const r = (await call({ action: 'cloud_tile', z: 16, x: 15406, y: 27088, layers: ['gc:11', 'gc:12'] })).body as { results: Record<string, { records: { id: string; name: string; a: Record<string, string> }[]; error?: string }> };
-    expect(r.results['gc:11'].records.map((x) => x.id)).toEqual(['gc-11:501']);
+    expect(r.results['gc:11'].records.map((x) => x.id)).toEqual(['gc-11:WM-501']); // keyed by the record's asset ID, not the row number
     expect(r.results['gc:11'].records[0].name).toBe('WM-501');
-    expect(r.results['gc:11'].records[0].a['GIS Cloud feature ID']).toBe('501');
+    expect(r.results['gc:11'].records[0].a['GIS Cloud feature ID']).toBe('0');
     expect(r.results['gc:12'].error).toMatch(/not enabled/);
+    // Tiles outside the layer's extent are not requested at all.
+    const before = requests.length;
+    const far = (await call({ action: 'cloud_tile', z: 16, x: 18000, y: 25000, layers: ['gc:11'] })).body as { results: Record<string, { records: unknown[] }> };
+    expect(far.results['gc:11'].records).toEqual([]);
+    expect(requests.length).toBe(before);
     const q = new URL(requests.find((x) => x.url.includes('/layers/11/features.json'))!.url);
-    expect(q.searchParams.get('geometry')).toBe('geojson');
+    expect(q.searchParams.get('geometry')).toBe('wkt');
+    // The output SRID also sets the CRS of the bounds box, so a lon/lat box is sent with 4326 (both parameter names).
     expect(q.searchParams.get('epsg')).toBe('4326');
+    expect(q.searchParams.get('srid')).toBe('4326');
+    expect(q.searchParams.get('bounds')!.split(',').map(Number).every((v) => Math.abs(v) <= 180)).toBe(true);
     expect(q.searchParams.get('bounds')?.split(',')).toHaveLength(4);
   });
 
@@ -132,7 +142,7 @@ describe('GIS Cloud integration', () => {
     await call({ action: 'cloud_connect', apiKey: GOOD });
     await call({ action: 'cloud_layers', layers: [{ id: '11', layer: 'water', noun: 'Water main' }] });
     const r = await cloudNear('c1', [29.76, -95.37], 50);
-    expect(r.records.map((x) => x.id)).toEqual(['ref:gc-11:501']);
+    expect(r.records.map((x) => x.id)).toEqual(['ref:gc-11:WM-501']);
     expect(publicNote(r.records[0])).toMatch(/verification status: Records-based; source: your GIS Cloud account \(Test Utility Network \(fictional\): Water Mains\) \(company GIS Cloud record, not field verified\)/);
   });
 
@@ -141,6 +151,25 @@ describe('GIS Cloud integration', () => {
     await call({ action: 'cloud_disconnect' });
     expect(rows.size).toBe(0);
     expect((await call({ action: 'cloud_status' })).body).toMatchObject({ connected: false });
+  });
+});
+
+describe('GIS Cloud geometry and extent', () => {
+  it('reads WKT as GIS Cloud returns it', () => {
+    expect(parseGeometry('LINESTRING (-157.792594755786 21.2728317887853, -157.7925 21.2729)')).toEqual({ type: 'LineString', coordinates: [[-157.792594755786, 21.2728317887853], [-157.7925, 21.2729]] });
+    expect(parseGeometry('POINT (-95.37 29.76)')).toEqual({ type: 'Point', coordinates: [-95.37, 29.76] });
+    expect(parseGeometry('MULTILINESTRING ((1 2, 3 4), (5 6, 7 8))')).toEqual({ type: 'MultiLineString', coordinates: [[[1, 2], [3, 4]], [[5, 6], [7, 8]]] });
+    expect(parseGeometry('MULTIPOINT ((1 2), (3 4))')).toEqual({ type: 'MultiPoint', coordinates: [[1, 2], [3, 4]] });
+    expect(parseGeometry('POLYGON ((0 0, 1 0, 1 1, 0 0))')?.type).toBe('Polygon');
+    expect(parseGeometry('nonsense')).toBeNull();
+  });
+  it('converts a Web Mercator layer extent to longitude/latitude', () => {
+    // The extent GIS Cloud lists for its public Honolulu sewer_main sample layer.
+    const e = extentOf({ x_min: -17612924.63338, x_max: -17553802.518719, y_min: 2422469.711874, y_max: 2473616.524572 })!;
+    expect(e[0]).toBeCloseTo(-158.22, 2); expect(e[2]).toBeCloseTo(-157.69, 2);
+    expect(e[1]).toBeCloseTo(21.256, 2); expect(e[3]).toBeCloseTo(21.68, 2);
+    expect(extentOf({ x_min: -95.5, y_min: 29.6, x_max: -95.2, y_max: 29.9 })).toEqual([-95.5, 29.6, -95.2, 29.9]);
+    expect(extentOf({})).toBeUndefined();
   });
 });
 

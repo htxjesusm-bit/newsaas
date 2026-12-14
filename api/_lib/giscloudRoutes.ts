@@ -13,7 +13,7 @@ import type { VercelRequest } from '@vercel/node';
 import { db, rateLimit, requireActiveSubscription, requireMember } from './db.js';
 import { HttpError } from './stripe.js';
 import { tileBBox, validTile, type TileResult } from './gisFetch.js';
-import { cloudTile, forgetCompany, gcGet, isUtilityLayerId, listLayers, listOf, type CloudLayer, type Fetcher } from './giscloud.js';
+import { cloudTile, featureParams, forgetCompany, gcGet, isUtilityLayerId, listLayers, listOf, type CloudLayer, type Fetcher } from './giscloud.js';
 
 const ADMIN = ['owner', 'admin'];
 type Row = { company_id: string; api_key: string; layers: CloudLayer[]; connected_at: string; updated_at: string; last_ok_at: string | null; last_error: string | null; last_error_at: string | null };
@@ -36,7 +36,7 @@ async function note(companyId: string, error: string | null) {
   const now = new Date().toISOString();
   await db().from('gis_cloud_connections').update(error ? { last_error: error.slice(0, 300), last_error_at: now } : { last_ok_at: now }).eq('company_id', companyId);
 }
-const publicLayers = (r: Row | null, all: boolean) => (r?.layers ?? []).filter((l) => all || l.enabled).map(({ id, mapId, mapName, title, layer, noun, geometry, enabled }) => ({ id, mapId, mapName, title, layer, noun, geometry, enabled }));
+const publicLayers = (r: Row | null, all: boolean) => (r?.layers ?? []).filter((l) => all || l.enabled).map(({ id, mapId, mapName, title, layer, noun, geometry, enabled, extent }) => ({ id, mapId, mapName, title, layer, noun, geometry, enabled, extent }));
 
 export async function cloudAction(req: VercelRequest, body: Record<string, unknown>, fetcher?: Fetcher) {
   const action = String(body.action);
@@ -104,7 +104,7 @@ export async function cloudAction(req: VercelRequest, body: Record<string, unkno
       if (!a || !a.geometry) throw new HttpError(400, `Layer ${String(w.id ?? '?')} is not a line or point layer this GIS Cloud key can read.`);
       if (!isUtilityLayerId(w.layer)) throw new HttpError(400, `Choose a utility type for “${a.title}”.`);
       const noun = typeof w.noun === 'string' && w.noun.trim() ? w.noun.trim().slice(0, 60) : a.suggested?.noun ?? a.title;
-      layers.push({ id: a.id, mapId: a.mapId, mapName: a.mapName, title: a.title, layer: w.layer, noun, geometry: a.geometry, enabled: w.enabled !== false });
+      layers.push({ id: a.id, mapId: a.mapId, mapName: a.mapName, title: a.title, layer: w.layer, noun, geometry: a.geometry, enabled: w.enabled !== false, ...(a.extent ? { extent: a.extent } : {}) });
     }
     const { error } = await db().from('gis_cloud_connections').update({ layers, updated_at: new Date().toISOString() }).eq('company_id', m.companyId);
     if (error) throw new HttpError(500, 'Could not save the layer choices.');
@@ -115,7 +115,7 @@ export async function cloudAction(req: VercelRequest, body: Record<string, unkno
   if (action === 'cloud_check') {
     const out = await Promise.all(r.layers.filter((l) => l.enabled).map(async (l) => {
       try {
-        const x = listOf(await gcGet(`/layers/${encodeURIComponent(l.id)}/features.json`, r.api_key, { geometry: 'geojson', epsg: 4326, perpage: 1 }, fetcher));
+        const x = listOf(await gcGet(`/layers/${encodeURIComponent(l.id)}/features.json`, r.api_key, featureParams({ perpage: 1 }), fetcher));
         return { id: l.id, title: l.title, ok: true, total: x.total };
       } catch (e) { return { id: l.id, title: l.title, ok: false, error: e instanceof HttpError ? e.message : 'GIS Cloud did not answer.' }; }
     }));

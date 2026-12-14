@@ -18,7 +18,7 @@ export interface RefLayerStatus {
 type LayerReq = { mapLayer: string; id: string; tileZoom: number; minZoom: number; overviewZoom?: number; coverage: BBox; origin: RefOrigin; title: string; discovered?: DiscoveredLayer; cloud?: true };
 
 /** A GIS Cloud layer chosen for the map (from the server; the API key never reaches the browser). */
-export interface CloudLayerInfo { id: string; mapId: string; mapName: string; title: string; layer: string; noun: string; geometry: 'line' | 'point'; enabled: boolean }
+export interface CloudLayerInfo { id: string; mapId: string; mapName: string; title: string; layer: string; noun: string; geometry: 'line' | 'point'; enabled: boolean; extent?: BBox }
 export interface CloudState {
   connected: boolean; canManage: boolean; layers: CloudLayerInfo[]; setupNeeded?: string; error?: string;
   connectedAt?: string; lastOkAt?: string | null; lastError?: string | null; lastErrorAt?: string | null;
@@ -135,7 +135,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
       if (seen.has(d.id)) continue; seen.add(d.id);
       out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, discovered: d });
     }
-    for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, cloud: true });
+    for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: l.extent ?? [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, cloud: true });
     return out;
   }, [catalog, discovered, cloud]);
 
