@@ -25,7 +25,7 @@ import { NotFound } from '@/features/landing/NotFound';
 const ProtectedApp = lazy(() => import('./ProtectedApp'));
 
 /** First path segments that belong to the signed-in application. */
-const APP_ROOTS = new Set(['account', 'billing', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
+const APP_ROOTS = new Set(['account', 'billing', 'research', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
 
 function AppLoader() {
   return <Suspense fallback={<BootScreen>Loading…</BootScreen>}><ProtectedApp /></Suspense>;

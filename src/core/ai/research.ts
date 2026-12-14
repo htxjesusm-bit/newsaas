@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, apiLines } from '@/features/billing/client';
+import { useSession } from '@/core/company/SessionProvider';
+
+/**
+ * Client for the AI research agent (POST /api/ai/assistant { mode: 'research' }, NDJSON stream). Results are built by
+ * the server from real records; the model only cites them by id. Mirrors api/_lib/research/types.ts.
+ */
+export type LatLng = [number, number];
+export type ResearchGeom = { kind: 'point'; at: LatLng } | { kind: 'line'; path: LatLng[] } | { kind: 'polygon'; ring: LatLng[] };
+export type Trust = 'verified' | 'source_reported' | 'approximate' | 'unverified';
+export type ResultKind = 'utility' | 'project' | 'opportunity' | 'dataset' | 'company_record' | 'place' | 'source';
+
+export interface ResearchResult {
+  id: string; kind: ResultKind; title: string; subtitle?: string; location?: string; geometry?: ResearchGeom;
+  distanceM?: number; crosses?: boolean; dates: { label: string; value: string }[]; organization?: string;
+  sourceName?: string; sourceUrl?: string; lastUpdated?: string; retrievedAt: string; verification: string;
+  trust: Trust; confidence: string; missing: string[]; attributes: Record<string, string>;
+  open?: { kind: 'feature' | 'project'; id: string };
+}
+export interface ToolLog { tool: string; ms: number; ok: boolean; summary: string; results: string[] }
+export interface Activity { key: string; label: string; state: 'start' | 'done' | 'error'; summary?: string }
+
+export interface ResearchTurn {
+  question: string;
+  answer?: string;
+  results: ResearchResult[];
+  cited: string[];
+  web: { url: string; title: string }[];
+  tools: ToolLog[];
+  activity: Activity[];
+  status?: string;
+  error?: string;
+  stopped?: string;
+  askedAt: string;
+}
+export interface Conversation { id: string; title: string; updatedAt: string; turns: ResearchTurn[] }
+
+export interface MapViewContext { center: LatLng; zoom?: number; bounds?: [number, number, number, number]; selectedId?: string; projectId?: string }
+
+export interface ResearchStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean; sam: boolean } }
+
+export const TRUST_LABEL: Record<Trust, string> = {
+  verified: 'Verified', source_reported: 'Source-reported', approximate: 'Approximate', unverified: 'Not verified',
+};
+export const TRUST_HINT: Record<Trust, string> = {
+  verified: 'A company record with documented field verification.',
+  source_reported: 'As published by the named source. Not field verified.',
+  approximate: 'Position or match is approximate (geocoded address, regional or discovered data).',
+  unverified: 'A record without field verification, or a source of unknown standing.',
+};
+export const KIND_LABEL: Record<ResultKind, string> = {
+  utility: 'Utility record', project: 'Public project', opportunity: 'Bid opportunity', dataset: 'Dataset', company_record: 'Your record', place: 'Place', source: 'Data source',
+};
+
+/** Conversations stay in this browser, per company and user (never shared with other companies). */
+const storeKey = (companyId: string, userId: string) => `research.v1.${companyId}.${userId}`;
+const MAX_CONVERSATIONS = 25;
+function load(key: string): Conversation[] {
+  try { const v = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function save(key: string, list: Conversation[]) {
+  // Results can be large; keep the newest conversations that fit.
+  for (let n = Math.min(list.length, MAX_CONVERSATIONS); n > 0; n--) {
+    try { localStorage.setItem(key, JSON.stringify(list.slice(0, n))); return; } catch { /* too large: drop the oldest */ }
+  }
+}
+
+/** History the server receives: the questions and answers only (results are re-found by tools when needed). */
+export const historyOf = (turns: ResearchTurn[]) =>
+  turns.filter((t) => t.answer).slice(-4).flatMap((t) => [{ role: 'user' as const, content: t.question }, { role: 'assistant' as const, content: t.answer! }]);
+
+type Line =
+  | { type: 'status'; text: string }
+  | { type: 'tool'; tool: string; label: string; state: 'start' | 'done' | 'error'; summary?: string }
+  | { type: 'web'; query: string }
+  | { type: 'done'; answer: string; results: ResearchResult[]; cited: string[]; web: { url: string; title: string }[]; tools: ToolLog[]; stopped?: string }
+  | { type: 'error'; error: string };
+
+export function useResearch() {
+  const { company, user } = useSession();
+  const key = storeKey(company.id, user.id);
+  const [conversations, setConversations] = useState<Conversation[]>(() => load(key));
+  const [currentId, setCurrentId] = useState<string | null>(() => load(key)[0]?.id ?? null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<ResearchStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => { const l = load(key); setConversations(l); setCurrentId(l[0]?.id ?? null); }, [key]);
+  useEffect(() => {
+    setStatus(null); setStatusError(null);
+    api<ResearchStatus>(`/api/ai/assistant?companyId=${encodeURIComponent(company.id)}`).then(setStatus).catch((e: Error) => setStatusError(e.message));
+  }, [company.id]);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const update = useCallback((fn: (list: Conversation[]) => Conversation[]) => {
+    setConversations((prev) => { const next = fn(prev); save(key, next); return next; });
+  }, [key]);
+
+  const current = conversations.find((c) => c.id === currentId) ?? null;
+
+  const ask = useCallback(async (question: string, view?: MapViewContext) => {
+    const q = question.trim();
+    if (!q || busy) return;
+    const conv = conversations.find((c) => c.id === currentId);
+    const id = conv?.id ?? `c${Date.now().toString(36)}`;
+    const history = conv ? historyOf(conv.turns) : [];
+    const turn: ResearchTurn = { question: q, results: [], cited: [], web: [], tools: [], activity: [], status: 'Starting', askedAt: new Date().toISOString() };
+    const patch = (fn: (t: ResearchTurn) => ResearchTurn) => update((list) => list.map((c) => (c.id === id ? { ...c, updatedAt: new Date().toISOString(), turns: c.turns.map((t, i) => (i === c.turns.length - 1 ? fn(t) : t)) } : c)));
+    update((list) => {
+      const existing = list.find((c) => c.id === id);
+      const next: Conversation = existing ? { ...existing, updatedAt: turn.askedAt, turns: [...existing.turns, turn] } : { id, title: q.slice(0, 80), updatedAt: turn.askedAt, turns: [turn] };
+      return [next, ...list.filter((c) => c.id !== id)];
+    });
+    setCurrentId(id);
+    setBusy(true);
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    let n = 0;
+    try {
+      await apiLines('/api/ai/assistant', { companyId: company.id, mode: 'research', question: q, history, view }, (raw) => {
+        const l = raw as Line;
+        if (l.type === 'status') patch((t) => ({ ...t, status: l.text }));
+        else if (l.type === 'web') patch((t) => ({ ...t, activity: [...t.activity, { key: `w${n++}`, label: `Searching the web for “${l.query}”`, state: 'done' }] }));
+        else if (l.type === 'tool') patch((t) => {
+          if (l.state === 'start') return { ...t, activity: [...t.activity, { key: `t${n++}`, label: l.label, state: 'start' }] };
+          const i = t.activity.findIndex((a) => a.label === l.label && a.state === 'start');
+          const a: Activity = { key: i >= 0 ? t.activity[i].key : `t${n++}`, label: l.label, state: l.state, summary: l.summary };
+          return { ...t, activity: i >= 0 ? t.activity.map((x, j) => (j === i ? a : x)) : [...t.activity, a] };
+        });
+        else if (l.type === 'done') patch((t) => ({ ...t, status: undefined, answer: l.answer, results: l.results ?? [], cited: l.cited ?? [], web: l.web ?? [], tools: l.tools ?? [], stopped: l.stopped }));
+        else if (l.type === 'error') patch((t) => ({ ...t, status: undefined, error: l.error }));
+        else if ((raw as { error?: string })?.error) patch((t) => ({ ...t, status: undefined, error: (raw as { error: string }).error }));
+      }, ctrl.signal);
+      patch((t) => (t.answer || t.error ? t : { ...t, status: undefined, error: 'The research stopped before it finished. Try again.' }));
+    } catch (e) {
+      patch((t) => ({ ...t, status: undefined, error: ctrl.signal.aborted ? 'Stopped.' : (e as Error).message }));
+    } finally {
+      setBusy(false);
+      abort.current = null;
+    }
+  }, [busy, company.id, conversations, currentId, update]);
+
+  return {
+    status, statusError, busy, conversations, current, ask,
+    stop: () => abort.current?.abort(),
+    newConversation: () => setCurrentId(null),
+    open: (id: string) => setCurrentId(id),
+    remove: (id: string) => { update((list) => list.filter((c) => c.id !== id)); if (id === currentId) setCurrentId(null); },
+  };
+}
+
+/** Points of a result's geometry (for zooming the map to it). */
+export function resultPoints(g: ResearchGeom): LatLng[] {
+  return g.kind === 'point' ? [g.at] : g.kind === 'line' ? g.path : g.ring;
+}
+
+/** Hand-off from the Research page to the map: results to draw, kept for this browser tab only. */
+const SHOW_KEY = 'research.show';
+export function sendToMap(results: ResearchResult[], focusId?: string) {
+  try { sessionStorage.setItem(SHOW_KEY, JSON.stringify({ results: results.filter((r) => r.geometry), focusId })); } catch { /* storage blocked */ }
+}
+export function takeFromMap(): { results: ResearchResult[]; focusId?: string } | null {
+  try { const s = sessionStorage.getItem(SHOW_KEY); sessionStorage.removeItem(SHOW_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+}

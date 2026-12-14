@@ -1,7 +1,10 @@
 import { ImageryDetect } from './ImageryDetect';
 import { Depth3DView } from './Depth3DView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Telescope } from 'lucide-react';
+import { resultPoints, takeFromMap, type ResearchResult } from '@/core/ai/research';
+import { ResearchChat } from '@/features/research/ResearchChat';
 import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
@@ -45,12 +48,12 @@ import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, LimitsPanel,
 /** Downtown Houston at street level: City of Houston water, wastewater and storm records are published here. */
 const DEFAULT_VIEW: { c: LatLng; z: number } = { c: [29.7589, -95.3677], z: 16.2 };
 
-type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'drawings' | 'ai' | 'views' | 'info';
+type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'drawings' | 'ai' | 'research' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
-  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'capture', label: 'Capture', icon: Camera },
+  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'research', label: 'Research', icon: Telescope }, { id: 'capture', label: 'Capture', icon: Camera },
   { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database }, { id: 'drawings', label: 'Drawings', icon: FileImage },
   { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Status', icon: Info },
 ];
@@ -135,6 +138,8 @@ export function MappingPage() {
   const [aiFocus, setAiFocus] = useState<LatLng | undefined>();
   const [aiPending, setAiPending] = useState<string | undefined>();
   const [aiHighlight, setAiHighlight] = useState<Set<string>>(new Set());
+  // Research agent results drawn on the map (from the Research panel, or handed over by the Research page).
+  const [research, setResearch] = useState<{ results: (ResearchResult & { geometry: NonNullable<ResearchResult['geometry']> })[]; focusId?: string } | null>(null);
   const [bearing, setBearing] = useState(0);
   const [pitch, setPitch] = useState(0);
   /** 3D: terrain, hill shading and buildings (the tilt alone leaves the ground flat). */
@@ -289,6 +294,35 @@ export function MappingPage() {
   const open = (p: PanelId) => setPanel(p);
   const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 19); else map.current?.fit(geometryPoints(g)); };
   const selectFeature = useCallback((id: string) => { setSel({ kind: 'feature', id }); setPanel('asset'); }, []);
+
+  const navigate = useNavigate();
+  const showResearch = useCallback((results: ResearchResult[], focusId?: string, fitIds?: string[]) => {
+    const withGeom = results.filter((r): r is ResearchResult & { geometry: NonNullable<ResearchResult['geometry']> } => !!r.geometry);
+    setResearch(withGeom.length ? { results: withGeom, focusId } : null);
+    const fitTo = withGeom.filter((r) => (focusId ? r.id === focusId : !fitIds?.length || fitIds.includes(r.id)));
+    const pts = (fitTo.length ? fitTo : withGeom).flatMap((r) => resultPoints(r.geometry));
+    if (pts.length === 1) map.current?.flyTo(pts[0], 18); else if (pts.length) map.current?.fit(pts);
+  }, []);
+  const openResearch = (r: ResearchResult) => {
+    if (r.open?.kind === 'project') { navigate(`/projects/${r.open.id}`); return; }
+    const f = r.open && all.find((x) => x.id === r.open!.id);
+    if (f) { zoomTo(f); selectFeature(f.id); } else if (r.geometry) showResearch([r], r.id);
+  };
+  // Results handed over by the Research page (?research=1), once.
+  useEffect(() => {
+    if (!params.get('research')) return;
+    const got = takeFromMap();
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('research'); return n; }, { replace: true });
+    if (!got?.results.length) return;
+    setPanel('research');
+    // The map may still be loading: wait a frame so fit/fly apply to the loaded map.
+    setTimeout(() => {
+      showResearch(got.results, got.focusId);
+      const focus = got.results.find((r) => r.id === got.focusId);
+      const own = focus?.open?.kind === 'feature' ? all.find((x) => x.id === focus.open!.id) : undefined;
+      if (own) selectFeature(own.id);
+    }, 300);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onPick = (p: Pick | undefined) => {
     setMenu(null);
@@ -479,6 +513,11 @@ export function MappingPage() {
               {panel === 'sources' && <GisCloudPanel companyId={company.id} cloud={ref.cloud} onChanged={ref.reloadCloud} />}
               {panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} />}
               {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...refFeatures].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'research' && <ResearchChat variant="panel"
+                view={() => { const v = map.current?.view(); const b = map.current?.bounds(); return v ? { center: v.center, zoom: v.zoom, bounds: b ?? undefined, selectedId: sel?.kind === 'feature' ? sel.id : undefined, projectId: projectId === 'all' ? undefined : projectId } : undefined; }}
+                onResults={(results, cited) => showResearch(results, undefined, cited)}
+                onShow={(r, results) => showResearch(results, r.id)}
+                onOpen={openResearch} focusId={research?.focusId} />}
               {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
               {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
             </div>
@@ -486,7 +525,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
+          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -495,6 +534,7 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
+            {research && <button className="gisx__chip is-violet" onClick={() => setResearch(null)} title="Remove the research results from the map">{research.results.length} research result{research.results.length === 1 ? '' : 's'} on map <X size={12} /></button>}
             {threeD && <span className="gisx__chip is-blue" role="status" title="Underground lines are drawn only as 3D pipes in 3D. Pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher). Banded pipes have no depth on record and are drawn at a typical depth for their type. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
               <Box size={12} /> {!ugStats ? 'Loading 3D pipes…'
                 : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No underground lines in view')

@@ -58,6 +58,7 @@ import { Billing } from '@/features/billing/Billing';
 import { SectionPlaceholder } from '@/features/sections/SectionPlaceholder';
 
 const DataOps = lazy(() => import('@/features/dataops/DataOps'));
+const ResearchPage = lazy(() => import('@/features/research/ResearchPage').then((m) => ({ default: m.ResearchPage })));
 const MappingPage = lazy(() => import('@/features/mapping/MappingPage').then((m) => ({ default: m.MappingPage })));
 
 /** The signed-in application. Loaded on demand, so the public landing page stays small and fast. */
@@ -68,6 +69,7 @@ export default function ProtectedApp() {
           <Route element={<AppShell />}>
             <Route path="account" element={<AccountSettings />} />
             <Route path="billing" element={<Billing />} />
+            <Route path="research" element={<Suspense fallback={<p className="empty" role="status">Loading…</p>}><ResearchPage /></Suspense>} />
             <Route path="data-ops" element={<Suspense fallback={<p className="empty" role="status">Loading…</p>}><DataOps /></Suspense>} />
             <Route index element={<Dashboard />} />
             <Route path="projects" element={<ProjectsPage />} />

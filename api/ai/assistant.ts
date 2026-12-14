@@ -4,6 +4,9 @@ import { HttpError } from '../_lib/stripe.js';
 import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spatial.js';
 import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
+import { openaiConfigured } from '../_lib/research/agent.js';
+import { samConfigured } from '../_lib/research/projects.js';
+import { research } from '../_lib/research/serve.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
 function recordStatus(d: Record<string, unknown>): VerificationStatus {
@@ -15,6 +18,7 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  * Company AI assistant (read-only Q&A over the company's own records).
  *  GET   ?companyId=   -> { configured, enabled, canManage }
  *  PATCH { companyId, enabled } -> owner/admin turns the assistant on or off for the company
+ *  POST  { companyId, mode: 'research', question, history?, view? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
  *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources }
  *        `map` adds distances the server computes from stored geometry; `image` (a field photo) is analyzed for
  *        possible asset types, labeled as suggestions that need human confirmation.
@@ -68,20 +72,27 @@ Map and infrastructure rules:
 - Label your own interpretations with "Suggestion:" or "Inference:" so they are not mistaken for recorded facts.
 - For a photo: describe what is visible and give possible asset types as "Possible: …" with your uncertainty. A person must confirm before anything is recorded.`;
 
-export default handler(['GET', 'PATCH', 'POST'], async (req) => {
+export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   const q = req.method === 'GET' ? req.query : (req.body ?? {});
   const m = await requireMember(req, q.companyId);
   const company = await companySettings(m.companyId);
   const enabled = company.settings?.aiAssistant === true;
 
-  if (req.method === 'GET') return { configured: configured(), enabled, canManage: ADMINS.includes(m.role) };
+  const researchStatus = () => ({ configured: openaiConfigured(), sam: samConfigured() });
+  if (req.method === 'GET') return { configured: configured(), enabled, canManage: ADMINS.includes(m.role), research: researchStatus() };
 
   if (req.method === 'PATCH') {
     if (!ADMINS.includes(m.role)) throw new HttpError(403, 'Only owners and admins can change this setting.');
     const next = { ...(company.settings ?? {}), aiAssistant: Boolean((req.body as { enabled?: unknown }).enabled) };
     const { error } = await db().from('companies').update({ settings: next }).eq('id', m.companyId);
     if (error) throw new HttpError(500, 'Could not save the setting.');
-    return { configured: configured(), enabled: next.aiAssistant, canManage: true };
+    return { configured: configured(), enabled: next.aiAssistant, canManage: true, research: researchStatus() };
+  }
+
+  // POST { mode: 'research' }: the research agent (OpenAI), streamed. Same company opt-in as the assistant.
+  if ((req.body as { mode?: unknown })?.mode === 'research') {
+    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+    return research(req, res, m, company);
   }
 
   // POST: ask a question

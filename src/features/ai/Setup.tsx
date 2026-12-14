@@ -5,15 +5,18 @@ import { useAssistantStatus } from '@/core/ai/assistant';
 
 export function AiSetup() {
   const { status, error, setEnabled } = useAssistantStatus();
-  const badge = !status ? <Badge tone="neutral">Checking…</Badge> : !status.configured ? <Badge tone="neutral">Not available</Badge> : status.enabled ? <Badge tone="success" dot>On</Badge> : <Badge tone="warning" dot>Off</Badge>;
+  // One company switch covers the assistant (Anthropic) and the research agent (OpenAI); either key makes it available.
+  const anyAi = !!status && (status.configured || !!status.research?.configured);
+  const badge = !status ? <Badge tone="neutral">Checking…</Badge> : !anyAi ? <Badge tone="neutral">Not available</Badge> : status.enabled ? <Badge tone="success" dot>On</Badge> : <Badge tone="warning" dot>Off</Badge>;
   return (
     <div className="stack">
-      <Card title="AI assistant" action={badge}>
-        <p>The assistant answers questions about your company’s records (projects, field reports, crews, materials, quality and, for managers, job costs). It shows which records it used and cannot change anything.</p>
-        <p className="sub">When it is on, each question and the records your role can see are sent to Anthropic (the AI provider) to produce the answer. Turn it off at any time.</p>
+      <Card title="AI assistant and research agent" action={badge}>
+        <p>The <strong>assistant</strong> answers questions about your company’s records (projects, field reports, crews, materials, quality and, for managers, job costs). The <strong>research agent</strong> (Research, in the top bar and on the map) researches utility records, data sources, public projects and bid opportunities, using your records and public sources. Both show their sources and cannot change anything.</p>
+        <p className="sub">When AI is on, each assistant question and the records your role can see are sent to Anthropic; each research question, the map area it is about, and the matching records your role can see are sent to OpenAI (not stored by OpenAI for training). Turn it off at any time.</p>
+        {status && <p className="sub">Assistant: {status.configured ? 'available' : 'not available on this server'} · Research agent: {status.research?.configured ? 'available' : 'not available on this server'}{status.research?.configured ? ` · SAM.gov federal bids: ${status.research.sam ? 'connected' : 'not connected'}` : ''}</p>}
         {error && <p className="notice notice--warn" role="alert">{error}</p>}
-        {status && !status.configured && <p className="notice">This server has no AI provider key configured, so the assistant cannot be turned on. (Site owner: set <code>ANTHROPIC_API_KEY</code> in the server environment.)</p>}
-        {status?.configured && (status.canManage
+        {status && !anyAi && <p className="notice">This server has no AI provider key configured, so AI cannot be turned on. (Site owner: set <code>ANTHROPIC_API_KEY</code> for the assistant and/or <code>OPENAI_API_KEY</code> for the research agent in the server environment.)</p>}
+        {anyAi && status && (status.canManage
           ? <Button variant={status.enabled ? 'secondary' : 'primary'} onClick={() => setEnabled(!status.enabled)}>{status.enabled ? 'Turn off for my company' : 'Turn on for my company'}</Button>
           : <p className="sub">Only owners and admins can change this setting.</p>)}
       </Card>

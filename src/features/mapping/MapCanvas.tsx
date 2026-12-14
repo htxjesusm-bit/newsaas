@@ -70,6 +70,10 @@ interface Props {
   networkImages?: NetworkImage[];
   /** Spatial query on screen: its shape and the buffer distance, drawn at true ground size. */
   analysis?: { geometry: Geometry; meters: number } | null;
+  /** Research agent results with geometry (numbered like their result cards); the focused one is emphasized. */
+  research?: { results: { id: string; title: string; geometry: Geometry }[]; focusId?: string } | null;
+  /** A research result was clicked on the map. */
+  onResearchPick?: (id: string) => void;
   /** Draw order of layer groups: higher rank is drawn on top. */
   groupRank?: Record<string, number>;
   /** 3D: real ground elevation under the imagery and records, hill shading, and extruded buildings. */
@@ -321,6 +325,13 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'qbuf-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-opacity': 0.16, 'circle-radius': 0, 'circle-pitch-alignment': 'map' } });
       m.addLayer({ id: 'qshape', type: 'line', source: 'qbuf', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#f59e0b', 'line-width': 2, 'line-dasharray': [2, 1.2] } });
       m.addLayer({ id: 'qshape-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-radius': 4, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+      // Research agent results: violet, numbered like the result cards; the focused result is wider.
+      m.addSource('research', { type: 'geojson', data: EMPTY });
+      const rsFocus = ['boolean', ['get', 'focus'], false] as maplibregl.ExpressionSpecification;
+      m.addLayer({ id: 'rs-fill', type: 'fill', source: 'research', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#a855f7', 'fill-opacity': ['case', rsFocus, 0.2, 0.1] } });
+      m.addLayer({ id: 'rs-line', type: 'line', source: 'research', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c084fc', 'line-width': ['case', rsFocus, 6, 3.5], 'line-opacity': 0.9 } });
+      m.addLayer({ id: 'rs-pt', type: 'circle', source: 'research', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#a855f7', 'circle-radius': ['case', rsFocus, 11, 8], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'rs-num', type: 'symbol', source: 'research', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f6fd0', 'fill-opacity': 0.15 } });
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
@@ -328,7 +339,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
 
     const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 12 });
-    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks'];
+    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks', 'rs-pt', 'rs-line', 'rs-fill'];
     m.on('mousemove', (e) => {
       setCursor([e.lngLat.lat, e.lngLat.lng]);
       const busy = cb.current.draft || cb.current.picking;
@@ -366,9 +377,10 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         m.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: z + 0.5 });
         return;
       }
-      const order = ['warn', 'pins', 'line-hit', 'actual', 'marks', 'poly-fill'];
+      const order = ['rs-pt', 'rs-line', 'warn', 'pins', 'line-hit', 'actual', 'marks', 'rs-fill', 'poly-fill'];
       const h = hits.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id))[0];
-      if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
+      if (h?.layer.id.startsWith('rs-')) cb.current.onResearchPick?.(String(h.properties.rid));
+      else if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
       else if (h && refById.current.has(String(h.properties?.id))) cb.current.onPick({ kind: 'feature', id: String(h.properties.id) });
       else { cb.current.onPick(undefined); cb.current.onMapClick(p); }
     });
@@ -612,6 +624,20 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     }
     (m.getSource('qbuf') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
   }, [ready, props.analysis]);
+
+  // Research agent results.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const fs: GeoJSON.Feature[] = (props.research?.results ?? []).map((r) => {
+      const g = r.geometry;
+      return {
+        type: 'Feature', properties: { rid: r.id, n: r.id.slice(1), focus: r.id === props.research?.focusId, tip: `<b>Research result ${esc(r.id.slice(1))}</b><br>${esc(r.title)}` },
+        geometry: g.kind === 'point' ? { type: 'Point', coordinates: lngLat(g.at) } : g.kind === 'line' ? { type: 'LineString', coordinates: g.path.map(lngLat) } : { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] },
+      };
+    });
+    (m.getSource('research') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
+  }, [ready, props.research]);
 
   // Drawing / measuring draft.
   useEffect(() => {

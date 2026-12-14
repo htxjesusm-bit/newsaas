@@ -2,7 +2,7 @@ import { TrialBadge } from '@/features/billing/TrialContext';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, Settings, Sparkles, Telescope } from 'lucide-react';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { CompanySwitcher } from './CompanySwitcher';
 import { useSession } from '@/core/company/SessionProvider';
@@ -44,6 +44,10 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
         : <span className={`sync-pill sync-pill--${sync.status}`} role="status" aria-live="polite" title={sync.message}>
             {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Save problem'}
           </span>}
+
+      <Link className="btn btn--secondary btn--sm" to="/research" aria-label="Research agent">
+        <Telescope size={16} aria-hidden /> <span className="hide-sm">Research</span>
+      </Link>
 
       <button className="btn btn--secondary btn--sm" onClick={onAssistant}>
         <Sparkles size={16} aria-hidden /> <span className="hide-sm">Assistant</span>

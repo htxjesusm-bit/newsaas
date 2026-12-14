@@ -13,6 +13,7 @@ import './styles/mapping.css';
 import './styles/fiber.css';
 import './styles/ops.css';
 import './styles/resources.css';
+import './styles/research.css';
 import './styles/billing.css';
 import './styles/site.css';
 

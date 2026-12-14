@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/features/billing/client';
 import { useSession } from '@/core/company/SessionProvider';
 
-export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean }
+export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean; sam: boolean } }
 export interface Source { collection: string; id: string; label: string }
 
 /** Status of the company AI assistant, read from the server (never assumed in the browser). */
