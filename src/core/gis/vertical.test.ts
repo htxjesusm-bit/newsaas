@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sample from './__fixtures__/houston-sewer-sample.json';
-import { lengthM, pipeDiameter, pipeVertical, stations } from './vertical';
+import utilities from './__fixtures__/houston-utilities-sample.json';
+import { depthReference, drawsAsPipe, lengthM, pipeDiameter, pipeVertical, stations } from './vertical';
 import { FT_PER_M } from './depth';
 import type { GisFeature, LatLng } from './types';
 
@@ -123,5 +124,81 @@ describe('other depth sources', () => {
   });
   it('stations are distances along the path', () => {
     expect(stations([[29.75, -95.37], [29.751, -95.37]])[1]).toBeCloseTo(110.5, 0);
+  });
+});
+
+
+describe('depth fields: what they measure to', () => {
+  const line = (details: Record<string, string>): GisFeature => ({ ...base('d', 'water'), name: 'd', details: { Diameter: '12 in', ...details }, geometry: { kind: 'line', path: [[29.75, -95.37], [29.751, -95.37]] } });
+  const centerAt0 = (details: Record<string, string>) => pipeVertical(line(details))!.centerZ([0, 0])[0];
+  it('reads the reference point from the field name', () => {
+    expect(depthReference('Depth to invert (ft)')).toBe('invert');
+    expect(depthReference('CL_DEPTH_FT')).toBe('center');
+    expect(depthReference('Depth of cover (ft)')).toBe('top');
+    expect(depthReference('Depth (ft)')).toBe('unstated');
+  });
+  it('places the centerline correctly for each (12 in pipe, 5 ft)', () => {
+    const five = 5 / FT_PER_M, r = 0.1524;
+    expect(centerAt0({ 'Depth to invert (ft)': '5' })).toBeCloseTo(-(five - r)); // invert is the bottom: center is r above it
+    expect(centerAt0({ 'Centerline depth (ft)': '5' })).toBeCloseTo(-five);
+    expect(centerAt0({ 'Depth of cover (ft)': '5' })).toBeCloseTo(-(five + r)); // cover is to the top: center is r below
+  });
+  it('5 ft of burial is 5 ft below the ground, never above, also when stored as a negative number', () => {
+    expect(centerAt0({ 'Depth of cover (ft)': '-5' })).toBeCloseTo(-(5 / FT_PER_M + 0.1524));
+    expect(pipeVertical(line({ 'Depth of cover (ft)': '-5' }))!.note).toMatch(/recorded as -5/);
+  });
+  it('a bare "depth" is said to be approximate', () => {
+    expect(pipeVertical(line({ 'Depth (ft)': '5' }))!.note).toMatch(/approximate/);
+  });
+  it('a depth field is never read as an invert or crown elevation', () => {
+    const v = pipeVertical(line({ 'Depth to invert (ft)': '6', 'Depth to crown (ft)': '5' }))!;
+    expect(v.basis).toBe('record_depth');
+  });
+});
+
+describe('every utility category from real records', () => {
+  const ref2 = (provider: string) => ({ ...ref, provider }) as GisFeature['reference'];
+  const water: GisFeature[] = utilities.water.map((w) => ({ ...base(`w${w.oid}`, 'water'), reference: ref2('City of Houston'), name: `Water main ${w.oid}`, details: w.details as Record<string, string>, geometry: { kind: 'line', path: w.path as LatLng[] } }));
+  const storm: GisFeature[] = utilities.storm.map((w) => ({ ...base(`s${w.oid}`, 'storm'), reference: ref2('City of Houston'), name: `Storm sewer ${w.oid}`, details: w.details as Record<string, string>, geometry: { kind: 'line', path: w.path as LatLng[] } }));
+  const smh: GisFeature[] = utilities.stormManholes.map((h) => ({ ...base(`sm${h.oid}`, 'storm'), reference: ref2('City of Houston'), name: h.name, details: h.details, geometry: { kind: 'point', at: h.at as LatLng } }));
+  const gas: GisFeature[] = utilities.gas.map((g) => ({ ...base(`g${g.oid}`, 'gas'), reference: ref2('U.S. Energy Information Administration'), name: `Gas pipeline ${g.oid}`, details: g.details, geometry: { kind: 'line', path: g.path as LatLng[] } }));
+
+  it('water mains, storm sewers, sewer mains and gas pipelines are all drawn as pipes below ground', () => {
+    for (const f of [...water, ...storm, ...mains, ...gas]) {
+      expect(drawsAsPipe(f)).toBe(true);
+      const v = pipeVertical(f, [...smh, ...manholes])!;
+      const path = (f.geometry as { path: LatLng[] }).path;
+      v.centerZ(path.map(() => 12)).forEach((z) => expect(z + v.diameterM / 2).toBeLessThan(12));
+    }
+  });
+  it('Houston water mains have no depth on record: estimated, with their stated diameter', () => {
+    for (const f of water) {
+      const v = pipeVertical(f)!;
+      expect(v.basis).toBe('estimated');
+      if (f.details.Diameter) expect(v.diameterStated).toBe(true);
+    }
+  });
+  it('storm sewers: depth is the rim minus the stated invert at each end (same publisher)', () => {
+    for (const f of storm) {
+      const v = pipeVertical(f, smh)!;
+      expect(v.basis).toBe('rim_invert');
+      const path = (f.geometry as { path: LatLng[] }).path;
+      const z = v.centerZ(path.map(() => 0));
+      const at = (end: LatLng) => smh.find((h) => { const a = (h.geometry as { at: LatLng }).at; return Math.hypot((a[0] - end[0]) * 110540, (a[1] - end[1]) * 96500) < 2; })!;
+      const rim0 = Number(at(path[0]).details['Rim elevation (ft)']);
+      const inverts = [Number(f.details['Upstream elevation (ft)']), Number(f.details['Downstream elevation (ft)'])];
+      const depth0 = -(z[0] - v.diameterM / 2) * FT_PER_M;
+      expect(inverts.some((inv) => Math.abs(rim0 - inv - depth0) < 0.01)).toBe(true);
+    }
+  });
+  it('overhead or unplaced electric and telecom lines are not drawn as underground pipes', () => {
+    const l = (layer: GisFeature['layer'], details: Record<string, string>): GisFeature => ({ ...base('x', layer), name: 'x', details, geometry: { kind: 'line', path: [[29.75, -95.37], [29.751, -95.37]] } });
+    expect(drawsAsPipe(l('electric', {}))).toBe(false);
+    expect(drawsAsPipe(l('electric', { Placement: 'Overhead' }))).toBe(false);
+    expect(drawsAsPipe(l('electric', { Placement: 'Underground conduit' }))).toBe(true);
+    expect(drawsAsPipe(l('telecom', { 'Install type': 'Underground' }))).toBe(true);
+    expect(drawsAsPipe(l('fiber_route', {}))).toBe(true);
+    expect(drawsAsPipe(l('conduit', {}))).toBe(true);
+    expect(drawsAsPipe(l('aerial', {}))).toBe(false);
   });
 });

@@ -106,7 +106,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         {pv && pv.basis !== 'estimated'
           ? <div><dt>Depth</dt><dd>{pv.coverM ? `Top of pipe ${coverText(pv.coverM)} below ground. ` : ''}{pv.note}.</dd></div>
           : d && <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `About ${d.ft} ft (approximate: typical for this type; the source states no depth)${pv?.note.includes('invert elevations are on record') ? '. Invert elevations are on record, but no rim elevation from the same publisher is loaded at its ends to relate them to the ground.' : ''}` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div>}
-        {pv && <div><dt>Size used in 3D</dt><dd>{pv.diameterStated ? `${(pv.diameterM / 0.0254).toFixed(pv.diameterM / 0.0254 < 10 ? 1 : 0)} in` : pv.diameterNote}</dd></div>}
+        {pv && <div><dt>3D pipe</dt><dd>{pv.diameterStated ? `${(pv.diameterM / 0.0254).toFixed(pv.diameterM / 0.0254 < 10 ? 1 : 0)} in on record` : pv.diameterNote}; drawn at least a few pixels wide so it stays visible when zoomed out.</dd></div>}
         {g.kind === 'line' && !r.simplified && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
         {at && <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at[0].toFixed(6)}, {at[1].toFixed(6)}</dd></div>}
         <div><dt>Source</dt><dd>{r.provider}{r.sourceName && r.sourceName !== r.provider ? <> · {r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</> : null}</dd></div>

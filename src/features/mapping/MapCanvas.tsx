@@ -12,6 +12,7 @@ import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
+import { drawsAsPipe } from '@/core/gis/vertical';
 import { signedUrl } from '@/core/files/storage';
 import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
@@ -495,6 +496,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
+      // 3D: underground lines are drawn as pipes beneath the ground (underground3d.ts), so none of their flat
+      // shapes (line, outline, label, midpoint mark, as-built path) are drawn on the surface.
+      if (props.threeD && drawsAsPipe(f)) continue;
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
       if (f.reference) refById.current.set(f.id, f);
@@ -537,7 +541,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
     (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
-  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base]);
+  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD]);
 
   // Map service layers: rebuilt in order above the basemap (also after a basemap change, which re-adds the basemap).
   useEffect(() => {
@@ -582,13 +586,14 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     if (!m || !ready) return;
     for (const l of m.getStyle().layers.filter((x) => x.id.startsWith('ni-'))) m.removeLayer(l.id);
     for (const id of Object.keys(m.getStyle().sources).filter((x) => x.startsWith('ni-'))) m.removeSource(id);
-    for (const n of props.networkImages ?? []) {
+    // 3D: these are flat pictures of utility lines; underground networks are drawn only as pipes in 3D.
+    for (const n of props.threeD ? [] : props.networkImages ?? []) {
       const id = `ni-${n.id}`;
       m.addSource(id, { type: 'raster', tiles: [n.tiles], tileSize: 256, bounds: n.coverage, minzoom: Math.floor(n.minZoom), maxzoom: 22, attribution: n.provider });
       m.addLayer({ id, type: 'raster', source: id, minzoom: n.minZoom, maxzoom: n.maxZoom, paint: { 'raster-opacity': 0.9 * (props.opacity[n.layer] ?? 1), 'raster-fade-duration': 150 } }, 'poly-fill');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, niKey, props.base]);
+  }, [ready, niKey, props.base, props.threeD]);
 
   // Spatial query buffer: a line/circle as wide as the buffer at every zoom (pixels per meter double per zoom level).
   useEffect(() => {

@@ -9,7 +9,6 @@ import { utilityKindOf } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, PITCH_3D, type BaseMapId } from '@/config/map';
-import { PIPES_MIN_ZOOM } from './pipesZoom';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
@@ -496,10 +495,10 @@ export function MappingPage() {
           <div className="gisx__chips">
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
-            {threeD && <span className="gisx__chip is-blue" role="status" title="3D pipes are placed from depths on record (measured depth, or rim minus invert from the same publisher). Translucent pipes are estimated at a typical depth for their type.">
-              <Box size={12} /> {!ugStats || (view?.zoom ?? 0) < PIPES_MIN_ZOOM ? 'Zoom in to street level to see underground pipes in 3D'
+            {threeD && <span className="gisx__chip is-blue" role="status" title="Underground lines are drawn only as 3D pipes in 3D. Pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher). Banded pipes have no depth on record and are drawn at a typical depth for their type. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
+              <Box size={12} /> {!ugStats ? 'Loading 3D pipes…'
                 : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No underground lines in view')
-                : `${ugStats.pipes} underground pipe${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} placed from records, ${ugStats.estimated} estimated (translucent)`}
+                : `${ugStats.pipes} underground pipe${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} at depths on record, ${ugStats.estimated} estimated (banded)`}
             </span>}
             {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
             {coverageNote && <button className={`gisx__chip${coverageNote.tone === 'warn' ? ' is-amber' : ' is-blue'}`} onClick={() => open('layers')} role="status">{coverageNote.text}</button>}

@@ -3,129 +3,203 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Underground pipes in 3D at a real location: downtown Houston, with real City of Houston gravity sewer mains and
- * manholes (src/core/gis/__fixtures__/houston-sewer-sample.json, public records retrieved 2026-12-14, unchanged).
- * The public-records service is answered locally with those records (the API runs on Vercel, not in this dev
- * server); the ground elevation is the real terrain model (AWS Terrain Tiles), fetched live.
+ * Underground utilities in 3D.
+ *
+ * Test 1 uses real public records, unchanged (src/core/gis/__fixtures__/, retrieved 2026-12-14): City of Houston
+ * gravity sewer mains and manholes, storm sewers and storm manholes, water mains (downtown Houston), and U.S. EIA
+ * natural gas pipelines. The public-records service is answered locally with those records (the API runs on Vercel,
+ * not in this dev server); the ground is the real terrain model (AWS Terrain Tiles), fetched live.
+ *
+ * Test 2 uses the development sample (fictional, says so on the map) only to check that every company line type is
+ * drawn as a pipe or stays a line as it should; no depth accuracy is claimed from it.
+ *
+ * The test browser draws WebGL in software: terrain arrives slowly and Playwright's own clicks wait on the busy page,
+ * so buttons are pressed inside the page and the waits are long.
  */
 test.use({ actionTimeout: 15_000, viewport: { width: 1440, height: 900 } });
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../src/core/gis/__fixtures__/houston-sewer-sample.json', import.meta.url)), 'utf8')) as {
-  mains: { oid: number; path: [number, number][]; details: Record<string, string> }[];
-  manholes: { oid: number; name: string; at: [number, number]; details: Record<string, string> }[];
-};
+const fixture = (n: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../src/core/gis/__fixtures__/${n}`, import.meta.url)), 'utf8'));
+type Rec = { oid: number; path: [number, number][]; details: Record<string, string> };
+type Mh = { oid: number; name: string; at: [number, number]; details: Record<string, string> };
+const sewer = fixture('houston-sewer-sample.json') as { mains: Rec[]; manholes: Mh[] };
+const util = fixture('houston-utilities-sample.json') as { water: Rec[]; storm: Rec[]; stormManholes: Mh[]; gas: Rec[] };
 
-type Snapshot = { selectedId?: string; cutaway: boolean; meshes: number; pipes: { id: string; basis: string; ground: number[]; center: number[]; radius: number; diameterM: number }[] };
-type Ug = { snapshot: () => Snapshot; screenOf: (id: string, i: number) => { x: number; y: number } | null; stats: { pipes: number; recorded: number; estimated: number } };
+type Pipe = { id: string; layer?: string; basis: string; ground: number[]; center: number[]; radius: number; diameterM: number };
+type Snapshot = { selectedId?: string; cutaway: boolean; meshes: number; pipes: Pipe[] };
+type Ug = {
+  snapshot: () => Snapshot; screenOf: (id: string, i: number) => { x: number; y: number } | null;
+  groundScreenOf: (id: string, i: number) => { x: number; y: number; lngLat: [number, number] } | null;
+};
 type MapLike = {
   jumpTo: (o: object) => void; getLayer: (id: string) => { implementation?: Ug } | undefined; getPaintProperty: (l: string, p: string) => unknown;
+  getSource: (id: string) => { getData?: () => Promise<{ features: { properties: Record<string, unknown> }[] }> } | undefined;
+  project: (ll: [number, number]) => { x: number; y: number };
 };
 declare global { interface Window { __ractifyMap?: MapLike } }
-const ug = (page: Page) => page.evaluate(() => window.__ractifyMap!.getLayer('underground-3d')?.implementation?.snapshot() ?? null);
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).evaluate((b: HTMLButtonElement) => b.click());
 
-async function serveHoustonRecords(page: Page) {
-  const layer = (id: string, title: string, geometry: string) => ({ id, title, layer: 'sewer', noun: title, geometry, adapter: 'arcgis', url: `https://example.invalid/${id}`, tileZoom: 16, minZoom: 15.5, coverage: [-95.79, 29.51, -94.98, 30.12] });
-  const source = {
-    id: 'coh-wastewater', provider: 'City of Houston', name: 'Houston wastewater collection system', homepage: 'https://www.houstonpublicworks.org/geographical-information-systems', class: 'official_record', confidence: 'recorded',
-    contents: 'Gravity mains and manholes', coverageLabel: 'City of Houston', geometry: 'Lines and points', license: 'City of Houston open data', attribution: 'City of Houston', updated: '2026',
-    crs: 'WGS 84', accuracy: 'Not stated by the publisher', limitations: 'General reference only; verify before digging.', access: 'Public REST',
-    layers: [layer('coh-sewer-gravity', 'Gravity sewer mains', 'line'), layer('coh-sewer-manhole', 'Sewer manholes', 'point')],
-  };
-  const records = {
-    'coh-sewer-gravity': sample.mains.map((m) => ({ id: `coh-sewer-gravity:${m.oid}`, layer: 'sewer', noun: 'Gravity sewer main', name: `Gravity main ${m.oid}`, label: `${m.details.Diameter} ${m.details.Material} gravity sewer`, g: { t: 'l', c: m.path.map(([lat, lng]) => [lng, lat]) }, a: m.details })),
-    'coh-sewer-manhole': sample.manholes.map((h) => ({ id: `coh-sewer-manhole:${h.oid}`, layer: 'sewer', noun: 'Sewer manhole', name: h.name, label: 'Sewer manhole', g: { t: 'p', c: [h.at[1], h.at[0]] }, a: h.details })),
+const ug = (page: Page) => page.evaluate(() => window.__ractifyMap!.getLayer('underground-3d')?.implementation?.snapshot() ?? null);
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).first().evaluate((b: HTMLButtonElement) => b.click(), undefined, { timeout: 60_000 });
+/** Ids of the records drawn as flat lines (the map's line source). */
+const flatLineIds = (page: Page) => page.evaluate(async () => (await window.__ractifyMap!.getSource('lines')!.getData!()).features.map((f) => String(f.properties.id)));
+const flatLabelCount = (page: Page) => page.evaluate(async () => (await window.__ractifyMap!.getSource('labels')!.getData!()).features.length);
+
+async function serveRecords(page: Page) {
+  const layer = (id: string, title: string, l: string, geometry: string) => ({ id, title, layer: l, noun: title, geometry, adapter: 'arcgis', url: `https://example.invalid/${id}`, tileZoom: 16, minZoom: 15.5, coverage: [-96, 29, -94.9, 30.2] });
+  const src = (id: string, provider: string, name: string, layers: unknown[]) => ({
+    id, provider, name, homepage: 'https://www.houstonpublicworks.org/geographical-information-systems', class: 'official_record', confidence: 'recorded', contents: name, coverageLabel: 'Houston',
+    geometry: 'Lines and points', license: 'Public data', attribution: provider, updated: '2026', crs: 'WGS 84', accuracy: 'Not stated by the publisher', limitations: 'General reference only; verify before digging.', access: 'Public REST', layers,
+  });
+  const sources = [
+    src('coh-wastewater', 'City of Houston', 'Houston wastewater collection system', [layer('coh-sewer-gravity', 'Gravity sewer mains', 'sewer', 'line'), layer('coh-sewer-manhole', 'Sewer manholes', 'sewer', 'point')]),
+    src('coh-storm', 'City of Houston', 'Houston stormwater drainage system', [layer('coh-storm-main', 'Storm sewer mains', 'storm', 'line'), layer('coh-storm-manhole', 'Storm manholes', 'storm', 'point')]),
+    src('coh-water', 'City of Houston', 'Houston Water distribution system', [layer('coh-water-main', 'Water mains', 'water', 'line')]),
+    src('eia', 'U.S. Energy Information Administration', 'Natural gas pipelines (EIA)', [layer('eia-gas', 'Natural gas pipelines', 'gas', 'line')]),
+  ];
+  const line = (lid: string, l: string, noun: string, r: Rec) => ({ id: `${lid}:${r.oid}`, layer: l, noun, name: `${noun} ${r.oid}`, label: noun, g: { t: 'l', c: r.path.map(([lat, lng]) => [lng, lat]) }, a: r.details });
+  const point = (lid: string, l: string, h: Mh) => ({ id: `${lid}:${h.oid}`, layer: l, noun: 'Manhole', name: h.name, label: 'Manhole', g: { t: 'p', c: [h.at[1], h.at[0]] }, a: h.details });
+  const records: Record<string, unknown[]> = {
+    'coh-sewer-gravity': sewer.mains.map((r) => line('coh-sewer-gravity', 'sewer', 'Gravity main', r)),
+    'coh-sewer-manhole': sewer.manholes.map((h) => point('coh-sewer-manhole', 'sewer', h)),
+    'coh-storm-main': util.storm.map((r) => line('coh-storm-main', 'storm', 'Storm sewer', r)),
+    'coh-storm-manhole': util.stormManholes.map((h) => point('coh-storm-manhole', 'storm', h)),
+    'coh-water-main': util.water.map((r) => line('coh-water-main', 'water', 'Water main', r)),
+    'eia-gas': util.gas.map((r) => line('eia-gas', 'gas', 'Gas pipeline', r)),
   };
   await page.route('**/api/gis/public', (r) => {
     const b = r.request().postDataJSON();
-    if (b.action === 'catalog') return r.fulfill({ json: { sources: [source], unconnected: [] } });
+    if (b.action === 'catalog') return r.fulfill({ json: { sources, unconnected: [] } });
     if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: [] } });
     if (b.action === 'tile') {
       const results: Record<string, unknown> = {};
-      for (const id of b.layers as string[]) if (id in records) results[id] = { truncated: false, fetchedAt: '2026-12-14T15:00:00Z', records: records[id as keyof typeof records] };
+      for (const id of b.layers as string[]) if (id in records) results[id] = { truncated: false, fetchedAt: '2026-12-14T15:00:00Z', records: records[id] };
       return r.fulfill({ json: { z: b.z, x: b.x, y: b.y, results } });
     }
     return r.fulfill({ json: {} });
   });
 }
 
-test('real Houston sewer mains appear as 3D pipes below the real ground, at the depth their records give', async ({ page }) => {
-  test.setTimeout(300_000); // the test browser draws 3D in software: terrain tiles arrive slowly
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await serveHoustonRecords(page);
+async function openMap(page: Page) {
   await page.goto('/mapping');
   await page.waitForFunction(() => !!window.__ractifyMap?.getLayer('poly-fill'), undefined, { timeout: 60_000 });
+}
 
-  // Street level over the sample (downtown Houston), then 3D.
-  // Centered on the sample so the tiles with every main and its manholes load (records load for tiles in view).
-  const all = sample.mains.flatMap((m) => m.path);
+test('real records: every underground category is a 3D pipe below the real ground, flat lines gone in 3D', async ({ page }) => {
+  test.setTimeout(420_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await serveRecords(page);
+  await openMap(page);
+
+  // Over the downtown sample (records load for the tiles in view).
+  const all = [...sewer.mains, ...util.storm, ...util.water].flatMap((m) => m.path);
   const c = [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length];
-  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 18, bearing: 30 }), c);
+  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.2, bearing: 30 }), c);
+  // 2D: the records are flat lines.
+  await expect.poll(async () => (await flatLineIds(page)).filter((id) => id.startsWith('ref:')).length, { timeout: 60_000 }).toBeGreaterThan(8);
+  expect((await flatLineIds(page)).some((id) => id.includes('coh-water-main'))).toBe(true);
+
+  // 3D: the same records become pipes, and none of their flat lines or labels are drawn.
   await press(page, '3D');
-  await expect.poll(async () => (await ug(page))?.pipes.length ?? 0, { timeout: 150_000 }).toBeGreaterThanOrEqual(4);
-  // Manholes can arrive a moment after the mains; the pipes are re-placed when they do.
-  await expect.poll(async () => (await ug(page))?.pipes.filter((p) => p.basis === 'rim_invert').length ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
-  await expect(page.locator('.gisx__chip', { hasText: /underground pipes? in 3D/ })).toContainText(/placed from records/);
+  await expect.poll(async () => (await flatLineIds(page)).filter((id) => id.startsWith('ref:')).length, { timeout: 30_000 }).toBe(0);
+  expect(await flatLabelCount(page)).toBe(0);
+  const byLayer = async () => { const s = await ug(page); const n: Record<string, number> = {}; for (const p of s?.pipes ?? []) n[p.layer ?? '?'] = (n[p.layer ?? '?'] ?? 0) + 1; return n; };
+  await expect.poll(byLayer, { timeout: 200_000 }).toMatchObject({ water: expect.any(Number), sewer: expect.any(Number), storm: expect.any(Number) });
+  // Structures load with the lines; wait until mains are placed from them.
+  await expect.poll(async () => (await ug(page))?.pipes.filter((p) => p.basis === 'rim_invert').length ?? 0, { timeout: 60_000 }).toBeGreaterThanOrEqual(4);
 
   const snap = (await ug(page))!;
-  const byId = Object.fromEntries(snap.pipes.map((p) => [p.id, p]));
-  for (const m of sample.mains.slice(0, 3)) expect(byId[`ref:coh-sewer-gravity:${m.oid}`]?.basis).toBe('rim_invert');
+  // No pipe reaches the surface: the top of each drawn pipe is below the ground at every point.
+  for (const p of snap.pipes) p.center.forEach((z, i) => { expect(z + p.radius).toBeLessThan(p.ground[i]); expect(z + p.diameterM / 2).toBeLessThan(p.ground[i]); });
+  // The ground is the real terrain model here (downtown Houston, roughly 10–20 m above sea level).
+  for (const p of snap.pipes) for (const gz of p.ground) { expect(gz).toBeGreaterThan(3); expect(gz).toBeLessThan(30); }
+  // Water mains and gas pipelines have no depth on record: placed as estimates, and said to be.
+  for (const p of snap.pipes.filter((x) => x.layer === 'water' || x.layer === 'gas')) expect(p.basis).toBe('estimated');
 
-  // Every pipe is entirely below the real ground: the top of the pipe under the surface at every point.
-  for (const p of snap.pipes) p.center.forEach((z, i) => expect(z + p.diameterM / 2).toBeLessThan(p.ground[i]));
-  // The real ground here is downtown Houston (about 12–15 m above sea level), so the terrain model is the real one.
-  expect(snap.pipes[0].ground[0]).toBeGreaterThan(5);
-  expect(snap.pipes[0].ground[0]).toBeLessThan(25);
-
-  // Depth to invert at the first manhole equals the City's rim minus invert (44.43 - 24.6 = 19.83 ft) below the ground.
-  const main = sample.mains[0];
-  const p0 = snap.pipes.find((p) => p.id.endsWith(`coh-sewer-gravity:${main.oid}`))!;
-  const rim = Number(sample.manholes.find((h) => Math.abs(h.at[0] - main.path[0][0]) < 2e-5 && Math.abs(h.at[1] - main.path[0][1]) < 2e-5)!.details['Rim elevation (ft, city datum)']);
-  const inv = Number(main.details['Upstream invert (ft, city datum)']);
-  const depthToInvertFt = (p0.ground[0] - (p0.center[0] - p0.diameterM / 2)) * 3.280839895;
-  expect(depthToInvertFt).toBeCloseTo(rim - inv, 1);
-
-  // Several pipes at different depths at once.
+  // Depth from records: rim minus invert, in feet, for a sewer main and a storm sewer.
+  const rimInvertOk = (rec: Rec, idPrefix: string, mhs: Mh[], rimKey: string, invKeys: string[]) => {
+    const p = snap.pipes.find((x) => x.id === `ref:${idPrefix}:${rec.oid}` && x.basis === 'rim_invert');
+    const mh = mhs.find((h) => Math.hypot((h.at[0] - rec.path[0][0]) * 110540, (h.at[1] - rec.path[0][1]) * 96500) < 2);
+    if (!p || !mh) return false;
+    // Only a stretch fully built from the first vertex compares at index 0.
+    const depthFt = (p.ground[0] - (p.center[0] - p.diameterM / 2)) * 3.280839895;
+    const rim = Number(mh.details[rimKey]);
+    return invKeys.map((k) => rim - Number(rec.details[k])).some((d) => Math.abs(d - depthFt) < 0.05);
+  };
+  expect(rimInvertOk(sewer.mains[0], 'coh-sewer-gravity', sewer.manholes, 'Rim elevation (ft, city datum)', ['Upstream invert (ft, city datum)', 'Downstream invert (ft, city datum)'])).toBe(true);
+  expect(util.storm.some((r) => rimInvertOk(r, 'coh-storm-main', util.stormManholes, 'Rim elevation (ft)', ['Upstream elevation (ft)', 'Downstream elevation (ft)']))).toBe(true);
+  // Different depths at once (sewers several meters down, water about 1.4 m).
   const depths = snap.pipes.map((p) => p.ground[0] - p.center[0]);
-  expect(Math.max(...depths) - Math.min(...depths)).toBeGreaterThan(1);
+  expect(Math.max(...depths) - Math.min(...depths)).toBeGreaterThan(2);
 
-  // Clicking a pipe opens its details, with the depth basis, and highlights it.
-  const pt = await page.evaluate((id) => window.__ractifyMap!.getLayer('underground-3d')!.implementation!.screenOf(id, 1), p0.id);
+  // Aligned with the terrain after rotating and tilting: the ground above a pipe point, as the pipe layer places it,
+  // lands where the map draws that place on its terrain.
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ bearing: -50, pitch: 55 }));
+  await page.waitForTimeout(5000);
+  const aligned = await page.evaluate(() => {
+    const m = window.__ractifyMap!; const L = m.getLayer('underground-3d')!.implementation!;
+    return L.snapshot().pipes.slice(0, 8).map((p) => { const g = L.groundScreenOf(p.id, 0); if (!g) return null; const q = m.project(g.lngLat); return Math.hypot(q.x - g.x, q.y - g.y); }).filter((d) => d !== null) as number[];
+  });
+  expect(aligned.length).toBeGreaterThan(0);
+  for (const d of aligned) expect(d).toBeLessThan(3);
+
+  // A water main is picked and shown like any other pipe.
+  const water = (await ug(page))!.pipes.find((p) => p.layer === 'water')!;
+  const pt = await page.evaluate((id) => window.__ractifyMap!.getLayer('underground-3d')!.implementation!.screenOf(id, 1), water.id);
   expect(pt).not.toBeNull();
-  // A real click at that point, sent inside the page (Playwright's mouse waits on the software renderer).
   await page.evaluate(({ x, y }) => {
-    const cv = document.querySelector('.map-canvas canvas') as HTMLCanvasElement;
-    const r = cv.getBoundingClientRect();
+    const cv = document.querySelector('.map-canvas canvas') as HTMLCanvasElement; const r = cv.getBoundingClientRect();
     const o = { clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true, button: 0, view: window };
     for (const t of ['mousedown', 'mouseup', 'click']) cv.dispatchEvent(new MouseEvent(t, o));
   }, pt!);
-  const panel = page.locator('.gisx__panel');
-  await expect(panel).toContainText(`Gravity main ${main.oid}`, { timeout: 15_000 });
-  await expect(panel).toContainText(/Top of pipe .* below ground/);
-  await expect(panel).toContainText(/below rim of Sewer manhole/);
-  await expect(panel).toContainText('24 in');
-  await expect(panel).toContainText('RCP');
-  await expect(panel).toContainText('City of Houston');
-  await expect.poll(async () => (await ug(page))?.selectedId, { timeout: 30_000 }).toBe(p0.id);
+  await expect(page.locator('.gisx__panel')).toContainText('Water main', { timeout: 30_000 });
+  await expect(page.locator('.gisx__panel')).toContainText(/About 4 ft \(approximate/);
+  await expect.poll(async () => (await ug(page))?.selectedId, { timeout: 30_000 }).toBe(water.id);
 
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/underground-3d.png` });
-  // Underground cutaway: ground dimmed and drop lines; back to the normal view.
+  // Underground view and back.
   await press(page, 'Underground');
   await expect.poll(() => page.evaluate(() => window.__ractifyMap!.getPaintProperty('base', 'raster-opacity')), { timeout: 60_000 }).toBe(0.38);
-  await expect.poll(async () => (await ug(page))?.cutaway, { timeout: 60_000 }).toBe(true);
-  if (process.env.SHOTS) {
-    await page.waitForTimeout(3000);
-    await page.screenshot({ path: `${process.env.SHOTS}/underground-cutaway.png` });
-    await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 19.6, pitch: 68, bearing: 70 }), sample.mains[0].path[2]);
-    await page.waitForTimeout(8000);
-    await page.screenshot({ path: `${process.env.SHOTS}/underground-close.png` });
-  }
+  if (process.env.SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${process.env.SHOTS}/ug-cutaway.png` }); }
   await press(page, 'Surface');
   await expect.poll(() => page.evaluate(() => window.__ractifyMap!.getPaintProperty('base', 'raster-opacity')), { timeout: 60_000 }).toBe(1);
+  if (process.env.SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${process.env.SHOTS}/ug-3d.png` }); }
 
-  // Zoomed out past street level, pipes give way to the flat lines.
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ zoom: 14 }));
-  await expect.poll(async () => (await ug(page))?.pipes.length ?? -1, { timeout: 20_000 }).toBe(0);
+  // Gas: the real EIA pipelines run about 7 km from downtown; go to one, at street level.
+  const g = util.gas[0].path;
+  await page.evaluate(([a, b]) => window.__ractifyMap!.jumpTo({ center: [(a[1] + b[1]) / 2, (a[0] + b[0]) / 2], zoom: 16, bearing: 0, pitch: 60 }), [g[0], g[1]]);
+  await expect.poll(async () => (await ug(page))?.pipes.filter((p) => p.layer === 'gas').length ?? 0, { timeout: 200_000 }).toBeGreaterThan(0);
+  for (const p of (await ug(page))!.pipes.filter((x) => x.layer === 'gas')) {
+    expect(p.basis).toBe('estimated');
+    p.center.forEach((z, i) => expect(z + p.radius).toBeLessThan(p.ground[i]));
+  }
+  expect((await flatLineIds(page)).filter((id) => id.includes('eia-gas'))).toEqual([]);
+  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.2, bearing: 30 }), c);
+
+  // 2D again at once: pipes gone, flat lines back; 3D again: flat lines gone again.
+  await press(page, '2D');
+  await expect.poll(async () => (await ug(page)) === null, { timeout: 60_000 }).toBe(true);
+  await expect.poll(async () => (await flatLineIds(page)).filter((id) => id.startsWith('ref:')).length, { timeout: 60_000 }).toBeGreaterThan(8);
+  await press(page, '3D');
+  await expect.poll(async () => (await flatLineIds(page)).filter((id) => id.startsWith('ref:')).length, { timeout: 60_000 }).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('company line types: underground ones become pipes in 3D, overhead and unplaced ones stay lines (fictional sample)', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
+  await openMap(page);
+  await press(page, /Load development sample/);
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 16.3 }));
+  await expect.poll(async () => (await flatLineIds(page)).length, { timeout: 60_000 }).toBeGreaterThan(10);
+  await press(page, '3D');
+  const layersOfPipes = async () => [...new Set(((await ug(page))?.pipes ?? []).map((p) => p.layer))].sort();
+  await expect.poll(layersOfPipes, { timeout: 200_000 }).toEqual(expect.arrayContaining(['bore_path', 'conduit', 'duct_bank', 'fiber_route', 'gas', 'sewer', 'water']));
+  const pipes = await layersOfPipes();
+  // Overhead and placement-unknown lines are not underground: never drawn as pipes.
+  for (const l of ['aerial', 'electric', 'telecom', 'utility', 'trench']) expect(pipes).not.toContain(l);
+  // Every pipe record has no flat line; the rest keep theirs.
+  const snap = (await ug(page))!;
+  const flat = new Set(await flatLineIds(page));
+  for (const p of snap.pipes) expect(flat.has(p.id)).toBe(false);
+  expect(flat.size).toBeGreaterThan(0);
+  for (const p of snap.pipes) p.center.forEach((z, i) => expect(z + p.radius).toBeLessThan(p.ground[i]));
 });

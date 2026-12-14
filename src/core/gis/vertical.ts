@@ -97,7 +97,15 @@ const UP_INV = /\b(up(stream)?|us|start|from)\b.*\b(invert|inv|elev(ation)?)\b|^
 const DN_INV = /\b(down(stream)?|ds|dn|end|to)\b.*\b(invert|inv|elev(ation)?)\b|^(down|ds|dn)_?inv|^downelev/i;
 const CROWN = /crown/i;
 const RIM = /\b(rim|ground|surface|top)\b.*\belev|^rim/i;
-const DEPTH = /\b(depth|cover|bur(y|ied)[ _]?depth|depth[ _]?of[ _]?cover)\b/i;
+const DEPTH_ANY = /depth|\bcover\b|bury|burial/i;
+/** What a depth field measures to, from its name. */
+export function depthReference(key: string): 'invert' | 'center' | 'top' | 'unstated' {
+  const k = key.replace(/[_-]/g, ' ').toLowerCase();
+  if (/invert|bottom/.test(k)) return 'invert';
+  if (/center|centre|centerline|\bcl\b|\bc\/l\b/.test(k)) return 'center';
+  if (/crown|\btop\b|cover|soffit/.test(k)) return 'top';
+  return 'unstated';
+}
 const NAVD88 = /navd\s*-?\s*88/i;
 
 const dist = (a: LatLng, b: LatLng) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110540);
@@ -133,6 +141,12 @@ function rimAt(end: LatLng, line: GisFeature, points: GisFeature[]): { m: number
   return best;
 }
 
+/** Lines drawn as 3D pipes (and so hidden as flat lines in 3D): every underground line type, unless its record
+ * places it overhead; electric and telecom only where the record says underground (they are often aerial). */
+export function drawsAsPipe(f: GisFeature): boolean {
+  return f.geometry.kind === 'line' && f.geometry.path.length >= 2 && depthOf(f) !== null;
+}
+
 const ftTxt = (m: number) => `${(m * FT_PER_M).toFixed(1)} ft`;
 
 /** Vertical placement of an underground line, or null when it is not placed underground (aerial, unknown type). */
@@ -163,8 +177,10 @@ export function pipeVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
   }
 
   // 2. Invert (or crown) elevations, related to the ground through a rim elevation from the same publisher.
-  const up = find(f, UP_INV, CROWN), dn = find(f, DN_INV, CROWN);
-  const upC = find(f, /crown/i, DN_INV) ?? undefined, dnC = entries(f).find(([k]) => CROWN.test(k) && DN_INV.test(k));
+  // Elevations only: a depth field ("depth to invert") is a depth, read in step 3.
+  const up = find(f, UP_INV, /crown|depth|cover/i), dn = find(f, DN_INV, /crown|depth|cover/i);
+  const isDepth = (k: string) => /depth|cover/i.test(k);
+  const upC = entries(f).find(([k]) => CROWN.test(k) && !DN_INV.test(k) && !isDepth(k)), dnC = entries(f).find(([k]) => CROWN.test(k) && DN_INV.test(k) && !isDepth(k));
   const elev = (hit: [string, string] | undefined, crown = false) => {
     if (!hit) return null;
     const m = lengthM(hit[1], hit[0]);
@@ -195,11 +211,19 @@ export function pipeVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
     }
   }
 
-  // 3. Burial depth / cover with a stated unit (lines: never a structure's depth).
-  const dep = find(f, DEPTH, /manhole|structure|water ?depth|invert|elev/i);
-  const cover = dep ? lengthM(dep[1], dep[0]) : null;
-  if (dep && cover !== null && cover > 0 && cover < 40) {
-    return { ...base, basis: 'record_depth', note: `${dep[0]}: ${dep[1]} (taken as depth to top of pipe)`, coverM: [cover, cover], centerZ: (g) => g.map((z) => z - cover - r) };
+  // 3. A depth attribute with a stated unit (lines: never a structure's depth). What it measures to is read from the
+  //    field name: invert (bottom), centerline, or crown/top/cover; a bare "depth" is taken as cover and said to be so.
+  const dep = find(f, DEPTH_ANY, /manhole|structure|water ?depth|elev/i);
+  const raw = dep ? lengthM(dep[1], dep[0]) : null;
+  if (dep && raw !== null && raw !== 0 && Math.abs(raw) < 40) {
+    const v = Math.abs(raw); // some publishers store depth below ground as a negative number
+    const sign = raw < 0 ? ` (recorded as ${dep[1]}, a depth below ground)` : '';
+    const to = depthReference(dep[0]);
+    const top = to === 'invert' ? v - d.m : to === 'center' ? v - r : v;
+    if (top > 0) {
+      const what = to === 'invert' ? 'depth to invert (bottom of pipe)' : to === 'center' ? 'depth to centerline' : to === 'top' ? 'depth to top of pipe' : 'depth; the field does not say to which part of the pipe, so it is taken as depth to top (approximate within one pipe diameter)';
+      return { ...base, basis: 'record_depth', note: `${dep[0]}: ${dep[1]}${sign}, read as ${what}`, coverM: [top, top], centerZ: (g) => g.map((z) => z - top - r) };
+    }
   }
 
   // 4. Elevations in NAVD 88 (stated), compared with the terrain model (US 3DEP is NAVD 88).

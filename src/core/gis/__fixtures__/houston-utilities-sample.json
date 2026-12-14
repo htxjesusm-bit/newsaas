@@ -1,0 +1,308 @@
+{
+ "source": "Real public records retrieved 2026-12-14, used unchanged (labels as Ractify stores them): City of Houston Public Works open data (Houston_Water_Main FeatureServer/0; TDO/StormwaterUtilities MapServer/18 storm mains and /15 storm manholes, downtown Houston); U.S. EIA natural gas pipelines via geo.dot.gov (Natural_Gas_Pipelines_US_EIA).",
+ "water": [
+  {
+   "oid": 51576,
+   "path": [
+    [
+     29.7533868336385,
+     -95.3703742459474
+    ],
+    [
+     29.7529471062393,
+     -95.370730358082
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Water type": "POT"
+   }
+  },
+  {
+   "oid": 51578,
+   "path": [
+    [
+     29.7532039371907,
+     -95.3716791926177
+    ],
+    [
+     29.7529752232717,
+     -95.3718576238726
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Material": "DI",
+    "Water type": "POT"
+   }
+  },
+  {
+   "oid": 51590,
+   "path": [
+    [
+     29.7529752232717,
+     -95.3718576238726
+    ],
+    [
+     29.752867297296,
+     -95.3719434516913
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Material": "DI",
+    "Water type": "POT"
+   }
+  },
+  {
+   "oid": 51602,
+   "path": [
+    [
+     29.752867297296,
+     -95.3719434516913
+    ],
+    [
+     29.7528267426744,
+     -95.3719734605362
+    ]
+   ],
+   "details": {
+    "Diameter": "12 in",
+    "Material": "DI",
+    "Water type": "POT"
+   }
+  },
+  {
+   "oid": 51613,
+   "path": [
+    [
+     29.7527205943057,
+     -95.370578505401
+    ],
+    [
+     29.7527026014253,
+     -95.3705493373776
+    ]
+   ],
+   "details": {
+    "Diameter": "6 in",
+    "Material": "CI",
+    "Water type": "POT"
+   }
+  },
+  {
+   "oid": 51618,
+   "path": [
+    [
+     29.7526674067251,
+     -95.370779952309
+    ],
+    [
+     29.7525945476248,
+     -95.3706614460513
+    ]
+   ],
+   "details": {
+    "Diameter": "6 in",
+    "Material": "CI",
+    "Water type": "POT"
+   }
+  }
+ ],
+ "storm": [
+  {
+   "oid": 43993,
+   "path": [
+    [
+     29.75305916314847,
+     -95.36930443525372
+    ],
+    [
+     29.75310543121905,
+     -95.36926759249839
+    ]
+   ],
+   "details": {
+    "Width / diameter": "42 in",
+    "Material": "RCP",
+    "Shape": "RND",
+    "Upstream elevation (ft)": "32.855",
+    "Downstream elevation (ft)": "32.92"
+   }
+  },
+  {
+   "oid": 44015,
+   "path": [
+    [
+     29.75296153044084,
+     -95.3707115209415
+    ],
+    [
+     29.75281688835553,
+     -95.3708315783585
+    ]
+   ],
+   "details": {
+    "Width / diameter": "24 in",
+    "Material": "RCP",
+    "Shape": "RND",
+    "Upstream elevation (ft)": "40.106",
+    "Downstream elevation (ft)": "37.037"
+   }
+  },
+  {
+   "oid": 44024,
+   "path": [
+    [
+     29.752708981462657,
+     -95.3695860447256
+    ],
+    [
+     29.75305916314847,
+     -95.36930443525372
+    ]
+   ],
+   "details": {
+    "Width / diameter": "42 in",
+    "Material": "RCP",
+    "Shape": "RND",
+    "Upstream elevation (ft)": "33.302",
+    "Downstream elevation (ft)": "32.855"
+   }
+  },
+  {
+   "oid": 44036,
+   "path": [
+    [
+     29.752419134728143,
+     -95.36981245858561
+    ],
+    [
+     29.752708981462657,
+     -95.3695860447256
+    ]
+   ],
+   "details": {
+    "Width / diameter": "42 in",
+    "Material": "RCP",
+    "Shape": "RND",
+    "Upstream elevation (ft)": "33.246",
+    "Downstream elevation (ft)": "33.302"
+   }
+  }
+ ],
+ "stormManholes": [
+  {
+   "oid": 30825,
+   "name": "Storm manhole 6268510",
+   "at": [
+    29.75305916314847,
+    -95.36930443525372
+   ],
+   "details": {
+    "Rim elevation (ft)": "44.554",
+    "Invert elevation (ft)": "32.855"
+   }
+  },
+  {
+   "oid": 30810,
+   "name": "Storm manhole 6268538",
+   "at": [
+    29.75310543121905,
+    -95.36926759249839
+   ],
+   "details": {
+    "Rim elevation (ft)": "44.52",
+    "Invert elevation (ft)": "32.92"
+   }
+  },
+  {
+   "oid": 30867,
+   "name": "Storm manhole 6205052",
+   "at": [
+    29.75296153044084,
+    -95.3707115209415
+   ],
+   "details": {
+    "Rim elevation (ft)": "44.406",
+    "Invert elevation (ft)": "40.106"
+   }
+  },
+  {
+   "oid": 30930,
+   "name": "Storm manhole 6205038",
+   "at": [
+    29.75281688835553,
+    -95.3708315783585
+   ],
+   "details": {
+    "Rim elevation (ft)": "44.307",
+    "Invert elevation (ft)": "37.037"
+   }
+  },
+  {
+   "oid": 30954,
+   "name": "Storm manhole 6268508",
+   "at": [
+    29.752708981462657,
+    -95.3695860447256
+   ],
+   "details": {
+    "Rim elevation (ft)": "44.402",
+    "Invert elevation (ft)": "33.302"
+   }
+  },
+  {
+   "oid": 31044,
+   "name": "Storm manhole 6266499",
+   "at": [
+    29.752419134728143,
+    -95.36981245858561
+   ],
+   "details": {
+    "Rim elevation (ft)": "43.946",
+    "Invert elevation (ft)": "33.246"
+   }
+  }
+ ],
+ "gas": [
+  {
+   "oid": 30112,
+   "path": [
+    [
+     29.716224,
+     -95.30688
+    ],
+    [
+     29.730176,
+     -95.183104
+    ]
+   ],
+   "operator": "Kinder Morgan Texas Pipeline Co",
+   "details": {
+    "Operator": "Kinder Morgan Texas Pipeline Co",
+    "Type": "Intrastate",
+    "Status": "Operating"
+   }
+  },
+  {
+   "oid": 30156,
+   "path": [
+    [
+     29.606877,
+     -95.494294
+    ],
+    [
+     29.716224,
+     -95.30688
+    ]
+   ],
+   "operator": "Kinder Morgan Texas Pipeline Co",
+   "details": {
+    "Operator": "Kinder Morgan Texas Pipeline Co",
+    "Type": "Intrastate",
+    "Status": "Operating"
+   }
+  }
+ ]
+}
