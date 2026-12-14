@@ -5,8 +5,7 @@ import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spat
 import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
 import { openaiConfigured } from '../_lib/research/agent.js';
-import { samConfigured } from '../_lib/research/projects.js';
-import { research } from '../_lib/research/serve.js';
+import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
 function recordStatus(d: Record<string, unknown>): VerificationStatus {
@@ -18,7 +17,9 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  * Company AI assistant (read-only Q&A over the company's own records).
  *  GET   ?companyId=   -> { configured, enabled, canManage }
  *  PATCH { companyId, enabled } -> owner/admin turns the assistant on or off for the company
- *  POST  { companyId, mode: 'research', question, history?, view? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
+ *  GET   ?companyId=&check=openai -> owner/admin: OpenAI connection test (key, model, a tiny request)
+ *  GET   ?companyId=&usage=1 -> owner/admin: research usage over 30 days
+ *  POST  { companyId, mode: 'research', question, history?, view?, focus? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
  *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources }
  *        `map` adds distances the server computes from stored geometry; `image` (a field photo) is analyzed for
  *        possible asset types, labeled as suggestions that need human confirmation.
@@ -73,12 +74,18 @@ Map and infrastructure rules:
 - For a photo: describe what is visible and give possible asset types as "Possible: …" with your uncertainty. A person must confirm before anything is recorded.`;
 
 export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
+  if (req.method === 'GET' && req.query.selftest) return selfTest(req); // operator token only; no company data
   const q = req.method === 'GET' ? req.query : (req.body ?? {});
   const m = await requireMember(req, q.companyId);
   const company = await companySettings(m.companyId);
   const enabled = company.settings?.aiAssistant === true;
 
-  const researchStatus = () => ({ configured: openaiConfigured(), sam: samConfigured() });
+  const researchStatus = () => ({ configured: openaiConfigured() });
+  if (req.method === 'GET' && (q.check === 'openai' || q.usage)) {
+    if (!ADMINS.includes(m.role)) throw new HttpError(403, 'Only owners and admins can see this.');
+    if (q.check === 'openai') { rateLimit(`openai-check:${m.companyId}`, 10, 3600_000); return connectionTest(); }
+    return { usage: await usageSummary(m.companyId) };
+  }
   if (req.method === 'GET') return { configured: configured(), enabled, canManage: ADMINS.includes(m.role), research: researchStatus() };
 
   if (req.method === 'PATCH') {

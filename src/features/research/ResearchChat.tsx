@@ -1,22 +1,22 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, ChevronDown, ExternalLink, History, Loader2, MapPin, Plus, Search, Square, Telescope, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ChevronDown, ExternalLink, History, Loader2, MapPin, Plus, Search, Square, Telescope, Trash2 } from 'lucide-react';
 import {
-  KIND_LABEL, TRUST_HINT, TRUST_LABEL, useResearch, type MapViewContext, type ResearchResult, type ResearchTurn,
+  FOCUS_OPTIONS, KIND_LABEL, TRUST_HINT, TRUST_LABEL, useResearch, type AgentAction, type Focus, type MapViewContext, type ResearchResult, type ResearchTurn,
 } from '@/core/ai/research';
 import { timeAgo } from '@/core/format';
 
 const PAGE_SUGGESTIONS = [
-  'What utility records are near 901 Bagby St, Houston, TX?',
-  'Find open bids for fiber or underground utility work in Harris County, TX',
-  'Which TxDOT road projects are planned near Katy, TX?',
-  'Who publishes water and sewer GIS records for Austin, TX?',
+  'Find underground fiber near 901 Bagby St, Houston, TX',
+  'Show water mains around 1 Dr Carlton B Goodlett Pl, San Francisco, CA',
+  'Find sewer and stormwater infrastructure near 39.7392, -104.9903',
+  'What GIS utility records are available for Austin, TX, and who publishes them?',
 ];
 const MAP_SUGGESTIONS = [
-  'What utilities are mapped in this area?',
-  'Check my selected route for utility conflicts',
-  'Are there public construction projects near here?',
-  'Who owns the pipelines and power lines in view?',
+  'Explain the utility infrastructure in this area',
+  'Find aerial fiber and telecom here',
+  'Find available utility records near my selected bore route',
+  'Show water mains around the map center',
 ];
 
 const fmtDist = (r: ResearchResult) => (r.crosses ? 'Crosses the route (plan view)' : r.distanceM !== undefined ? `${Math.round(r.distanceM * 3.2808).toLocaleString()} ft (${Math.round(r.distanceM)} m) away` : undefined);
@@ -96,9 +96,9 @@ function ResultCard({ r, cited, focused, onShow, onOpen }: { r: ResearchResult; 
   );
 }
 
-function Turn({ t, focus, setFocus, onShow, onOpen }: {
+function Turn({ t, focus, setFocus, onShow, onOpen, onAction }: {
   t: ResearchTurn; focus?: string; setFocus: (id: string) => void;
-  onShow?: (r: ResearchResult) => void; onOpen?: (r: ResearchResult) => void;
+  onShow?: (r: ResearchResult) => void; onOpen?: (r: ResearchResult) => void; onAction?: (a: AgentAction, t: ResearchTurn) => void;
 }) {
   const ids = useMemo(() => new Set(t.results.map((r) => r.id)), [t.results]);
   const cited = new Set(t.cited);
@@ -107,7 +107,7 @@ function Turn({ t, focus, setFocus, onShow, onOpen }: {
   const running = !t.answer && !t.error;
   return (
     <section className="rsx-turn">
-      <p className="rsx-q">{t.question}</p>
+      <p className="rsx-q">{t.focus && t.focus !== 'auto' && <span className="rsx-qfocus">{FOCUS_OPTIONS.find((f) => f.id === t.focus)?.label}</span>}{t.question}</p>
       {(running || t.activity.length > 0) && (
         <details className="rsx-activity" open={running}>
           <summary>{running ? <><Loader2 size={13} className="rsx-spin" /> {t.status ?? 'Researching'}…</> : `Research steps (${t.activity.length})`}</summary>
@@ -127,6 +127,11 @@ function Turn({ t, focus, setFocus, onShow, onOpen }: {
           <div className="rsx-label">Answer <span className="rsx-muted">· AI-written summary of the results below; facts are cited</span></div>
           <AnswerText text={t.answer} ids={ids} onCite={(id) => { setFocus(id); document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }} />
           {t.stopped && <p className="notice">{t.stopped}</p>}
+          {onAction && (t.actions?.length ?? 0) > 0 && (
+            <div className="rsx-actions rsx-agent-actions" aria-label="Suggested actions">
+              {t.actions!.map((a, i) => <button key={i} type="button" className="btn btn--secondary btn--sm" onClick={() => onAction(a, t)}>{a.type === 'navigate' ? <ArrowRight size={14} /> : <MapPin size={14} />} {a.label}</button>)}
+            </div>
+          )}
         </div>
       )}
       {t.results.length > 0 && (
@@ -159,17 +164,22 @@ export interface ResearchChatProps {
   /** A research turn finished: its results (the map draws them). */
   onResults?: (results: ResearchResult[], cited: string[]) => void;
   onOpen?: (r: ResearchResult) => void;
+  /** Run an action the agent proposed (the user clicked it). */
+  onAction?: (a: AgentAction, turn: ResearchTurn) => void;
+  /** A turn finished with map actions: the map panel runs them at once (they only move or filter the view). */
+  onMapActions?: (actions: AgentAction[]) => void;
   /** A result chosen elsewhere (clicked on the map). */
   focusId?: string;
 }
 
 /** The research agent conversation: search bar, suggestions, progress, answer, result cards, sources, history. */
-export function ResearchChat({ variant, view, onShow, onResults, onOpen, focusId }: ResearchChatProps) {
+export function ResearchChat({ variant, view, onShow, onResults, onOpen, onAction, onMapActions, focusId }: ResearchChatProps) {
   const rs = useResearch();
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState<string>();
   useEffect(() => { if (focusId) setFocus(focusId); }, [focusId]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [mode, setMode] = useState<Focus>('auto');
   const end = useRef<HTMLDivElement>(null);
   const turns = rs.current?.turns ?? [];
   const last = turns[turns.length - 1];
@@ -184,10 +194,14 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, focusId
     if (drawn.current === key) return;
     drawn.current = key;
     onResults(lastDone.results, lastDone.cited);
-  }, [lastDone, onResults, rs, turns.length]);
+    // Map actions only for a turn that just finished here (not when reopening history).
+    const fresh = Date.now() - new Date(lastDone.askedAt).getTime() < 10 * 60_000;
+    const mapActs = (lastDone.actions ?? []).filter((a) => a.type !== 'navigate');
+    if (fresh && mapActs.length && onMapActions) onMapActions(mapActs);
+  }, [lastDone, onResults, onMapActions, rs, turns.length]);
 
   const ready = !!rs.status?.enabled && !!rs.status.research?.configured;
-  const submit = (text: string) => { if (!ready || rs.busy || !text.trim()) return; void rs.ask(text, view?.()); setQ(''); };
+  const submit = (text: string) => { if (!ready || rs.busy || !text.trim()) return; void rs.ask(text, view?.(), mode); setQ(''); };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submit(q); };
   const suggestions = variant === 'panel' ? MAP_SUGGESTIONS : PAGE_SUGGESTIONS;
 
@@ -224,7 +238,7 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, focusId
             <Telescope size={variant === 'page' ? 30 : 22} aria-hidden />
             <p>{variant === 'panel'
               ? 'Ask about the area on the map: utility records, who publishes them, conflicts along a route, or public projects nearby. Results are drawn on the map.'
-              : 'Research utility records, data sources, public construction projects and bid opportunities. Every result links to its source and says how far it can be trusted.'}</p>
+              : 'Search underground and aerial infrastructure: fiber, telecom, water, sewer, storm, gas and electric records anywhere in the US. Ask follow-ups like “only aerial” or “what about water mains?”. Every result links to its source and says how far it can be trusted.'}</p>
             <div className="rsx-suggest" aria-label="Suggested questions">
               {suggestions.map((s) => <button key={s} type="button" disabled={!ready || rs.busy} onClick={() => submit(s)}>{s}</button>)}
             </div>
@@ -232,11 +246,16 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, focusId
         )}
         {turns.map((t, i) => (
           <Turn key={`${rs.current?.id}-${i}`} t={t} focus={focus} setFocus={setFocus}
-            onShow={onShow ? (r) => onShow(r, t.results) : undefined} onOpen={onOpen} />
+            onShow={onShow ? (r) => onShow(r, t.results) : undefined} onOpen={onOpen} onAction={onAction} />
         ))}
         <div ref={end} />
       </div>
 
+      <div className="rsx-modes" role="radiogroup" aria-label="Research focus">
+        {FOCUS_OPTIONS.map((f) => (
+          <button key={f.id} type="button" role="radio" aria-checked={mode === f.id} className={mode === f.id ? 'is-on' : ''} title={f.hint} onClick={() => setMode(f.id)} disabled={rs.busy}>{f.label}</button>
+        ))}
+      </div>
       <form className="rsx-form" onSubmit={onSubmit}>
         <Search size={16} aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={2000} disabled={!ready}

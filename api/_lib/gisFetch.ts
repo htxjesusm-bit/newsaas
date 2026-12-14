@@ -334,6 +334,9 @@ export function classifyLayer(name: string, service: string, geometry: 'line' | 
 }
 
 function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
+  // Common GIS abbreviations in layer names (Denver UTIL_SANMAIN_L, UTIL_STMMAIN_L; SS_MAINS, SD_PIPES).
+  if (geometry === 'line' && /(^|[^a-z])(san|ss|sswr)[ _-]?(main|mains|line|lines|pipe|pipes|gravity|swr|sewer)s?([^a-z]|$)|sanmain|sanswr/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
+  if (geometry === 'line' && /(^|[^a-z])(stm|sd|stw)[ _-]?(main|mains|line|lines|pipe|pipes|swr|sewer)s?([^a-z]|$)|stmmain/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
   if (geometry === 'point') {
     if (/hydrant/.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
     if (/inlet|catch ?basin/.test(t)) return { layer: 'storm', noun: 'Storm inlet' };

@@ -77,3 +77,12 @@
 .rsx-foot { margin: 0; font-size: 11px; color: var(--text-3); }
 .gisx__chip.is-violet { border-color: rgba(168, 85, 247, .6); color: #e9d5ff; background: rgba(46, 16, 70, .88); }
 @media (max-width: 760px) { .rsx--page { height: calc(100dvh - 220px); padding: 10px; } .rsx-q { max-width: 100%; } }
+.rsx-modes { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+.rsx-modes button { flex: none; font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--text-2); cursor: pointer; }
+.rsx-modes button.is-on { background: #a855f7; border-color: #a855f7; color: #fff; }
+.rsx-modes button:disabled { opacity: .6; cursor: default; }
+.rsx-qfocus { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: #a855f7; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.rsx-agent-actions { margin-top: 4px; }
+.rsx-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.rsx-checks li.is-ok::before { content: '✓ '; color: var(--success); font-weight: 700; }
+.rsx-checks li.is-bad::before { content: '✕ '; color: var(--danger); font-weight: 700; }

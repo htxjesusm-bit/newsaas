@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/features/billing/client';
 import { useSession } from '@/core/company/SessionProvider';
 
-export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean; sam: boolean } }
+export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean } }
 export interface Source { collection: string; id: string; label: string }
 
 /** Status of the company AI assistant, read from the server (never assumed in the browser). */
@@ -11,8 +11,9 @@ export function useAssistantStatus() {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (isLocal) { setStatus({ configured: false, enabled: false, canManage: false }); return; }
-    api<AssistantStatus>(`/api/ai/assistant?companyId=${encodeURIComponent(company.id)}`).then(setStatus).catch((e: Error) => setError(e.message));
+    // The local test workspace has no server functions: there the assistant is simply unavailable (no error shown).
+    api<AssistantStatus>(`/api/ai/assistant?companyId=${encodeURIComponent(company.id)}`).then(setStatus)
+      .catch((e: Error) => (isLocal ? setStatus({ configured: false, enabled: false, canManage: false }) : setError(e.message)));
   }, [company.id, isLocal]);
   const setEnabled = useCallback(async (enabled: boolean) => {
     setError(null);

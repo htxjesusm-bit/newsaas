@@ -14,10 +14,12 @@ const RESULT = {
   verification: 'Records-based', trust: 'source_reported', confidence: 'As published by the source.', missing: ['depth', 'owner'], attributes: { Diameter: '12 in', Material: 'DI' },
 };
 
-async function mockServer(page: Page, opts: { enabled?: boolean; configured?: boolean; questions?: unknown[] } = {}) {
+async function mockServer(page: Page, opts: { enabled?: boolean; configured?: boolean; questions?: unknown[]; actions?: unknown[] } = {}) {
   await page.route('**/api/ai/assistant**', async (route: Route) => {
     const req = route.request();
-    if (req.method() === 'GET') return route.fulfill({ json: { configured: false, enabled: opts.enabled ?? true, canManage: true, research: { configured: opts.configured ?? true, sam: false } } });
+    if (req.method() === 'GET' && req.url().includes('check=openai')) return route.fulfill({ json: { ok: false, model: 'gpt-test', steps: [{ step: 'API key', ok: true, detail: 'Accepted. 3 GPT models available to this account.' }, { step: 'Model', ok: false, detail: 'gpt-test is not in this account\'s model list.' }], models: ['gpt-a', 'gpt-b'] } });
+    if (req.method() === 'GET' && req.url().includes('usage=1')) return route.fulfill({ json: { usage: { questions30d: 12, questions24h: 2, failed30d: 1, inputTokens30d: 50000, outputTokens30d: 9000, dailyLimit: 200 } } });
+    if (req.method() === 'GET') return route.fulfill({ json: { configured: false, enabled: opts.enabled ?? true, canManage: true, research: { configured: opts.configured ?? true } } });
     const body = req.postDataJSON();
     opts.questions?.push(body);
     const lines = [
@@ -25,7 +27,7 @@ async function mockServer(page: Page, opts: { enabled?: boolean; configured?: bo
       { type: 'tool', tool: 'search_utilities', label: 'Searching utility records within 80 m', state: 'start' },
       { type: 'tool', tool: 'search_utilities', label: 'Searching utility records within 80 m', state: 'done', summary: '1 utility record within 80 m' },
       { type: 'web', query: 'Houston water main records' },
-      { type: 'done', answer: 'One water main is mapped nearby [r1].\n- It is 70 ft away [r1]\n- Depth is not on record.', results: [RESULT], cited: ['r1'], web: [{ url: 'https://example.com/page', title: 'Example page' }], tools: [] },
+      { type: 'done', answer: 'One water main is mapped nearby [r1].\n- It is 70 ft away [r1]\n- Depth is not on record.', results: [RESULT], cited: ['r1'], web: [{ url: 'https://example.com/page', title: 'Example page' }], tools: [], actions: opts.actions ?? [], area: { center: [29.7589, -95.3677], radiusM: 150, label: '901 Bagby St, Houston, Texas, 77002' } },
     ];
     return route.fulfill({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: lines.map((l) => JSON.stringify(l)).join('\n') + '\n' });
   });
@@ -40,7 +42,7 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await expect(page).toHaveURL(/\/research$/);
   await expect(page.getByRole('heading', { name: 'Research', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: /utility records are near 901 Bagby/ }).click();
+  await page.getByRole('button', { name: /Find underground fiber near 901 Bagby/ }).click();
   await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
   expect((questions[0] as { mode: string; question: string }).mode).toBe('research');
   const card = page.getByRole('article', { name: 'Water main: Test main 1' });
@@ -51,18 +53,20 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await expect(page.getByText('Research steps (2)')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Example page' })).toBeVisible();
 
-  // Follow-up sends the earlier question and answer as context.
-  await page.getByLabel('Research question').fill('Who owns it?');
+  // Follow-up sends the earlier question and answer, and the area searched, so "only aerial" needs no address.
+  await page.getByLabel('Research question').fill('Show me only aerial fiber');
   await page.getByRole('button', { name: 'Research', exact: true }).click();
   await expect(page.locator('.rsx-q')).toHaveCount(2);
   const second = questions[1] as { history: { role: string; content: string }[] };
   expect(second.history.map((h) => h.role)).toEqual(['user', 'assistant']);
+  expect((questions[1] as { area: unknown }).area).toEqual({ center: [29.7589, -95.3677], radiusM: 150, label: '901 Bagby St, Houston, Texas, 77002' });
+  expect((questions[0] as { area?: unknown }).area).toBeUndefined();
 
   // History survives a reload (this browser, this company and user).
   await page.reload();
   await expect(page.locator('.rsx-q')).toHaveCount(2);
   await page.getByRole('button', { name: /History \(1\)/ }).click();
-  await expect(page.getByRole('list', { name: 'Research history' })).toContainText('What utility records are near 901 Bagby');
+  await expect(page.getByRole('list', { name: 'Research history' })).toContainText('Find underground fiber near 901 Bagby');
 
   // Show on map: the map opens with the result drawn and the Research panel open.
   await page.getByRole('article', { name: 'Water main: Test main 1' }).first().getByRole('button', { name: 'Show on map' }).click();
@@ -100,4 +104,30 @@ test('research is unavailable, with the reason, when AI is off or not configured
   await mockServer(page, { configured: false });
   await page.reload();
   await expect(page.getByText(/not set up on this server yet/)).toBeVisible();
+});
+
+test('agent actions: the map moves at once in the map panel, page buttons navigate, the chosen focus is sent', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const questions: unknown[] = [];
+  await mockServer(page, { questions, actions: [{ type: 'map_view', center: [29.7604, -95.3698], zoom: 18, label: 'Map: City Hall' }, { type: 'navigate', to: '/projects', label: 'Open Projects' }] });
+  await page.goto('/mapping');
+  await page.waitForFunction(() => !!(window as unknown as { __ractifyMap?: { getLayer: (id: string) => unknown } }).__ractifyMap?.getLayer('rs-line'), undefined, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Research', exact: true }).first().click();
+  await page.getByRole('radio', { name: 'Bore planning' }).click();
+  await page.getByLabel('Research question').fill('Check this route');
+  await page.getByLabel('Research question').press('Enter');
+  await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
+  expect((questions[0] as { focus: string }).focus).toBe('bore');
+  await expect.poll(() => page.evaluate(() => { const m = (window as unknown as { __ractifyMap: { getCenter: () => { lat: number; lng: number }; getZoom: () => number } }).__ractifyMap; const c = m.getCenter(); return [+c.lat.toFixed(4), +c.lng.toFixed(4), Math.round(m.getZoom())]; }), { timeout: 15_000 }).toEqual([29.7604, -95.3698, 18]);
+  await page.getByRole('group', { name: 'Suggested actions' }).or(page.getByLabel('Suggested actions')).getByRole('button', { name: 'Open Projects' }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+});
+
+test('AI setup: OpenAI connection test and usage for owners', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/ai/setup');
+  await expect(page.getByText(/Last 30 days: 12 research questions \(1 failed\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Test OpenAI connection' }).click();
+  await expect(page.getByText('Accepted. 3 GPT models available to this account.')).toBeVisible();
+  await expect(page.getByText(/Models on this account: gpt-a, gpt-b/)).toBeVisible();
 });

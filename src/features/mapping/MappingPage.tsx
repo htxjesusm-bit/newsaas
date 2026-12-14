@@ -3,7 +3,7 @@ import { Depth3DView } from './Depth3DView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Telescope } from 'lucide-react';
-import { resultPoints, takeFromMap, type ResearchResult } from '@/core/ai/research';
+import { resultPoints, takeFromMap, UTILITY_LAYERS, type AgentAction, type ResearchResult } from '@/core/ai/research';
 import { ResearchChat } from '@/features/research/ResearchChat';
 import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
@@ -308,12 +308,29 @@ export function MappingPage() {
     const f = r.open && all.find((x) => x.id === r.open!.id);
     if (f) { zoomTo(f); selectFeature(f.id); } else if (r.geometry) showResearch([r], r.id);
   };
+  // Actions the research agent proposed (validated by the server; none change data).
+  const runAction = (a: AgentAction) => {
+    if (a.type === 'navigate') navigate(a.to);
+    else if (a.type === 'map_view') map.current?.flyTo(a.center, a.zoom);
+    else if (a.type === 'map_layers') {
+      const utility = new Set(Object.values(UTILITY_LAYERS).flat());
+      const want = new Set(a.types.flatMap((t) => UTILITY_LAYERS[t] ?? []));
+      setOn((prev) => new Set([...[...prev].filter((l) => !utility.has(l)), ...LAYERS.filter((l) => want.has(l.id)).map((l) => l.id)]));
+      say(`Showing ${a.types.join(', ')} utility layers. Turn others back on in Layers.`);
+    } else if (a.type === 'map_select') {
+      const f = all.find((x) => x.id === a.id);
+      if (f) { zoomTo(f); selectFeature(f.id); } else say('That record is not loaded on this map.');
+    } else if (a.type === 'map_panel') setPanel(a.panel);
+  };
+  // After an answer, view changes run at once; opening a record or tool waits for a click (it replaces the panel).
+  const runMapActions = (acts: AgentAction[]) => { for (const a of acts) if (a.type === 'map_view' || a.type === 'map_layers') runAction(a); };
+
   // Results handed over by the Research page (?research=1), once.
   useEffect(() => {
     if (!params.get('research')) return;
     const got = takeFromMap();
     setParams((p) => { const n = new URLSearchParams(p); n.delete('research'); return n; }, { replace: true });
-    if (!got?.results.length) return;
+    if (!got || (!got.results.length && !got.actions?.length)) return;
     setPanel('research');
     // The map may still be loading: wait a frame so fit/fly apply to the loaded map.
     setTimeout(() => {
@@ -321,6 +338,7 @@ export function MappingPage() {
       const focus = got.results.find((r) => r.id === got.focusId);
       const own = focus?.open?.kind === 'feature' ? all.find((x) => x.id === focus.open!.id) : undefined;
       if (own) selectFeature(own.id);
+      for (const a of got.actions ?? []) runAction(a);
     }, 300);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -517,7 +535,7 @@ export function MappingPage() {
                 view={() => { const v = map.current?.view(); const b = map.current?.bounds(); return v ? { center: v.center, zoom: v.zoom, bounds: b ?? undefined, selectedId: sel?.kind === 'feature' ? sel.id : undefined, projectId: projectId === 'all' ? undefined : projectId } : undefined; }}
                 onResults={(results, cited) => showResearch(results, undefined, cited)}
                 onShow={(r, results) => showResearch(results, r.id)}
-                onOpen={openResearch} focusId={research?.focusId} />}
+                onOpen={openResearch} focusId={research?.focusId} onAction={(a) => runAction(a)} onMapActions={runMapActions} />}
               {panel === 'views' && <ViewsPanel views={data.gis.views} canSave={canWriteCollection(role, 'gis.views')} onSave={saveView} onApply={applyView} onDelete={(v) => update((d) => ({ ...d, gis: { ...d.gis, views: d.gis.views.filter((x) => x.id !== v.id) } }))} />}
               {panel === 'info' && <LimitsPanel aiConfigured={ai.status ? ai.status.configured : null} />}
             </div>

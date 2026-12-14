@@ -1,6 +1,6 @@
 /**
  * Shared types for the AI research agent. Results are built by the server from real records (company data, public
- * GIS services, procurement APIs); the language model only cites them by id and never supplies their facts.
+ * GIS services, geocoder, company records); the language model only cites them by id and never supplies their facts.
  */
 export type LatLng = [number, number];
 export type Geom = { kind: 'point'; at: LatLng } | { kind: 'line'; path: LatLng[] } | { kind: 'polygon'; ring: LatLng[] };
@@ -8,7 +8,7 @@ export type Geom = { kind: 'point'; at: LatLng } | { kind: 'line'; path: LatLng[
 /**
  * How far a result can be trusted, shown on every result card:
  *  verified         company record with documented field verification
- *  source_reported  as published by the named source (official record, procurement notice, project database)
+ *  source_reported  as published by the named source (official record, utility or agency GIS layer)
  *  approximate      a position or match that is approximate (geocoded address, regional dataset, discovered layer)
  *  unverified       a company record without field verification, or a source of unknown standing
  */
@@ -79,3 +79,16 @@ export function brief(r: ResearchResult): string {
   ].filter(Boolean);
   return `[${r.id}] ${r.kind}: ${r.title}${facts.length ? ` — ${facts.join('; ')}` : ''}`;
 }
+
+/**
+ * An action the agent proposes inside Ractify. Built and validated by the server (ids must exist in the caller's
+ * company records; pages come from a fixed list); the browser runs map actions in place and shows the others as buttons.
+ * None of them create, change or delete data.
+ */
+export type MapPanel = 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'layers' | 'filters';
+export type AgentAction =
+  | { type: 'navigate'; to: string; label: string }
+  | { type: 'map_view'; center: LatLng; zoom: number; label: string }
+  | { type: 'map_layers'; types: string[]; label: string }
+  | { type: 'map_select'; id: string; label: string }
+  | { type: 'map_panel'; panel: MapPanel; label: string };

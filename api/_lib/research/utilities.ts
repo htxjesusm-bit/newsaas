@@ -161,7 +161,21 @@ export async function searchUtilities(s: UtilitySearch, d: UtilityDeps): Promise
     });
   }
   results.sort((a, b) => (a.crosses === b.crosses ? (a.distanceM ?? 0) - (b.distanceM ?? 0) : a.crosses ? -1 : 1));
-  return { results: results.slice(0, 80), checked: [...new Set(checked)], unavailable: [...new Set(unavailable)], truncated: truncated || results.length > 80 };
+  return { results: balanced(results, 80), checked: [...new Set(checked)], unavailable: [...new Set(unavailable)], truncated: truncated || results.length > 80 };
+}
+
+/** At most `max` results, nearest first, sharing places across utility types so one dense type (storm inlets) cannot hide the others. */
+export function balanced(sorted: ResultInput[], max: number): ResultInput[] {
+  if (sorted.length <= max) return sorted;
+  const byType = new Map<string, ResultInput[]>();
+  for (const r of sorted) { const t = r.attributes['Utility type'] ?? ''; byType.set(t, [...(byType.get(t) ?? []), r]); }
+  const keep = new Set<ResultInput>();
+  for (let i = 0; keep.size < max; i++) {
+    let added = false;
+    for (const list of byType.values()) if (i < list.length && keep.size < max) { keep.add(list[i]); added = true; }
+    if (!added) break;
+  }
+  return sorted.filter((r) => keep.has(r));
 }
 
 /** Who publishes utility records for an area, what each contains and its limits; and researched sources that are not connected. */

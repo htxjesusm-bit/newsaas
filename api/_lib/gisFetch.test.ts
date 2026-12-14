@@ -35,6 +35,11 @@ describe('public GIS retrieval', () => {
     expect(classifyLayer('Gravity Main', 'Sewer System', 'line')?.layer).toBe('sewer');
     expect(classifyLayer('Storm Main', 'Storm & Sewer System Data', 'line')?.layer).toBe('storm');
     expect(classifyLayer('Hydrant', 'Water System', 'point')?.layer).toBe('water');
+    // Abbreviated names: Denver publishes sanitary mains as UTIL_SANMAIN_L, with storm-like field names (sewershed, drain).
+    expect(classifyLayer('UTIL_SANMAIN_L', 'ODC_UTIL_SANMAIN_L', 'line', ['sewershedsubnetworkname', 'drainage_area'])?.layer).toBe('sewer');
+    expect(classifyLayer('UTIL_STMMAIN_L', 'ODC_UTIL_STMMAIN_L', 'line')?.layer).toBe('storm');
+    expect(classifyLayer('SS_Mains', 'Wastewater', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Sandy Creek Trail', 'Parks', 'line')).toBeNull();
     expect(classifyLayer('Water Service Area', 'Utilities', 'line')).toBeNull();
     expect(classifyLayer('County Main Line, Water', '', 'line')?.noun).toBe('Water main');
     expect(classifyLayer('Water Lateral Lines', '', 'line')?.noun).toBe('Water service line (lateral)');

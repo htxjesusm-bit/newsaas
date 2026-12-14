@@ -52,7 +52,7 @@ export const SECTION_PAGES: Record<string, NavPage[]> = {
 
 /** Pages outside the nine sections: the research agent (top bar) and the account menu's pages. */
 export const ACCOUNT_PAGES: NavPage[] = [
-  { to: '/research', label: 'Research agent', hint: 'AI research: utility records, public projects, bids' },
+  { to: '/research', label: 'Research agent', hint: 'AI search: underground and aerial infrastructure, GIS records' },
   { to: '/account', label: 'Account settings', hint: 'Profile, password and company' },
   { to: '/billing', label: 'Billing', hint: 'Plan, invoices and payment' },
 ];

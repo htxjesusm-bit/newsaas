@@ -8,6 +8,7 @@ create table if not exists ai_research_log (
   created_at timestamptz not null default now(),
   question text not null,
   model text,
+  focus text,
   ms integer,
   error text,
   tools jsonb not null default '[]'::jsonb,
