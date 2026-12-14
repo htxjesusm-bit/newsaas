@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { utilityColor } from '@/core/gis/utilityKind';
 import { labelAnchor } from '@/core/gis/labels';
-import { BASEMAPS, TILES, type BaseMapId, type TileSource } from '@/config/map';
+import { BASEMAPS, BUILDINGS, TERRAIN, TILES, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
@@ -71,6 +71,8 @@ interface Props {
   analysis?: { geometry: Geometry; meters: number } | null;
   /** Draw order of layer groups: higher rank is drawn on top. */
   groupRank?: Record<string, number>;
+  /** 3D: real ground elevation under the imagery and records, hill shading, and extruded buildings. */
+  threeD?: boolean;
 }
 
 /** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
@@ -206,6 +208,9 @@ const W = widthExpr();
 const W_CASE = widthExpr(1.4);
 /** Below this zoom every line and area also gets a dot at its middle, so short routes never vanish. */
 const MARK_MAX_ZOOM = 13;
+
+/** 3D source and layer ids. */
+const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill', BLD_SRC = 'bld', BLD = 'bld-3d';
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
 
@@ -381,8 +386,42 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     for (const id of Object.keys(m.getStyle().sources).filter((x) => x === 'base' || x.startsWith('base-ov'))) m.removeSource(id);
     const { sources, layers } = baseParts(TILES[props.base]);
     for (const [id, src] of Object.entries(sources)) m.addSource(id, src);
-    for (const l of layers) m.addLayer(l, 'poly-fill');
+    // Under the 3D hill shading when it is on, so the shading lies over the imagery.
+    const before = m.getLayer(HILL) ? HILL : 'poly-fill';
+    for (const l of layers) m.addLayer(l, before);
   }, [props.base, ready]);
+
+  // 3D: elevation the whole map is drawn on (records and labels follow the ground), hill shading, buildings.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const remove = () => {
+      if (m.getTerrain()) m.setTerrain(null);
+      for (const id of [BLD, HILL]) if (m.getLayer(id)) m.removeLayer(id);
+      for (const id of [DEM, DEM_HILL, BLD_SRC]) if (m.getSource(id)) m.removeSource(id);
+    };
+    if (!props.threeD) { remove(); return; }
+    const dem = { type: 'raster-dem' as const, tiles: [TERRAIN.tiles], tileSize: TERRAIN.tileSize, maxzoom: TERRAIN.maxZoom, encoding: TERRAIN.encoding, attribution: TERRAIN.attribution };
+    if (!m.getSource(DEM)) m.addSource(DEM, dem);
+    // A second source for shading, as MapLibre recommends (terrain and hillshade read tiles at different zooms).
+    if (!m.getSource(DEM_HILL)) { const { attribution: _a, ...hill } = dem; m.addSource(DEM_HILL, hill); }
+    if (!m.getSource(BLD_SRC)) m.addSource(BLD_SRC, { type: 'vector', url: BUILDINGS.url });
+    // Shading directly over the basemap (below map services, drawings and records).
+    const firstAboveBase = m.getStyle().layers.find((l) => !(l.id === 'bg' || l.id === 'base' || l.id.startsWith('base-ov')))?.id;
+    if (!m.getLayer(HILL)) m.addLayer({ id: HILL, type: 'hillshade', source: DEM_HILL, paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#1f2937', 'hillshade-highlight-color': '#ffffff' } }, firstAboveBase);
+    if (!m.getLayer(BLD)) m.addLayer({
+      id: BLD, type: 'fill-extrusion', source: BLD_SRC, 'source-layer': 'building', minzoom: BUILDINGS.minZoom,
+      filter: ['!=', ['get', 'hide_3d'], true],
+      paint: {
+        'fill-extrusion-color': '#d6d3d1',
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        // Fade in from street level so buildings never hide a whole city view.
+        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], BUILDINGS.minZoom, 0, BUILDINGS.minZoom + 1, 0.75],
+      },
+    }, 'poly-fill');
+    m.setTerrain({ source: DEM, exaggeration: TERRAIN.exaggeration });
+  }, [props.threeD, ready]);
 
   // Data.
   useEffect(() => {

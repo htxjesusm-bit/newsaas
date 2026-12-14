@@ -114,3 +114,25 @@ export async function resolveSuggestion(s: AddressSuggestion, signal?: AbortSign
   const c = j.candidates?.[0];
   return c ? [c.location.y, c.location.x] : null;
 }
+
+/**
+ * 3D MAP: elevation and buildings, turned on by the map's 3D button.
+ * - Terrain: AWS Terrain Tiles (Mapzen "terrarium" elevation, open data on the AWS Registry of Open Data; free, no key).
+ *   Override with VITE_MAP_DEM_URL (a terrarium-encoded PNG tile template).
+ * - Buildings: OpenFreeMap vector tiles (OpenMapTiles schema, OpenStreetMap data; free for commercial use, no key).
+ *   Override with VITE_MAP_BUILDINGS_URL (a TileJSON URL whose "building" layer has render_height).
+ * Both hosts are listed in connect-src in vercel.json.
+ */
+export const TERRAIN = {
+  tiles: str(env.VITE_MAP_DEM_URL) || 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+  encoding: 'terrarium' as const, tileSize: 256, maxZoom: 15,
+  attribution: 'Elevation: Mapzen Terrain Tiles on AWS (USGS 3DEP, SRTM and others)',
+  /** True scale: underground utilities are placed at real depths below this surface, so it is never stretched. */
+  exaggeration: 1,
+};
+export const BUILDINGS = {
+  url: str(env.VITE_MAP_BUILDINGS_URL) || 'https://tiles.openfreemap.org/planet',
+  minZoom: 14,
+};
+/** Tilt used when 3D is turned on. */
+export const PITCH_3D = 60;

@@ -8,7 +8,7 @@ import { canWriteCollection } from '@/core/data/permissions';
 import { utilityKindOf } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
-import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
+import { BASEMAPS, DEFAULT_BASEMAP, PITCH_3D, type BaseMapId } from '@/config/map';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
@@ -137,6 +137,8 @@ export function MappingPage() {
   const [aiHighlight, setAiHighlight] = useState<Set<string>>(new Set());
   const [bearing, setBearing] = useState(0);
   const [pitch, setPitch] = useState(0);
+  /** 3D: terrain, hill shading and buildings (the tilt alone leaves the ground flat). */
+  const [threeD, setThreeD] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(true);
   const [incoming, setIncoming] = useState<IncomingData | null>(null);
   const [view, setView] = useState<MapView | null>(null);
@@ -481,7 +483,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank}
+          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} groupRank={groupRank} threeD={threeD}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -500,7 +502,7 @@ export function MappingPage() {
           </div>
           </div>
           <div className="gisx__tools">
-            <button className={`gisx__tool${pitch > 5 ? ' is-on' : ''}`} onClick={() => map.current?.setPitch(pitch > 5 ? 0 : 60)} title="Tilt the map (3D view). Drag with the right mouse button or two fingers to rotate." aria-pressed={pitch > 5}><Box size={16} /><span>{pitch > 5 ? '2D' : '3D'}</span></button>
+            <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { const next = !threeD; setThreeD(next); map.current?.setPitch(next ? PITCH_3D : 0); }} title={threeD ? 'Back to a flat 2D map' : '3D view: imagery on real terrain with 3D buildings. Drag with the right mouse button or two fingers to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>
             {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>

@@ -154,10 +154,13 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   await expect(panel(page).getByRole('button', { name: /Test view/ }).first()).toBeVisible();
 
   // 3D tilt toggle (no legend: each utility type has its own color).
-  await page.getByRole('button', { name: '3D' }).click();
-  await expect(page.getByRole('button', { name: '2D' })).toBeVisible();
+  await page.getByRole('button', { name: '3D', exact: true }).click();
+  await expect(page.getByRole('button', { name: '2D', exact: true })).toBeVisible();
   await expect(page.locator('.glegend')).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/map-3d.png` });
+  // Back to 2D (terrain is drawn in software in the test browser, which slows every later step); see map-3d.spec.ts.
+  await page.getByRole('button', { name: '2D', exact: true }).evaluate((b: HTMLButtonElement) => b.click());
+  await expect(page.getByRole('button', { name: '3D', exact: true })).toBeVisible();
 
   // Delete asks for confirmation.
   await page.getByLabel('Search the map').fill('TEST-HH-2');
