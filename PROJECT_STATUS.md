@@ -147,6 +147,9 @@
 - `vite build` (production): **pass**. The bundle contains no sample or test-workspace data.
 - **Not tested** (needs your credentials): real Supabase sign-up and email delivery, Stripe checkout and webhooks, a live AI call, file uploads to real storage.
 
+## Free trial (2026-12-14)
+- 7 days per new workspace, set by the database (`create_company`), one per email. Code is live; the trial starts only after migration `20261214000005_free_trial.sql` is applied (`npx supabase db push --remote`). Until then, access works as before.
+
 ## 5. Exact next action
 Create the Supabase project and Stripe test-mode products. Set the variables from section 3 in Vercel for **Preview**. Deploy a preview (with approval) and run the manual pass in `docs/DEPLOYMENT.md` §5.
 
