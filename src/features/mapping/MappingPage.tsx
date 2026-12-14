@@ -9,6 +9,7 @@ import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/met
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
 import { conflictingIds } from '@/core/gis/verification';
+import { networkImages } from '@/core/gis/networkImages';
 import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
 import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
@@ -114,6 +115,8 @@ export function MappingPage() {
   const conflictingSet = useMemo(() => conflictingIds(ref.features.length ? [...scoped, ...ref.features] : scoped), [scoped, ref.features]);
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
+  // Zoomed-out network images from public map services (pictures; records load when zoomed in).
+  const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
   const refShown = useMemo(() => ref.features.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [ref.features, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const conflictsAll = useMemo(() => analyzeConflicts(ref.features.length ? [...scoped, ...ref.features] : scoped, settings), [scoped, ref.features, settings]);
@@ -126,12 +129,15 @@ export function MappingPage() {
   const coverageNote = useMemo(() => {
     if (!refPrefs.auto || !view || !ref.catalog) return null;
     const local = ref.status.filter((st) => st.state !== 'outside' && st.state !== 'off' && (st.discovered || ref.catalog!.sources.find((src) => src.id === st.sourceId)?.class === 'official_record'));
+    const [w, so, e, n] = view.bounds;
+    const pictured = netImages.filter((im) => view.zoom >= im.minZoom && view.zoom < im.maxZoom && im.coverage[0] < e && im.coverage[2] > w && im.coverage[1] < n && im.coverage[3] > so);
+    if (pictured.length) return { tone: 'info', text: `At this distance ${[...new Set(pictured.map((im) => im.provider))].join(', ')} ${pictured.length > 1 ? 'networks are' : 'network is'} drawn as images by the publisher (${pictured.map((im) => im.title.toLowerCase()).join(', ')}). Zoom in to load the records you can click.` };
     if (view.zoom < 13 && !local.some((st) => st.count)) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Local utility lines load from neighborhood zoom (about 14) and in full at street level.' };
     if (local.some((st) => st.simplified) && !local.some((st) => st.state === 'loading')) return { tone: 'info', text: 'Local utility lines are simplified at this zoom. Zoom in to street level for full records and points.' };
     if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for local utility records here…' : 'No street-level utility records are published for this area. Showing regional pipelines, transmission lines and OpenStreetMap only.' };
     if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: local.some((st) => st.count) ? 'Showing local utility lines already loaded. Zoom in to load more of this area.' : 'Local utility records are available here. Zoom in to load them.' };
     return null;
-  }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering]);
+  }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering, netImages]);
   const refSources = useMemo(() => { const m = new Map<string, { name: string; cls: string; n: number }>(); for (const f of refShown) { const r = f.reference!; const e = m.get(r.sourceId) ?? { name: r.provider, cls: r.class, n: 0 }; e.n++; m.set(r.sourceId, e); } return [...m.values()].sort((a, b) => b.n - a.n); }, [refShown]);
   // Why a layer shows nothing, so "empty" is never ambiguous: not connected, nothing added, other projects, bad coordinates, or hidden.
   const layerWhy = useMemo(() => {
@@ -370,7 +376,7 @@ export function MappingPage() {
                 <OverlaysSection overlays={overlays} setOverlays={setOverlays} canEdit />
                 <ExportSection shown={drawn} selected={selected} />
               </LayersPanel>}
-              {panel === 'layers' && <PublicDataSection enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
+              {panel === 'layers' && <PublicDataSection images={netImages} enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.resources.crews.find((c) => c.id === id)?.name ?? id }))} />}
               {panel === 'asset' && (selected?.reference
@@ -407,7 +413,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} analysis={analysis} groupRank={groupRank}
+          <MapCanvas ref={map} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} networkImages={netImages} analysis={analysis} groupRank={groupRank}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 

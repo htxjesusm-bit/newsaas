@@ -33,6 +33,12 @@ export interface RefLayer {
   tileZoom: number;
   minZoom: number;
   coverage: BBox;
+  /**
+   * Zoomed out (below the overview zoom), the publisher's own map service draws the network as an image, so the
+   * lines stay on screen at city scale without downloading hundreds of thousands of records. Pictures only: no
+   * attributes, not clickable; records load when zoomed in. Checked 2026-12-14: these services draw at every scale.
+   */
+  overviewImage?: { service: string; ids: number[]; width: number; shows: string };
 }
 
 export interface RefSource {
@@ -94,6 +100,7 @@ export const SOURCES: RefSource[] = [
     access: 'Public ArcGIS Online feature services; no key.',
     layers: [
       { id: 'coh-water-main', title: 'Water mains', layer: 'water', noun: 'Water main', geometry: 'line', adapter: 'arcgis', url: `${AGO}/Houston_Water_Main/FeatureServer/0`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,
+        overviewImage: { service: `${GIMS}/HW/Water_gx/MapServer`, ids: [2], width: 0.6, shows: 'all water mains' },
         fields: [['DIAMETER', 'Diameter', 'inch'], ['MATERIAL', 'Material'], ['WATERTYPE', 'Water type'], ['LIFECYCLESTATUS', 'Lifecycle status (city code)'], ['INSERVICEDATE', 'In service', 'date'], ['PLANNUMBER', 'Plan number'], ['PLANDATE', 'Plan date', 'date'], ['UFID', 'City ID']],
         describe: (a) => ({ name: `Water main ${s(a.UFID) ?? s(a.OBJECTID)}`, label: join(a.DIAMETER ? `${a.DIAMETER}"` : '', s(a.MATERIAL), 'water main') }) },
       { id: 'coh-hydrant', title: 'Fire hydrants', layer: 'water', noun: 'Fire hydrant', symbol: 'F', geometry: 'point', adapter: 'arcgis', url: `${AGO}/wHydrant/FeatureServer/0`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,
@@ -112,6 +119,8 @@ export const SOURCES: RefSource[] = [
     access: 'Public ArcGIS feature service and City of Houston map service (served from the City\'s geogimstest host, which the City publishes through its open-data hub).',
     layers: [
       { id: 'coh-sewer-gravity', title: 'Gravity sewer mains', layer: 'sewer', noun: 'Gravity sewer main', geometry: 'line', adapter: 'arcgis', url: `${AGO}/sGravityMain/FeatureServer/0`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,
+        // The city draws every gravity main only from about 1:40,000; zoomed further out it publishes the trunk network.
+        overviewImage: { service: `${GIMS}/HW/WastewaterUtilities/MapServer`, ids: [21, 22], width: 0.9, shows: 'sewer mains 24 in. and larger (trunk network); smaller mains appear when zoomed in' },
         fields: [['DIAMETER', 'Diameter', 'inch'], ['MATERIAL', 'Material'], ['UPSTREAMINVERT', 'Upstream invert (ft, city datum)'], ['DOWNSTREAMINVERT', 'Downstream invert (ft, city datum)'], ['INSERVICEDATE', 'In service', 'date'], ['ADDRESS', 'Address'], ['PLANNUMBER', 'Plan number'], ['UFID', 'City ID']],
         describe: (a) => ({ name: `Sewer main ${s(a.UFID) ?? s(a.OBJECTID)}`, label: join(a.DIAMETER ? `${a.DIAMETER}"` : '', s(a.MATERIAL) !== 'UNK' && s(a.MATERIAL), 'gravity sewer') }) },
       { id: 'coh-sewer-force', title: 'Force mains', layer: 'sewer', noun: 'Sewer force main', geometry: 'line', adapter: 'arcgis', url: `${GIMS}/HW/WasteWater_gx/MapServer/6`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,
@@ -133,6 +142,7 @@ export const SOURCES: RefSource[] = [
     access: 'City of Houston public map service (geogimstest host, published through the City open-data hub).',
     layers: [
       { id: 'coh-storm-main', title: 'Storm sewer mains', layer: 'storm', noun: 'Storm sewer', geometry: 'line', adapter: 'arcgis', url: `${GIMS}/TDO/StormwaterUtilities/MapServer/18`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,
+        overviewImage: { service: `${GIMS}/TDO/StormwaterUtilities/MapServer`, ids: [18], width: 0.6, shows: 'all storm sewer mains' },
         fields: [['WIDTH', 'Width / diameter', 'inch'], ['HEIGHT', 'Height (box culverts)', 'inch'], ['MAINSHAPE', 'Shape'], ['MATERIAL', 'Material'], ['PIPETYPE', 'Pipe type'], ['UPELEV', 'Upstream elevation (ft)'], ['DOWNELEV', 'Downstream elevation (ft)'], ['INSTALLDATE', 'Installed', 'date'], ['DATASOURCETYPE', 'Data source (city code)'], ['PLANNUMBER', 'Plan number'], ['Address', 'Address'], ['FACILITYID', 'City ID']],
         describe: (a) => ({ name: `Storm sewer ${s(a.FACILITYID) ?? s(a.OBJECTID)}`, label: join(a.WIDTH ? `${a.WIDTH}"${a.HEIGHT ? `×${a.HEIGHT}"` : ''}` : '', s(a.MATERIAL), 'storm sewer') }) },
       { id: 'coh-storm-inlet', title: 'Storm inlets', layer: 'storm', noun: 'Storm inlet', symbol: 'I', geometry: 'point', adapter: 'arcgis', url: `${GIMS}/TDO/StormwaterUtilities/MapServer/13`, tileZoom: 16, minZoom: 15.5, coverage: HOUSTON,

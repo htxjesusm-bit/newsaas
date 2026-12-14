@@ -1,3 +1,4 @@
+import type { NetworkImage } from '@/core/gis/networkImages';
 import { useState } from 'react';
 import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
@@ -14,9 +15,11 @@ const CLASS_TONE = { official_record: 'success', regional_dataset: 'warning', co
 const STATUS_NAME = { restricted: 'Restricted', not_physical: 'Not a physical route', not_utility: 'Not utility data', download_only: 'Bulk download only', requires_agreement: 'Owner agreement needed' } as const;
 
 /** Layers panel section: automatic public data on or off, and what each source is doing in this view. */
-export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, status, discovering, hidden, toggleHidden, zoom, folded = 0 }: {
+export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, status, discovering, hidden, toggleHidden, zoom, folded = 0, images = [] }: {
   enabled: boolean; setEnabled: (v: boolean) => void; catalog: Catalog | null; catalogError: string; status: RefLayerStatus[]; discovering: boolean; folded?: number;
   hidden: Set<string>; toggleHidden: (id: string) => void; zoom: number;
+  /** Zoomed-out network images being drawn (see networkImages.ts). */
+  images?: NetworkImage[];
 }) {
   const bySource = new Map<string, RefLayerStatus[]>();
   for (const s of status) bySource.set(s.sourceId, [...(bySource.get(s.sourceId) ?? []), s]);
@@ -48,6 +51,9 @@ export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, 
                 : needZoom.length === ls.length && !n ? <span className="gsub">Zoom in to load (street level{zoom ? `; now ${zoom.toFixed(1)}` : ''})</span>
                 : <span className="gsub">{n.toLocaleString()} in view{ls.some((l) => l.simplified) ? ' · simplified for this zoom; full records at street level' : ''}{needZoom.some((l) => l.count) ? ' · showing lines already loaded; zoom in to load more' : ''}{needZoom.some((l) => !l.count) ? ` · ${needZoom.filter((l) => !l.count).map((l) => l.title).join(', ')}: zoom in` : ''}{ls.some((l) => l.truncated) ? ' · area has more than one request returns; zoom in for all' : ''}</span>}
             </div>
+            {!off && images.filter((im) => im.sourceId === id && zoom >= im.minZoom && zoom < im.maxZoom).map((im) => (
+              <p key={im.id} className="gsub">Zoomed out: {im.title.toLowerCase()} drawn as an image by {im.provider} ({im.shows}). A picture of their records, not clickable: zoom in for the records.</p>
+            ))}
             {!off && errs.length > 0 && <p className="gwarn">{errs[0].title}: {errs[0].error} Other sources are unaffected.</p>}
           </div>
         );

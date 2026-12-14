@@ -11,6 +11,8 @@ export interface CatalogLayer {
   adapter: 'arcgis' | 'osm'; url?: string; tileZoom: number; minZoom: number; coverage: BBox;
   /** Zoom of simplified overview tiles (lines shown from this zoom up to minZoom); absent: detail zoom only. */
   overviewZoom?: number;
+  /** Zoomed out, the publisher's map service draws this network as an image (see networkImages.ts). */
+  overviewImage?: { service: string; ids: number[]; width: number; shows: string };
 }
 export interface CatalogSource {
   id: string; provider: string; name: string; homepage: string; class: SourceClass; confidence: Confidence;

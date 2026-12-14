@@ -10,6 +10,7 @@ import proj4 from 'proj4';
 import { geometryProblem } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
+import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
@@ -54,6 +55,8 @@ interface Props {
   onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
   /** Map service layers (WMS, WMTS/XYZ, ArcGIS MapServer), bottom first, drawn over the basemap and under the records. */
   overlays?: MapOverlay[];
+  /** Zoomed-out pictures of public networks, drawn under the records (see networkImages.ts). */
+  networkImages?: NetworkImage[];
   /** Spatial query on screen: its shape and the buffer distance, drawn at true ground size. */
   analysis?: { geometry: Geometry; meters: number } | null;
   /** Draw order of layer groups: higher rank is drawn on top. */
@@ -375,6 +378,21 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': o.opacity, 'raster-fade-duration': 0 } }, 'poly-fill');
     }
   }, [ready, props.overlays, props.base]);
+
+  // Network images: under all records; shown only between their zoom range, only over the publisher's coverage.
+  const niKey = (props.networkImages ?? []).map((n) => `${n.id}|${n.tiles}|${props.opacity[n.layer] ?? 1}`).join('\n');
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    for (const l of m.getStyle().layers.filter((x) => x.id.startsWith('ni-'))) m.removeLayer(l.id);
+    for (const id of Object.keys(m.getStyle().sources).filter((x) => x.startsWith('ni-'))) m.removeSource(id);
+    for (const n of props.networkImages ?? []) {
+      const id = `ni-${n.id}`;
+      m.addSource(id, { type: 'raster', tiles: [n.tiles], tileSize: 256, bounds: n.coverage, minzoom: Math.floor(n.minZoom), maxzoom: 22, attribution: n.provider });
+      m.addLayer({ id, type: 'raster', source: id, minzoom: n.minZoom, maxzoom: n.maxZoom, paint: { 'raster-opacity': 0.9 * (props.opacity[n.layer] ?? 1), 'raster-fade-duration': 150 } }, 'poly-fill');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, niKey, props.base]);
 
   // Spatial query buffer: a line/circle as wide as the buffer at every zoom (pixels per meter double per zoom level).
   useEffect(() => {
