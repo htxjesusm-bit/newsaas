@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { db, handler, rateLimit, requireActiveSubscription, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
 import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spatial.js';
-import { publicNear, publicNote } from '../_lib/gisNearby.js';
+import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
@@ -59,6 +59,7 @@ Rules:
 - Be concise and practical. Use short paragraphs or bullet lists. US units and dates.
 Map and infrastructure rules:
 - Map records are in collection gis.features (geometry in WGS 84 [lat, lng]); field captures in gis.captures. Use only distances given in a <spatial> block; never compute or estimate distances, depths, routes or locations yourself, and never invent infrastructure.
+- Records with ids starting "public:ref:gc-" come from the company's own GIS Cloud account: name it as the source and treat them as records-based, not field verified.
 - Public reference records (ids starting "public:ref:") come from published city, state, federal or OpenStreetMap data retrieved for the map; each line names its source and how reliable it is. Always say which source a public record comes from and that it is not field verified. Never treat a regional dataset or OpenStreetMap record as an exact position, never call a service area or broadband availability a physical line, and never assign a quality level to a public record. If public and company records disagree (for example different diameter, or a company record with no public counterpart), point out the difference and recommend verification; do not pick one as correct. If a source is listed as unavailable, say those records could not be checked.
 - A plan-view crossing or short distance is a POTENTIAL conflict only, never proof of a physical conflict. Say that professional verification (811 locate, potholing) is required.
 - Data confidence: use the record's confidence, evidence and quality (ASCE 38-22 QL-A to QL-D) fields as given. If no quality level is assigned, say so; never assign one.
@@ -131,7 +132,11 @@ export default handler(['GET', 'PATCH', 'POST'], async (req) => {
     const from = base && validGeom(base.geometry) ? geomPoints(base.geometry) : at ? [at] : null;
     if (from) {
       const mid = from[Math.floor(from.length / 2)];
-      const pub = await publicNear(mid, Math.min(500, radius + 50), db()).catch(() => ({ records: [], unavailable: ['public sources (lookup failed)'] }));
+      const [pub0, gc] = await Promise.all([
+        publicNear(mid, Math.min(500, radius + 50), db()).catch(() => ({ records: [], unavailable: ['public sources (lookup failed)'] })),
+        cloudNear(m.companyId, mid, Math.min(500, radius + 50)).catch(() => ({ records: [], unavailable: ['GIS Cloud (lookup failed)'] })),
+      ]);
+      const pub = { records: [...gc.records, ...pub0.records], unavailable: [...gc.unavailable, ...pub0.unavailable] };
       const pl = nearbyFacts(pub.records, {}, radius, 40, { from, heading: 'Public reference records', key: (r) => `public:${r.id}`, note: (r) => publicNote(r as never) });
       lines.push(...pl.lines);
       if (pub.unavailable.length) lines.push(`Public sources that could not be checked: ${[...new Set(pub.unavailable)].slice(0, 6).join('; ')}.`);

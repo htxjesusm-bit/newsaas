@@ -122,7 +122,7 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
         <div className="gchips">{QUALITY_ORDER.map((q) => chip('quality', q, q))}{chip('quality', 'none', 'No level')}</div>
         <label className="grow-row"><input type="checkbox" checked={f.lowConfidenceOnly} onChange={(e) => set({ ...f, lowConfidenceOnly: e.target.checked })} /> <span>Only low-confidence records</span></label>
       </fieldset>
-      <fieldset className="gfs"><legend>Record origin</legend><div className="gchips">{chip('origins', 'field_verified', 'Field verified')}{chip('origins', 'asbuilt', 'As-built drawings')}{chip('origins', 'customer', 'Customer / owner records')}{chip('origins', 'inferred', 'Inferred (unconfirmed)')}{chip('origins', 'company', 'Other company records')}{chip('origins', 'official_record', 'Official public records')}{chip('origins', 'regional_dataset', 'Regional datasets')}{chip('origins', 'community', 'OpenStreetMap')}{chip('origins', 'discovered', 'Discovered layers')}</div></fieldset>
+      <fieldset className="gfs"><legend>Record origin</legend><div className="gchips">{chip('origins', 'field_verified', 'Field verified')}{chip('origins', 'asbuilt', 'As-built drawings')}{chip('origins', 'customer', 'Customer / owner records')}{chip('origins', 'inferred', 'Inferred (unconfirmed)')}{chip('origins', 'company', 'Other company records')}{chip('origins', 'company_gis', 'Company GIS (GIS Cloud)')}{chip('origins', 'official_record', 'Official public records')}{chip('origins', 'regional_dataset', 'Regional datasets')}{chip('origins', 'community', 'OpenStreetMap')}{chip('origins', 'discovered', 'Discovered layers')}</div></fieldset>
       <fieldset className="gfs"><legend>Verification status</legend><div className="gchips">{VERIFICATION_ORDER.map((v) => chip('vstatus', v, VERIFICATION[v].label))}{chip('verification', 'needs_verification', 'Verification requested')}</div>
         <p className="gsub">Verified needs documented field evidence. Being in a source, even an official one, is records-based.</p></fieldset>
       <fieldset className="gfs"><legend>Potential conflicts</legend><div className="gchips">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => chip('severity', s, SEVERITY_LABEL[s]))}</div></fieldset>
@@ -217,7 +217,7 @@ export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
   );
 }
 
-const CLASS_SHORT: Record<string, string> = { official_record: 'official record', regional_dataset: 'regional', community: 'community', discovered: 'discovered, not reviewed' };
+const CLASS_SHORT: Record<string, string> = { company_gis: 'GIS Cloud', official_record: 'official record', regional_dataset: 'regional', community: 'community', discovered: 'discovered, not reviewed' };
 export function Legend({ on, level, colorMode, conflicts, counts = {}, publicSources = [] }: { on: Set<LayerId>; level: ViewLevel; colorMode: ColorMode; conflicts: boolean; counts?: Record<string, number>; publicSources?: { name: string; cls: string; n: number }[] }) {
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1440);
   const shown = LAYERS.filter((l) => on.has(l.id) && levelAtLeast(level, l.minLevel));

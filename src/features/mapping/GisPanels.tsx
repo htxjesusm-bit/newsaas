@@ -21,7 +21,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
 const ORIGIN_SHORT: Record<string, { label: string; tone: 'success' | 'info' | 'warning' | 'neutral' }> = {
   field_verified: { label: 'Field verified', tone: 'success' }, asbuilt: { label: 'As-built', tone: 'info' }, customer: { label: 'Owner provided', tone: 'info' },
-  inferred: { label: 'Inferred', tone: 'warning' }, company: { label: 'Company record', tone: 'neutral' }, official_record: { label: 'Public record', tone: 'info' },
+  inferred: { label: 'Inferred', tone: 'warning' }, company: { label: 'Company record', tone: 'neutral' }, official_record: { label: 'Public record', tone: 'info' }, company_gis: { label: 'GIS Cloud', tone: 'info' },
   regional_dataset: { label: 'Public dataset', tone: 'neutral' }, community: { label: 'OpenStreetMap', tone: 'warning' }, discovered: { label: 'Discovered layer', tone: 'warning' },
 };
 export const OriginBadge = ({ f }: { f: GisFeature }) => { const o = ORIGIN_SHORT[recordOrigin(f)] ?? { label: recordOrigin(f), tone: 'neutral' as const }; return <Badge tone={o.tone}>{o.label}</Badge>; };

@@ -104,7 +104,7 @@ export function withinDistance(query: Geometry, features: GisFeature[], meters: 
 
 const ORIGIN_LABEL: Record<string, string> = {
   field_verified: 'Field verified', asbuilt: 'As-built drawing', customer: 'Customer / owner provided', inferred: 'Inferred (unconfirmed)', company: 'Company record',
-  official_record: 'Public record (official)', regional_dataset: 'Public dataset (regional)', community: 'OpenStreetMap (community)', discovered: 'Public layer (discovered, not reviewed)',
+  company_gis: 'Company GIS (GIS Cloud)', official_record: 'Public record (official)', regional_dataset: 'Public dataset (regional)', community: 'OpenStreetMap (community)', discovered: 'Public layer (discovered, not reviewed)',
 };
 
 /** The metadata every exported record carries: where it came from, when, how sure, and its own attributes. */

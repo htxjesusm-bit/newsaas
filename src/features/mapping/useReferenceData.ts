@@ -15,7 +15,25 @@ export interface RefLayerStatus {
   simplified?: boolean;
 }
 
-type LayerReq = { mapLayer: string; id: string; tileZoom: number; minZoom: number; overviewZoom?: number; coverage: BBox; origin: RefOrigin; title: string; discovered?: DiscoveredLayer };
+type LayerReq = { mapLayer: string; id: string; tileZoom: number; minZoom: number; overviewZoom?: number; coverage: BBox; origin: RefOrigin; title: string; discovered?: DiscoveredLayer; cloud?: true };
+
+/** A GIS Cloud layer chosen for the map (from the server; the API key never reaches the browser). */
+export interface CloudLayerInfo { id: string; mapId: string; mapName: string; title: string; layer: string; noun: string; geometry: 'line' | 'point'; enabled: boolean }
+export interface CloudState {
+  connected: boolean; canManage: boolean; layers: CloudLayerInfo[]; setupNeeded?: string; error?: string;
+  connectedAt?: string; lastOkAt?: string | null; lastError?: string | null; lastErrorAt?: string | null;
+}
+/** GIS Cloud records load from neighborhood zoom, in street-level tiles. */
+export const CLOUD_TILE_ZOOM = 16;
+export const CLOUD_MIN_ZOOM = 15;
+export function originOfCloud(l: CloudLayerInfo): RefOrigin {
+  return {
+    sourceId: `gc:${l.mapId}`, layerId: `gc:${l.id}`, sourceName: `${l.mapName}: ${l.title}`, provider: 'Your GIS Cloud account', class: 'company_gis', confidence: 'recorded',
+    license: 'Your company’s GIS Cloud data. Visible only to your company.', accuracy: 'As recorded in GIS Cloud; accuracy not stated.',
+    limitations: 'Records from your GIS Cloud account. Not field verified unless your team documents a field check.', updated: 'As kept in GIS Cloud',
+    homepage: 'https://manager.giscloud.com/', attribution: 'GIS Cloud',
+  };
+}
 type Tile = { bbox: BBox; r: TileResult; ov: boolean; n: number };
 /** Records kept in memory across all layers (oldest tiles out of view are dropped first). */
 const MAX_RECORDS = 160_000;
@@ -27,7 +45,7 @@ const KEEP_BELOW = 1.5;
 /** Most tiles requested for one view at one zoom. */
 const MAX_VIEW_TILES = 80;
 const CATALOG_KEY = 'gis.catalog.v2';
-const CLASS_RANK: Record<string, number> = { official_record: 0, regional_dataset: 1, discovered: 2, community: 3 };
+const CLASS_RANK: Record<string, number> = { company_gis: 0, official_record: 0, regional_dataset: 1, discovered: 2, community: 3 };
 
 /** Which tiles a layer loads at this zoom: full detail, simplified overview, or none. */
 export function tierOf(l: Pick<LayerReq, 'minZoom' | 'tileZoom' | 'overviewZoom'>, zoom: number): { z: number; ov: boolean } | null {
@@ -50,6 +68,8 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
   const [catalogError, setCatalogError] = useState('');
   const [discovered, setDiscovered] = useState<Record<string, DiscoveredLayer[]>>({});
   const [discovering, setDiscovering] = useState(false);
+  const [cloud, setCloud] = useState<CloudState | null>(null);
+  const [cloudRev, setCloudRev] = useState(0);
   const [version, setVersion] = useState(0);
   const tiles = useRef(new Map<string, Tile>());
   // Map features built once per record (records are kept as received), not again on every redraw.
@@ -90,6 +110,22 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
       .catch((e: Error) => { fetchedCatalog.current = false; setCatalogError((prev) => prev || e.message || 'The public data service could not be reached.'); });
   }, [companyId, enabled]);
 
+  // The company's GIS Cloud connection and layers (refreshed after an admin changes them).
+  // Read even when automatic loading is off, so Data sources can show and manage the connection.
+  useEffect(() => {
+    let live = true;
+    api<CloudState>('/api/gis/public', { method: 'POST', body: { companyId, action: 'cloud_status' } })
+      .then((c) => { if (live) setCloud(c && Array.isArray(c.layers) ? c : { connected: false, canManage: false, layers: [], error: 'Unexpected answer.' }); })
+      .catch((e: Error) => { if (live) setCloud({ connected: false, canManage: false, layers: [], error: e.message || 'GIS Cloud status unavailable.' }); });
+    return () => { live = false; };
+  }, [companyId, cloudRev]);
+  /** Re-reads the GIS Cloud connection and drops its loaded records, so layer changes show at once. */
+  const reloadCloud = () => {
+    for (const k of [...tiles.current.keys()]) if (k.startsWith('gc:')) tiles.current.delete(k);
+    for (const k of [...failed.current.keys()]) if (k.startsWith('gc:')) failed.current.delete(k);
+    setCloudRev((v) => v + 1);
+  };
+
   // Every layer that could load here: registry layers plus layers discovered for the areas visited.
   const layers: LayerReq[] = useMemo(() => {
     const out: LayerReq[] = [];
@@ -99,8 +135,9 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
       if (seen.has(d.id)) continue; seen.add(d.id);
       out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, discovered: d });
     }
+    for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, cloud: true });
     return out;
-  }, [catalog, discovered]);
+  }, [catalog, discovered, cloud]);
 
   const isHidden = (l: LayerReq) => hidden.has(l.origin.sourceId) || hidden.has(l.id);
 
@@ -146,7 +183,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
         if (tiles.current.has(k) || pending.current.has(k)) continue;
         // Slow sources (OpenStreetMap, discovered layers) go in their own requests so they never hold back official records.
         const rank = CLASS_RANK[l.origin.class] ?? 3;
-        const gk = `${tier.z}/${t.x}/${t.y}|${rank}|${tier.ov ? 'ov' : ''}`;
+        const gk = `${tier.z}/${t.x}/${t.y}|${rank}|${tier.ov ? 'ov' : ''}|${l.cloud ? 'gc' : ''}`;
         const g = want.get(gk) ?? { z: tier.z, x: t.x, y: t.y, ov: tier.ov, rank, dist: Math.hypot((bb[0] + bb[2]) / 2 - cx, (bb[1] + bb[3]) / 2 - cy), layers: [] };
         g.layers.push(l); want.set(gk, g);
       }
@@ -164,10 +201,13 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
         const now = latest.current;
         const stillWanted = !!now && intersects(tileBBox(j.z, j.x, j.y), padded(now.bounds, PAD)) && j.layers.some((l) => { const t = tierOf(l, now.zoom); return t?.z === j.z; });
         if (!stillWanted) { for (const k of keys) pending.current.delete(k); bump(); continue; }
-        const reg = j.layers.filter((l) => !l.discovered).map((l) => l.id);
+        const reg = j.layers.filter((l) => !l.discovered && !l.cloud).map((l) => l.id);
         const disc = j.layers.flatMap((l) => (l.discovered ? [l.discovered] : []));
+        const isCloud = j.layers.every((l) => l.cloud);
         try {
-          const r = await api<{ results: Record<string, TileResult> }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'tile', z: j.z, x: j.x, y: j.y, layers: reg, discovered: disc, ...(j.ov ? { overview: true } : {}) } });
+          const r = await api<{ results: Record<string, TileResult> }>('/api/gis/public', { method: 'POST', body: isCloud
+            ? { companyId, action: 'cloud_tile', z: j.z, x: j.x, y: j.y, layers: j.layers.map((l) => l.id) }
+            : { companyId, action: 'tile', z: j.z, x: j.x, y: j.y, layers: reg, discovered: disc, ...(j.ov ? { overview: true } : {}) } });
           const bbox = tileBBox(j.z, j.x, j.y);
           j.layers.forEach((l, n) => {
             const t = r?.results?.[l.id];
@@ -246,5 +286,5 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, layers, view, hidden, version]);
 
-  return { catalog, catalogError, features, status, discovering, folded };
+  return { catalog, catalogError, features, status, discovering, folded, cloud, reloadCloud };
 }

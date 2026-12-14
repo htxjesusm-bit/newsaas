@@ -10,7 +10,7 @@ import type { Project } from '@/core/data/types';
 import { Badge } from '@/components/ui/Badge';
 import type { RefLayerStatus } from './useReferenceData';
 
-const CLASS_TONE = { official_record: 'success', regional_dataset: 'warning', community: 'neutral', discovered: 'warning' } as const;
+const CLASS_TONE = { official_record: 'success', regional_dataset: 'warning', community: 'neutral', discovered: 'warning', company_gis: 'info' } as const;
 const STATUS_NAME = { restricted: 'Restricted', not_physical: 'Not a physical route', not_utility: 'Not utility data', download_only: 'Bulk download only', requires_agreement: 'Owner agreement needed' } as const;
 
 /** Layers panel section: automatic public data on or off, and what each source is doing in this view. */
@@ -35,11 +35,12 @@ export function PublicDataSection({ enabled, setEnabled, catalog, catalogError, 
         const n = ls.reduce((a, l) => a + l.count, 0);
         const loading = ls.some((l) => l.state === 'loading'); const errs = ls.filter((l) => l.state === 'error' || l.error);
         const needZoom = ls.filter((l) => l.state === 'zoom'); const off = hidden.has(id);
-        const cls = src?.class ?? 'discovered';
+        const gc = id.startsWith('gc:');
+        const cls = gc ? 'company_gis' : src?.class ?? 'discovered';
         return (
           <div key={id} className="grefsrc">
-            <label className="grow-row"><input type="checkbox" checked={!off} onChange={() => toggleHidden(id)} aria-label={`Show ${src?.name ?? disc?.title}`} />
-              <span><b>{src ? src.name : `${disc?.service || disc?.title} · ${disc?.title}`}</b><br /><span className="gsub">{src ? src.provider : `${disc?.owner || 'Unknown publisher'} · found in ArcGIS Hub`}</span></span></label>
+            <label className="grow-row"><input type="checkbox" checked={!off} onChange={() => toggleHidden(id)} aria-label={`Show ${gc ? `GIS Cloud ${ls[0].title.split(':')[0]}` : src?.name ?? disc?.title}`} />
+              <span><b>{gc ? `GIS Cloud: ${ls[0].title.split(':')[0]}` : src ? src.name : `${disc?.service || disc?.title} · ${disc?.title}`}</b><br /><span className="gsub">{gc ? `Your GIS Cloud account · ${ls.map((l) => l.title.split(': ').slice(1).join(': ')).join(', ')}` : src ? src.provider : `${disc?.owner || 'Unknown publisher'} · found in ArcGIS Hub`}</span></span></label>
             <div className="grefsrc__st">
               <Badge tone={CLASS_TONE[cls]}>{SOURCE_CLASS[cls].label}</Badge>
               {off ? <span className="gsub">Hidden</span>
@@ -68,13 +69,13 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
   const at = g.kind === 'point' ? g.at : pts[Math.floor(pts.length / 2)];
   return (
     <div className="gstack">
-      <div><p className="geyebrow">Public record · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
+      <div><p className="geyebrow">{r.class === 'company_gis' ? 'GIS Cloud record' : 'Public record'} · {LAYER_BY_ID[f.layer]?.label}</p><h3>{f.name}</h3><p className="gsub">{f.label}</p></div>
       <div className="gchips"><Badge tone={CLASS_TONE[r.class]} dot>{SOURCE_CLASS[r.class].label}</Badge><VerificationBadge f={f} others={others} /></div>
       <p className="gsub">{SOURCE_CLASS[r.class].hint}</p>
       {r.simplified && <p className="gnote">Simplified for this zoom level: the line is generalized for display and the source attributes are not loaded yet. Use Zoom to for the full record.</p>}
       <dl className="gfacts">
         <div><dt>What it is</dt><dd>{r.noun}</dd></div>
-        <div><dt>Published by</dt><dd>{r.provider}</dd></div>
+        <div><dt>{r.class === 'company_gis' ? 'From' : 'Published by'}</dt><dd>{r.provider}</dd></div>
         <div><dt>Dataset</dt><dd>{r.homepage ? <a className="glink" href={r.homepage} target="_blank" rel="noreferrer">{r.sourceName} <ExternalLink size={11} /></a> : r.sourceName}</dd></div>
         <div><dt>{g.kind === 'point' ? 'Coordinates' : 'Midpoint'}</dt><dd>{at ? `${at[0].toFixed(6)}, ${at[1].toFixed(6)}` : '—'} (WGS 84)</dd></div>
         {g.kind === 'line' && !r.simplified && <div><dt>Mapped length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}

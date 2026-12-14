@@ -117,7 +117,8 @@ export interface GisFeature {
   reference?: ReferenceInfo;
 }
 
-export type SourceClass = 'official_record' | 'regional_dataset' | 'community' | 'discovered';
+/** company_gis: the company's own GIS Cloud data (private to the company, loaded with its API key). */
+export type SourceClass = 'official_record' | 'regional_dataset' | 'community' | 'discovered' | 'company_gis';
 export interface ReferenceInfo {
   /** Simplified line for a zoomed-out view: display only; the full record (geometry and attributes) loads at street level. */
   simplified?: boolean;

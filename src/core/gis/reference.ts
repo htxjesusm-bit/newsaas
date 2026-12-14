@@ -39,6 +39,7 @@ export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> 
   official_record: { label: 'Official published record', hint: 'Published by the owning agency; general reference only, not verified in the field.' },
   regional_dataset: { label: 'Regional dataset', hint: 'State or national map; positions can be off by hundreds of feet.' },
   community: { label: 'Community mapped', hint: 'OpenStreetMap volunteers; incomplete and unverified.' },
+  company_gis: { label: 'Company GIS (GIS Cloud)', hint: 'Your company’s own GIS Cloud data, loaded with its API key and visible only to your company. Records-based: not field verified unless verification is documented.' },
   discovered: { label: 'Discovered public layer (not reviewed)', hint: 'Found automatically in a public GIS catalog for this area; publisher and quality not reviewed.' },
 };
 
@@ -92,9 +93,9 @@ export function toFeature(r: RefRecord, o: RefOrigin, retrievedAt: string): GisF
     id: `ref:${r.id}`, companyId: '', layer: r.layer,
     name: r.s ? `${r.noun} route (simplified)` : r.name || `${r.noun} ${r.id.split(':').slice(1).join(':')}`,
     label: r.s ? (Number(r.a.n) > 1 ? `${r.a.n} ${r.noun.toLowerCase()} records joined for this zoom` : `${r.noun}, simplified for this zoom`) : r.label || r.noun,
-    confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: 'Public record (not verified)',
+    confidence: o.confidence, source: `${o.provider}: ${o.sourceName}`, status: o.class === 'company_gis' ? 'GIS Cloud record (not field verified)' : 'Public record (not verified)',
     geometry, details: r.s ? { 'Source records in this route': r.a.n ?? '1' } : r.a, connectedTo: [], documents: [], history: [], thirdParty: true, symbol: r.symbol,
-    collectionMethod: 'public_dataset', attribution: o.attribution,
+    collectionMethod: o.class === 'company_gis' ? 'other' : 'public_dataset', attribution: o.attribution,
     reference: { ...(r.s ? { simplified: true } : {}), sourceId: o.sourceId, layerId: o.layerId, sourceName: o.sourceName, provider: o.provider, class: o.class, noun: r.noun, license: o.license, accuracy: o.accuracy, limitations: o.limitations, updated: o.updated, homepage: o.homepage, owner: o.owner, retrievedAt },
   };
 }

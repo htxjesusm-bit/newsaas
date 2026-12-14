@@ -1,5 +1,6 @@
 import { handler, rateLimit, requireActiveSubscription, requireMember, db } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
+import { cloudAction } from '../_lib/giscloudRoutes.js';
 import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeoJSON, parseBBox, parseSourceUrl, queryArcGIS, queryWFS, MAX_FEATURES, type PublicSource } from '../_lib/publicGis.js';
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
@@ -39,6 +40,8 @@ export default handler(['POST', 'GET'], async (req) => {
     return { checked: results.length, down: results.filter((r) => r.status === 'down').map((r) => r.layerId), degraded: results.filter((r) => r.status === 'degraded').map((r) => r.layerId) };
   }
 
+  // Company GIS Cloud connection (own roles, own per-company cache): see giscloudRoutes.ts.
+  if (typeof (req.body as { action?: unknown } | undefined)?.action === 'string' && String((req.body as { action: string }).action).startsWith('cloud_')) return cloudAction(req, req.body as Record<string, unknown>);
   const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown };
   const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage';
   const m = await requireMember(req, body.companyId, viewing ? undefined : IMPORT_ROLES);

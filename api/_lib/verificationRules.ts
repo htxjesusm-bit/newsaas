@@ -74,7 +74,7 @@ export function statusFrom(i: StatusInput, conflicts: string[] = []): { status: 
   if (i.confidence === 'unknown' || (!String(i.source ?? '').trim() && !i.publicClass)) return { status: 'unknown', reasons: [...reasons, i.confidence === 'unknown' ? 'Position status is Unknown.' : 'No source recorded.'] };
   const identifiable = !!i.publicClass || !!rid || ev.some((e) => e.kind === 'documented') || ['asbuilt', 'owner_record', 'public_dataset', 'gnss_survey'].includes(i.collectionMethod ?? '');
   if (identifiable && i.confidence !== 'proposed') {
-    reasons.push(i.publicClass ? `Published record from ${i.publicProvider ?? 'a public source'}${rid ? ` (record ${rid})` : ''}${i.retrievedAt ? `, retrieved ${i.retrievedAt.slice(0, 10)}` : ''}.` : `Source: ${i.source}${rid ? ` (record ${rid})` : ''}.`);
+    reasons.push(i.publicClass ? `${i.publicClass === 'company_gis' ? 'Record in' : 'Published record from'} ${i.publicProvider ?? 'a public source'}${rid ? ` (record ${rid})` : ''}${i.retrievedAt ? `, retrieved ${i.retrievedAt.slice(0, 10)}` : ''}.` : `Source: ${i.source}${rid ? ` (record ${rid})` : ''}.`);
     reasons.push('No documented field verification.');
     return { status: 'records_based', reasons };
   }
