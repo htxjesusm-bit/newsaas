@@ -1,11 +1,8 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { SectionLayout } from '@/layout/SectionLayout';
 import { OPS_NOTE } from './shared';
 
-const TABS = [
-  { to: '/operations', label: 'Overview', end: true }, { to: '/operations/work-orders', label: 'Work orders' }, { to: '/operations/reports', label: 'Daily reports' },
-  { to: '/operations/production', label: 'Production' }, { to: '/operations/issues', label: 'Issues' }, { to: '/operations/progress', label: 'Progress' },
-  { to: '/operations/documentation', label: 'Field documentation' }, { to: '/operations/field', label: 'Field worker' }, { to: '/operations/foreman', label: 'Foreman' },
-];
+const TABS = SECTION_PAGES.operations;
 
 export function OpsLayout() {
   return (

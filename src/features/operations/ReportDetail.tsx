@@ -1,3 +1,4 @@
+import { useCrumbTitle } from '@/layout/Crumbs';
 import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -16,6 +17,7 @@ export function ReportDetail() {
   const { data: d, can, user } = useSession();
   const act = useOpsActions();
   const r = d.ops.reports.find((x) => x.id === id);
+  useCrumbTitle(r ? `Daily report ${r.date}` : undefined);
   const [modal, setModal] = useState<null | 'approved' | 'returned' | 'reopen'>(null);
   if (!r) return <Card title="Report not found"><p className="empty">This report does not exist for this company. <Link className="link" to="/operations/reports">Back to reports</Link></p></Card>;
   const wo = d.ops.workOrders.find((w) => w.id === r.workOrderId);

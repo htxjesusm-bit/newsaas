@@ -1,3 +1,4 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Printer } from 'lucide-react';
 import { Badge, type Tone } from '@/components/ui/Badge';
@@ -14,10 +15,7 @@ import {
   type InspectionKind, type ItemResult, type QEntry, type QualityData,
 } from '@/core/quality/types';
 
-const TABS = [
-  { to: '/quality', label: 'Inspections', end: true }, { to: '/quality/deficiencies', label: 'Deficiencies' },
-  { to: '/quality/incidents', label: 'Safety incidents' }, { to: '/quality/closeout', label: 'Closeout' },
-];
+const TABS = SECTION_PAGES.quality;
 
 export function QualityLayout() {
   return (

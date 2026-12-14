@@ -29,11 +29,19 @@ const useProjectName = () => {
   return (id?: string) => data.projects.find((p) => p.id === id)?.name;
 };
 
+/** The project an item belongs to, as a link to that project (optionally one of its tabs). */
+function ProjectLink({ id, tab }: { id?: string; tab?: string }) {
+  const name = useProjectName()(id);
+  if (!id || !name) return null;
+  return <Link className="row-link row-link--sub" to={`/projects/${id}${tab ? `/${tab}` : ''}`}>{name}</Link>;
+}
+const More = ({ to, children }: { to: string; children: string }) => <Link className="card-more" to={to}>{children} →</Link>;
+
 export function ProjectsCard() {
   const { data } = useSession();
   const rows = data.projects.filter(isActiveProject).sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   return (
-    <Card id="projects" flush title="Active projects" subtitle="Sorted by what needs attention first">
+    <Card id="projects" flush title="Active projects" subtitle="Sorted by what needs attention first" action={<More to="/projects">All projects</More>}>
       {rows.length === 0 ? <EmptyState>No active projects.</EmptyState> : (
         <div className="table-wrap">
           <table className="table">
@@ -81,7 +89,7 @@ export function AlertsCard() {
               <span className={`sev-dot sev-dot--${a.severity}`} aria-hidden />
               <div className="list__grow">
                 <strong>{a.title} <Badge tone={SEV_TONE[a.severity]}>{a.severity}</Badge></strong>
-                <span className="sub">{a.detail}</span>
+                <span className="sub">{a.detail}{a.projectId ? ' · ' : ''}<ProjectLink id={a.projectId} /></span>
               </div>
               <span className="sub list__time">{timeAgo(a.createdAt)}</span>
             </li>
@@ -106,7 +114,7 @@ export function ApprovalsCard() {
           <li key={a.id} className="list__item list__item--stack">
             <div className="list__grow">
               <strong>{a.title}</strong>
-              <span className="sub">{a.kind} · {a.requestedBy}{a.amountUsd ? ` · ${formatUsd(a.amountUsd)}` : ''}{projectName(a.projectId) ? ` · ${projectName(a.projectId)}` : ''}</span>
+              <span className="sub">{a.kind} · {a.requestedBy}{a.amountUsd ? ` · ${formatUsd(a.amountUsd)}` : ''}{projectName(a.projectId) ? ' · ' : ''}<ProjectLink id={a.projectId} /></span>
             </div>
             {canDecide ? (
               <div className="btn-row">
@@ -143,7 +151,7 @@ export function TasksCard() {
                 <input type="checkbox" className="check" checked={t.done} onChange={() => toggleTask(t.id)} aria-label={`Mark “${t.title}” ${t.done ? 'not done' : 'done'}`} />
                 <div className="list__grow">
                   <strong>{t.title}</strong>
-                  <span className="sub">{t.owner}{projectName(t.projectId) ? ` · ${projectName(t.projectId)}` : ''}</span>
+                  <span className="sub">{t.owner}{projectName(t.projectId) ? ' · ' : ''}<ProjectLink id={t.projectId} tab="tasks" /></span>
                 </div>
                 <span className={`sub list__time${overdue ? ' text-danger' : ''}`}>{formatDue(t.dueDate)}</span>
               </li>
@@ -157,17 +165,16 @@ export function TasksCard() {
 
 export function DeadlinesCard() {
   const { data } = useSession();
-  const projectName = useProjectName();
   const rows = [...data.deadlines].sort((a, b) => a.date.localeCompare(b.date));
   return (
-    <Card id="deadlines" title="Upcoming deadlines" subtitle="Next 2 weeks">
+    <Card id="deadlines" title="Upcoming deadlines" subtitle="Next 2 weeks" action={<More to="/resources/schedule">Schedule</More>}>
       {rows.length === 0 ? <EmptyState>No upcoming deadlines.</EmptyState> : (
         <ul className="list">
           {rows.map((d) => (
             <li key={d.id} className="list__item">
               <div className="list__grow">
                 <strong>{d.title}</strong>
-                <span className="sub">{d.kind} · {projectName(d.projectId)}</span>
+                <span className="sub">{d.kind} · <ProjectLink id={d.projectId} tab="schedule" /></span>
               </div>
               <Badge tone={daysFromToday(d.date) <= 2 ? 'warning' : 'neutral'}>{formatDue(d.date)}</Badge>
             </li>
@@ -180,9 +187,8 @@ export function DeadlinesCard() {
 
 export function MaterialsCard() {
   const { data } = useSession();
-  const projectName = useProjectName();
   return (
-    <Card id="materials" title="Material shortages" subtitle="Needed before work can continue">
+    <Card id="materials" title="Material shortages" subtitle="Needed before work can continue" action={<More to="/resources/materials">Materials</More>}>
       {data.shortages.length === 0 ? <EmptyState>No shortages.</EmptyState> : (
         <ul className="list">
           {data.shortages.map((m) => {
@@ -194,7 +200,7 @@ export function MaterialsCard() {
                   <span className="sub">Needed {formatDue(m.neededBy).toLowerCase()}</span>
                 </div>
                 <ProgressBar value={pct} tone={pct < 50 ? 'danger' : 'warning'} label={`${m.item} on hand`} />
-                <span className="sub">{formatNumber(m.onHand)} of {formatNumber(m.needed)} {m.unit} on hand · {projectName(m.projectId)}</span>
+                <span className="sub">{formatNumber(m.onHand)} of {formatNumber(m.needed)} {m.unit} on hand · <ProjectLink id={m.projectId} /></span>
               </li>
             );
           })}
@@ -208,14 +214,14 @@ export function CrewsCard() {
   const { data } = useSession();
   const projectName = useProjectName();
   return (
-    <Card id="crews" title="Crew activity" subtitle="Current status by crew" flush>
+    <Card id="crews" title="Crew activity" subtitle="Current status by crew" flush action={<More to="/resources/crews">Crews</More>}>
       {data.crews.length === 0 ? <EmptyState>No crews.</EmptyState> : (
         <ul className="list list--pad">
           {data.crews.map((c) => (
             <li key={c.id} className="list__item">
               <div className="list__grow">
                 <strong>{c.crew}</strong>
-                <span className="sub">{c.task}{projectName(c.projectId) ? ` · ${projectName(c.projectId)}` : ''}</span>
+                <span className="sub">{c.task}{projectName(c.projectId) ? ' · ' : ''}<ProjectLink id={c.projectId} /></span>
                 <span className="sub">Lead: {c.lead} · {c.headcount} people</span>
               </div>
               <Badge tone={CREW[c.state].tone} dot>{CREW[c.state].label}</Badge>
@@ -236,7 +242,7 @@ export function PerformanceCard() {
   const max = Math.max(1, ...rows.map((r) => r.billedUsd));
   return (
     <Card id="performance" title="Business performance" subtitle="Billed vs. cost, last 6 months (current month partial)"
-      action={<Link className="link" to="/finance">Finance →</Link>}>
+      action={<More to="/finance">Finance</More>}>
       <div className="perf-summary">
         <div><span className="sub">Billed</span><strong>{formatUsdCompact(billed)}</strong></div>
         <div><span className="sub">Cost</span><strong>{formatUsdCompact(cost)}</strong></div>

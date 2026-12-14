@@ -24,6 +24,8 @@
   --on-dark: #d4d4d8;
   --on-dark-2: #a1a1aa;
   --on-dark-3: #71717a;
-  --sidebar-w: 264px;
-  --topbar-h: 60px;
+  --topbar-h: 56px;    /* black top bar: brand, company, search, account */
+  --mainnav-h: 44px;   /* section row (desktop) */
+  --appbar-h: calc(var(--topbar-h) + var(--mainnav-h));
+  --bottomnav-h: 0px;  /* phone tab bar */
 }

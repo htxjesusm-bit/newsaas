@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 export interface SectionTab { to: string; label: string; end?: boolean }
 
 /**
- * Shared frame for the multi-page sections (header, sample-data notice, tab bar).
+ * Shared frame for the multi-page sections: header, the section's page tabs (kept in view while scrolling), notice.
  * `hideHeaderOn` hides the big title on detail pages so each page has one heading.
  */
 export function SectionLayout({ eyebrow, title, lede, notice, tabs, hideHeaderOn, tabsLabel, children }: {
@@ -22,11 +22,11 @@ export function SectionLayout({ eyebrow, title, lede, notice, tabs, hideHeaderOn
           <p className="lede">{lede}</p>
         </header>
       )}
-      <p className="notice" role="note">{notice}</p>
-      {children}
       <nav className="fb-tabs" aria-label={tabsLabel}>
         {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{headingCase(t.label)}</NavLink>)}
       </nav>
+      <p className="notice" role="note">{notice}</p>
+      {children}
       <Outlet />
     </div>
   );

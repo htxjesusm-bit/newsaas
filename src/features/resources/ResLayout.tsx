@@ -1,11 +1,8 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { SectionLayout } from '@/layout/SectionLayout';
 
 export const RES_NOTE = 'Payroll, time clocks and purchasing systems are not connected; record those in your existing tools.';
-const TABS = [
-  { to: '/resources', label: 'Overview', end: true }, { to: '/resources/people', label: 'People' }, { to: '/resources/crews', label: 'Crews' },
-  { to: '/resources/schedule', label: 'Schedule' }, { to: '/resources/equipment', label: 'Equipment' }, { to: '/resources/fleet', label: 'Fleet' },
-  { to: '/resources/materials', label: 'Materials' }, { to: '/resources/requests', label: 'Requests' }, { to: '/resources/allocation', label: 'Allocation' },
-];
+const TABS = SECTION_PAGES.resources;
 
 export function ResLayout() {
   return (

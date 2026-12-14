@@ -1,9 +1,7 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { SectionLayout } from '@/layout/SectionLayout';
 
-const TABS = [
-  { to: '/ai', label: 'Smart checks', end: true }, { to: '/ai/automations', label: 'Automations' }, { to: '/ai/notifications', label: 'Notifications' },
-  { to: '/ai/activity', label: 'Activity' }, { to: '/ai/setup', label: 'AI assistant setup' },
-];
+const TABS = SECTION_PAGES.ai;
 
 export function AiLayout() {
   return (

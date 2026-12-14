@@ -1,13 +1,10 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { Card } from '@/components/ui/Card';
 import { useSession } from '@/core/company/SessionProvider';
 import { SectionLayout } from '@/layout/SectionLayout';
 
 export const FIN_NOTE = 'Your internal project finances. Estimates and projections are labeled and are never recorded costs. No accounting system is connected; export CSV to bring figures into your accounting software.';
-const TABS = [
-  { to: '/finance', label: 'Overview', end: true }, { to: '/finance/budgets', label: 'Budgets' }, { to: '/finance/costs', label: 'Job costs' },
-  { to: '/finance/change-orders', label: 'Change orders' }, { to: '/finance/revenue', label: 'Billing & retainage' }, { to: '/finance/library', label: 'Cost library' },
-  { to: '/finance/data', label: 'Export' },
-];
+const TABS = SECTION_PAGES.finance;
 
 export function FinLayout() {
   const { can } = useSession();

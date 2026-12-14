@@ -1,3 +1,4 @@
+import { useCrumbTitle } from '@/layout/Crumbs';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSession } from '@/core/company/SessionProvider';
@@ -28,6 +29,7 @@ export function CableDetail() {
   const [verify, setVerify] = useState(false); const [note, setNote] = useState(false);
   const f = data.fiber;
   const cable = f.cables.find((c) => c.id === id);
+  useCrumbTitle(cable?.name);
   if (!cable) return <Card title="Cable not found">This cable isn’t in the current company’s records. <Link className="link" to="/fiber">Back to inventory</Link></Card>;
   const tab = (TABS as readonly string[]).includes(sp.get('tab') ?? '') ? (sp.get('tab') as Tab) : 'overview';
   const manage = can('projects.manage');

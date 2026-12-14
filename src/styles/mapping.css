@@ -16,7 +16,7 @@
   --bg: #0b0b0d; --brand-50: rgba(229, 38, 42, .14); --info-bg: rgba(47, 111, 208, .18); --success-bg: rgba(45, 179, 90, .16); --warning-bg: rgba(245, 158, 11, .16); --danger-bg: rgba(229, 38, 42, .16);
   --info: #7aa7ec; --success: #4ade80; --warning: #fbbf24; --danger: #f87171;
   --g-red: #e5262a; --g-blue: #2f6fd0; --g-green: #2db35a;
-  display: flex; flex-direction: column; height: calc(100dvh - var(--topbar-h)); background: var(--bg); color: var(--text); font-size: 13.5px; overflow: hidden;
+  display: flex; flex-direction: column; height: calc(100dvh - var(--appbar-h)); background: var(--bg); color: var(--text); font-size: 13.5px; overflow: hidden;
 }
 .gisx .badge--neutral { background: #26262c; }
 .gisx .progress { background: #26262c; }

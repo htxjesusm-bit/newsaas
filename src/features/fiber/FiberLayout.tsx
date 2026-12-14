@@ -1,13 +1,11 @@
+import { SECTION_PAGES } from '@/core/navigation';
 import { useState, type FormEvent } from 'react';
 import { headingCase } from '@/core/text/case';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { RECORDS_NOTE } from './shared';
 
-const TABS = [
-  { to: '/fiber', label: 'Inventory', end: true }, { to: '/fiber/closures', label: 'Closures & nodes' }, { to: '/fiber/trace', label: 'Route tracing' },
-  { to: '/fiber/capacity', label: 'Capacity' }, { to: '/fiber/testing', label: 'Testing' }, { to: '/fiber/docs', label: 'Documentation' },
-];
+const TABS = SECTION_PAGES.fiber;
 
 export function FiberLayout() {
   const [q, setQ] = useState('');
@@ -21,15 +19,15 @@ export function FiberLayout() {
         <h1>Fiber Networks</h1>
         <p className="lede">Cables, strands, closures, splices and test records, with the verification status of every record.</p>
       </header>}
+      <nav className="fb-tabs" aria-label="Fiber sections">
+        {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{headingCase(t.label)}</NavLink>)}
+      </nav>
       <p className="note" role="note">{RECORDS_NOTE}</p>
       <form className="fb-search" role="search" onSubmit={submit}>
         <Search size={16} aria-hidden />
         <input className="input" aria-label="Technical search" placeholder="Search cable IDs, strands (e.g. 144-01 #12), closures, cabinets, assignments" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn--primary btn--md" type="submit">Search</button>
       </form>
-      <nav className="fb-tabs" aria-label="Fiber sections">
-        {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{headingCase(t.label)}</NavLink>)}
-      </nav>
       <Outlet />
     </div>
   );

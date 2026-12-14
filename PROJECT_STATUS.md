@@ -55,6 +55,20 @@
 
 - **Zoomed-out network images (2026-12-14):** from zoom 9 to 14, the City of Houston's own map services draw its networks over the Houston area, in Ractify's layer colors: all water mains, all storm mains, and sewer trunk and force mains 24 in. and larger. The city publishes smaller sewer mains only from about 1:40,000. These images keep the networks on screen at city scale without downloading hundreds of thousands of records. From zoom 14, the existing simplified, then full, records take over. The images are pictures, not clickable and not verification of anything. They follow the same switches as the records (public data, source, layer) and are hidden while filters are on. The map hint and the Layers panel say what is drawn. Checked against the live city services; the CSP `connect-src` now allows geogimstest.houstontx.gov. The Texas RRC pipeline service draws almost nothing as images, so pipelines stay as records from zoom 10.
 
+- **Navigation (2026-12-14):** the left sidebar is gone.
+  - **Top bar (black):** brand, company switcher, search, assistant, notifications and the account menu (account settings, billing).
+  - **Section row:** every section, each with a menu of its pages (descriptions included).
+  - **Breadcrumbs:** on every page except the dashboard and the map; record pages name the record.
+  - **Section tabs:** stay in view while scrolling.
+  - **Project pages:** link to the project's map, work orders, daily reports and budget, each filtered to it.
+  - **Dashboard:** figures and card items open their page or project.
+  - **Search:** finds every page, and shows its keyboard shortcuts.
+  - **Unknown in-app addresses:** show "Page not found" with that section's pages (they used to jump silently to the dashboard).
+  - **Narrower screens:** below 1240 px a menu panel lists every section and page. Phones get a bottom tab bar (Home, Projects, Map, Field, More), which steps aside on the map, since the map has its own bar.
+  - **Menus:** work with arrow keys, Home/End and Escape (focus returns to the button), and stay on screen.
+  - **Permissions:** Finance is hidden without finance access, and New project without project management.
+  - **One list of pages:** `src/core/navigation.ts` feeds the section tabs, menus, breadcrumbs and search. A test checks that every link has a route.
+
 ## 2. Remaining launch blockers
 0. Turn developer access OFF (`update app_config set developer_access_enabled = false;`) before real customers.
 1. Supabase is live (2026-12-12): project `newrivalry` (qphomcpqlmfzjquhsylz), full schema + RLS applied, keys and APP_URL in Vercel, auth URLs point at ractify.vercel.app. Sign-up works on the live site. Stripe variables are still missing in Vercel, so checkout (and app access after onboarding) does not work yet.
@@ -71,6 +85,7 @@
 - **Vercel MCP:** finish OAuth via `/mcp` (optional).
 
 ## 4. Tests actually run (2026-12-14, local)
+- 2026-12-14 (navigation): `npm test` 221/221 (new src/core/navigation.test.ts: no dead links, breadcrumbs); `npm run test:e2e` 97 passed, 1 skipped (the phone-only test on desktop; new e2e/navigation.spec.ts: section row, page menus by mouse and keyboard, breadcrumbs, back/forward, refresh on deep links, page not found, project related pages, dashboard figures, search to pages, account menu, tablet menu, phone tab bar with no sideways overflow); build pass.
 - 2026-12-14 (network images): `npm test` 213/213; `npm run test:e2e` 92/92 (new e2e/network-images.spec.ts); build pass; screenshots against the real Houston services at z10.5 and z12.5.
 - 2026-12-14 (GIS Cloud, real-data fixes): `npm test` 210/210 (WKT geometry, stable record keys, lon/lat bounds with 4326, Web Mercator extents, tiles outside a layer's extent skipped); real Honolulu sewer features from the account converted; `npm run test:e2e` 91/91; build pass.
 - 2026-12-14 (GIS Cloud): typecheck pass; `npm test` 208/208 incl. 8 GIS Cloud tests (key checked before storing and never returned or put in URLs, admin-only management, members see enabled layers only, polygons not offered, tile records with IDs, refused key reported per layer, AI context); `npm run test:e2e` 91/91 incl. connect → choose layer → records on map → Records-based; build pass. Mocked GIS Cloud only.

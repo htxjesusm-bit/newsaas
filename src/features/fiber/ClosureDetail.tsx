@@ -1,3 +1,4 @@
+import { useCrumbTitle } from '@/layout/Crumbs';
 import { FileLink, StoredImage } from '@/core/files/storage';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -29,6 +30,7 @@ export function ClosureDetail() {
   const [verify, setVerify] = useState(false); const [note, setNote] = useState(false); const [adding, setAdding] = useState(false);
   const f = data.fiber;
   const node = f.nodes.find((n) => n.id === id);
+  useCrumbTitle(node?.name);
   if (!node) return <Card title="Not found">This closure isn’t in the current company’s records. <Link className="link" to="/fiber/closures">Back</Link></Card>;
   const tab = (TABS as readonly string[]).includes(sp.get('tab') ?? '') ? (sp.get('tab') as Tab) : 'overview';
   const manage = can('projects.manage');

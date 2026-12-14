@@ -1,4 +1,5 @@
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { sectionOf, SECTION_PAGES } from '@/core/navigation';
 import { SECTIONS } from '@/core/sections';
 import { Card } from '@/components/ui/Card';
 import { PlaceholderTag } from '@/components/ui/Badge';
@@ -7,7 +8,7 @@ import { PlaceholderTag } from '@/components/ui/Badge';
 export function SectionPlaceholder() {
   const { pathname } = useLocation();
   const section = SECTIONS.find((s) => s.path === pathname);
-  if (!section) return <Navigate to="/" replace />;
+  if (!section) return <PageNotFound />;
 
   return (
     <div className="stack">
@@ -27,6 +28,31 @@ export function SectionPlaceholder() {
       </Card>
 
       <p><Link to="/" className="link">← Back to dashboard</Link></p>
+    </div>
+  );
+}
+
+/** An address inside the app that has no page: says so, and offers the section's pages and the dashboard. */
+export function PageNotFound() {
+  const { pathname } = useLocation();
+  const sec = sectionOf(pathname);
+  const pages = sec ? SECTION_PAGES[sec.id] ?? [] : [];
+  return (
+    <div className="stack">
+      <header className="page-head">
+        <p className="eyebrow">Page not found</p>
+        <h1>There is no page at this address</h1>
+        <p className="lede"><code>{pathname}</code> does not exist{sec && sec.id !== 'dashboard' ? ` in ${sec.label}` : ''}. The link may be old or mistyped.</p>
+      </header>
+      {sec && sec.id !== 'dashboard' && (
+        <Card title={`${sec.label} pages`}>
+          <ul className="linkgrid">
+            <li><Link className="linkcard" to={sec.path}><strong>{sec.label}</strong><span>{sec.summary}</span></Link></li>
+            {pages.filter((p) => p.to !== sec.path).map((p) => <li key={p.to}><Link className="linkcard" to={p.to}><strong>{p.label}</strong>{p.hint && <span>{p.hint}</span>}</Link></li>)}
+          </ul>
+        </Card>
+      )}
+      <p><Link to="/" className="link">Go to the dashboard</Link></p>
     </div>
   );
 }

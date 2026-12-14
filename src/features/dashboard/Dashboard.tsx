@@ -79,12 +79,12 @@ export function Dashboard() {
       </section>
 
       <section aria-label="Key figures" className="kpis">
-        <KpiCard label="Active projects" value={String(m.projects.length)} note={`${m.delayed.length} delayed · ${m.atRisk.length} at risk`} tone={m.delayed.length ? 'danger' : m.atRisk.length ? 'warning' : 'success'} />
-        <KpiCard label="Average progress" value={`${m.avg}%`} note="Across active projects" />
-        <KpiCard label="Crews working" value={`${m.working} / ${data.crews.length}`} note={`${data.crews.reduce((s, c) => s + c.headcount, 0)} people assigned`} />
-        <KpiCard label="Open tasks" value={formatNumber(m.openTasks.length)} note={m.overdue.length ? `${m.overdue.length} overdue` : 'None overdue'} tone={m.overdue.length ? 'danger' : 'success'} />
-        {can('finance.view') && <KpiCard label="Backlog" value={formatUsdCompact(backlogUsd(data))} note="Contracted, not yet billed" />}
-        {can('finance.view') && <KpiCard label="Receivables" value={formatUsdCompact(receivablesUsd(data))} note="Outstanding invoices" />}
+        <KpiCard to="/projects" label="Active projects" value={String(m.projects.length)} note={`${m.delayed.length} delayed · ${m.atRisk.length} at risk`} tone={m.delayed.length ? 'danger' : m.atRisk.length ? 'warning' : 'success'} />
+        <KpiCard to="/projects" label="Average progress" value={`${m.avg}%`} note="Across active projects" />
+        <KpiCard to="/resources/crews" label="Crews working" value={`${m.working} / ${data.crews.length}`} note={`${data.crews.reduce((s, c) => s + c.headcount, 0)} people assigned`} />
+        <KpiCard to="/#tasks" label="Open tasks" value={formatNumber(m.openTasks.length)} note={m.overdue.length ? `${m.overdue.length} overdue` : 'None overdue'} tone={m.overdue.length ? 'danger' : 'success'} />
+        {can('finance.view') && <KpiCard to="/finance/revenue" label="Backlog" value={formatUsdCompact(backlogUsd(data))} note="Contracted, not yet billed" />}
+        {can('finance.view') && <KpiCard to="/finance/revenue" label="Receivables" value={formatUsdCompact(receivablesUsd(data))} note="Outstanding invoices" />}
       </section>
 
       <div className="grid grid--main">

@@ -1,7 +1,7 @@
 /* Section 4: Fiber networks */
 .fb-search { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px 6px 12px; color: var(--text-3); }
 .fb-search .input { border: 0; box-shadow: none; flex: 1; min-width: 0; }
-.fb-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.fb-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); position: sticky; top: var(--appbar-h); z-index: 20; background: var(--bg); scrollbar-width: thin; }
 .fb-tabs__link { padding: 10px 14px; font-weight: 600; font-size: 14px; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
 .fb-tabs__link:hover { color: var(--text); }
 .fb-tabs__link.is-active { color: var(--brand-600); border-bottom-color: var(--brand); }

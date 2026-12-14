@@ -1,3 +1,4 @@
+import { useCrumbTitle } from '@/layout/Crumbs';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FilePlus2, Map as MapIcon } from 'lucide-react';
@@ -18,6 +19,7 @@ export function WorkOrderDetail() {
   const { data: d, can } = useSession();
   const act = useOpsActions();
   const w = d.ops.workOrders.find((x) => x.id === id);
+  useCrumbTitle(w ? `${w.code} ${w.title}` : undefined);
   const [qty, setQty] = useState(false); const [status, setStatus] = useState(false);
   if (!w) return <Card title="Work order not found"><p className="empty">This work order does not exist for this company. <Link className="link" to="/operations/work-orders">Back to work orders</Link></p></Card>;
   const reports = d.ops.reports.filter((r) => r.workOrderId === w.id);

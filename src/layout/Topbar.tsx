@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { Bell, CircleUserRound, CreditCard, LogOut, Menu, Search, Settings, Sparkles } from 'lucide-react';
+import { CompanySwitcher } from './CompanySwitcher';
 import { useSession } from '@/core/company/SessionProvider';
 import { ROLE_LABELS } from '@/core/auth/permissions';
 import { timeAgo } from '@/core/format';
@@ -20,13 +21,14 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
   return (
-    <header className="topbar">
+    <div className="topbar">
       <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
-      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark showName={false} /></Link>
+      <Link to="/" className="topbar__brand" aria-label="Ractify home"><BrandMark /></Link>
+      <div className="topbar__company"><CompanySwitcher /></div>
 
       <button className="topbar__search" onClick={onSearch} aria-label="Search">
         <Search size={16} aria-hidden />
-        <span>Search projects, crews, tasks…</span>
+        <span>Search pages, projects, crews…</span>
         <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
 
@@ -61,7 +63,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             <ul>
               {notifications.map((n) => (
                 <li key={n.id} className={read.has(n.id) ? 'notif__item is-read' : 'notif__item'}>
-                  <Link to="/#alerts" onClick={() => { setRead((r) => new Set(r).add(n.id)); close(); }}>
+                  <Link to={n.projectId ? `/projects/${n.projectId}` : '/#alerts'} onClick={() => { setRead((r) => new Set(r).add(n.id)); close(); }}>
                     <span className={`sev-dot sev-dot--${n.severity}`} aria-hidden />
                     <span>
                       <span className="notif__title">{n.title}</span>
@@ -83,20 +85,21 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
           </button>
         )}
       >
-        {() => (
+        {(close) => (
           <div className="menu menu--wide">
             <div className="profile">
               <strong>{user.name}</strong>
               <span>{user.email}</span>
               <span>{ROLE_LABELS[role]} · {company.name}</span>
             </div>
-            <Link className="menu__item" to="/account"><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
+            <Link className="menu__item" to="/account" onClick={close}><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
+            <Link className="menu__item" to="/billing" onClick={close}><CreditCard size={16} /> <span className="menu__grow">Billing</span></Link>
             {status === 'signed_in'
               ? <button className="menu__item" onClick={() => { if (pendingChanges() > 0 && !window.confirm('Some changes have not reached the server yet (you may be offline). Signing out will discard them. Sign out anyway?')) return; void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
               : <Link className="menu__item" to="/home"><LogOut size={16} /> <span className="menu__grow">Leave test workspace</span></Link>}
           </div>
         )}
       </Popover>
-    </header>
+    </div>
   );
 }
