@@ -53,6 +53,7 @@ test('the map opens on satellite imagery with labels, without an empty-company p
   await page.goto('/mapping');
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/No infrastructure records/)).toHaveCount(0);
+  await openPanel(page, 'Layers');
   await expect(panel(page).getByText('Nothing imported or drawn yet.').first()).toBeVisible();
   await page.waitForFunction(() => !!window.__ractifyMap);
   const style = await page.evaluate(() => Object.keys(window.__ractifyMap!.getStyle().sources));
@@ -76,11 +77,12 @@ test('every line layer renders, toggles, selects and survives zooming; imports a
   await expect(page.getByText(/23 of 23 records/)).toBeVisible();
   await expect(page.getByText(/No infrastructure records/)).toHaveCount(0);
 
-  const ALL_LINES = ['aerial', 'bore_path', 'conduit', 'duct_bank', 'electric', 'fiber_route', 'gas', 'sewer', 'telecom', 'trench', 'utility', 'water'];
+  const ALL_LINES = ['aerial', 'bore_path', 'conduit', 'duct_bank', 'electric', 'fiber_route', 'gas', 'sewer', 'telecom', 'trench', 'utility']; // water and storm: street level only, below
   for (const [zoom, name] of [[13.5, 'z13'], [15, 'z15'], [17, 'z17'], [19, 'z19']] as const) {
     await view(page, zoom >= 17 ? 29.78585 : 29.7865, zoom >= 17 ? -95.8225 : -95.8240, zoom); // close in: centered on the fiber route and bore
     // Polled: public records for the area can arrive just after 'idle' and redraw the line sources.
     await expect.poll(async () => (await rendered(page)).layers, { message: `line layers rendered at zoom ${zoom}` }).toEqual(expect.arrayContaining(zoom >= 17 ? ['fiber_route', 'bore_path', 'conduit', 'gas'] : ALL_LINES));
+    if (zoom < 17) expect((await rendered(page)).layers).not.toContain('water');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/r-sample-street-${name}.png` });
   }
   // Zoomed far out the lines are sub-pixel, so each still shows as a marker dot.

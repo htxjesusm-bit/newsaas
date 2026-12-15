@@ -5,13 +5,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Telescope } from 'lucide-react';
 import { resultPoints, takeFromMap, UTILITY_LAYERS, type AgentAction, type ResearchResult } from '@/core/ai/research';
 import { ResearchChat } from '@/features/research/ResearchChat';
-import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { utilityKindOf } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, PITCH_3D, type BaseMapId } from '@/config/map';
+import { drawMinZoom } from '@/config/mapVisibility';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, SAFETY_NOTICE, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
@@ -45,8 +46,6 @@ import type { MapOverlay } from '@/core/gis/overlays';
 import type { Geometry } from '@/core/gis/types';
 import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, LimitsPanel, ViewsPanel } from './Panels';
 
-/** Downtown Houston at street level: City of Houston water, wastewater and storm records are published here. */
-const DEFAULT_VIEW: { c: LatLng; z: number } = { c: [29.7589, -95.3677], z: 16.2 };
 
 type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'drawings' | 'ai' | 'research' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
@@ -112,7 +111,7 @@ export function MappingPage() {
   const [settings, setSettings] = useStored<ConflictSettings>(`gis.conflicts.${company.id}`, DEFAULT_SETTINGS);
   const [showConflicts, setShowConflicts] = useState(true);
   const [sel, setSel] = useState<Pick | undefined>();
-  const [panel, setPanel] = useState<PanelId | null>(() => (window.innerWidth < 760 ? null : 'layers'));
+  const [panel, setPanel] = useState<PanelId | null>(() => null);
   const [tool, setTool] = useState<Tool>({ mode: 'none' });
   const [picking, setPicking] = useState<false | 'point' | 'path'>(false);
   // Drawings: a pending control-point click on the map, and the drawing records are being traced from.
@@ -176,7 +175,7 @@ export function MappingPage() {
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
   // Zoomed-out network images from public map services (pictures; records load when zoomed in).
-  const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
+  const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }).filter((im) => drawMinZoom(im.layer) < im.maxZoom), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
@@ -239,18 +238,16 @@ export function MappingPage() {
   const pendingReview = data.gis.captures.filter((c) => (c.review ?? 'pending') === 'pending').length;
 
   // Where the map opens: traced assets or the chosen project; otherwise where this user last looked; otherwise the
-  // company's records; otherwise street level in downtown Houston, where published city utility records load at once.
-  const lastViewKey = `gis.lastView.${company.id}`;
-  // Opening view, known before the map exists: where this user last looked, else the default. A project or traced
-  // assets still move the map once their records are placed (below).
+  // whole continental United States. ("v2": views saved while the map still opened on Houston are not brought back.)
+  const lastViewKey = `gis.lastView.v2.${company.id}`;
+  // Opening view, known before the map exists (undefined: the United States). A project or traced assets still move
+  // the map once their records are placed (below).
   const [initialView] = useState<{ c: LatLng; z: number } | undefined>(() => {
     if (projectId !== 'all' || highlightParam) return undefined;
     try { const last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null') as { c: LatLng; z: number } | null; if (last && Array.isArray(last.c) && last.c.length === 2 && last.c.every(Number.isFinite) && Number.isFinite(last.z)) return last; } catch { /* none */ }
-    return DEFAULT_VIEW;
+    return undefined;
   });
   const placed = useRef<string | null>(null);
-  const defaulted = useRef(false);
-  const viewRef = useRef(view); viewRef.current = view;
   useEffect(() => {
     const pts = (traced.length ? traced : scoped).flatMap((f) => geometryPoints(f.geometry));
     const proj = data.projects.find((p) => p.id === projectId);
@@ -258,19 +255,10 @@ export function MappingPage() {
     const t = setTimeout(() => {
       if (traced.length || projectId !== 'all') { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 16); placed.current = key; return; }
       if (placed.current === key) return; // the user is already looking somewhere: never pull the map away
-      if (defaulted.current) {
-        // Opened on the default view: records arriving later bring the map to them, unless the user has moved it since.
-        const v = viewRef.current;
-        const moved = !!v && (Math.abs(v.zoom - DEFAULT_VIEW.z) > 0.05 || Math.abs((v.bounds[1] + v.bounds[3]) / 2 - DEFAULT_VIEW.c[0]) > 1e-4 || Math.abs((v.bounds[0] + v.bounds[2]) / 2 - DEFAULT_VIEW.c[1]) > 1e-4);
-        if (!moved && pts.length) map.current?.fit(pts);
-        if (moved || pts.length) placed.current = key;
-        return;
-      }
       let last: { c: LatLng; z: number } | null = null;
       try { last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null'); } catch { /* none */ }
       if (last && Array.isArray(last.c) && Number.isFinite(last.z)) { map.current?.setView(last.c, last.z); placed.current = key; }
-      else if (pts.length) { map.current?.fit(pts); placed.current = key; }
-      else { map.current?.setView(DEFAULT_VIEW.c, DEFAULT_VIEW.z); defaulted.current = true; } // not marked placed: company records loading later still take over
+      else { map.current?.showUnitedStates(false); placed.current = key; }
     }, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,10 +267,10 @@ export function MappingPage() {
   // Remember where the user looks (per company), so the map reopens there with its records.
   useEffect(() => {
     if (!view) return;
-    const t = setTimeout(() => { try { localStorage.setItem(lastViewKey, JSON.stringify({ c: [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2], z: Math.round(view.zoom * 10) / 10 })); } catch { /* blocked */ } }, 600);
+    const t = setTimeout(() => { try { const v = map.current?.view(); if (v) localStorage.setItem(lastViewKey, JSON.stringify({ c: v.center, z: Math.round(v.zoom * 100) / 100 })); } catch { /* blocked */ } }, 600);
     return () => clearTimeout(t);
   }, [view, lastViewKey]);
-  useEffect(() => { defaulted.current = false; setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
+  useEffect(() => { setSel(undefined); setTool({ mode: 'none' }); setPicking(false); setCapDraft({}); setAiHighlight(new Set()); }, [company.id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(null); if (tool.mode !== 'none') setTool({ mode: 'none' }); else if (picking) setPicking(false); } };
     document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k);
@@ -570,6 +558,7 @@ export function MappingPage() {
           <div className="gisx__tools">
             <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { const next = !threeD; setThreeD(next); if (!next) setCutaway(false); map.current?.setPitch(next ? PITCH_3D : 0); }} title={threeD ? 'Back to a flat 2D map' : '3D view: imagery on real terrain with 3D buildings. Drag with the right mouse button or two fingers to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>
             {threeD && <button className={`gisx__tool${cutaway ? ' is-on' : ''}`} onClick={() => setCutaway(!cutaway)} aria-pressed={cutaway} title={cutaway ? 'Back to the normal satellite view' : 'Underground view: dim the ground and show drop lines from the surface to each pipe'}><Layers size={16} /><span>{cutaway ? 'Surface' : 'Underground'}</span></button>}
+            <button className="gisx__tool" onClick={() => map.current?.showUnitedStates()} title="Reset view: back to the whole United States" aria-label="Reset view to the United States"><Home size={16} /><span>U.S. view</span></button>
             {(bearing !== 0 || pitch !== 0) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>

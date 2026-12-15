@@ -232,7 +232,7 @@ test('public records load automatically for the area on screen, with their sourc
   expect(tileCalls).toHaveLength(atNeighborhood);
 
   // Street level: records arrive with no button, the failing layer is reported, the other still draws.
-  await view(page, 29.76, -95.37, 16.5);
+  await view(page, 29.76199, -95.36957, 17); // centered on a test line; water is drawn from zoom 17
   await expect(page.locator('.gisx__chip', { hasText: /utilit(y|ies) in view/ })).toBeVisible({ timeout: 10_000 });
   const src = panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' });
   await expect(src).toContainText('in view');
@@ -241,7 +241,7 @@ test('public records load automatically for the area on screen, with their sourc
 
   // Moving a little re-uses retrieved tiles instead of asking again for them.
   const before = tileCalls.length;
-  await view(page, 29.7601, -95.3701, 16.5);
+  await view(page, 29.76209, -95.36967, 17);
   await page.waitForTimeout(700);
   expect(tileCalls.length).toBe(before);
 

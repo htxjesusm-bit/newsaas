@@ -22,17 +22,6 @@
 .grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1200px) { .grid--main, .grid--three { grid-template-columns: minmax(0, 1fr); } .grid--three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .grid--three, .grid--two { grid-template-columns: minmax(0, 1fr); } .action { flex-wrap: wrap; } }
-
-.perf-summary { display: flex; gap: 28px; margin-bottom: 16px; }
-.perf-summary div { display: flex; flex-direction: column; }
-.perf-summary strong { font-size: 20px; }
-.chart { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
-.chart__col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; }
-.chart__bars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
-.chart__bar { width: 40%; max-width: 24px; border-radius: 4px 4px 0 0; }
-.chart__bar--billed { background: var(--brand); }
-.chart__bar--cost { background: var(--navy-2); }
 .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 12.5px; color: var(--text-3); }
 .legend__sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
 .legend__sw--billed { background: var(--brand); }
-.legend__sw--cost { background: var(--navy-2); }

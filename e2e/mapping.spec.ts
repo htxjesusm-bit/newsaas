@@ -58,6 +58,7 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   await openMap(page);
 
   // Layers panel with basemaps and grouped layers.
+  await rail(page, 'Layers').click();
   await expect(panel(page).getByRole('button', { name: /Satellite/ })).toBeVisible();
   await panel(page).getByRole('button', { name: /Satellite/ }).click();
   await panel(page).getByRole('button', { name: /^Dark/ }).click();
@@ -210,10 +211,14 @@ test('a saved field record can be removed after confirming which one, and the ma
   });
   await page.goto('/');
   await openMap(page);
-  // With no records and no saved view, the map opens at street level in downtown Houston and requests records itself.
+  // With no saved view the map opens on the whole United States and downloads no street-level records for it.
+  const z = await page.evaluate(() => (window as unknown as { __ractifyMap: { getZoom: () => number } }).__ractifyMap.getZoom());
+  expect(z).toBeLessThan(6);
+  await page.waitForTimeout(1500);
+  expect(tiles).toEqual([]);
+  // Going to a street requests the records there by itself.
+  await page.evaluate(() => (window as unknown as { __ractifyMap: { jumpTo: (o: object) => void } }).__ractifyMap.jumpTo({ center: [-95.3677, 29.7589], zoom: 16.2 }));
   await expect.poll(() => tiles.length, { timeout: 15_000 }).toBeGreaterThan(0);
-  const z = await page.evaluate(() => (window as unknown as { __ractifyMap: { getZoom: () => number; getCenter: () => { lat: number; lng: number } } }).__ractifyMap.getZoom());
-  expect(z).toBeGreaterThan(15.5);
 
   await rail(page, 'Capture').click();
   await panel(page).getByLabel('What are you recording?').selectOption('note');

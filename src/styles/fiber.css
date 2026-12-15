@@ -41,4 +41,3 @@
 .fb-d-hit { fill: transparent; }
 .fb-d-row { cursor: pointer; outline: none; }
 .fb-d-row:hover .fb-d-hit, .fb-d-row:focus-visible .fb-d-hit, .fb-d-row.is-active .fb-d-hit { fill: #f26b1d18; }
-.mapws__trace { position: absolute; left: 10px; bottom: 36px; z-index: 500; background: #ecfeff; border: 1px solid #06b6d4; color: #0e7490; padding: 6px 12px; border-radius: 8px; font-size: 13px; display: flex; gap: 10px; align-items: center; }

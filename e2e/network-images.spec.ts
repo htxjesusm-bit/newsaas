@@ -25,8 +25,11 @@ test('zoomed out, a city network is drawn as an image by its publisher; zoomed i
   await page.route('**/api/gis/public', (r) => {
     const b = r.request().postDataJSON();
     if (b.action === 'catalog') return r.fulfill({ json: { unconnected: [], sources: [{ id: 'tc', provider: 'Test City (fictional)', name: 'Test City water (fictional)', homepage: 'https://example.invalid', class: 'official_record', confidence: 'recorded', contents: 'Water mains', coverageLabel: 'Test City', geometry: 'Lines', license: 'Test', attribution: 'Test', updated: '2025', crs: 'WGS 84', accuracy: 'Not stated', limitations: 'Reference only.', access: 'Public',
-      layers: [{ id: 'tc-main', title: 'Water mains', layer: 'water', noun: 'Water main', geometry: 'line', adapter: 'arcgis', url: 'https://example.invalid/0', tileZoom: 16, minZoom: 15.5, overviewZoom: 14, coverage: [-96, 29, -95, 30],
-        overviewImage: { service: 'https://gis.example.invalid/arcgis/rest/services/Water/MapServer', ids: [2], width: 0.6, shows: 'all water mains' } }] }] } });
+      layers: [{ id: 'tc-main', title: 'Sewer mains', layer: 'sewer', noun: 'Sewer main', geometry: 'line', adapter: 'arcgis', url: 'https://example.invalid/0', tileZoom: 16, minZoom: 15.5, overviewZoom: 14, coverage: [-96, 29, -95, 30],
+        overviewImage: { service: 'https://gis.example.invalid/arcgis/rest/services/Sewer/MapServer', ids: [2], width: 0.6, shows: 'all sewer mains' } },
+      // Water is drawn only at street level, so its picture is neither requested nor announced.
+      { id: 'tc-water', title: 'Water mains', layer: 'water', noun: 'Water main', geometry: 'line', adapter: 'arcgis', url: 'https://example.invalid/1', tileZoom: 16, minZoom: 15.5, overviewZoom: 14, coverage: [-96, 29, -95, 30],
+        overviewImage: { service: 'https://gis.example.invalid/arcgis/rest/services/Water/MapServer', ids: [3], width: 0.6, shows: 'all water mains' } }] }] } });
     if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: [] } });
     if (b.action === 'cloud_status') return r.fulfill({ json: { connected: false, canManage: false, layers: [] } });
     if (b.action === 'tile') { tiles.push(b.z); return r.fulfill({ json: { z: b.z, x: b.x, y: b.y, results: { 'tc-main': { truncated: false, fetchedAt: '2026-12-14T10:00:00Z', records: [] } } } }); }
@@ -36,21 +39,22 @@ test('zoomed out, a city network is drawn as an image by its publisher; zoomed i
   await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
 
-  // City scale: the publisher draws the network; Ractify asks for its own records restyled in the water color.
+  // City scale: the publisher draws the network; Ractify asks for its own records restyled in the sewer color.
   await view(page, 29.76, -95.37, 11);
   await expect.poll(() => images.length, { timeout: 15_000 }).toBeGreaterThan(0);
   const u = images[0];
-  expect(u.pathname).toBe('/arcgis/rest/services/Water/MapServer/export');
-  expect(JSON.parse(u.searchParams.get('dynamicLayers')!)[0]).toMatchObject({ id: 2, drawingInfo: { renderer: { symbol: { color: [37, 99, 235, 255] } } } });
+  expect(u.pathname).toBe('/arcgis/rest/services/Sewer/MapServer/export');
+  expect(JSON.parse(u.searchParams.get('dynamicLayers')!)[0]).toMatchObject({ id: 2, drawingInfo: { renderer: { symbol: { color: [139, 90, 43, 255] } } } });
   expect(await page.evaluate(() => !!window.__ractifyMap!.getLayer('ni-tc-main'))).toBe(true);
   await openPanel(page, 'Layers');
-  await expect(page.getByText('At this distance Test City (fictional) network is drawn as images by the publisher (water mains).')).toBeVisible();
-  await expect(panel(page)).toContainText('Zoomed out: water mains drawn as an image by Test City (fictional) (all water mains). A picture of their records, not clickable');
+  await expect(page.getByText('At this distance Test City (fictional) network is drawn as images by the publisher (sewer mains).')).toBeVisible();
+  expect(images.filter((i) => i.pathname.includes('/Water/'))).toEqual([]);
+  await expect(panel(page)).toContainText('Zoomed out: sewer mains drawn as an image by Test City (fictional) (all sewer mains). A picture of their records, not clickable');
 
-  // Turning the water layer off removes the image, like the records.
-  await panel(page).getByRole('button', { name: 'Hide Water', exact: true }).click();
+  // Turning the sewer layer off removes the image, like the records.
+  await panel(page).getByRole('button', { name: 'Hide Sewer (wastewater)', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!window.__ractifyMap!.getLayer('ni-tc-main'))).toBe(false);
-  await panel(page).getByRole('button', { name: 'Show Water', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Show Sewer (wastewater)', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!window.__ractifyMap!.getLayer('ni-tc-main'))).toBe(true);
 
   // Outside the publisher's coverage nothing is requested.

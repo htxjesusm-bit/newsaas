@@ -134,5 +134,8 @@ export const BUILDINGS = {
   url: str(env.VITE_MAP_BUILDINGS_URL) || 'https://tiles.openfreemap.org/planet',
   minZoom: 14,
 };
+/** The nationwide view the map opens on: the continental United States as [[west, south], [east, north]]. Alaska,
+ *  Hawaii and the rest of the world are a drag or a search away: this is a starting view, not a limit. */
+export const US_BOUNDS: [[number, number], [number, number]] = [[-124.9, 24.4], [-66.9, 49.5]];
 /** Tilt used when 3D is turned on. */
 export const PITCH_3D = 60;

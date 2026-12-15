@@ -1,11 +1,8 @@
 .pricing { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
-.pricing__head { display: grid; gap: 10px; justify-items: start; }
 .pricing__grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .pricing__plan { display: grid; gap: 12px; align-content: start; padding: 20px; }
 .pricing__plan.is-highlight { outline: 2px solid var(--brand); }
 .pricing__price strong { font-size: 1.75rem; }
-.pricing__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.pricing__list li { display: flex; gap: 8px; align-items: center; }
 .seg { display: inline-flex; border: 1px solid var(--border, #d0d5dd); border-radius: 8px; overflow: hidden; }
 .seg__btn { padding: 8px 16px; background: transparent; border: 0; cursor: pointer; font: inherit; }
 .seg__btn.is-active { background: var(--text); color: #fff; }
@@ -29,14 +26,6 @@
 .pw__rules li.is-ok { color: var(--success); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .welcome { min-height: 100vh; background: var(--bg); }
-.welcome__bar { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
-.welcome__nav { display: flex; gap: 16px; align-items: center; }
-.welcome__hero { max-width: 960px; margin: 0 auto; padding: 56px 20px 72px; display: grid; gap: 18px; }
-.welcome__hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.1; max-width: 18ch; }
-.welcome__cta { display: flex; gap: 12px; flex-wrap: wrap; }
-.welcome__grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.welcome__grid .card { padding: 18px; display: grid; gap: 8px; }
-.welcome__grid h2 { font-size: 15px; }
 @media (max-width: 860px) { .auth { grid-template-columns: 1fr; } .auth__aside { display: none; } }
 .auth__card .form, .stack > .card.form, .card .form { display: grid; gap: 14px; }
 .consent input { flex: none; }

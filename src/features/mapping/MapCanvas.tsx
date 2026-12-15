@@ -1,6 +1,6 @@
 /// <reference types="geojson" />
 import { VERIFICATION, verificationStatus } from '@/core/gis/verification';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -18,6 +18,9 @@ import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
+import { drawMinZoom, hiddenLayersAt } from '@/config/mapVisibility';
+import { US_BOUNDS } from '@/config/map';
+import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
 
 // The worker file is served as its own asset so it loads in development and production builds alike.
 maplibregl.setWorkerUrl(workerUrl);
@@ -29,6 +32,8 @@ export interface MapHandle {
   setView: (c: LatLng, zoom: number, bearing?: number, pitch?: number) => void;
   setPitch: (p: number) => void;
   resetNorth: () => void;
+  /** The nationwide view: the continental United States, flat and north up, fitted to the map's size. */
+  showUnitedStates: (animate?: boolean) => void;
   /** Visible area as [west, south, east, north], or null before the map loads. */
   bounds: () => [number, number, number, number] | null;
   /** Drops (or with null removes) the search result marker, labeled with what was found. */
@@ -59,8 +64,8 @@ interface Props {
   onRotate?: (bearing: number, pitch: number) => void;
   /** Visible area and zoom, after every move (used to load public records for the area). */
   onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
-  /** Where the map first opens (read once). Opening there directly, rather than jumping after load, lets map data
-   *  start loading while the base map is still loading. */
+  /** Where the map first opens (read once); without it, the continental United States. Opening there directly, rather
+   *  than jumping after load, lets map data start loading while the base map is still loading. */
   initialView?: { c: LatLng; z: number };
   /** Map service layers (WMS, WMTS/XYZ, ArcGIS MapServer), bottom first, drawn over the basemap and under the records. */
   overlays?: MapOverlay[];
@@ -189,6 +194,9 @@ const GLYPH_OK = /[^\u0000-\u04ff\u2000-\u20ff]/g;
 /** Utility names appear from this zoom (street level), where there is room to read them along the line. */
 export const LABEL_MIN_ZOOM = 16;
 
+/** Room around the United States when the map shows all of it. */
+const US_PADDING = 24;
+
 function baseStyle(base: BaseMapId): StyleSpecification {
   const { sources, layers } = baseParts(TILES[base]);
   return { version: 8, glyphs: GLYPHS, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
@@ -244,6 +252,14 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   const ug = useRef<InstanceType<UndergroundModule['UndergroundLayer']> | null>(null);
   const ugMod = useRef<UndergroundModule | null>(null);
   const [ugReady, setUgReady] = useState(0);
+  /** Close-zoom layers (water, storm) not drawn at the current zoom, comma-joined; changes only when a threshold is crossed. */
+  const [hiddenKey, setHiddenKey] = useState(() => hiddenLayersAt(cb.current.initialView?.z ?? 9).join(','));
+  const drawn = useMemo(() => {
+    const hide = new Set(hiddenKey.split(',').filter(Boolean));
+    return (fs: GisFeature[] | undefined) => (hide.size && fs ? fs.filter((f) => !hide.has(f.layer)) : fs);
+  }, [hiddenKey]);
+  /** The tilt the user asked for; the map shows as much of it as fits (cameraLimits.ts), more again on zooming in. */
+  const tilt = useRef({ want: 0, seen: 0, shown: 0 });
   useImperativeHandle(ref, () => ({
     placeMarker: (at, label) => {
       searchMarker.current?.remove();
@@ -264,20 +280,35 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       map.current.fitBounds(b, { padding: 60, maxZoom: 17, duration: 600 });
     },
     view: () => { const m = map.current!; const c = m.getCenter(); return { center: [c.lat, c.lng], zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }; },
-    setView: (c, zoom, bearing = 0, pitch = 0) => map.current?.jumpTo({ center: lngLat(c), zoom, bearing, pitch }),
-    setPitch: (p) => map.current?.easeTo({ pitch: p, duration: 500 }),
-    resetNorth: () => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 }),
+    setView: (c, zoom, bearing = 0, pitch = 0) => { tilt.current.want = pitch; map.current?.jumpTo({ center: lngLat(c), zoom, bearing, pitch }); },
+    setPitch: (p) => { tilt.current.want = p; map.current?.easeTo({ pitch: p, duration: 500 }); },
+    resetNorth: () => { tilt.current.want = 0; map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 }); },
+    showUnitedStates: (animate = true) => { tilt.current.want = 0; map.current?.fitBounds(US_BOUNDS, { padding: US_PADDING, bearing: 0, pitch: 0, duration: animate ? 900 : 0 }); },
     bounds: () => { const b = map.current?.getBounds(); return b ? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] : null; },
   }), []);
 
   // Create the map once.
   useEffect(() => {
+    const box = el.current!;
+    const size = () => ({ width: box.clientWidth, height: box.clientHeight });
+    const start = cb.current.initialView;
     const m = new maplibregl.Map({
-      container: el.current!, style: baseStyle(cb.current.base), center: cb.current.initialView ? lngLat(cb.current.initialView.c) : [-95.6, 30.0], zoom: cb.current.initialView?.z ?? 9, maxPitch: 70,
+      container: box, style: baseStyle(cb.current.base), maxPitch: MAX_PITCH, minZoom: minZoomFor(size()),
+      ...(start ? { center: lngLat(start.c), zoom: start.z } : { bounds: US_BOUNDS, fitBoundsOptions: { padding: US_PADDING } }),
       attributionControl: { compact: true }, doubleClickZoom: false, dragRotate: true, touchPitch: true,
+      // Every camera move (drag, wheel, touch, fly-to) is held to views that show only map, never past its edge.
+      transformCameraUpdate: ({ center, zoom, pitch, bearing }) => {
+        const t = tilt.current;
+        if (Math.abs(pitch - t.seen) > 0.01 && Math.abs(pitch - t.shown) > 0.01) t.want = pitch; // tilted by the user or a fly-to
+        t.seen = pitch;
+        const r = keepOnMap({ lat: center.lat, zoom, pitch: t.want, bearing }, size());
+        t.shown = r.pitch;
+        return { pitch: r.pitch, ...(r.lat !== center.lat ? { center: new maplibregl.LngLat(center.lng, r.lat) } : {}) };
+      },
     });
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-right');
     m.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true }), 'top-right');
+    m.addControl(new maplibregl.FullscreenControl({ container: box.closest<HTMLElement>('.gisx') ?? undefined }), 'top-right');
     m.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: 120 }), 'bottom-left');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 120 }), 'bottom-left');
     m.on('styleimagemissing', (e) => { const img = drawImage(e.id); if (img && !m.hasImage(e.id)) m.addImage(e.id, img, { pixelRatio: 2 }); });
@@ -405,11 +436,17 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const report = () => { const b = m.getBounds(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom()); };
     // Reported on every move (the page's first jump to the saved or default view included) and once the map has loaded.
     m.on('moveend', report); m.on('load', report);
+    // Close-zoom layers hide and show the moment their threshold is crossed, while zooming (not only when it ends).
+    const gate = () => { const k = hiddenLayersAt(m.getZoom()).join(','); setHiddenKey((p) => (p === k ? p : k)); };
+    m.on('zoom', gate); gate();
     if (cb.current.initialView) setTimeout(report, 0); // the opening view is known now: no need to wait for the base map
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
-    const ro = new ResizeObserver(() => m.resize());
-    ro.observe(el.current!);
+    const ro = new ResizeObserver(() => {
+      m.resize();
+      if (box.clientWidth && box.clientHeight) { m.setMinZoom(minZoomFor(size())); if (!m.isMoving()) m.jumpTo({ center: m.getCenter() }); } // re-check the view against the new size
+    });
+    ro.observe(box);
     return () => { ro.disconnect(); hover.remove(); m.remove(); map.current = null; };
   }, []);
 
@@ -479,7 +516,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       cb.current.onUnderground?.(null);
     };
   }, [props.threeD, ready]);
-  useEffect(() => { ug.current?.setData(props.features, props.structures); }, [props.features, props.structures, ugReady]);
+  useEffect(() => { ug.current?.setData(drawn(props.features)!, drawn(props.structures)); }, [props.features, props.structures, ugReady, drawn]);
   useEffect(() => { ug.current?.setSelected(props.selectedId); }, [props.selectedId, ugReady]);
 
   // Cutaway: the surface dimmed (imagery, shading, buildings) so the pipes beneath read clearly; the flat lines on
@@ -501,7 +538,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
-    const { features, captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
+    const { captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
+    const features = drawn(props.features)!; // water and storm only at close zoom (config/mapVisibility.ts)
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
     const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
@@ -553,7 +591,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
     (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
-  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD]);
+  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD, drawn]);
 
   // Map service layers: rebuilt in order above the basemap (also after a basemap change, which re-adds the basemap).
   useEffect(() => {
@@ -601,8 +639,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     // 3D: these are flat pictures of utility lines; underground networks are drawn only as pipes in 3D.
     for (const n of props.threeD ? [] : props.networkImages ?? []) {
       const id = `ni-${n.id}`;
+      // Close-zoom layers (water, storm): their pictures only from the same zoom as their records, never wider.
+      const minZoom = Math.max(n.minZoom, drawMinZoom(n.layer));
+      if (minZoom >= n.maxZoom) continue;
       m.addSource(id, { type: 'raster', tiles: [n.tiles], tileSize: 256, bounds: n.coverage, minzoom: Math.floor(n.minZoom), maxzoom: 22, attribution: n.provider });
-      m.addLayer({ id, type: 'raster', source: id, minzoom: n.minZoom, maxzoom: n.maxZoom, paint: { 'raster-opacity': 0.9 * (props.opacity[n.layer] ?? 1), 'raster-fade-duration': 150 } }, 'poly-fill');
+      m.addLayer({ id, type: 'raster', source: id, minzoom: minZoom, maxzoom: n.maxZoom, paint: { 'raster-opacity': 0.9 * (props.opacity[n.layer] ?? 1), 'raster-fade-duration': 150 } }, 'poly-fill');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, niKey, props.base, props.threeD]);

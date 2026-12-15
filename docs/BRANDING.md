@@ -1,6 +1,6 @@
 # Branding
 
-The product is branded **Ractify**: the red "R" logo with blue and green fiber strands (`public/logo.svg`), and a black, white and logo-red theme. The original artwork is `public/logo/`.
+The product is branded **Ractify**: the red "R" logo with blue and green fiber strands (`public/logo.svg`), and a black, white and logo-red theme. The original artwork is `docs/brand/original-artwork.jpeg`.
 All identity lives in one place, `src/config/brand.ts`, and is driven by environment variables.
 No other file hard-codes a name, logo or brand color.
 

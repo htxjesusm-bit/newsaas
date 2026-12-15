@@ -94,7 +94,8 @@ test('address search suggests as you type, selects with the keyboard and drops a
 test('layer choices are kept and come back after a reload', async ({ page }) => {
   await openMap(page);
   const eye = () => page.locator('.glayer__eye[aria-label$=" Gas"]').first();
-  await expect(page.locator('.gisx__panel')).toBeVisible(); // Layers opens by default on wide screens
+  await expect(page.locator('.gisx__panel')).toHaveCount(0); // the map opens full width
+  await page.getByRole('button', { name: 'Expand panel' }).click();
   await expect(eye()).toBeVisible();
   const was = (await eye().getAttribute('aria-pressed')) === 'true';
   await eye().click();

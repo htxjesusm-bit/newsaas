@@ -188,7 +188,7 @@ test('company line types: underground ones become pipes in 3D, overhead and unpl
   await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
   await openMap(page);
   await press(page, /Load development sample/);
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 16.3 }));
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 17 })); // water pipes are drawn from zoom 17
   await expect.poll(async () => (await flatLineIds(page)).length, { timeout: 60_000 }).toBeGreaterThan(10);
   await press(page, '3D');
   const layersOfPipes = async () => [...new Set(((await ug(page))?.pipes ?? []).map((p) => p.layer))].sort();

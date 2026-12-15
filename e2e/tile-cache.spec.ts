@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * The /api/gis/public service is mocked (no network in tests); the source and its records are fictional.
  */
 test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
-type MapLike = { queryRenderedFeatures: (o: object) => { properties: Record<string, unknown> }[]; loaded: () => boolean };
+type MapLike = { queryRenderedFeatures: (o: object) => { properties: Record<string, unknown> }[]; loaded: () => boolean; jumpTo: (o: object) => void };
 declare global { interface Window { __ractifyMap?: MapLike } }
 
 // When the publisher was read (an hour ago, within the 12-hour freshness of official records): must survive the
@@ -43,6 +43,9 @@ test('records stream in per layer, are kept in the browser, and a repeat visit d
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await page.waitForFunction(() => !!window.__ractifyMap);
+  await page.waitForTimeout(400); // past the page's own opening placement
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.36957, 29.76199], zoom: 17 })); // between two test lines; water is drawn from zoom 17
   await expect.poll(async () => (await drawn(page)).filter((id) => id.startsWith('ref:tc-main:')).length, { timeout: 30_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await drawn(page)).filter((id) => id.startsWith('ref:tc-slow:')).length, { timeout: 30_000 }).toBeGreaterThan(0);
   expect(tileBodies.length).toBeGreaterThan(0);
