@@ -1,6 +1,6 @@
 import { HttpError } from './stripe.js';
 import type { Db } from './gisStore.js';
-import { checkDiscovered, layerTile, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from './gisFetch.js';
+import { checkDiscovered, layerTile, MAX_DISCOVERED, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from './gisFetch.js';
 import { catalogStates, storeTile } from './engine/serve.js';
 import { layerIdFor } from './engine/discovery.js';
 
@@ -13,7 +13,7 @@ export interface TileRequest { z?: unknown; x?: unknown; y?: unknown; layers?: u
 export async function tileAction(body: TileRequest, cache: Db | null, onLayer?: (id: string, r: TileResult) => void) {
   const [z, x, y] = validTile(body.z, body.x, body.y);
   const ids = Array.isArray(body.layers) ? body.layers.filter((v): v is string => typeof v === 'string').slice(0, 20) : [];
-  const disc = Array.isArray(body.discovered) ? body.discovered.slice(0, 15) : [];
+  const disc = Array.isArray(body.discovered) ? body.discovered.slice(0, MAX_DISCOVERED) : [];
   const results: Record<string, TileResult> = {};
   const put = (id: string, r: TileResult) => { results[id] = r; onLayer?.(id, r); };
   const overview = body.overview === true;

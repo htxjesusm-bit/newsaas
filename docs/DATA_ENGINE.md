@@ -9,7 +9,8 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
   - Layers needing a login or token are never read.
 - **Review before collection.** Discovered layers stay *pending* until a platform admin approves them.
   - A *restricted* license blocks approval.
-  - Approval allows collection and display. It never makes a record verified.
+  - Approval shows the layer live from its publisher. Copying its records into PostGIS is a separate choice (**Collect now**); only layers collected once are refreshed on a schedule.
+  - Approval never makes a record verified.
 - **Evidence classes.** Every feature carries one of: official_record, digitized_drawing, customer_record, field_collected, independently_verified, ai_inferred, unverified_observation.
   - A public source can only be *official_record* or *unverified_observation*.
   - Verification method, accuracy and CRS are copied only when the source states them.
@@ -125,6 +126,19 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
   - Width follows the stated tier.
   - When an area has no public fiber, the Telecom layer says so.
 - **Verified live.** All 15 layers return records at zoom 16 and 14 (overview). Sampled lines are 0–31 m from Census TIGER road centerlines, with no CRS shift.
+
+## Nationwide water, storm and sewer (2026-12-16)
+- **What it is.** `api/_lib/usCatalog.data.ts` lists 3,775 public layers from 996 publishers (about 24 million records): links and facts only, under 1 MB. The map loads the records live from each publisher, as it does for Houston.
+- **How it was made.** 22,499 candidate services were checked. Repeat with `scripts/find-us-candidates.mjs`, `scan-us-utilities.mts`, then `build-us-catalog.mts`.
+- **Rules** (`api/_lib/usApproval.ts`):
+  - The publisher must be shown to be a public agency: web address, organization name or government email. An account name alone gives *pending* at most.
+  - Terms that forbid, limit or require permission for use: not listed.
+  - Each layer is inspected, its real area measured, and one real map tile loaded.
+  - Work logs, open channels, drawing aids, old copies and duplicate copies are dropped.
+  - *Approved* (673): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
+  - Telecom is never listed automatically.
+- **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 30 layers shared between utilities, and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
+- **Gaps.** Many large cities publish few or no mains. Downtown New York, Chicago, Phoenix and Nashville had none when checked.
 
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.

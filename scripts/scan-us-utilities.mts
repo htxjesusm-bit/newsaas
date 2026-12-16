@@ -1,0 +1,110 @@
+/**
+ * Nationwide scan of public utility layers, step 2 of 2 (step 1 lists candidate services from the ArcGIS Hub catalog).
+ * For each candidate: confirm the publisher is a public agency, read its terms, inspect every utility layer, measure
+ * its real area, and load one real map tile through the same code the map uses. Saves links and facts only: no pipes.
+ *
+ *   npx tsx scripts/scan-us-utilities.mts <candidates.json> <results.json>
+ *
+ * Results are appended to <results.json>.jsonl, so an interrupted scan resumes where it stopped.
+ */
+import fs from 'node:fs';
+import { assertPublicHost, fetchJson } from '../api/_lib/publicGis.js';
+import { classifyLayer, layerTile } from '../api/_lib/gisFetch.js';
+import { SOURCES } from '../api/_lib/gisRegistry.js';
+import { inspectLayer, layerIdFor } from '../api/_lib/engine/discovery.js';
+import { statesIn } from '../api/_lib/engine/states.js';
+import { decide, officialPublisher, termsOf } from '../api/_lib/usApproval.js';
+
+interface Cand { url: string; id: string; title: string; owner: string; orgId: string | null; source: string; licenseInfo: string; snippet: string }
+const [inFile, outFile] = process.argv.slice(2);
+const cands = JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[];
+const log = `${outFile}.jsonl`;
+const seen = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { svc: string }).svc) : []);
+const curated = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
+type J = Record<string, any>; // publisher JSON, checked field by field
+const get = (u: string, bytes = 4_000_000, ms = 20_000) => fetchJson(u, {}, bytes, ms, 1) as Promise<J>;
+
+const orgs = new Map<string, Promise<J | null>>();
+const orgOf = (id: string) => { if (!orgs.has(id)) orgs.set(id, get(`https://www.arcgis.com/sharing/rest/portals/${id}?f=json`).then((o) => (o.error ? null : { name: o.name, region: o.region })).catch(() => null)); return orgs.get(id)!; };
+
+// At most 3 services at a time on one publisher's own server (12 on Esri's shared hosting).
+const busy = new Map<string, number>();
+async function onHost<T>(host: string, fn: () => Promise<T>): Promise<T> {
+  while ((busy.get(host) ?? 0) >= (/\.arcgis\.com$/i.test(host) ? 12 : 3)) await new Promise((r) => setTimeout(r, 150));
+  busy.set(host, (busy.get(host) ?? 0) + 1);
+  try { return await fn(); } finally { busy.set(host, busy.get(host)! - 1); }
+}
+
+async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
+  const host = new URL(c.url).hostname;
+  if (/\.(ca|mx|au|nz|uk|ie|za|in|br|co\.[a-z]{2})$/i.test(host)) return { why: 'outside the US', layers: [] };
+  // Hosted services carry their organization's id in the address, so most copies are ruled out with one cached lookup.
+  const hosted = /^services[\w-]*\.arcgis\.com$/i.test(host) ? new URL(c.url).pathname.split('/')[1] : null;
+  const rule = (org: J | null) => {
+    if (org?.region && org.region !== 'US' && org.region !== 'WO') return 'outside the US';
+    return officialPublisher({ host, orgName: org?.name ?? null, account: c.owner }).official ? null : 'publisher not shown to be official';
+  };
+  let orgId = hosted ?? c.orgId;
+  let org = orgId ? await orgOf(orgId) : null;
+  if (hosted) { const no = rule(org); if (no) return { why: no, layers: [] }; }
+  const item = await get(`https://www.arcgis.com/sharing/rest/content/items/${c.id.split('_')[0]}?f=json`).catch(() => ({}) as J);
+  if (!orgId && item.orgId) { orgId = item.orgId as string; org = await orgOf(orgId); }
+  const no = rule(org); if (no) return { why: no, layers: [] };
+  const publisher = { host, orgName: org?.name ?? null, account: c.owner };
+  await assertPublicHost(host);
+  return onHost(host, async () => {
+    const svc = await get(`${c.url}?f=json`);
+    if (svc.error) return { why: [498, 499, 401, 403].includes(Number(svc.error.code)) ? 'login required' : 'service error', layers: [] };
+    const one = /\/\d+$/.test(c.url);
+    const list: { url: string; name: string }[] = one ? [{ url: c.url, name: svc.name ?? c.title }]
+      : (svc.layers ?? []).filter((l: J) => l.geometryType !== 'esriGeometryPolygon' && !l.subLayerIds?.length).map((l: J) => ({ url: `${c.url}/${l.id}`, name: String(l.name) }));
+    const itemTerms = [c.licenseInfo, item.licenseInfo, svc.copyrightText, svc.serviceDescription, svc.description];
+    const layers: J[] = [];
+    for (const l of list.filter((x) => classifyLayer(x.name, c.title, 'line') || classifyLayer(x.name, c.title, 'point') || one).slice(0, 40)) {
+      if (curated.has(l.url.toLowerCase())) continue;
+      try {
+        const i = await inspectLayer(l.url, c.title);
+        if (i.decision !== 'catalogued' || i.category === 'telecom') { layers.push({ url: l.url, drop: i.decision === 'catalogued' ? 'telecom needs a person to review' : i.reason.slice(0, 120) }); continue; }
+        const t = termsOf(...itemTerms, i.copyright);
+        const d = decide({ publisher, terms: t.state, title: i.title, service: c.title, hasAssetFields: !!i.fieldEvidence?.length, records: i.count ?? null });
+        if (!d.review) { layers.push({ url: l.url, drop: d.reason, quote: t.quote }); continue; }
+        // The stated area is often the whole world: ask the server for the records' real area when it looks wrong.
+        let e = i.extent ?? null;
+        if (!e || e[2] - e[0] > 2 || e[3] - e[1] > 2) {
+          const r = await get(`${l.url}/query?${new URLSearchParams({ where: '1=1', returnExtentOnly: 'true', outSR: '4326', f: 'json' })}`).catch(() => null);
+          const x = r?.extent; if (x && [x.xmin, x.ymin, x.xmax, x.ymax].every(Number.isFinite)) e = [x.xmin, x.ymin, x.xmax, x.ymax];
+        }
+        if (!e || !e.every(Number.isFinite)) { layers.push({ url: l.url, drop: 'area unknown' }); continue; }
+        // One real record, then the map tile holding it, through the map's own code.
+        const s = await get(`${l.url}/query?${new URLSearchParams({ where: '1=1', outFields: '', returnGeometry: 'true', outSR: '4326', resultRecordCount: '25', f: 'json' })}`);
+        const pts = (s.features ?? []).map((f: J) => f.geometry?.paths?.[0]?.[0] ?? f.geometry?.points?.[0] ?? (f.geometry && [f.geometry.x, f.geometry.y])).filter((p: unknown) => Array.isArray(p) && p.every(Number.isFinite)) as number[][];
+        const p = pts[Math.floor(pts.length / 2)];
+        if (!p || !statesIn([p[0], p[1], p[0] + 1e-6, p[1] + 1e-6]).length) { layers.push({ url: l.url, drop: 'records outside the US' }); continue; }
+        const z = 16, n = 2 ** z, x = Math.floor(((p[0] + 180) / 360) * n), rad = (p[1] * Math.PI) / 180, y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
+        const t0 = Date.now();
+        const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);
+        if (tile.error || !tile.records.length) { layers.push({ url: l.url, drop: `map tile did not load: ${tile.error ?? 'empty'}` }); continue; }
+        layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: c.title, owner: org?.name || item.accessInformation || c.source || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
+          extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, ms: Date.now() - t0, tileRecords: tile.records.length });
+      } catch (err) { layers.push({ url: l.url, drop: `error: ${String(err instanceof Error ? err.message : err).slice(0, 100)}` }); }
+    }
+    return { why: 'inspected', layers };
+  });
+}
+
+// Publishers are interleaved so one large server does not hold every worker.
+const byHost = new Map<string, Cand[]>();
+for (const c of cands) if (!seen.has(c.url)) { const h = new URL(c.url).hostname; byHost.set(h, [...(byHost.get(h) ?? []), c]); }
+const queue: Cand[] = []; for (let more = true; more;) { more = false; for (const l of byHost.values()) { const c = l.shift(); if (c) { queue.push(c); more = true; } } }
+let i = 0, ok = 0; const t0 = Date.now();
+await Promise.all(Array.from({ length: 48 }, async () => {
+  while (i < queue.length) {
+    const c = queue[i++];
+    const r = await Promise.race([scan(c).catch((e) => ({ why: `error: ${String(e instanceof Error ? e.message : e).slice(0, 100)}`, layers: [] as J[] })), new Promise<{ why: string; layers: J[] }>((res) => setTimeout(() => res({ why: 'too slow', layers: [] }), 240_000))]);
+    ok += r.layers.filter((l) => l.review).length;
+    fs.appendFileSync(log, `${JSON.stringify({ svc: c.url, ...r })}\n`);
+    if (i % 250 === 0) console.log(`${i}/${queue.length} services, ${ok} layers kept, ${Math.round((Date.now() - t0) / 1000)} s`);
+  }
+}));
+console.log(`done: ${queue.length} services, ${ok} layers kept, ${Math.round((Date.now() - t0) / 1000)} s`);
+process.exit(0);

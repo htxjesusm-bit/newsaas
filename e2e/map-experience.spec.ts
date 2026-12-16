@@ -106,3 +106,28 @@ test('layer choices are kept and come back after a reload', async ({ page }) => 
   if (!(await eye().isVisible())) await page.getByRole('navigation', { name: 'Map panels' }).getByRole('button', { name: 'Layers' }).first().click();
   await expect(eye()).toHaveAttribute('aria-pressed', String(!was));
 });
+
+test('a city from the nationwide list loads its pipes, and is asked only for its own area', async ({ page }) => {
+  test.setTimeout(90_000);
+  const asked: string[] = [];
+  const city = { id: 'd-0123456789ab', url: 'https://gis.example.gov/arcgis/rest/services/Water/MapServer/0', title: 'Water Mains', service: 'Water', owner: 'City of Testville (fictional)', layer: 'water', noun: 'Water main', geometry: 'line', countInCell: 9, reviewed: 'approved', extent: [-97.3, 31.4, -97.0, 31.7], terms: 'Provided as is (test).' };
+  await page.route('**/api/gis/public', (r) => {
+    const b = r.request().postDataJSON();
+    if (b.action === 'catalog') return r.fulfill({ json: { ...catalog, sources: [] } });
+    if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: b.at[1] < -96.5 ? [city] : [] } });
+    if (b.action === 'cloud_status') return r.fulfill({ json: { connected: false, canManage: false, layers: [] } });
+    if (b.action !== 'tile') return r.fulfill({ status: 400, json: {} });
+    const [w, s, e, n] = tileBox(b.z, b.x, b.y);
+    asked.push(...(b.discovered as { id: string }[]).map((d) => `${d.id}@${w.toFixed(1)}`));
+    const out = (b.discovered as { id: string }[]).map((d) => JSON.stringify({ id: d.id, r: { truncated: false, fetchedAt: new Date().toISOString(), records: [{ id: `${d.id}:${b.x}-${b.y}`, layer: 'water', noun: 'Water main', name: 'Water main 1', a: { DIAMETER: '8 in' }, g: { t: 'l', c: [[w, (s + n) / 2], [e, (s + n) / 2]] } }] } }));
+    return r.fulfill({ body: `${out.join('\n')}\n{"done":true}\n`, contentType: 'application/x-ndjson; charset=utf-8' });
+  });
+  await openMap(page);
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-97.147, 31.549], zoom: 17.2 }));
+  await expect.poll(async () => (await lines(page)).filter((l) => l.id.startsWith('ref:d-')).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Another city: the first city's server is not asked about it.
+  const before = asked.length;
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.2 }));
+  await page.waitForTimeout(2500);
+  expect(asked.slice(before)).toEqual([]);
+});

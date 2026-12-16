@@ -116,7 +116,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
       {other.length > 0 && <><h4 className="gh">Other attributes</h4><dl className="gfacts">{other.map(([key, val]) => <div key={key}><dt>{key}</dt><dd>{val}</dd></div>)}</dl></>}
       <details className="gsrc__why"><summary>About this source and its accuracy</summary>
         <div className="gstack">
-          <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog, then reviewed by Ractify for content and terms.' : SOURCE_CLASS[r.class].hint}</p>
+          <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog. The publisher, its terms and its content passed Ractify’s checks; positions are not verified in the field.' : SOURCE_CLASS[r.class].hint}</p>
           <dl className="gfacts">
             {meaningful(r.accuracy) && <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>}
             <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
@@ -173,7 +173,7 @@ export function SourceCatalog({ catalog, catalogError, companyId, viewBounds }: 
   return (
     <div className="gstack">
       <h4 className="gh">Connected public sources ({catalog.sources.length})</h4>
-      <p className="gsub">These load automatically for the area on the map. Areas without a connected source are searched in public GIS catalogs (ArcGIS Hub) at street level; layers found there are marked “not reviewed”.</p>
+      <p className="gsub">These load automatically for the area on the map. Elsewhere in the United States, water, sewer, storm and other layers published by cities, counties and utilities load from their own servers. Places that publish nothing show nothing.</p>
       {catalog.sources.map((s) => (
         <details key={s.id} className="gcard gsrc">
           <summary><b>{s.name}</b> <Badge tone={CLASS_TONE[s.class]}>{SOURCE_CLASS[s.class].label}</Badge><br /><span className="gsub">{s.provider} · {s.coverageLabel}</span></summary>

@@ -33,9 +33,9 @@ export async function workerAuthorized(req: VercelRequest, db: Db): Promise<bool
 export async function scheduleRefresh(_job: Job, { db }: JobContext): Promise<JobOutcome> {
   const now = Date.now();
   const result: Record<string, unknown> = {};
-  // 1. Approved discovered sources that are due for collection.
+  // 1. Refresh approved sources that an administrator chose to collect. Others are shown live and never copied.
   const { data: due } = await db.from('public_gis_sources').select('layer_id, last_harvest_at, refresh_hours, data_format')
-    .eq('review_status', 'approved').eq('kind', 'discovered').neq('license_status', 'restricted').limit(2000);
+    .eq('review_status', 'approved').eq('kind', 'discovered').neq('license_status', 'restricted').not('last_harvest_at', 'is', null).limit(2000);
   let harvests = 0;
   for (const s of due ?? []) {
     const last = s.last_harvest_at ? Date.parse(s.last_harvest_at) : 0;

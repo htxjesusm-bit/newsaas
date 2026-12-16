@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decide, dropCopies, officialPublisher, refineClass, termsOf, type Dup } from './usApproval';
+import { balanced, usLayersFor, type UsRow } from './usCatalog';
+import { US_ROWS, US_TEXT } from './usCatalog.data';
+import { parseLayerUrl } from './publicGis';
+import { layerIdFor } from './engine/discovery';
+import { statesIn } from './engine/states';
+import type { DiscoveredLayer } from './gisFetch';
+
+vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.215.14', family: 4 }] }));
+afterEach(() => vi.unstubAllGlobals());
+
+describe('who may be listed', () => {
+  it('accepts public agencies and refuses firms, schools and unknown accounts', () => {
+    for (const p of [{ host: 'maps.roundrocktexas.gov' }, { host: 'mapping.dublin.oh.us' }, { host: 'services.arcgis.com', orgName: 'City of Seattle ArcGIS Online' }, { host: 'x.arcgis.com', orgName: 'Tualatin Valley Water District' }]) expect(officialPublisher(p).official).toBe(true);
+    for (const p of [{ host: 'services.arcgis.com', orgName: 'OHM Advisors' }, { host: 'services.arcgis.com', orgName: 'City Engineering Consultants LLC' }, { host: 'services.arcgis.com', orgName: 'Kansas State University' }, { host: 'services.arcgis.com' }]) expect(officialPublisher(p).official).toBe(false);
+  });
+  it('recognizes agencies that hide their organization name, and trusts an account name less', () => {
+    const h = 'services.arcgis.com';
+    expect(officialPublisher({ host: h, account: 'jtallant@wheatridge.gov_wheatridge' })).toMatchObject({ official: true, strong: true });
+    expect(officialPublisher({ host: h, orgName: 'Boston Water and Sewer Commission' })).toMatchObject({ official: true, strong: true });
+    expect(officialPublisher({ host: h, orgName: 'Corydon, Iowa' }).strong).toBe(true);
+    expect(officialPublisher({ host: h, account: 'CityofKalona' })).toMatchObject({ official: true, strong: false });
+    expect(decide({ publisher: { host: h, account: 'CityofKalona' }, terms: 'allowed', title: 'Water Main', service: 'x', hasAssetFields: true, records: 5 }).review).toBe('pending');
+    for (const account of ['mbhood_IU', 'zce4207@rit.edu_RITArcGIS', 'dhoff_colliersgis', 'griechers1']) expect(officialPublisher({ host: h, account }).official).toBe(false);
+  });
+  it('respects terms that forbid, limit or require permission for use', () => {
+    for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0']) expect(termsOf(t).state).toBe('restricted');
+    expect(termsOf('This data is provided <b>as is</b> for general reference.').state).toBe('allowed');
+    expect(termsOf('City of Waco', null, '').state).toBe('not_stated');
+  });
+  it('approves only official layers with stated terms, asset fields and records', () => {
+    const ok = { publisher: { host: 'gis.x.gov' }, terms: 'allowed' as const, title: 'Water Main', service: 'Utilities', hasAssetFields: true, records: 10 };
+    expect(decide(ok).review).toBe('approved');
+    expect(decide({ ...ok, terms: 'not_stated' }).review).toBe('pending');
+    expect(decide({ ...ok, terms: 'restricted' }).review).toBeNull();
+    expect(decide({ ...ok, publisher: { host: 'services.arcgis.com' } }).review).toBeNull();
+    expect(decide({ ...ok, title: 'Water Main OLD' }).review).toBeNull();
+    expect(decide({ ...ok, title: 'Storm Sewer Channel' }).review).toBeNull();
+    expect(decide({ ...ok, records: 0 }).review).toBeNull();
+  });
+});
+
+describe('what a layer is', () => {
+  const l = (title: string, service: string, layer: string, noun: string, geometry: 'line' | 'point' = 'line') => refineClass({ title, service, layer, noun, geometry });
+  it('corrects classes its name contradicts (found in the nationwide scan)', () => {
+    expect(l('ss Manholes', 'SanitarySewer_TroyVersion', 'storm', 'Storm inlet', 'point')).toEqual({ layer: 'sewer', noun: 'Sewer manhole' });
+    expect(l('Service_Valves', 'GF Water Distribution View', 'water', 'Fire hydrant', 'point')).toEqual({ layer: 'water', noun: 'Water valve' });
+    expect(l('Sewer Pump Stations', 'Sewer Pump Stations', 'sewer', 'Sewer manhole', 'point')).toEqual({ layer: 'sewer', noun: 'Sewer lift station' });
+    expect(l('Water Service Pipe', 'OP_Utilities', 'water', 'Water main')?.noun).toBe('Water service line (lateral)');
+  });
+  it('keeps mains and drops work logs, trails and unexplained layers', () => {
+    expect(l('sdGravityMain', 'StormDrain', 'storm', 'Storm sewer')).toEqual({ layer: 'storm', noun: 'Storm sewer' });
+    expect(l('Gravity Main', 'Sanitary Sewer View', 'sewer', 'Sewer main')).toEqual({ layer: 'sewer', noun: 'Sewer main' });
+    expect(l('ss Spot Repair', 'SanitarySewer', 'sewer', 'Sewer main')).toBeNull();
+    expect(l('CatchBasin_Cleaning_CurrentYear', 'EagleRiver', 'storm', 'Storm inlet', 'point')).toBeNull();
+    expect(l('Water_Trails_Input_Line', 'Water Trails', 'water', 'Water main')).toBeNull();
+    expect(l('Storm Pipe Direction Arrows', 'x', 'storm', 'Storm sewer')).toBeNull();
+    expect(l('UTIL_OPENCHANNEL_L', 'x', 'storm', 'Storm sewer')).toBeNull();
+    expect(l('Layer 1', 'Assets', 'water', 'Water main')).toBeNull();
+  });
+  it('keeps one copy of a network, and both neighbours', () => {
+    const d = (o: Partial<Dup>): Dup => ({ owner: 'City A', host: 'a', layer: 'water', noun: 'Water main', geometry: 'line', n: 1000, extent: [-97, 30, -96.9, 30.1], review: 'pending', ...o });
+    expect(dropCopies([d({}), d({ review: 'approved', n: 990 })])).toEqual([d({ review: 'approved', n: 990 })]);
+    expect(dropCopies([d({}), d({ owner: 'City B', host: 'b', n: 700 })])).toHaveLength(2);
+    expect(dropCopies([d({}), d({ n: 300 })])).toHaveLength(2); // e.g. transmission mains beside distribution mains
+  });
+});
+
+describe('nationwide list', () => {
+  it('holds only valid public https layers in the US, each once', () => {
+    expect(US_ROWS.length).toBeGreaterThan(1000);
+    expect(new Set(US_ROWS.map((r) => r[0])).size).toBe(US_ROWS.length);
+    for (const r of US_ROWS) {
+      const u = parseLayerUrl(r[1]).toString();
+      expect(r[0]).toBe(layerIdFor(u)); // the id the tile endpoint computes
+      expect(statesIn(r[8]).length).toBeGreaterThan(0);
+      for (const i of [r[3], r[4], r[6], r[12], r[13]]) expect(US_TEXT[i]).toBeTypeOf('string');
+      expect(r[5]).not.toBe('telecom');
+      if (r[10] === 'a') expect(US_TEXT[r[13]]).not.toBe(''); // approved always names the publisher's terms
+    }
+  });
+  const row = (id: string, w: number): UsRow => [id, `https://gis.x.gov/arcgis/rest/services/${id}/MapServer/0`, 'Water Main', 0, 0, 'water', 0, 'l', [w, 40, w + 0.1, 40.1], 5, 'a', 0, 0, 0];
+  it('asks only nearby publishers, drops those with no records here, keeps those that fail to answer', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (u: string) => { asked.push(String(u)); if (String(u).includes('/slow/')) throw new Error('down'); return Response.json({ count: String(u).includes('/empty/') ? 0 : 7 }); });
+    const got = await usLayersFor([-100, 40, -99.8, 40.2], [row('here', -99.95), row('empty', -99.95), row('slow', -99.95), row('far', -80)]);
+    expect(got.map((l) => [l.id, l.countInCell])).toEqual([['here', 7], ['slow', 0]]);
+    expect(asked.some((u) => u.includes('/far/'))).toBe(false);
+  });
+  it('shares the per-area limit between utilities', () => {
+    const l = (id: string, layer: string) => ({ id, layer, geometry: 'line' }) as DiscoveredLayer;
+    expect(balanced([l('w1', 'water'), l('w2', 'water'), l('w3', 'water'), l('s1', 'storm')], 3).map((x) => x.id)).toEqual(['s1', 'w1', 'w2']);
+  });
+});

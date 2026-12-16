@@ -137,7 +137,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
     const seen = new Set<string>();
     for (const list of Object.values(discovered)) for (const d of list) {
       if (seen.has(d.id)) continue; seen.add(d.id);
-      out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, discovered: d });
+      out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: d.extent ?? [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, discovered: d });
     }
     for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: l.extent ?? [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, cloud: true });
     return out;

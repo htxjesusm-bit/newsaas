@@ -11,6 +11,7 @@ import { inBackground } from './background.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
+import { balanced, usLayersFor } from './usCatalog.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
 
 /** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
@@ -44,6 +45,8 @@ export interface DiscoveredLayer {
   reviewed?: 'approved' | 'pending';
   /** Records are collected in Ractify's store and served from it. */
   stored?: boolean;
+  /** Area that holds the layer's records, and the publisher's stated terms (nationwide catalog entries). */
+  extent?: BBox; terms?: string;
 }
 
 const MAX_PER_LAYER_TILE = 4000;
@@ -368,25 +371,41 @@ const officialCovers = (cell: BBox, layer: RefLayerId) => {
   const cx = (cell[0] + cell[2]) / 2, cy = (cell[1] + cell[3]) / 2;
   return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
 };
-/** Publishers already in the registry (host, or ArcGIS Online organization): their other copies would duplicate records. */
+/** Publishers already in the registry (host, or ArcGIS Online organization): per utility: their other copies would duplicate records. */
 const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
-const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [publisherKey(l.url)] : []))));
+const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${publisherKey(l.url)}|${l.layer}`] : []))));
 
 /**
  * Finds public ArcGIS layers for an area: searches the ArcGIS Hub catalog (OGC Records API) for utility terms, keeps
  * local layers, reads each layer's metadata, classifies it, and keeps only layers that actually have records inside
  * the area. Where an official registry source already covers a utility type, copies of it are skipped.
  */
+/** Layers offered per area, and accepted per tile request. */
+export const MAX_DISCOVERED = 30;
 export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
-  const [found, cat] = await Promise.all([searchCell(cell, db), catalogLayersFor(db, cell)]);
+  const search = searchCell(cell, db);
+  const [us, cat] = await Promise.all([usLayersFor(cell), catalogLayersFor(db, cell)]);
+  // Where the nationwide catalog has this area, its checked layers are shown at once: the live search only adds
+  // utilities the catalog lacks here, and gets a few seconds (its result is kept for the next visitor).
+  const listed = us.filter((l) => !officialCovers(cell, l.layer));
+  const have = new Set(listed.map((l) => `${l.layer}:${l.geometry}`));
+  if (listed.length) inBackground(search);
+  const live = listed.length ? await Promise.race([search, new Promise<DiscoveredLayer[]>((r) => setTimeout(() => r([]), 4000))]) : await search;
+  const found = [...live.filter((l) => !have.has(`${l.layer}:${l.geometry}`)), ...listed];
   // Catalog entries win (they carry review state); layers an administrator rejected or disabled are left out.
   const byId = new Map<string, DiscoveredLayer>();
   for (const l of found) if (!cat.blocked.has(l.id)) byId.set(l.id, l);
-  for (const l of cat.layers) byId.set(l.id, { ...l, countInCell: byId.get(l.id)?.countInCell ?? l.countInCell });
+  for (const l of cat.layers) {
+    const f = byId.get(l.id);
+    // The catalog's queue of unreviewed finds adds only utilities not already listed here.
+    if (!f && l.reviewed !== 'approved' && have.has(`${l.layer}:${l.geometry}`)) continue;
+    byId.set(l.id, { ...l, ...(f?.extent ? { extent: f.extent, terms: f.terms } : {}), countInCell: f?.countInCell ?? l.countInCell, reviewed: f?.reviewed === 'approved' ? 'approved' : l.reviewed });
+  }
   // Fiber and telecom layers found automatically are often carrier route maps re-posted by other accounts under
   // unknown terms, and routes are sensitive. They are shown only after an administrator approves them.
   for (const [id, l] of byId) if (l.layer === 'telecom' && l.reviewed !== 'approved') byId.delete(id);
-  return [...byId.values()].sort((a, b) => Number(b.reviewed === 'approved') - Number(a.reviewed === 'approved') || b.countInCell - a.countInCell).slice(0, 25);
+  const ranked = [...byId.values()].sort((a, b) => Number(b.reviewed === 'approved') - Number(a.reviewed === 'approved') || b.countInCell - a.countInCell);
+  return balanced(ranked, MAX_DISCOVERED);
 }
 
 async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]> {
@@ -412,7 +431,6 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
   const found: DiscoveredLayer[] = [];
   await Promise.all([...cands.entries()].slice(0, 40).map(async ([u, meta]) => {
     try {
-      if (curatedPublishers.has(publisherKey(u))) return;
       const host = new URL(u).hostname;
       await assertPublicHost(host);
       const svc = await fetchJson(`${u}?f=json`) as { layers?: { id: number; name: string }[]; name?: string; geometryType?: string };
@@ -423,7 +441,7 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
         const geometry = li.geometryType === 'esriGeometryPolyline' ? 'line' : li.geometryType === 'esriGeometryPoint' ? 'point' : null;
         if (!geometry) continue;
         const c = classifyLayer(li.name ?? '', meta.title, geometry, (li.fields ?? []).map((f) => String(f.name ?? '')).filter((n) => !/^(objectid|globalid|shape|fid)/i.test(n)).slice(0, 60));
-        if (!c || officialCovers(cell, c.layer)) continue;
+        if (!c || officialCovers(cell, c.layer) || curatedPublishers.has(`${publisherKey(u)}|${c.layer}`)) continue;
         const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
         if (!cnt.count) continue;
         const sr = li.sourceSpatialReference ?? li.extent?.spatialReference; const wk = sr?.latestWkid ?? sr?.wkid;

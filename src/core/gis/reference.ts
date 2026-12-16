@@ -66,6 +66,8 @@ export interface DiscoveredLayer {
   reviewed?: 'approved' | 'pending';
   /** Served from Ractify's store, collected on a schedule, instead of live from the publisher. */
   stored?: boolean;
+  /** Area that holds the layer's records, and the publisher's stated terms, when the nationwide catalog has them. */
+  extent?: BBox; terms?: string;
 }
 
 export const SOURCE_CLASS: Record<SourceClass, { label: string; hint: string }> = {
@@ -114,9 +116,9 @@ export function originOfDiscovered(d: DiscoveredLayer): RefOrigin {
   const host = (() => { try { return new URL(d.url).hostname; } catch { return d.url; } })();
   return {
     sourceId: `disc:${d.id}`, layerId: d.id, sourceName: `${d.service || d.title} (${d.title})`, provider: d.owner ? `${d.owner} on ${host}` : host, class: 'discovered', confidence: 'unknown',
-    license: 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.',
+    license: d.terms ? `Publisher’s terms: ${d.terms}` : 'Published as a public layer; terms not stated in the catalog. Check with the publisher before relying on it.', accuracy: 'Not stated.',
     limitations: d.reviewed === 'approved'
-      ? 'Found automatically, then reviewed by Ractify (it holds utility records and may be used). Completeness and currency are the publisher’s; not verified in the field.'
+      ? 'Found automatically and passed Ractify’s checks (official publisher, stated terms, utility records). Completeness and currency are the publisher’s; not verified in the field.'
       : 'Found automatically; the publisher, completeness and currency have not been reviewed.',
     updated: d.lastEdit ? `Publisher’s last edit ${d.lastEdit.slice(0, 10)}` : 'Not stated by the publisher', homepage: d.url, owner: d.owner,
     attribution: d.copyright || (d.owner ? `${d.owner} (${host})` : host), reviewed: d.reviewed,

@@ -133,7 +133,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
     const { error } = await d.from('public_gis_sources').update(patch).eq('layer_id', id);
     if (error) throw new HttpError(500, `Update failed: ${error.message}`);
     // Records already stored keep their history; a disabled or rejected source simply stops being served and collected.
-    if (patch.review_status === 'approved' && s.kind === 'discovered' && !harvestable({ ...s, ...patch } as SourceRow)) await enqueue(d, 'harvest_layer', `harvest:${id}`, { layerId: id }, { priority: 3, by: user.id });
+    // Approving shows the layer live from its publisher. Copying its records into the store is a separate choice (Collect now).
     await logAdminAction(d, user.id, `${s.title ?? id}: ${changes.join(', ') || 'note'}${note ? ` (${note.slice(0, 200)})` : ''}`, { layerId: id });
     return { ok: true, changes };
   }
