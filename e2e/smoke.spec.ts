@@ -126,28 +126,30 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
   await page.goto('/pricing');
   const card = (name: string) => page.locator('article', { has: page.getByRole('heading', { name, exact: true }) });
 
-  // Annual is the default: list price x10 per year, shown per month.
-  await expect(card('Starter')).toContainText('$133.33');
-  await expect(card('Starter')).toContainText('Billed $1,600 yearly');
-  await expect(card('Starter')).toContainText('save $320');
-  await expect(card('Professional')).toContainText('Billed $2,990 yearly');
-  await expect(card('Business')).toContainText('Billed $6,000 yearly');
-  for (const [name, plan] of [['Starter', 'starter'], ['Professional', 'professional'], ['Business', 'business']]) {
+  // Monthly is the default.
+  await expect(card('Starter')).toContainText('$150');
+  await expect(card('Professional')).toContainText('$300');
+  await expect(card('Enterprise')).toContainText('$600');
+
+  await page.getByRole('radio', { name: 'Annual' }).click();
+  // Annual: list price x10 per year, shown per month.
+  await expect(card('Starter')).toContainText('$125');
+  await expect(card('Starter')).toContainText('Billed $1,500 yearly');
+  await expect(card('Starter')).toContainText('save $300');
+  await expect(card('Professional')).toContainText('Billed $3,000 yearly');
+  await expect(card('Enterprise')).toContainText('Billed $6,000 yearly');
+  for (const [name, plan] of [['Starter', 'starter'], ['Professional', 'professional'], ['Enterprise', 'business']]) {
     await expect(card(name).getByRole('link', { name: `Choose ${name}` })).toHaveAttribute('href', new RegExp(`plan%3D${plan}%26interval%3Dyear|plan=${plan}&interval=year`));
   }
 
   await page.getByRole('radio', { name: 'Monthly' }).click();
-  await expect(card('Starter')).toContainText('$160');
-  await expect(card('Professional')).toContainText('$299');
-  await expect(card('Business')).toContainText('$600');
   await expect(card('Professional').getByRole('link', { name: 'Choose Professional' })).toHaveAttribute('href', /plan(=|%3D)professional(&|%26)interval(=|%3D)month/);
 
   // Choosing a plan leads into registration (or straight to billing when already signed in).
-  await card('Business').getByRole('link', { name: 'Choose Business' }).click();
+  await card('Enterprise').getByRole('link', { name: 'Choose Enterprise' }).click();
   await expect(page).toHaveURL(/\/(signup|billing)/);
   await page.goBack();
 
-  await expect(card('Enterprise').getByRole('link', { name: /Contact sales/ })).toHaveAttribute('href', /mailto:|\/contact/);
   await expect(page.getByRole('table')).toContainText('Team members');
   await expect(page.getByText(/most popular|testimonial/i)).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -209,9 +211,9 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
     if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
     await menu.getByRole('link', { name: label }).click(); await expect(page).toHaveURL(url);
   }
-  // Contact sales leads to the contact form: everything required, focus goes to the first problem.
+  // The footer's Contact link leads to the contact form: everything required, focus goes to the first problem.
   await page.goto('/home');
-  await page.getByRole('link', { name: 'Contact sales' }).click();
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Contact' }).click();
   await expect(page).toHaveURL(/\/contact$/);
   const send = page.getByRole('button', { name: 'Send Message' });
   await send.click();

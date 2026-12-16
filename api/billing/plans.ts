@@ -16,5 +16,5 @@ export default handler(['GET'], async () => {
       } catch { /* price id invalid: treated as unavailable */ }
     }));
   }
-  return { prices, missing, stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY) };
+  return { prices, missing, stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY), livemode: /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? '') };
 });

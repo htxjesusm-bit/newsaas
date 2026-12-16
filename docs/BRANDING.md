@@ -21,7 +21,7 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 
 ## Files to replace
 
-- Logo files (all generated from the logo): `public/logo.svg` (app icon on black), `public/logo-mark.svg` (the R alone, transparent), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
+- Logo files (all generated from the logo): `public/logo.svg` (app icon on black), `public/logo-mark.svg` (the R alone), `public/logo-symbol.svg` (the same R with a see-through conduit channel, used only by the loading screen in `index.html`), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
 - `public/screenshots/<name>.png`: website product images (dashboard, projects, mapping, fiber, field, resources, finance, quality, ai). Capture them from your own workspace once it holds real (or your own test) data — never use invented figures. Missing images are simply not shown.
 - `src/features/site/content.ts`: website copy (features, FAQ, audiences).
 - `src/config/plans.ts`: plan names and feature lists. Prices always come from Stripe.

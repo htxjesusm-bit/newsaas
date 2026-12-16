@@ -1,26 +1,32 @@
 import { useId, useState, type ReactNode } from 'react';
-import { headingCase } from '@/core/text/case';
 import { Link } from 'react-router-dom';
-import { Check, Eye, EyeOff, X } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
-import { BrandMark } from '@/components/ui/BrandMark';
 import { BRAND } from '@/config/brand';
+import '@fontsource/space-grotesk/700.css';
+import '@/features/landing/landing.css';
+import './auth.css';
 
-export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
+/** Shared page for every signed-out account screen, in the landing page's design (see auth.css). */
+export function AuthLayout({ title, subtitle, children, footer, wide }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   return (
-    <div className="auth">
-      <aside className="auth__aside" aria-hidden>
-        <BrandMark showName={false} />
-        <h2>{BRAND.name}</h2>
-        <p>{BRAND.tagline}</p>
-      </aside>
-      <main className="auth__main" id="main">
-        <div className="auth__card">
-          <Link to="/home" className="auth__brand"><BrandMark /></Link>
-          <h1>{headingCase(title)}</h1>
-          {subtitle && <p className="sub">{subtitle}</p>}
-          {children}
-          {footer && <p className="auth__foot">{footer}</p>}
+    <div className="lp lp-auth">
+      <a className="lp-skip" href="#main">Skip to content</a>
+      <header className="lp-wrap lp-auth__top">
+        <Link to="/home" className="lp-brand" aria-label={`${BRAND.name} home`}>
+          <img className="lp-auth__mark" src={BRAND.logoUrl === '/logo.svg' ? '/logo-symbol.svg' : BRAND.logoUrl} alt="" width={36} height={40} />
+          <span>{BRAND.name}</span>
+        </Link>
+        <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
+      </header>
+      <main className="lp-auth__main" id="main">
+        <div className={`lp-auth__col${wide ? ' lp-auth__col--wide' : ''}`}>
+          <div className="lp-auth__head">
+            <h1>{title}</h1>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <div className="lp-auth__body">{children}</div>
+          {footer && <p className="lp-auth__foot">{footer}</p>}
         </div>
       </main>
     </div>
@@ -48,5 +54,5 @@ export function PasswordField({ label, value, onChange, autoComplete, showRules,
 }
 
 export function FormMessage({ kind, children }: { kind: 'error' | 'success' | 'info'; children: ReactNode }) {
-  return <p className={`notice${kind === 'error' ? ' notice--warn' : ''}`} role={kind === 'error' ? 'alert' : 'status'}>{children}</p>;
+  return <p className={`notice${kind === 'error' ? ' notice--warn' : kind === 'success' ? ' notice--success' : ''}`} role={kind === 'error' ? 'alert' : 'status'}>{children}</p>;
 }

@@ -217,7 +217,7 @@
 .lp-toggle button[aria-checked='true'] { background: var(--lp-h); color: #0a0a0d; }
 .lp-save { font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 999px; background: rgba(47,179,90,.18); color: var(--lp-green-hi); }
 .lp-toggle button[aria-checked='true'] .lp-save { background: rgba(47,179,90,.2); color: #13753a; }
-.lp-prices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 40px; align-items: stretch; }
+.lp-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px; align-items: stretch; }
 .lp-price { display: flex; flex-direction: column; }
 .lp-price--hot { border-color: var(--lp-red); box-shadow: 0 0 0 1px var(--lp-red), 0 24px 60px -24px var(--lp-red-glow); }
 .lp-price__flag { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--lp-red); color: #fff; font: 700 11px/1 var(--lp-font); letter-spacing: .1em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; box-shadow: 0 6px 18px -4px var(--lp-red-glow); white-space: nowrap; }
@@ -231,7 +231,7 @@
 .lp-price .lp-btn { margin-top: auto; }
 .lp-price__foot { text-align: center; margin-top: 26px; color: var(--lp-muted); font-size: 14px; }
 .lp-price__foot a { color: var(--lp-h); text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 1100px) { .lp-prices { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 30px; } }
+@media (max-width: 1100px) { .lp-prices { grid-template-columns: 1fr; row-gap: 30px; } }
 @media (max-width: 640px) { .lp-prices { grid-template-columns: 1fr; } }
 
 /* FAQ */

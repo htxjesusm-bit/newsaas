@@ -1,10 +1,11 @@
 import { Component, type ReactNode } from 'react';
+import { firstRenderDone } from './splash';
 
 /** A page whose code failed to load (connection dropped, new version deployed) says so and offers a way on. */
 export class PageBoundary extends Component<{ children: ReactNode; resetKey?: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(e: Error) { console.error('page', e.message); }
+  componentDidCatch(e: Error) { console.error('page', e.message); firstRenderDone(); /* never leave the loading screen over the error */ }
   componentDidUpdate(prev: { resetKey?: string }) { if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false }); }
   render() {
     if (!this.state.failed) return this.props.children;

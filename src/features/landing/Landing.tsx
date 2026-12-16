@@ -5,7 +5,7 @@ import {
   MapPin, Plus, Radar, Route, ShieldCheck, Smartphone, Sparkles, TriangleAlert, Users, Zap, Camera, Download, ClipboardList, KeyRound, Building2,
 } from 'lucide-react';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { ANNUAL_MONTHS_CHARGED, ENTERPRISE, PLANS } from '@/config/plans';
+import { ANNUAL_MONTHS_CHARGED, PLANS } from '@/config/plans';
 import { Connector, LandingLayout, Pill, useMeta, useReveal, type Accent } from './LandingLayout';
 import { ChatDemo, IndustryArt, ProductMockup } from './visuals';
 import { CtaBand } from '@/features/site/Pages';
@@ -328,7 +328,7 @@ function DataAndSecurity() {
 }
 
 function PricingSection() {
-  const [annual, setAnnual] = useState(true);
+  const [annual, setAnnual] = useState(false);
   const { status } = useAuth();
   const interval = annual ? 'year' : 'month';
   const next = (key: string) => `/billing?plan=${key}&interval=${interval}`;
@@ -359,14 +359,6 @@ function PricingSection() {
               </article>
             );
           })}
-          <article className="lp-card lp-price" data-reveal style={{ ['--d' as string]: '.24s' }}>
-            <h3>{ENTERPRISE.name}</h3>
-            <p className="lp-price__tag">{ENTERPRISE.tagline}</p>
-            <div className="lp-price__amt"><strong>Custom</strong></div>
-            <p className="lp-price__note">For multi-division and prime contractors</p>
-            <ul className="lp-checks lp-green">{ENTERPRISE.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-            <Link to="/contact" className="lp-btn lp-btn--ghost lp-btn--block">Contact sales</Link>
-          </article>
         </div>
         <p className="lp-price__foot">Prices in USD. <Link to="/pricing">Compare every plan side by side</Link>.</p>
       </div>
@@ -379,7 +371,7 @@ const FAQS: [string, string][] = [
   ['Who is it for?', 'Fiber optic, telecommunications and underground construction contractors: office staff, engineers, project managers and field crews.'],
   ['Does it replace 811?', 'No. Ractify helps you plan and keep track of what you know, but it never replaces a locate request. Always call 811 before you dig, and verify positions in the field.'],
   ['What can I add to a project?', 'PDF plans, permits, as-builts, documents and photos (with GPS when available). You can draw and record routes, structures and existing utilities on the map, and export your data as CSV.'],
-  ['Can my whole crew use it?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members, and Enterprise is sized to your company. It works on phones and tablets in the field.'],
+  ['Can my whole crew use it?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members. It works on phones and tablets in the field.'],
   ['Is my data secure?', "Your data is encrypted in transit and at rest, access is role-based, and each company's workspace is isolated from every other company at the database level."],
 ];
 

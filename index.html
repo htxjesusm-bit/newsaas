@@ -13,9 +13,9 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Ractify | See What Lies Beneath" />
     <meta property="og:site_name" content="Ractify" />
-    <meta property="og:url" content="https://ractify.vercel.app/" />
+    <meta property="og:url" content="https://ractify.com/" />
     <meta property="og:description" content="Ractify brings underground infrastructure records, layered maps, conflict screening and an AI assistant into one workspace for fiber, telecom and underground construction crews." />
-    <meta property="og:image" content="https://ractify.vercel.app/og-image.png" />
+    <meta property="og:image" content="https://ractify.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Ractify: See What Lies Beneath." />
@@ -25,19 +25,20 @@
       #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #000; color: #b4b4bd; font: 500 14px/1.5 Inter, system-ui, sans-serif; opacity: 1; transition: opacity .22s ease; }
       #splash[hidden] { display: none; }
       #splash.is-leaving { opacity: 0; pointer-events: none; }
-      .splash__logo { position: relative; width: min(52vmin, 340px); aspect-ratio: 520 / 540; overflow: hidden; }
+      .splash__logo { position: relative; width: clamp(112px, 24vmin, 176px); aspect-ratio: 442 / 497; }
       .splash__logo img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-      .splash__ghost { opacity: .13; }
-      .splash__mark { animation: splash-reveal 2.4s cubic-bezier(.6, 0, .35, 1) infinite; }
-      .splash__beam { position: absolute; left: 0; right: 0; top: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #ff5b60 25%, #fff 50%, #ff5b60 75%, transparent); box-shadow: 0 0 18px 4px rgba(229, 38, 42, .55); animation: splash-beam 2.4s cubic-bezier(.6, 0, .35, 1) infinite; }
-      @keyframes splash-reveal { 0% { clip-path: inset(0 0 100% 0); } 45%, 60% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(100% 0 0 0); } }
-      @keyframes splash-beam { 0% { top: 0; opacity: 0; } 6% { opacity: 1; } 45% { top: 100%; opacity: 1; } 47%, 60% { top: 100%; opacity: 0; } 61% { top: 0; opacity: 0; } 66% { opacity: 1; } 97% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+      /* The symbol never moves. Light passes through its shape only (masked), led by a thin red scan line. */
+      .splash__through { position: absolute; inset: 0; overflow: hidden; -webkit-mask: url(/logo-symbol.svg) center / 100% 100% no-repeat; mask: url(/logo-symbol.svg) center / 100% 100% no-repeat; }
+      .splash__sweep { position: absolute; inset: 0; animation: splash-scan 2.8s cubic-bezier(.45, 0, .55, 1) infinite; will-change: transform, opacity; }
+      .splash__through .splash__sweep::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34%; background: linear-gradient(to top, rgba(255, 200, 200, .4), rgba(255, 150, 150, 0)); }
+      .splash__line { position: absolute; left: -14%; right: -14%; top: -1px; height: 2px; background: linear-gradient(90deg, transparent, #e5262a 22%, #ff6a6e 50%, #e5262a 78%, transparent); box-shadow: 0 0 8px rgba(229, 38, 42, .35); }
+      @keyframes splash-scan { 0% { transform: translateY(-4%); opacity: 0; } 12% { opacity: 1; } 78% { opacity: 1; } 90%, 100% { transform: translateY(104%); opacity: 0; } }
       .splash__slow { position: absolute; left: 24px; right: 24px; bottom: 12vh; text-align: center; visibility: hidden; animation: splash-slow 0s linear 15s forwards; }
       .splash__slow a { color: #fff; font-weight: 600; }
       @keyframes splash-slow { to { visibility: visible; } }
       @media (prefers-reduced-motion: reduce) {
         #splash { transition: none; }
-        .splash__mark { animation: none; } .splash__ghost, .splash__beam { display: none; }
+        .splash__sweep { display: none; animation: none; }
       }
     </style>
     <title>Ractify | See What Lies Beneath</title>
@@ -45,9 +46,9 @@
   <body>
     <div id="splash" role="status" aria-label="Loading">
       <div class="splash__logo" aria-hidden="true">
-        <img class="splash__ghost" src="/logo-mark.svg" alt="" width="520" height="540" />
-        <img class="splash__mark" src="/logo-mark.svg" alt="" width="520" height="540" />
-        <span class="splash__beam"></span>
+        <img src="/logo-symbol.svg" alt="" width="442" height="497" fetchpriority="high" />
+        <span class="splash__through"><span class="splash__sweep"></span></span>
+        <span class="splash__sweep"><span class="splash__line"></span></span>
       </div>
       <p class="splash__slow">This is taking longer than usual. Check your connection, then <a href="">reload the page</a>.</p>
     </div>

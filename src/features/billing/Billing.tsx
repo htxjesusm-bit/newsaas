@@ -87,7 +87,7 @@ export function Billing() {
       {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {isPaid(status) ? <>Your subscription is active. <ButtonLink to="/" variant="primary" size="sm">Go to your dashboard</ButtonLink></> : 'Waiting for Stripe to confirm your subscription… this usually takes a few seconds.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {checkout === 'cancelled' && <p className="notice" role="status">Checkout was cancelled. You have not been charged. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {status?.access === 'developer' && (
-        <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account while Ractify is in development. Billing below still works for testing. Turn it off before launch: <code>update app_config set developer_access_enabled = false;</code></p>
+        <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account only. Customers still need a plan.</p>
       )}
       {status?.access === 'exempt' && <p className="notice" role="status">This company is billing-exempt, so no subscription is needed.</p>}
       {status?.trial && !isPaid(status) && status.access !== 'exempt' && (() => {
@@ -152,7 +152,7 @@ export function Billing() {
                   );
                 })}
               </div>
-              <p className="sub">Need more than {Math.max(...PLAN_COPY.map((p) => p.seats))} team members or custom terms? <a className="link" href={BRAND.salesEmail ? `mailto:${BRAND.salesEmail}` : '/contact'}>Contact us about Enterprise</a>.</p>
+              <p className="sub">Need more than {Math.max(...PLAN_COPY.map((p) => p.seats))} team members or custom terms? <a className="link" href={BRAND.salesEmail ? `mailto:${BRAND.salesEmail}` : '/contact'}>Contact us</a>.</p>
             </Card>
           )}
 

@@ -1,9 +1,23 @@
 import { db } from './db.js';
 import { getStripe } from './stripe.js';
 
+/** False only when Stripe says the customer is gone or belongs to another mode. Any other error is thrown. */
+async function customerExists(id: string): Promise<boolean> {
+  try {
+    return !(await getStripe().customers.retrieve(id)).deleted;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'resource_missing') return false;
+    throw e;
+  }
+}
+
 export async function getOrCreateCustomer(companyId: string, email?: string, name?: string) {
   const { data } = await db().from('billing_customers').select('stripe_customer_id').eq('company_id', companyId).maybeSingle();
-  if (data) return data.stripe_customer_id as string;
+  if (data) {
+    const saved = data.stripe_customer_id as string;
+    if (await customerExists(saved)) return saved;
+    // Saved under another Stripe mode (test vs live) or deleted in Stripe: replace it below.
+  }
   const customer = await getStripe().customers.create({ email, name, metadata: { company_id: companyId } });
   const { error } = await db().from('billing_customers').upsert({ company_id: companyId, stripe_customer_id: customer.id });
   if (error) throw error;

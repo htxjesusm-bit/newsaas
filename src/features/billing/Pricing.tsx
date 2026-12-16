@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ClipboardList, Eye, Layers, Minus, Route } from 'lucide-react';
-import { BRAND } from '@/config/brand';
-import { ANNUAL_MONTHS_CHARGED, COMPARISON, ENTERPRISE, PLANS, type Plan } from '@/config/plans';
+import { ANNUAL_MONTHS_CHARGED, COMPARISON, PLANS, type Plan } from '@/config/plans';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { FEATURES } from '@/features/site/content';
 import { CtaBand, FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
@@ -26,13 +25,8 @@ const BILLING_FAQ = [
 
 interface Shown { monthly: number; yearly: number; currency: string }
 
-/** Internal routes use the router; mailto links are plain anchors. */
-function SalesLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
-  return href.startsWith('/') ? <Link to={href} className={className}>{children}</Link> : <a href={href} className={className}>{children}</a>;
-}
-
 export function Pricing() {
-  const [interval, setInterval] = useState<Interval>('year');
+  const [interval, setInterval] = useState<Interval>('month');
   const [data, setData] = useState<PlansResponse | null>(null);
   const { status } = useAuth();
 
@@ -50,10 +44,9 @@ export function Pricing() {
   const maxSavingPct = Math.max(...PLANS.map((p) => { const s = priceFor(p); return Math.floor((1 - s.yearly / (s.monthly * 12)) * 100); }));
   const next = (key: string) => `/billing?plan=${key}&interval=${interval}`;
   const choose = (key: string) => (status === 'signed_in' ? next(key) : `/signup?next=${encodeURIComponent(next(key))}`);
-  const sales = BRAND.salesEmail ? `mailto:${BRAND.salesEmail}?subject=${encodeURIComponent(`${BRAND.name} Enterprise`)}` : '/contact';
 
   return (
-    <MarketingPage title="Pricing" description="Ractify plans for fiber, telecom and underground construction contractors: Starter, Professional, Business and Enterprise. Every plan includes every module.">
+    <MarketingPage title="Pricing" description="Ractify plans for fiber, telecom and underground construction contractors: Starter, Professional and Enterprise. Every plan includes every module.">
       <PageHero label="Pricing" title="Infrastructure intelligence, priced for the work ahead." lede="Every plan includes the complete platform: mapping and GIS, underground records, AI infrastructure search, fiber and field records. Choose the plan that fits the size of your team.">
         <div style={{ display: 'flex', justifyContent: 'center' }} data-reveal>
           <div className="lp-toggle" role="radiogroup" aria-label="Billing period">
@@ -87,15 +80,6 @@ export function Pricing() {
               </article>
             );
           })}
-          <article className="lp-card lp-price" aria-labelledby="plan-enterprise" data-reveal style={{ ['--d' as string]: '.24s' }}>
-            <h2 id="plan-enterprise" className="lp-h3">{ENTERPRISE.name}</h2>
-            <p className="lp-price__tag">{ENTERPRISE.tagline}</p>
-            <div className="lp-price__amt"><strong>Custom</strong></div>
-            <p className="lp-price__note">Tailored to your organization</p>
-            <p className="lp-price__blurb">{ENTERPRISE.blurb}</p>
-            <ul className="lp-checks lp-green">{ENTERPRISE.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-            <SalesLink href={sales} className="lp-btn lp-btn--ghost lp-btn--block">Contact sales <ArrowRight size={16} aria-hidden /></SalesLink>
-          </article>
         </div>
         <p className="lp-price__foot">Prices in US dollars, excluding applicable taxes. Payments are processed securely by Stripe. Change or cancel anytime from your Billing page.</p>
       </PageHero>
@@ -136,12 +120,11 @@ export function Pricing() {
                 <tr>
                   <th scope="col"><span className="lp-sr">Capability</span></th>
                   {PLANS.map((p) => <th key={p.key} scope="col" className={p.highlight ? 'is-hot' : ''}>{p.name}</th>)}
-                  <th scope="col">{ENTERPRISE.name}</th>
                 </tr>
               </thead>
               {COMPARISON.map((g) => (
                 <tbody key={g.group}>
-                  <tr className="lp-compare__group"><th scope="colgroup" colSpan={5}>{g.group}</th></tr>
+                  <tr className="lp-compare__group"><th scope="colgroup" colSpan={4}>{g.group}</th></tr>
                   {g.rows.map((r) => (
                     <tr key={r.label}>
                       <th scope="row">{r.label}</th>

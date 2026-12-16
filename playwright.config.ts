@@ -13,7 +13,11 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: 'http://localhost:5174', launchOptions: { executablePath } },
   // Dev server without Supabase + VITE_LOCAL_TEST=1 = empty local test workspace (no sample data, nothing saved).
-  webServer: { command: 'npx vite --port 5174 --strictPort', url: 'http://localhost:5174', reuseExistingServer: true, timeout: 60_000, env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_LOCAL_TEST: '1' } },
+  webServer: [
+    { command: 'npx vite --port 5174 --strictPort', url: 'http://localhost:5174', reuseExistingServer: true, timeout: 60_000, env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_LOCAL_TEST: '1' } },
+    // Sign-in pages with a made-up Supabase address; e2e/auth.spec.ts answers every request to it.
+    { command: 'npx vite --port 5175 --strictPort --bypass-lock', url: 'http://localhost:5175', reuseExistingServer: true, timeout: 60_000, env: { DEV_CACHE_DIR: 'node_modules/.vite-auth-tests', VITE_SUPABASE_URL: 'https://fake.supabase.test', VITE_SUPABASE_ANON_KEY: 'anon-test', VITE_LOCAL_TEST: '' } },
+  ],
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/ },

@@ -27,7 +27,7 @@ export interface Plan {
 
 export const PLANS: Plan[] = [
   {
-    key: 'starter', name: 'Starter', tagline: 'Know more. Plan smarter.', listMonthly: 160, seats: 3,
+    key: 'starter', name: 'Starter', tagline: 'Know more. Plan smarter.', listMonthly: 150, seats: 3,
     blurb: 'For smaller contractors who need clear visibility into their infrastructure and projects.',
     features: [
       'Up to 3 team members',
@@ -39,7 +39,7 @@ export const PLANS: Plan[] = [
     ],
   },
   {
-    key: 'professional', name: 'Professional', tagline: 'See deeper. Work smarter.', listMonthly: 299, seats: 10, highlight: true,
+    key: 'professional', name: 'Professional', tagline: 'See deeper. Work smarter.', listMonthly: 300, seats: 10, highlight: true,
     blurb: 'For growing contractors running several crews and projects at the same time.',
     features: [
       'Up to 10 team members',
@@ -49,7 +49,8 @@ export const PLANS: Plan[] = [
     ],
   },
   {
-    key: 'business', name: 'Business', tagline: 'Total visibility. Greater control.', listMonthly: 600, seats: 25,
+    // The key stays 'business' (saved subscriptions and STRIPE_PRICE_BUSINESS_* use it); customers see "Enterprise".
+    key: 'business', name: 'Enterprise', tagline: 'Total visibility. Greater control.', listMonthly: 600, seats: 25,
     blurb: 'For established operations that need company-wide visibility and a faster response from us.',
     features: [
       'Up to 25 team members',
@@ -60,42 +61,34 @@ export const PLANS: Plan[] = [
   },
 ];
 
-export const ENTERPRISE = {
-  name: 'Enterprise',
-  tagline: 'Infrastructure intelligence without limits.',
-  blurb: 'For multi-division and prime contractors with requirements beyond a standard plan.',
-  features: ['Custom user limits', 'Custom deployment options', 'Dedicated onboarding', 'Integration planning with your existing systems', 'Dedicated support contact'],
-};
-
 type Cell = boolean | string;
 /** Comparison table: `true` = included, `false` = not included, string = value. Only list what is really provided. */
-export const COMPARISON: { group: string; rows: { label: string; values: [Cell, Cell, Cell, Cell] }[] }[] = [
+export const COMPARISON: { group: string; rows: { label: string; values: [Cell, Cell, Cell] }[] }[] = [
   { group: 'Team & workspace', rows: [
-    { label: 'Team members', values: ['3', '10', '25', 'Custom'] },
-    { label: 'Projects', values: ['Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'] },
-    { label: 'Roles & permissions (7 roles)', values: [true, true, true, true] },
-    { label: 'Separate, secured company workspace', values: [true, true, true, true] },
+    { label: 'Team members', values: ['3', '10', '25'] },
+    { label: 'Projects', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
+    { label: 'Roles & permissions (7 roles)', values: [true, true, true] },
+    { label: 'Separate, secured company workspace', values: [true, true, true] },
   ] },
   { group: 'Infrastructure intelligence', rows: [
-    { label: 'Mapping & GIS: routes, structures, as-built progress', values: [true, true, true, true] },
-    { label: 'Underground utility records with confidence labels', values: [true, true, true, true] },
-    { label: 'Design screening against recorded utilities', values: [true, true, true, true] },
-    { label: 'Fiber records, splicing & strand tracing', values: [true, true, true, true] },
-    { label: 'Readiness checks: permits, rights-of-way, 811 locates', values: [true, true, true, true] },
+    { label: 'Mapping & GIS: routes, structures, as-built progress', values: [true, true, true] },
+    { label: 'Underground utility records with confidence labels', values: [true, true, true] },
+    { label: 'Design screening against recorded utilities', values: [true, true, true] },
+    { label: 'Fiber records, splicing & strand tracing', values: [true, true, true] },
+    { label: 'Readiness checks: permits, rights-of-way, 811 locates', values: [true, true, true] },
   ] },
   { group: 'Operations', rows: [
-    { label: 'Field work orders & daily reports, offline capable', values: [true, true, true, true] },
-    { label: 'Material inventory, requests & allocations', values: [true, true, true, true] },
+    { label: 'Field work orders & daily reports, offline capable', values: [true, true, true] },
+    { label: 'Material inventory, requests & allocations', values: [true, true, true] },
   ] },
   { group: 'Insight & AI', rows: [
-    { label: 'Smart checks that show the rule and numbers behind each alert', values: [true, true, true, true] },
-    { label: 'Optional AI assistant with cited sources', values: [true, true, true, true] },
-    { label: 'AI infrastructure search with cited sources', values: [true, true, true, true] },
-    { label: 'Audit trail of changes', values: [true, true, true, true] },
+    { label: 'Smart checks that show the rule and numbers behind each alert', values: [true, true, true] },
+    { label: 'Optional AI assistant with cited sources', values: [true, true, true] },
+    { label: 'AI infrastructure search with cited sources', values: [true, true, true] },
+    { label: 'Audit trail of changes', values: [true, true, true] },
   ] },
   { group: 'Service', rows: [
-    { label: 'Support', values: ['Email', 'Email', 'Priority', 'Dedicated contact'] },
-    { label: 'Onboarding', values: ['Self-serve', 'Self-serve', 'Self-serve', 'Dedicated'] },
-    { label: 'Custom deployment & integrations', values: [false, false, false, true] },
+    { label: 'Support', values: ['Email', 'Email', 'Priority'] },
+    { label: 'Onboarding', values: ['Self-serve', 'Self-serve', 'Self-serve'] },
   ] },
 ];

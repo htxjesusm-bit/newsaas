@@ -6,7 +6,7 @@ export { authConfigured, supabase };
 export type { PlanKey } from '@/config/plans';
 export type Interval = 'month' | 'year';
 
-export interface PlansResponse { prices: Record<string, { amount: number; currency: string }>; missing: string[]; stripeConfigured: boolean }
+export interface PlansResponse { prices: Record<string, { amount: number; currency: string }>; missing: string[]; stripeConfigured: boolean; livemode?: boolean }
 export interface Payment { id: string; status: string; amount_cents: number; currency: string; description: string | null; hosted_invoice_url: string | null; invoice_pdf: string | null; occurred_at: string }
 export interface TrialInfo { startedAt: string; endsAt: string; status: 'active' | 'expired'; daysLeft: number }
 export interface StatusResponse {

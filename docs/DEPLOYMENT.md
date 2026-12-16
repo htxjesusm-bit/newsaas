@@ -16,7 +16,7 @@ Everything below is manual setup that needs your accounts. Nothing here has been
 6. Keep "Confirm email" enabled.
 
 ## 2. Stripe (subscriptions), test mode until you approve live
-1. Run `node scripts/setup-stripe.mjs` (add `--live` for real charges). It creates the Starter ($160), Professional ($299) and Business ($600) monthly plans, annual prices at 10× monthly, the webhook and the customer portal, and saves every value to Vercel. Enterprise is custom-priced through sales.
+1. Run `node scripts/setup-stripe.mjs` (add `--live` for real charges). It creates the Starter ($150), Professional ($300) and Enterprise ($600; internal key `business`) monthly plans, annual prices at 10× monthly, the webhook and the customer portal, and saves every value to Vercel. `--live` writes Vercel Production only. Test mode writes Preview, and also Production while the site is not live yet.
 2. Put the six `price_...` IDs in the `STRIPE_PRICE_*` variables.
 3. Create a webhook endpoint at `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. Enable the Customer Portal (Settings → Billing → Customer portal) with plan switching and cancellation.

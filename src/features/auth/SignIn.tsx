@@ -37,7 +37,7 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout title="Sign in" subtitle="Welcome back. Your work email is your username." footer={<>New here? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/signup'} className="link">Create account</Link></>}>
+    <AuthLayout title="Sign in to your workspace" subtitle="Welcome back. Your projects, maps and records are ready." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/signup'} className="link">Create an account</Link></>}>
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}
@@ -54,7 +54,7 @@ export function SignIn() {
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
         <Button type="submit" variant="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-        <Link to="/forgot-username" className="link">Forgot username?</Link>
+        <Link to="/forgot-username" className="link link--center">Forgot username?</Link>
       </form>
     </AuthLayout>
   );
