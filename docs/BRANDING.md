@@ -1,6 +1,6 @@
 # Branding
 
-The product is branded **Ractify**: the red "R" logo with blue and green fiber strands (`public/logo.svg`), and a black, white and logo-red theme. The original artwork is `docs/brand/original-artwork.jpeg`.
+The product is branded **Ractify**: the standalone solid red "R" on a transparent background (`public/logo.svg`), and a black, white and logo-red theme. The original artwork (an earlier version with fiber strands) is `docs/brand/original-artwork.jpeg`.
 All identity lives in one place, `src/config/brand.ts`, and is driven by environment variables.
 No other file hard-codes a name, logo or brand color.
 
@@ -21,7 +21,7 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 
 ## Files to replace
 
-- Logo files (all generated from the logo): `public/logo.svg` (app icon on black), `public/logo-mark.svg` (the R alone), `public/logo-symbol.svg` (the same R with a see-through conduit channel, used only by the loading screen in `index.html`), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
+- Logo files (all generated from the logo): `public/logo.svg` (square), `public/logo-mark.svg` (the R alone), `public/logo-symbol.svg` (the same R cropped tight, used by the loading screen in `index.html` and the sign-in pages), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
 - `public/screenshots/<name>.png`: website product images (dashboard, projects, mapping, fiber, field, resources, finance, quality, ai). Capture them from your own workspace once it holds real (or your own test) data — never use invented figures. Missing images are simply not shown.
 - `src/features/site/content.ts`: website copy (features, FAQ, audiences).
 - `src/config/plans.ts`: plan names and feature lists. Prices always come from Stripe.

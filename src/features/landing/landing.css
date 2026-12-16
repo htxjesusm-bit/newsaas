@@ -43,7 +43,7 @@
 .lp-header.is-scrolled { border-bottom-color: var(--lp-border); background: rgba(7, 7, 10, 0.94); }
 .lp-header__in { display: flex; align-items: center; gap: 24px; height: 84px; }
 .lp-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--lp-h); font: 700 20px/1 var(--lp-head); letter-spacing: .02em; }
-.lp-tile { width: 56px; height: 56px; border-radius: 14px; background: #000; display: grid; place-items: center; border: 1px solid rgba(227, 38, 43, .45); box-shadow: 0 0 22px -6px var(--lp-red-glow), inset 0 0 0 1px rgba(255,255,255,.03); flex: none; }
+.lp-tile { width: 56px; height: 56px; display: grid; place-items: center; flex: none; }
 .lp-tile img { width: 44px; height: 44px; }
 .lp-nav { display: flex; gap: 30px; margin: 0 auto; }
 .lp-nav a { color: var(--lp-muted); font-weight: 500; font-size: 15px; transition: color .2s; position: relative; }
@@ -58,7 +58,7 @@
   .lp-nav, .lp-header__cta { display: none; }
   .lp-burger { display: inline-flex; }
   .lp-header__in { height: 72px; }
-  .lp-tile { width: 46px; height: 46px; border-radius: 12px; } .lp-tile img { width: 36px; height: 36px; }
+  .lp-tile { width: 46px; height: 46px; } .lp-tile img { width: 36px; height: 36px; }
   .lp-menu { display: block; position: absolute; left: 0; right: 0; top: 100%; background: #09090d; border-bottom: 1px solid var(--lp-border); box-shadow: 0 24px 48px rgba(0,0,0,.6); padding: 8px 24px 24px; transform: translateY(-8px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s; }
   .lp-menu.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .2s ease, transform .2s ease; }
   .lp-menu a:not(.lp-btn) { display: block; padding: 14px 4px; border-bottom: 1px solid var(--lp-border); color: var(--lp-h); font-weight: 500; font-size: 17px; }
