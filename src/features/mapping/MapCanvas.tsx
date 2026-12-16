@@ -18,7 +18,7 @@ import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
-import { drawMinZoom, hiddenLayersAt } from '@/config/mapVisibility';
+import { drawMinZoom, drawnFeatures, hiddenLayersAt } from '@/config/mapVisibility';
 import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
 import { isCloseUp, SCALE_BAR_PX } from '@/config/mapScale';
 import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
@@ -266,7 +266,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   const [hiddenKey, setHiddenKey] = useState(() => hiddenLayersAt(cb.current.initialView?.z ?? 9).join(','));
   const drawn = useMemo(() => {
     const hide = new Set(hiddenKey.split(',').filter(Boolean));
-    return (fs: GisFeature[] | undefined) => (hide.size && fs ? fs.filter((f) => !hide.has(f.layer)) : fs);
+    return (fs: GisFeature[] | undefined) => (fs ? drawnFeatures(fs, hide) : fs);
   }, [hiddenKey]);
   /** The tilt the user asked for; the map shows as much of it as fits (cameraLimits.ts), more again on zooming in. */
   const tilt = useRef({ want: 0, seen: 0, shown: 0 });
@@ -639,7 +639,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const m = map.current;
     if (!m || !ready) return;
     const { captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
-    const features = drawn(props.features)!; // water and storm only at close zoom (config/mapVisibility.ts)
+    const features = drawn(props.features)!; // water and storm lines only at close zoom; own pins always (config/mapVisibility.ts)
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
     const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];

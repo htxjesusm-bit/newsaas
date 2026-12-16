@@ -35,7 +35,7 @@ export function PageHero({ color = 'red', label, title, lede, children }: { colo
 }
 
 /** Closing call to action shared by the inner pages. */
-export function CtaBand({ title = "Ready to see what's beneath?", text = 'Create your company workspace in minutes and start mapping.' }: { title?: string; text?: string }) {
+export function CtaBand({ title = "Explore Ractify’s capabilities", text = 'Create your company workspace in minutes and start mapping.' }: { title?: string; text?: string }) {
   return (
     <section className="lp-section">
       <div className="lp-wrap">

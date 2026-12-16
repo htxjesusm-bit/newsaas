@@ -10,7 +10,7 @@ test('landing 3D demo loads near the screen, turns, zooms and switches views @mo
   const demo = page.locator('.lp-ug'); const canvas = page.locator('.lp-ug__c');
   await demo.scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 60_000 });
-  await expect(demo).toContainText('Not real utility records');
+  await expect(demo).not.toContainText(/illustration|not real/i);
   const shot = async (n: string) => { await page.waitForTimeout(3500); if (process.env.SHOTS) await demo.screenshot({ path: `${process.env.SHOTS}/${n}-${page.viewportSize()!.width}.png`, timeout: 60_000 }); };
   const label = page.locator('.lp-ug__labels span').first();
   const at = () => label.evaluate((e) => (e as HTMLElement).style.transform);
@@ -40,7 +40,7 @@ test('the 3D model opens the page: first in view, with the introduction and the 
   const first = page.locator('main section').first();
   await expect(first).toHaveAttribute('id', 'underground');
   await expect(page.locator('h1')).toHaveCount(1);
-  await expect(page.getByRole('heading', { level: 1, name: 'See What Lies Beneath.' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Explore Ractify’s Capabilities' })).toBeInViewport({ ratio: 1 });
   const cta = first.getByRole('link', { name: 'Explore Ractify' });
   await expect(cta).toBeInViewport({ ratio: 1 });
   // Sign in is always in sight: in the header, or beside the button where the header folds into a menu.
@@ -74,4 +74,62 @@ test('clicking a pipe in the model says what it is', async ({ page }) => {
   // Down the middle of the model: some pipe is met before the floor.
   for (let y = 0.45; y < 0.75 && !(await info.count()); y += 0.04) { await page.mouse.click(b.x + b.width * 0.55, b.y + b.height * y); await page.waitForTimeout(400); }
   await expect(info).toContainText(/down|surface/);
+});
+
+const ready = async (page: import('@playwright/test').Page) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/home');
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const b = (await page.locator('.lp-ug__c').boundingBox())!;
+  const label = page.locator('.lp-ug__labels span').first();
+  return { b, x: b.x + b.width / 2, y: b.y + b.height / 2, at: () => label.evaluate((e) => (e as HTMLElement).style.transform), top: () => page.evaluate(() => scrollY) };
+};
+
+test('mouse: holding the model controls it and never scrolls the page; outside it the page scrolls', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { b, x, y, at, top } = await ready(page);
+  // Drag down with the wheel moving at the same time (a trackpad does this).
+  let was = await at();
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y + 90, { steps: 6 });
+  await page.mouse.wheel(0, 300); await page.mouse.move(x + 120, y + 140, { steps: 6 }); await page.mouse.up();
+  await expect.poll(at).not.toBe(was); expect(await top()).toBe(0);
+  // The wheel now zooms, also after passing over a button of the preview.
+  was = await at(); await page.mouse.move(x, y); await page.mouse.wheel(0, -300);
+  await expect.poll(at).not.toBe(was);
+  await page.getByRole('button', { name: 'Zoom in' }).hover(); await page.mouse.wheel(0, 300);
+  await page.mouse.move(x, y); await page.mouse.wheel(0, 300); await page.waitForTimeout(600);
+  expect(await top()).toBe(0);
+  // Right-drag moves the model.
+  await page.waitForTimeout(1500); was = await at();
+  await page.mouse.down({ button: 'right' }); await page.mouse.move(x - 80, y, { steps: 6 }); await page.mouse.up({ button: 'right' });
+  await expect.poll(at).not.toBe(was);
+  // Below the preview the page scrolls; coming back without pressing, it still does.
+  await page.mouse.move(x, b.y + b.height + 60); await page.mouse.wheel(0, 120);
+  await expect.poll(top).toBeGreaterThan(0);
+  const s = await top(); await page.mouse.move(x, y - 100); await page.mouse.wheel(0, 120);
+  await expect.poll(top).toBeGreaterThan(s);
+});
+
+test('touch: one finger turns the model without scrolling; a swipe below it scrolls @mobile', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'touch screens only'); test.setTimeout(150_000);
+  const { x, y, at, top } = await ready(page);
+  const cdp = await page.context().newCDPSession(page);
+const swipe = async (sx: number, sy: number, dy: number) => { // real touch events, finger held still at the end (no glide)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    await send('touchStart', [{ x: sx, y: sy }]);
+    for (let i = 1; i <= 10; i++) { await send('touchMove', [{ x: sx, y: sy + (dy * i) / 10 }]); await page.waitForTimeout(16); }
+    await send('touchEnd', []); await page.waitForTimeout(600);
+  };
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-mobile.png` });
+  const was = await at(); await swipe(x, y, -150);
+  await expect.poll(at).not.toBe(was); expect(await top()).toBe(0);
+  // Vertical swipes on the heading, the utility buttons and the header all still scroll the page.
+  for (const sel of ['#underground-title', '.lp-ug__legend']) {
+    const h = (await page.locator(sel).boundingBox())!;
+    expect(h.y + h.height).toBeLessThanOrEqual(page.viewportSize()!.height); // in reach without scrolling first
+    await swipe(x, h.y + h.height / 2, -150);
+    await expect.poll(top).toBeGreaterThan(50);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await expect.poll(top).toBe(0);
+  }
 });

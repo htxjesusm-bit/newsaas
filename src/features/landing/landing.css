@@ -405,5 +405,5 @@ html:has(.lp) { scroll-behavior: smooth; }
   .lp-ug__legend button { flex: none; }
 }
 /* Short, wide screens (a phone on its side): the model keeps a usable height and the introduction follows below. */
-@media (max-height: 560px) { .lp-stage { height: auto; min-height: 0; } .lp-ug { flex: none; height: calc(100svh - 72px); min-height: 280px; } .lp-ug__labels { display: none; } }
+@media (max-height: 560px) { .lp-stage { height: auto; min-height: 0; } .lp-ug { flex: none; height: calc(100svh - 136px); min-height: 220px; } .lp-ug__labels { display: none; } }
 @media (min-width: 1001px) { .lp-stage__signin { display: none; } } /* the header already shows it */

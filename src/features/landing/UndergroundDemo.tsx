@@ -61,7 +61,6 @@ export function UndergroundDemo() {
           {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
         </div>
         <div className="lp-ug__top">
-          <p className="lp-ug__note">Illustration. Not real utility records.</p>
           <div role="status">
             {state === 'loading' && <p className="lp-ug__note">Loading 3D…</p>}
             {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser, so this is a still picture.</p>}
@@ -84,8 +83,8 @@ export function UndergroundDemo() {
       </div>
       <div className="lp-wrap lp-stage__bar">
         <div>
-          <h1 id="underground-title">See What Lies Beneath.</h1>
-          <p>Explore underground infrastructure in 3D with Ractify's utility intelligence map.</p>
+          <h1 id="underground-title">Explore Ractify’s Capabilities</h1>
+          <p>See underground infrastructure in 3D with Ractify's utility intelligence map.</p>
         </div>
         <div className="lp-stage__cta">
           <Link to={signedIn ? '/mapping' : '/signup'} className="lp-btn lp-btn--red">Explore Ractify <ArrowRight size={18} aria-hidden /></Link>

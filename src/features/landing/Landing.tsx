@@ -94,7 +94,7 @@ function Trust() {
   return (
     <section className="lp-section lp-section--tight lp-trust" aria-labelledby="trust-title">
       <div className="lp-wrap">
-        <h2 id="trust-title" data-reveal>Built for crews who can't afford a wrong dig</h2>
+        <h2 id="trust-title" data-reveal>Built for crews who do things right.</h2>
         {LOGOS.length > 0 && <div className="lp-chips" style={{ justifyContent: 'center', marginBottom: 32 }}>{LOGOS.map((l) => <img key={l.name} src={l.src} alt={l.name} height={32} style={{ filter: 'grayscale(1)', opacity: 0.7 }} />)}</div>}
         <div className="lp-stats">
           {stats.map((s, i) => (

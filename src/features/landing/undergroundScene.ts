@@ -166,15 +166,29 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   put('structure', new THREE.CylinderGeometry(0.38, 0.68, 0.75, 32), cast, -4.7, -0.55, -1);
   put('structure', new THREE.CylinderGeometry(0.4, 0.4, 0.2, 32), lid, -4.7, -0.07, -1);
 
-  // ---- Camera and controls. The page keeps scrolling: the wheel zooms only after a click on the model, and one
-  // finger turns it sideways while up and down still scrolls.
+  // ---- Camera and controls. Pressing on the model takes hold of it: from then on the wheel and trackpad zoom it and
+  // never scroll the page, until a press outside, Escape, or the pointer leaving the preview. Before that the wheel
+  // scrolls the page as usual. Touch: one finger turns, two fingers zoom and move; the page scrolls from around it.
+  // `area` is the whole preview, so passing over its buttons and labels does not let go.
+  const area = canvas.parentElement ?? canvas;
   let engaged = false;
-  const onWheel = (e: WheelEvent) => { if (!engaged && !e.ctrlKey) e.stopImmediatePropagation(); };
-  const engage = () => { engaged = true; };
-  const leave = () => { engaged = false; };
-  canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
-  canvas.addEventListener('pointerdown', engage);
-  canvas.addEventListener('pointerleave', leave);
+  let held = 0; // buttons or fingers down on the model
+  const onWheel = (e: WheelEvent) => {
+    // OrbitControls ignores the wheel during a drag, which would let the page scroll: stop that here.
+    if (engaged || e.ctrlKey) e.preventDefault(); else e.stopPropagation();
+  };
+  const engage = () => { engaged = true; held++; };
+  const release = () => { held = Math.max(0, held - 1); };
+  const leave = () => { if (!held) engaged = false; };
+  const outside = (e: PointerEvent) => { if (!area.contains(e.target as Node)) { engaged = false; held = 0; } };
+  const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') engaged = false; };
+  // No middle-button auto-scroll and no text selection from a drag; keyboard focus is kept without moving the page.
+  const onMouseDown = (e: MouseEvent) => { e.preventDefault(); canvas.focus({ preventScroll: true }); };
+  area.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  area.addEventListener('pointerleave', leave);
+  canvas.addEventListener('pointerdown', engage); canvas.addEventListener('mousedown', onMouseDown);
+  window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
+  window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', escape);
   // A click or tap (not a drag) on a pipe picks it. The road is glass to the click unless it is solid on screen.
   let down: { x: number; y: number } | null = null;
   const ray = new THREE.Raycaster(), spot = new THREE.Vector2();
@@ -191,8 +205,9 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   const onLost = () => { if (!gone) opts.onLost(); };
   canvas.addEventListener('webglcontextlost', onLost);
   const controls = new OrbitControls(camera, canvas);
-  canvas.style.touchAction = 'pan-y';
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 9, maxDistance: 46, minPolarAngle: 0.25, maxPolarAngle: 2.05, autoRotateSpeed: 0.55 });
+  canvas.style.touchAction = 'none';
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: true, maxTargetRadius: 7, minDistance: 9, maxDistance: 46, minPolarAngle: 0.25, maxPolarAngle: 2.05, autoRotateSpeed: 0.55 });
+  controls.cursor.copy(TARGET); // moving it sideways stays within reach of the model
 
   let width = 0, height = 0, far = 1;
   const reset = () => { controls.target.copy(TARGET); camera.position.copy(HOME).sub(TARGET).multiplyScalar(far).add(TARGET); controls.update(); wake(); };
@@ -294,7 +309,10 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
     turn, reset,
     dispose: () => {
       gone = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); controls.dispose();
-      canvas.removeEventListener('wheel', onWheel, { capture: true }); canvas.removeEventListener('pointerdown', engage); canvas.removeEventListener('pointerleave', leave);
+      area.removeEventListener('wheel', onWheel, { capture: true }); area.removeEventListener('pointerleave', leave);
+      canvas.removeEventListener('pointerdown', engage); canvas.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release);
+      window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', escape);
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('webglcontextlost', onLost);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const x of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); } });
       renderer.dispose();

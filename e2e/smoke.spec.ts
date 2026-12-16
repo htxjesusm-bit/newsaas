@@ -180,7 +180,7 @@ test('smart capitalization: on blur, on save, names as typed, never on emails @m
 test('landing page: sections, simple navigation, no demo requests, contact form, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
-  await expect(page.locator('h1')).toHaveText('See What Lies Beneath.');
+  await expect(page.locator('h1')).toHaveText('Explore Ractify’s Capabilities');
   await expect(page).toHaveTitle('Ractify | See What Lies Beneath');
   await expect(page.locator('.lp-hero')).toHaveCount(0);
   for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about']) await expect(page.locator(`#${id}`)).toHaveCount(1);

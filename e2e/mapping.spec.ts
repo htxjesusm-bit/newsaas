@@ -245,3 +245,27 @@ test('a saved field record can be removed after confirming which one, and the ma
   await expect(panel(page).getByText('Test observation B (fictional)')).toBeVisible(); // only the chosen one
   await expect(rail(page, 'Review').locator('.gisx__badge')).toHaveText('1');
 });
+
+test('map: placed pins stay when zooming out (grouped), and come back one by one when zooming in', async ({ page }) => {
+  test.setTimeout(120_000);
+  await createProject(page, 'Pins Project');
+  await openMap(page);
+  await rail(page, 'Import').click();
+  await panel(page).locator('input[type=file]').setInputFiles(fixture('test-hydrants.geojson'));
+  await panel(page).getByRole('button', { name: /from a field/i }).click();
+  await panel(page).getByLabel('Type field').selectOption('feature_type');
+  await panel(page).getByLabel('Import "hydrant" as').selectOption('water');
+  await panel(page).getByLabel('Source description *').fill('E2E test hydrants');
+  await panel(page).getByLabel('How the positions were collected *').selectOption('asbuilt');
+  await panel(page).getByRole('button', { name: /^Import 3 records/ }).click();
+  await expect(panel(page).getByText(/Imported 3 records/)).toBeVisible();
+
+  /** Pins drawn now: single ones plus the number inside each cluster. */
+  type Q = { jumpTo: (o: object) => void; queryRenderedFeatures: (o: object) => { properties: { point_count?: number; cluster_id?: number; id?: string } }[] };
+  const pins = () => page.evaluate(() => { const m = (window as unknown as { __ractifyMap: Q }).__ractifyMap; const seen = new Set<string>(); let n = 0; for (const f of m.queryRenderedFeatures({ layers: ['pins', 'clusters'] })) { const k = String(f.properties.cluster_id ?? f.properties.id); if (!seen.has(k)) { seen.add(k); n += f.properties.point_count ?? 1; } } return { n, marks: seen.size }; });
+  const go = (zoom: number) => page.evaluate((zoom) => (window as unknown as { __ractifyMap: Q }).__ractifyMap.jumpTo({ center: [-95.369, 29.7606], zoom }), zoom);
+  await go(18); await expect.poll(pins).toEqual({ n: 3, marks: 3 });
+  for (const z of [15, 10, 5]) { await go(z); await expect.poll(async () => (await pins()).n, { message: `zoom ${z}` }).toBe(3); }
+  expect((await pins()).marks).toBe(1); // one counted cluster, not three overlapping pins
+  await go(18); await expect.poll(pins).toEqual({ n: 3, marks: 3 });
+});

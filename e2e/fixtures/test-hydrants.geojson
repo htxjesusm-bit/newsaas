@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","name":"E2E TEST DATA - fictional, not real infrastructure","features":[
+{"type":"Feature","properties":{"name":"TEST-HYD-1","feature_type":"hydrant"},"geometry":{"type":"Point","coordinates":[-95.3700,29.7600]}},
+{"type":"Feature","properties":{"name":"TEST-HYD-2","feature_type":"hydrant"},"geometry":{"type":"Point","coordinates":[-95.3690,29.7606]}},
+{"type":"Feature","properties":{"name":"TEST-HYD-3","feature_type":"hydrant"},"geometry":{"type":"Point","coordinates":[-95.3680,29.7612]}}
+]}
