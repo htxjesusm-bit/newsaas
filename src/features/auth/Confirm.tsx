@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import type { EmailOtpType } from '@supabase/supabase-js';
@@ -16,7 +17,7 @@ export function AuthConfirm() {
   const [state, setState] = useState<'working' | 'error' | { to: string }>('working');
 
   useEffect(() => {
-    document.title = 'Confirming…';
+    document.title = pageTitle('Confirming…');
     const token_hash = params.get('token_hash');
     const type = params.get('type') as EmailOtpType | null;
     if (!authConfigured || !token_hash || !type || !TYPES.includes(type)) { setState('error'); return; }

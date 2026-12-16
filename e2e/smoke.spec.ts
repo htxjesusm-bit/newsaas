@@ -181,7 +181,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   const errors = watchErrors(page);
   await page.goto('/home');
   await expect(page.locator('h1')).toHaveText('Explore Ractify’s Capabilities');
-  await expect(page).toHaveTitle('Ractify | See What Lies Beneath');
+  await expect(page).toHaveTitle('Ractify | Artificial Maps');
   await expect(page.locator('.lp-hero')).toHaveCount(0);
   for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about']) await expect(page.locator(`#${id}`)).toHaveCount(1);
   // No placeholder testimonials or invented numbers on the live page.
@@ -251,4 +251,11 @@ test('industry "Learn more" opens the matching section of the dark solutions pag
     await expect(page.locator('.lp')).toHaveCount(1);
   }
   expect(errors).toEqual([]);
+});
+
+test('the browser tab title is the same on public, account and application pages', async ({ page }) => {
+  for (const path of ['/home', '/pricing', '/signin', '/signup', '/terms', '/', '/projects', '/mapping', '/billing', '/no-such-page']) {
+    await page.goto(path); await expect(page.locator('#splash')).toBeHidden({ timeout: 20_000 });
+    await expect(page, path).toHaveTitle('Ractify | Artificial Maps');
+  }
 });

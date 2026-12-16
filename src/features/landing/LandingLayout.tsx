@@ -6,6 +6,7 @@ import '@fontsource/space-grotesk/700.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
+import { TAB_TITLE } from '@/config/brand';
 import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
 
@@ -24,7 +25,7 @@ function NavA({ href, ...rest }: { href: string } & Omit<AnchorHTMLAttributes<HT
 /** Sets the page title and description (single-page app: one index.html, so each page sets its own). */
 export function useMeta(title: string, description: string) {
   useEffect(() => {
-    document.title = title;
+    document.title = TAB_TITLE; // `title` is for link previews only
     const set = (sel: string, attr: string, val: string) => { const el = document.head.querySelector<HTMLMetaElement>(sel); if (el) el.setAttribute(attr, val); };
     set('meta[name="description"]', 'content', description);
     set('meta[property="og:title"]', 'content', title);

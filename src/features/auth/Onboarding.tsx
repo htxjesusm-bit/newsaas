@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { COMPANY_TYPES, isCompanyType } from '@/core/gis/companyType';
 import { useEffect, useState, type FormEvent } from 'react';
 import { companyCase, placeCase } from '@/core/text/case';
@@ -24,7 +25,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    document.title = 'Set up your company';
+    document.title = pageTitle('Set up your company');
     sb().auth.getUser().then(({ data }) => { const t = data.user?.user_metadata?.company_type; if (isCompanyType(t)) setCompanyType((c) => c || t); });
     sb().from('profiles').select('business_name').eq('user_id', user.id).maybeSingle().then(({ data }) => { if (data?.business_name) setName((n) => n || data.business_name); });
   }, [user.id]);

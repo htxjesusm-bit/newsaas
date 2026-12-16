@@ -1,3 +1,4 @@
+import { pageTitle } from '@/config/brand';
 import { COMPANY_TYPES, isCompanyType } from '@/core/gis/companyType';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { companyCase, personCase } from '@/core/text/case';
@@ -20,7 +21,7 @@ const Msg = ({ m }: { m: Msg }) => (m ? <FormMessage kind={m.kind}>{m.text}</For
 export function AccountSettings() {
   const { user: authUser, signOut } = useAuth();
   const { user, company, role, reload } = useSession();
-  useEffect(() => { document.title = 'Account settings'; }, []);
+  useEffect(() => { document.title = pageTitle('Account settings'); }, []);
 
   if (!authConfigured) return (
     <div className="stack"><h1>Account Settings</h1>

@@ -29,10 +29,13 @@ export const BRAND = {
   isPlaceholder: false,
 };
 
-export const pageTitle = (title?: string) => (title ? `${title} · ${BRAND.name}` : BRAND.name);
+/** The browser tab title, the same on every page. Keep equal to <title> in index.html. */
+export const TAB_TITLE = `${BRAND.name} | Artificial Maps`;
+/** Tab title for a page. Pages pass their name, which is not shown while every page shares TAB_TITLE. */
+export const pageTitle = (_page?: string) => TAB_TITLE;
 
 /** Applies brand color to CSS variables once at startup. */
 export function applyBrand() {
   if (BRAND.color) document.documentElement.style.setProperty('--brand', BRAND.color);
-  document.title = BRAND.name;
+  document.title = TAB_TITLE;
 }
