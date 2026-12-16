@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { layerIdFor } from '../api/_lib/engine/discovery.js';
 import { parseLayerUrl } from '../api/_lib/publicGis.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
-import { dropCopies, NOT_FOR_PUBLIC, refineClass } from '../api/_lib/usApproval.js';
+import { dropCopies, NOT_FOR_PUBLIC, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
@@ -19,6 +19,7 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(B
   // The address exactly as the tile endpoint will normalize it, so the ids match.
   try { l.url = parseLayerUrl(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
   if (NOT_FOR_PUBLIC.test(l.url) || / (internal|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
+  if (TEST_HOST.test(new URL(l.url).hostname)) { drop('test server'); continue; }
   if (/@[\w.-]+\.edu/i.test(l.owner)) { drop('school account'); continue; }
   if (l.extent[2] - l.extent[0] > 12 || l.extent[3] - l.extent[1] > 12) { drop('area wider than a state'); continue; }
   if (l.url.length > 400) { drop('address too long'); continue; }

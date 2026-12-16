@@ -38,6 +38,7 @@ import { imageCorners } from '@/core/gis/georef';
 import type { GisDocument } from '@/core/gis/types';
 import { AiPanel } from './AiPanel';
 import { useReferenceData, type MapView } from './useReferenceData';
+import { UtilityOwners } from './UtilityOwners';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
@@ -219,7 +220,7 @@ export function MappingPage() {
   const layerWhy = useMemo(() => {
     const out: Record<string, { short: string; long: string }> = {};
     const tally = (fs: GisFeature[]) => { const t: Record<string, number> = {}; for (const f of fs) t[f.layer] = (t[f.layer] ?? 0) + 1; return t; };
-    const shown = tally(visible);
+    const shown = tally(drawn); // own and public records
     const inIds = new Set(inScope.map((f) => f.id));
     const elsewhereBy = tally(all.filter((f) => !inIds.has(f.id)));
     const badBy = tally(notDrawn.map((x) => x.f));
@@ -239,10 +240,10 @@ export function MappingPage() {
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading utilities for this area.' };
       else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
       else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'None public', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run.' };
-      else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'No connected source has records of this type here. That does not mean there are none underground.' : 'Utility records are turned off. Turn them on below.') : 'Nothing drawn here yet.' };
+      else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'The owner does not publish lines of this type here, or no connected source has them. That does not mean there are none underground. See “Who serves this spot” below for whom to ask.' : 'Utility records are turned off. Turn them on below.') : 'Nothing drawn here yet.' };
     }
     return out;
-  }, [counts, visible, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status]);
+  }, [counts, drawn, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status]);
   const selectedOwn = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
   const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? refFeatures.find((f) => f.id === sel.id) : undefined;
   // Keep a selected public record while the map moves away from it.
@@ -518,6 +519,7 @@ export function MappingPage() {
               </LayersPanel>}
               {panel === 'layers' && <PublicDataSection images={netImages} enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
+              {panel === 'layers' && <UtilityOwners companyId={company.id} center={view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : null} zoom={view?.zoom ?? 0} />}
               {panel === 'layers' && <ImageryDetect companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} onResult={setDetected} />}
               {panel === 'layers' && closeUp && <section className="gstack grefsec" aria-label="3D depth view"><h4 className="gh">Underground in 3D</h4><p className="gsub">Underground assets in this view at their recorded depth, or at a typical depth for their type (marked estimated).</p><div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => setDepthBox(map.current?.bounds() ?? null)}><Box size={14} /> Open 3D depth view</button></div></section>}
               {depthBox && <Depth3DView features={[...drawn, ...refShown]} bounds={depthBox} onClose={() => setDepthBox(null)} />}

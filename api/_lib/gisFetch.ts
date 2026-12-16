@@ -345,10 +345,15 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     if (/inlet|catch ?basin/.test(t)) return { layer: 'storm', noun: 'Storm inlet' };
     if (/manhole/.test(t)) return /storm|drain/.test(t) ? { layer: 'storm', noun: 'Storm manhole' } : /sewer|sanitary|waste/.test(t) ? { layer: 'sewer', noun: 'Sewer manhole' } : /tele|comm|fiber/.test(t) ? { layer: 'telecom', noun: 'Telecom manhole' } : { layer: 'utility', noun: 'Manhole' };
     if (/valve/.test(t) && /water/.test(t)) return { layer: 'water', noun: 'Water valve' };
+    if (/street ?lights?|light ?poles?|luminaire/.test(t)) return { layer: 'pole', noun: 'Street light' };
+    if (/transformer|switch ?gear/.test(t) && !/water|sewer/.test(t)) return { layer: 'electric', noun: /switch ?gear/.test(t) ? 'Electric switchgear' : 'Electric transformer' };
+    if (/valve/.test(t) && /\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas valve' };
     if (/hand ?hole|pull ?box/.test(t)) return { layer: 'handhole', noun: 'Handhole' };
     if (/\bpoles?\b/.test(t)) return { layer: 'pole', noun: 'Utility pole' };
     return null;
   }
+  if (/chilled ?water|\bsteam\b|district (heat|cool|energy)/.test(t) && !/stream/.test(t)) return { layer: 'utility', noun: /steam/.test(t) ? 'Steam line' : 'Chilled water line' };
+  if (/conduit/.test(t) && /electric|signal|street ?light|traffic|lighting/.test(t)) return { layer: 'electric', noun: 'Electric conduit' };
   if (/reclaim|reuse|non-?potable|purple pipe/.test(t)) return { layer: 'water', noun: 'Reclaimed (non-potable) water main' };
   // Service connections are not mains: kept apart so a lateral is never shown as a main.
   if (/lateral|service ?lines?/.test(t) && /water|potable/.test(t) && !/sewer|sanitary|waste/.test(t)) return { layer: 'water', noun: 'Water service line (lateral)' };

@@ -28,6 +28,9 @@ const AGENCY_HOSTS = new Set(('maps.lacity.org www.portlandmaps.com geo.sandag.o
 /** Folders an agency marks as not for the public, even where its server answers without a login. */
 export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\//i;
 
+/** A publisher's trial server: its records may be stale or made up for testing. */
+export const TEST_HOST = /^[\w-]*(test|staging|stage|uat|gisdev|devgis)\d*\.|^dev\d*\./i;
+
 /** Private firms, schools and individuals re-post city data: their copies are not the official record. */
 const NOT_OFFICIAL = /\b(llc|inc|corp|corporation|ltd|consult(ing|ants?)|engineer(s|ing)|associates|university|college|school|student|esri|demonstration|tutorials?|try ?it|lab|colliers|solutions?|technologies|surveying|architects?|partners|trial|demo|training|sandbox|personal)\b/i;
 
@@ -97,13 +100,44 @@ const WORK_LOG = / (clean\w*|repairs?|repaired|inspect\w*|history|historical|flu
 const NOT_ASSET = / (lidar|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
 
+const ELECTRIC = / (electric\w*|elec|power ?lines?|\w*power lines?|energized|kv) /, GAS = / (gas|natural gas) /;
+function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: string): { layer: string; noun: string } | null | undefined {
+  if (/ (banners?|design files?|directional) /.test(t)) return null;
+  if (layer === 'electric' && (/ (pipelines?|canals?|structures?) /.test(t) || (/ (canals?|fiber) /.test(s) && !ELECTRIC.test(t)))) return null;
+  if (geometry === 'point') {
+    if (/ (street ?lights?|streetlights?|light ?poles?|luminaires?) /.test(t)) return { layer: 'pole', noun: 'Street light' };
+    if (/ (utility|power|electric) ?poles? /.test(t) || (/ poles? /.test(t) && ELECTRIC.test(s))) return { layer: 'pole', noun: 'Utility pole' };
+    if (/ (transformers?|switch ?gears?) /.test(t)) return { layer: 'electric', noun: / switch/.test(t) ? 'Electric switchgear' : 'Electric transformer' };
+    if (/ (pull ?box(es)?|hand ?holes?) /.test(t)) return { layer: 'handhole', noun: 'Handhole or pull box' };
+    if (/ valves? /.test(t) && (GAS.test(t) || (GAS.test(s) && !WATER.test(t)))) return { layer: 'gas', noun: 'Gas valve' };
+    return undefined;
+  }
+  if (SEWER.test(t) || STORM.test(t) || WATER.test(t)) return / chilled water /.test(t) ? { layer: 'utility', noun: 'Chilled water line' } : undefined;
+  if (/ steam /.test(t) && / (mains?|lines?|pipes?|distribution|tunnels?) /.test(t)) return { layer: 'utility', noun: 'Steam line' };
+  const run = / (mains?|lines?|pipes?|pipelines?|conductors?|primary|secondary|services?|distribution|transmission|circuits?|feeders?|cables?|conduits?|duct ?banks?|under ?ground|overhead|ug|oh) /;
+  // "Transmission" alone can be a water main: without the word electric, only a power company's own terms count.
+  if (ELECTRIC.test(t) || (layer === 'electric' && / (conductors?|primary|secondary) /.test(t) && !WATER.test(s)) || (ELECTRIC.test(s) && !GAS.test(t) && run.test(t))) {
+    if (!run.test(t) || / (service (area|territor\w*)|vehicles?|charg\w*|fences?|meters?) /.test(t)) return null;
+    // Overhead and underground are kept apart: only lines stated to be underground are drawn below the ground in 3D.
+    return { layer: 'electric', noun: / (under ?ground|ug|buried|conduits?|duct ?banks?) /.test(t) ? 'Underground electric line' : / (overhead|oh|aerial) /.test(t) ? 'Overhead electric line' : 'Electric line' };
+  }
+  if (GAS.test(t) || (GAS.test(s) && run.test(t))) {
+    if (!run.test(t) || / (wells?|stations?|leases?|fields?|oil) /.test(t)) return null;
+    return { layer: 'gas', noun: / services? /.test(t) && !/ mains? /.test(t) ? 'Gas service line' : 'Gas main' };
+  }
+  if (layer === 'electric' || layer === 'gas') return / (mains?|lines?|pipes?|transmission) /.test(t) && WATER.test(s) && !SEWER.test(s) && !STORM.test(s) ? { layer: 'water', noun: 'Water main' } : null;
+  return undefined;
+}
+
 /**
  * Corrects or drops a layer whose name contradicts the automatic class. The layer's own name decides first and its
  * service name second; a layer neither of them explains is dropped rather than guessed.
  */
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point' }): { layer: string; noun: string } | null {
   const t = words(l.title), s = words(l.service);
-  if (WORK_LOG.test(t) || WORK_LOG.test(s) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t)) return null;
+  if (WORK_LOG.test(t) || WORK_LOG.test(s) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t.replace(/ street ?lights? /, ' light '))) return null;
+  // Electric, gas, steam and lighting: the layer's own name must say so ("Primary Underground" inside an electric map also counts).
+  const other = refineOther(t, s, l.geometry, l.layer); if (other !== undefined) return other;
   const kind = (x: string) => (STORM.test(x) ? 'storm' : SEWER.test(x) ? 'sewer' : WATER.test(x) && !/ (ground|surface|rain) water /.test(x) ? 'water' : null);
   const own = kind(t), net = own ?? kind(s);
   if (l.geometry === 'line') {

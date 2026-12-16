@@ -1,0 +1,59 @@
+/**
+ * Who serves a place: the water system, electric company and gas company whose published service area contains a point.
+ * Covers the United States, including cities that do not publish their pipes. Names and contacts only: a service area is
+ * not a pipe, so nothing here is ever drawn on the map as one.
+ */
+import { fetchJson } from './publicGis.js';
+
+export interface Owner { name: string; id?: string; phone?: string; website?: string; report?: string }
+export interface OwnerGroup { kind: 'water' | 'electric' | 'gas'; owners: Owner[]; source: string; asOf: string; error?: string }
+
+const WATER = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0';
+const ELECTRIC = 'https://services3.arcgis.com/OYP7N6mAJJCyH6hd/arcgis/rest/services/Electric_Retail_Service_Territories_HIFLD/FeatureServer/0';
+const GAS = 'https://services5.arcgis.com/HDRa0B57OVrv2E1q/arcgis/rest/services/Natural_Gas_Local_Distribution_Company_Service_Territories/FeatureServer/0';
+
+type Attrs = Record<string, unknown>;
+const known = (v: unknown) => { const t = String(v ?? '').trim(); return t && !/^(not available|unknown|none|null|n\/?a|-?999.*)$/i.test(t) ? t : undefined; };
+/** Only plain web addresses are passed on as links. */
+export const webLink = (v: unknown): string | undefined => {
+  const t = known(v); if (!t) return undefined;
+  try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.toString() : undefined; } catch { return undefined; }
+};
+
+async function at(url: string, lat: number, lng: number, outFields: string): Promise<Attrs[]> {
+  const q = new URLSearchParams({ where: '1=1', geometry: `${lng},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields, returnGeometry: 'false', f: 'json' });
+  const d = await fetchJson(`${url}/query?${q}`, {}, 500_000, 9000, 1) as { features?: { attributes?: Attrs }[]; error?: { message?: string } };
+  if (d.error) throw new Error(d.error.message ?? 'service error');
+  return (d.features ?? []).flatMap((f) => (f.attributes ? [f.attributes] : []));
+}
+
+/** Contact records as owners: named ones only, each once, the largest supplier first. */
+export function territories(rows: Attrs[]): Owner[] {
+  const out = new Map<string, Owner>();
+  for (const a of [...rows].sort((x, y) => (Number(y.RETAIL_MWH) || 0) - (Number(x.RETAIL_MWH) || 0))) {
+    const name = known(a.NAME);
+    if (name && !out.has(name)) out.set(name, { name, phone: known(a.TELEPHONE), website: webLink(a.WEBSITE) });
+  }
+  return [...out.values()].slice(0, 6);
+}
+export function waterSystems(rows: Attrs[]): Owner[] {
+  return rows.flatMap((a) => { const name = known(a.PWS_Name); return name ? [{ name, id: known(a.PWSID), report: webLink(a.Detailed_Facility_Report) }] : []; }).slice(0, 6);
+}
+
+const memory = new Map<string, { at: number; groups: OwnerGroup[] }>();
+export async function ownersAt(lat: number, lng: number): Promise<OwnerGroup[]> {
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const hit = memory.get(key);
+  if (hit && Date.now() - hit.at < 7 * 24 * 3600_000) return hit.groups;
+  const group = async (g: Omit<OwnerGroup, 'owners'>, get: () => Promise<Owner[]>): Promise<OwnerGroup> => {
+    try { return { ...g, owners: await get() }; } catch { return { ...g, owners: [], error: 'This source did not answer. Try again later.' }; }
+  };
+  const groups = await Promise.all([
+    group({ kind: 'water', source: 'US EPA community water system service areas', asOf: '2025' }, async () => waterSystems(await at(WATER, lat, lng, 'PWS_Name,PWSID,Detailed_Facility_Report'))),
+    group({ kind: 'electric', source: 'Electric retail service territories (HIFLD, U.S. Department of Energy)', asOf: '2023' }, async () => territories(await at(ELECTRIC, lat, lng, 'NAME,TELEPHONE,WEBSITE,RETAIL_MWH'))),
+    group({ kind: 'gas', source: 'Natural gas distribution company territories (HIFLD, archived copy)', asOf: '2017' }, async () => territories(await at(GAS, lat, lng, 'NAME,TELEPHONE,WEBSITE'))),
+  ]);
+  if (memory.size > 2000) memory.clear();
+  if (groups.every((g) => !g.error)) memory.set(key, { at: Date.now(), groups });
+  return groups;
+}

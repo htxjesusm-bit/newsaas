@@ -150,7 +150,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await view(page, 29.7520, -95.3600, 17);
   await expect.poll(() => drawnNames(page)).not.toContain('NET-FIBER-1');
   await openPanel(page, 'Layers');
-  await expect(panel(page).getByText('No connected source has records of this type here. That does not mean there are none underground.').first()).toBeVisible();
+  await expect(panel(page).getByText(/no connected source has them. That does not mean there are none underground/).first()).toBeVisible();
 
   expect(errors).toEqual([]);
 });

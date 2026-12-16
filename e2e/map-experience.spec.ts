@@ -115,6 +115,10 @@ test('a city from the nationwide list loads its pipes, and is asked only for its
     const b = r.request().postDataJSON();
     if (b.action === 'catalog') return r.fulfill({ json: { ...catalog, sources: [] } });
     if (b.action === 'discover') return r.fulfill({ json: { cell: [0, 0, 0, 0], layers: b.at[1] < -96.5 ? [city] : [] } });
+    if (b.action === 'owners') return r.fulfill({ json: { owners: [
+      { kind: 'water', source: 'EPA', asOf: '2025', owners: [{ name: 'WACO CITY OF', id: 'TX1550008' }] },
+      { kind: 'electric', source: 'HIFLD', asOf: '2023', owners: [{ name: 'ONCOR', phone: '(888) 875-6279', website: 'https://www.oncor.com/' }] },
+      { kind: 'gas', source: 'HIFLD', asOf: '2017', owners: [] }] } });
     if (b.action === 'cloud_status') return r.fulfill({ json: { connected: false, canManage: false, layers: [] } });
     if (b.action !== 'tile') return r.fulfill({ status: 400, json: {} });
     const [w, s, e, n] = tileBox(b.z, b.x, b.y);
@@ -125,6 +129,15 @@ test('a city from the nationwide list loads its pipes, and is asked only for its
   await openMap(page);
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-97.147, 31.549], zoom: 17.2 }));
   await expect.poll(async () => (await lines(page)).filter((l) => l.id.startsWith('ref:d-')).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Public records on the map are not reported as hidden when no filter is set.
+  if (!(await page.locator('[data-testid="layer-why"], .gstack, .gisx__panel').first().isVisible().catch(() => false))) await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await expect(page.getByText('Telecom fiber (others)')).toBeVisible();
+  await expect(page.getByText('All hidden by the active filters.')).toHaveCount(0);
+  // Who to call here, whether or not they publish their lines.
+  const who = page.getByRole('region', { name: 'Who serves this spot' });
+  await expect(who.getByText('WACO CITY OF')).toBeVisible();
+  await expect(who.getByRole('link', { name: 'ONCOR' })).toHaveAttribute('href', 'https://www.oncor.com/');
+  await expect(who.getByText('None on record here')).toBeVisible();
   // Another city: the first city's server is not asked about it.
   const before = asked.length;
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.2 }));

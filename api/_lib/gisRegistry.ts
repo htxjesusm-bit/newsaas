@@ -203,6 +203,24 @@ export const SOURCES: RefSource[] = [
     ],
   },
   {
+    id: 'coned-feeders', provider: 'Con Edison and Orange & Rockland', name: 'Electric distribution feeders (New York City, Westchester, Orange and Rockland)', homepage: 'https://www.coned.com/en/business-partners/hosting-capacity',
+    class: 'regional_dataset', confidence: 'estimated',
+    contents: 'Primary electric distribution feeders by circuit and voltage, from the companies’ hosting capacity maps. Orange & Rockland records say overhead or underground.',
+    coverageLabel: 'Con Edison and Orange & Rockland service areas (New York, part of New Jersey)', geometry: 'Lines',
+    license: 'Published by the companies with a REST service for use in other mapping tools; no license text is stated.', attribution: 'Con Edison; Orange & Rockland', updated: 'Twice a year (about April and October)', crs: 'Served in WGS 84',
+    accuracy: 'Planning map for connecting solar and batteries, not a record of cable positions. The companies do not guarantee accuracy.',
+    limitations: 'Parts of the network, including the underground grid in central Manhattan, are not on the map. No depths, secondary lines or services.',
+    access: 'Public ArcGIS feature services; no key.',
+    layers: [
+      ...([['coned-3ph', 'Con Edison feeders (3-phase)', 'CECONY', 0, 'FEEDER_ID', 'LOCAL_VOLTAGE', [-74.3, 40.48, -73.48, 41.37]], ['coned-1ph', 'Con Edison feeders (1 and 2-phase)', 'CECONY', 1, 'FEEDER_ID', 'VOLTAGE', [-74.3, 40.48, -73.48, 41.37]],
+        ['oru-3ph', 'Orange & Rockland feeders (3-phase)', 'ORU', 0, 'CIRCUIT', 'LOCAL_VOLTAGE', [-75.1, 40.9, -73.85, 41.65]], ['oru-1ph', 'Orange & Rockland feeders (1 and 2-phase)', 'ORU', 1, 'CIRCUIT', 'VOLT', [-75.1, 40.9, -73.85, 41.65]]] as const).map(([id, title, co, n, circuit, volt, box]): RefLayer => ({
+        id, title, layer: 'electric', noun: 'Electric feeder', geometry: 'line', adapter: 'arcgis', url: `https://services.arcgis.com/ciPnsNFi1JLWVjva/arcgis/rest/services/${co}_NodalHCV_Prod/FeatureServer/${n}`, tileZoom: 16, minZoom: 15.5, coverage: [...box] as BBox,
+        fields: [['SUBSTATION', 'Substation'], [circuit, 'Circuit'], [volt, 'Voltage (kV)'], ...(co === 'ORU' ? [['CONSTRUCTIONTYPE', 'Placement'] as [string, string]] : [])],
+        describe: (a) => ({ name: join('Feeder', s(a[circuit])) || 'Electric feeder', label: join(s(a[volt]) && `${a[volt]} kV`, a.CONSTRUCTIONTYPE === 'UG' ? 'underground' : a.CONSTRUCTIONTYPE === 'OH' ? 'overhead' : '', 'feeder') }),
+      })),
+    ],
+  },
+  {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',
     contents: 'Power lines and cables, poles, pipelines, telecom lines, street cabinets, manholes and fire hydrants mapped by volunteers.',

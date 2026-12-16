@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, termsOf, type Dup } from './usApproval';
+import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
 import { parseLayerUrl } from './publicGis';
@@ -27,6 +27,29 @@ describe('who may be listed', () => {
   it('leaves out folders an agency marks as not for the public', () => {
     for (const u of ['Private/Hydrants', 'ClosedData/DrainageLine', 'Engineering/Stormwater_Internal', 'Secure/Utilities', 'Consultant_Services/Sewer']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(true);
     for (const u of ['Public/Sewer', 'Fire/Private_Hydrants', 'OpenData/Water']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(false);
+  });
+  it('labels electric, gas, steam and lighting layers, keeping overhead apart from underground', () => {
+    const r = (title: string, service: string, geometry: 'line' | 'point' = 'line', layer = 'electric') => refineClass({ title, service, layer, noun: 'x', geometry })?.noun ?? null;
+    expect(r('Primary Underground', 'Electric_System')).toBe('Underground electric line');
+    expect(r('OH Primary Conductor', 'Electric_System')).toBe('Overhead electric line');
+    expect(r('Gas Mains', 'Utilities', 'line', 'gas')).toBe('Gas main');
+    expect(r('Gas Service Lines', 'Utilities', 'line', 'gas')).toBe('Gas service line');
+    expect(r('Street Lights', 'Public Works', 'point', 'pole')).toBe('Street light');
+    expect(r('WAWSA Main Transmission', 'MCWRD Transmission')).toBeNull();
+    expect(r('Transmission Lines Larger than 24', 'WaterUtilities')).toBe('Water main');
+    expect(r('UNDERGROUND PRIMARY LINES', 'Utilities')).toBe('Underground electric line');
+    expect(r('StreetLightBanners', 'StreetLightBanners', 'point', 'pole')).toBeNull();
+    expect(TEST_HOST.test('geogimstest.houstontx.gov')).toBe(true);
+    expect(TEST_HOST.test('gis.devineTX.gov')).toBe(false);
+    expect(r('Primary/Secondary - Details at structures', 'Canals')).toBeNull();
+    expect(r('Primary', 'Fiber Routes Government')).toBeNull();
+    expect(r('PIPELINES_USGS_1986', 'Utilities - ELECTRIC_UTILITY')).toBeNull();
+    expect(r('Primary_UnderGroundLines', 'Electric_Lines')).toBe('Underground electric line');
+    expect(r('Steam Lines', 'Campus', 'line', 'utility')).toBe('Steam line');
+    expect(r('Electric Vehicle Charging Lines', 'Transportation')).toBeNull();
+    expect(r('Electric Service Area Lines', 'Electric')).toBeNull();
+    expect(r('Gas Wells', 'Oil and Gas', 'line', 'gas')).toBeNull();
+    expect(r('Sewer Main', 'Utilities Electric Gas Sewer', 'line', 'sewer')).toBe('x');
   });
   it('respects terms that forbid, limit or require permission for use', () => {
     for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0']) expect(termsOf(t).state).toBe('restricted');
