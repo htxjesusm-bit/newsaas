@@ -6,7 +6,7 @@ import {
 import { BRAND } from '@/config/brand';
 import { LandingLayout, Pill, useMeta, useReveal, type Accent } from '@/features/landing/LandingLayout';
 import { IndustryArt } from '@/features/landing/visuals';
-import { DemoForm } from '@/features/landing/DemoForm';
+import { ContactForm } from '@/features/landing/ContactForm';
 import { FAQ, FEATURES } from './content';
 
 const ACCENTS: Accent[] = ['red', 'blue', 'green'];
@@ -35,7 +35,7 @@ export function PageHero({ color = 'red', label, title, lede, children }: { colo
 }
 
 /** Closing call to action shared by the inner pages. */
-export function CtaBand({ title = "Ready to see what's beneath?", text = 'Create your company workspace in minutes, or ask for a walkthrough with the kind of work you do every day.' }: { title?: string; text?: string }) {
+export function CtaBand({ title = "Ready to see what's beneath?", text = 'Create your company workspace in minutes and start mapping.' }: { title?: string; text?: string }) {
   return (
     <section className="lp-section">
       <div className="lp-wrap">
@@ -48,7 +48,6 @@ export function CtaBand({ title = "Ready to see what's beneath?", text = 'Create
           </div>
           <div className="lp-final__ctas">
             <Link to="/signup" className="lp-btn lp-btn--red">Start your workspace <ArrowRight size={18} aria-hidden /></Link>
-            <Link to="/contact" className="lp-btn lp-btn--ghost">Request a demo</Link>
           </div>
         </div>
       </div>
@@ -194,11 +193,11 @@ export function FaqPage() {
 
 export function ContactPage() {
   const rows = [
-    { label: 'Sales and demos', email: BRAND.salesEmail },
+    { label: 'Sales', email: BRAND.salesEmail },
     { label: 'Customer support', email: BRAND.supportEmail },
   ].filter((r) => r.email);
   return (
-    <MarketingPage title="Contact" description="Request a Ractify demo or get in touch with the team.">
+    <MarketingPage title="Contact" description="Get in touch with the Ractify team.">
       <section className="lp-section lp-pagehero lp-glow-bg lp-red">
         <div className="lp-wrap">
           <div className="lp-final" data-reveal>
@@ -206,7 +205,7 @@ export function ContactPage() {
             <div style={{ position: 'relative', zIndex: 1 }}>
               <Pill>Contact</Pill>
               <h1>Talk to us</h1>
-              <p style={{ fontSize: 18 }}>Questions about fit, pricing, onboarding or bringing in your existing records? Send a request and a person will reply.</p>
+              <p style={{ fontSize: 18 }}>Questions about fit, pricing, onboarding or bringing in your existing records? Send a message and a person will reply.</p>
               {rows.length > 0 && (
                 <ul className="lp-sec-list" style={{ marginTop: 24 }}>
                   {rows.map((r) => <li key={r.label}><span className="lp-ico lp-red"><Mail size={18} aria-hidden /></span><div><b>{r.label}</b><a href={`mailto:${r.email}`} className="lp-link">{r.email}</a></div></li>)}
@@ -214,7 +213,7 @@ export function ContactPage() {
               )}
               <p style={{ marginTop: 24, fontSize: 15 }}>Already a customer? <Link to="/signin" className="lp-link">Sign in</Link>. Owners manage billing from the Billing page.</p>
             </div>
-            <DemoForm />
+            <ContactForm />
           </div>
         </div>
       </section>

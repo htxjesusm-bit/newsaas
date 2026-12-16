@@ -43,7 +43,8 @@ test('the 3D model opens the page: first in view, with the introduction and the 
   await expect(page.getByRole('heading', { level: 1, name: 'See What Lies Beneath.' })).toBeInViewport({ ratio: 1 });
   const cta = first.getByRole('link', { name: 'Explore Ractify' });
   await expect(cta).toBeInViewport({ ratio: 1 });
-  await expect(first.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+  // Sign in is always in sight: in the header, or beside the button where the header folds into a menu.
+  await expect(page.getByRole('link', { name: 'Sign in' }).locator('visible=true').first()).toBeInViewport();
   const share = await page.evaluate(() => document.querySelector('.lp-ug')!.getBoundingClientRect().height / innerHeight);
   expect(share).toBeGreaterThan(0.45);
   await cta.click(); await expect(page).toHaveURL(/\/signup$/);

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronRight, Cloud, Database, FileText, FileWarning, Files, HardHat, Layers, Lock, Map as MapIcon,
-  MapPin, Plus, Radar, Route, ScanLine, ShieldCheck, Smartphone, Sparkles, TriangleAlert, Users, Zap, Camera, Download, ClipboardList, KeyRound, Building2,
+  ArrowRight, Check, ChevronRight, Cloud, Database, FileText, FileWarning, Files, HardHat, Layers, Lock, Map as MapIcon,
+  MapPin, Plus, Radar, Route, ShieldCheck, Smartphone, Sparkles, TriangleAlert, Users, Zap, Camera, Download, ClipboardList, KeyRound, Building2,
 } from 'lucide-react';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { ANNUAL_MONTHS_CHARGED, ENTERPRISE, PLANS } from '@/config/plans';
 import { Connector, LandingLayout, Pill, useMeta, useReveal, type Accent } from './LandingLayout';
-import { ChatDemo, HeroNetwork, IndustryArt, ProductMockup } from './visuals';
-import { DemoForm } from './DemoForm';
+import { ChatDemo, IndustryArt, ProductMockup } from './visuals';
+import { CtaBand } from '@/features/site/Pages';
 import { UndergroundDemo } from './UndergroundDemo';
 
-const TITLE = "Ractify | See what's beneath before you dig";
+const TITLE = "Ractify | See What Lies Beneath";
 const DESCRIPTION = 'Ractify brings underground infrastructure records, layered maps, conflict screening and an AI assistant into one workspace for fiber, telecom and underground construction crews.';
 
 /**
@@ -40,7 +40,6 @@ export function Landing() {
   return (
     <LandingLayout home>
       <UndergroundDemo />
-      <Hero />
       <Signature />
       <Trust />
       <Connector color="red" />
@@ -64,52 +63,14 @@ export function Landing() {
       <Faq />
       <Connector color="green" />
       <About />
-      <FinalCta />
+      <CtaBand />
     </LandingLayout>
-  );
-}
-
-function Hero() {
-  const tiles: { icon: typeof MapIcon; label: string }[] = [
-    { icon: MapIcon, label: 'Intelligent Mapping' }, { icon: Sparkles, label: 'AI Research' },
-    { icon: Database, label: 'Data Analysis' }, { icon: ScanLine, label: 'Underground Visibility' },
-  ];
-  return (
-    <section className="lp-hero" aria-labelledby="hero-title">
-      <HeroNetwork />
-      <div className="lp-wrap">
-        <div className="lp-hero__grid">
-          <div>
-            <Pill>AI Infrastructure Intelligence</Pill>
-            <h2 id="hero-title">See what's beneath<br />before <span className="lp-grad">you dig.</span></h2>
-            <p className="lp-hero__sub">Ractify brings underground infrastructure data together in one intelligent workspace — AI-powered research, smart mapping, and clear analysis — so fiber, telecom and construction crews plan excavation with confidence instead of guesswork.</p>
-            <div className="lp-hero__ctas">
-              <a href="#demo" className="lp-btn lp-btn--red">Request a Demo <ArrowRight size={18} aria-hidden /></a>
-              <a href="#platform" className="lp-btn lp-btn--ghost">Explore the Platform <ArrowUpRight size={18} aria-hidden /></a>
-            </div>
-            <div className="lp-tags">
-              <span><span className="lp-dot lp-red" />Fiber Optic</span><i aria-hidden />
-              <span><span className="lp-dot lp-blue" />Telecommunications</span><i aria-hidden />
-              <span><span className="lp-dot lp-green" />Underground Construction</span>
-            </div>
-          </div>
-          <div className="lp-hero__mark" aria-hidden><img src="/logo-mark.svg" alt="" width={420} height={420} loading="lazy" /></div>
-        </div>
-        <div className="lp-hero__tiles">
-          {tiles.map(({ icon: Icon, label }, i) => (
-            <div key={label} className="lp-glass lp-tile-f" data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}>
-              <span className="lp-ico"><Icon size={20} aria-hidden /></span><strong>{label}</strong>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
   );
 }
 
 function Signature() {
   return (
-    <section className="lp-section--tight" aria-label="Discover, map, understand" style={{ paddingTop: 8, paddingBottom: 40 }}>
+    <section className="lp-section--tight" aria-label="Discover, map, understand" style={{ paddingBottom: 24 }}>
       <div className="lp-wrap">
         <div className="lp-glass lp-signature" data-reveal>
           <div className="lp-signature__brand"><img src="/logo-mark.svg" alt="" width={40} height={40} />Infrastructure Intelligence</div>
@@ -404,7 +365,7 @@ function PricingSection() {
             <div className="lp-price__amt"><strong>Custom</strong></div>
             <p className="lp-price__note">For multi-division and prime contractors</p>
             <ul className="lp-checks lp-green">{ENTERPRISE.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-            <a href="#demo" className="lp-btn lp-btn--ghost lp-btn--block">Contact sales</a>
+            <Link to="/contact" className="lp-btn lp-btn--ghost lp-btn--block">Contact sales</Link>
           </article>
         </div>
         <p className="lp-price__foot">Prices in USD. <Link to="/pricing">Compare every plan side by side</Link>.</p>
@@ -448,27 +409,6 @@ function About() {
           <Pill color="green">About</Pill>
           <h2 id="about-title">Safer, smarter digging starts with knowing what's there.</h2>
           <p>Every strike starts with a gap: a record nobody found, a map that was out of date, a note that never reached the crew. Ractify exists to close those gaps by putting what's known about the ground in front of the people about to dig, so contractors can plan with confidence, protect their crews and keep projects moving.</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function FinalCta() {
-  return (
-    <section id="demo" className="lp-section" aria-labelledby="demo-title">
-      <div className="lp-wrap">
-        <div className="lp-final" data-reveal>
-          <img className="lp-final__mark" src="/logo-mark.svg" alt="" aria-hidden loading="lazy" width={520} height={520} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <Pill>Request a demo</Pill>
-            <h2 id="demo-title">Ready to see what's beneath?</h2>
-            <p style={{ fontSize: 18 }}>Tell us about your crews and projects. We'll walk you through Ractify with the kind of work you do every day.</p>
-            <ul className="lp-checks lp-red" style={{ marginTop: 24 }}>
-              {['A walkthrough tailored to your work', 'Answers about setup, data and pricing', 'No obligation'].map((t) => <li key={t}><Check size={17} aria-hidden />{t}</li>)}
-            </ul>
-          </div>
-          <DemoForm />
         </div>
       </div>
     </section>

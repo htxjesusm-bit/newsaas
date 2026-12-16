@@ -89,7 +89,7 @@ export function UndergroundDemo() {
         </div>
         <div className="lp-stage__cta">
           <Link to={signedIn ? '/mapping' : '/signup'} className="lp-btn lp-btn--red">Explore Ractify <ArrowRight size={18} aria-hidden /></Link>
-          {!signedIn && <Link to="/signin" className="lp-signin">Sign in</Link>}
+          {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
         </div>
       </div>
     </section>

@@ -65,40 +65,11 @@
   .lp-menu .lp-btn { margin-top: 18px; }
 }
 
-/* Hero */
-.lp-hero { position: relative; padding: 84px 0 56px; isolation: isolate; }
-.lp-hero::before { content: ''; position: absolute; inset: -120px 0 0 0; z-index: -2; pointer-events: none;
-  background: radial-gradient(60% 55% at 62% 18%, rgba(227, 38, 43, .30), transparent 70%), radial-gradient(40% 45% at 95% 45%, rgba(43, 111, 214, .16), transparent 70%), radial-gradient(35% 40% at 20% 0%, rgba(227, 38, 43, .10), transparent 70%); }
-.lp-hero__grid { position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 24px; align-items: center; }
-.lp-hero h2 { font-size: clamp(44px, 6.4vw, 88px); line-height: 1.02; font-weight: 700; margin: 26px 0 24px; letter-spacing: -0.035em; }
-.lp-grad { background: linear-gradient(90deg, #ff4a4f, var(--lp-red)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lp-hero__sub { font-size: clamp(17px, 1.5vw, 20px); max-width: 640px; color: var(--lp-body); }
-.lp-hero__ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.lp-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-top: 34px; color: var(--lp-body); font-size: 14px; font-weight: 500; }
-.lp-tags span { display: inline-flex; align-items: center; gap: 9px; }
-.lp-tags i { width: 1px; height: 16px; background: var(--lp-border-2); }
-.lp-hero__mark { position: relative; display: flex; justify-content: center; }
-.lp-hero__mark img { width: min(420px, 100%); height: auto; filter: drop-shadow(0 0 40px rgba(227, 38, 43, .55)) drop-shadow(0 0 90px rgba(227, 38, 43, .25));
-  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%); mask-image: radial-gradient(closest-side, #000 72%, transparent 100%); }
-.lp-hero__tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 64px; }
+/* Glass panels and icons */
 .lp-glass { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015)); border: 1px solid var(--lp-border); border-radius: 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.lp-tile-f { display: flex; align-items: center; gap: 14px; padding: 18px; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
-.lp-tile-f:hover { transform: translateY(-3px); border-color: rgba(227, 38, 43, .4); box-shadow: 0 12px 30px -12px var(--lp-red-glow); }
 .lp-ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--c, var(--lp-red)); background: color-mix(in srgb, var(--c, var(--lp-red)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c, var(--lp-red)) 35%, transparent); }
-.lp-tile-f strong { color: var(--lp-h); font: 600 15px/1.3 var(--lp-head); }
-@media (max-width: 1000px) {
-  .lp-hero { padding-top: 48px; }
-  .lp-hero__grid { grid-template-columns: 1fr; }
-  .lp-hero__mark { position: absolute; right: -60px; top: -10px; width: 300px; opacity: .16; z-index: -1; pointer-events: none; }
-  .lp-hero__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 44px; }
-}
-@media (max-width: 560px) { .lp-hero__tiles { grid-template-columns: 1fr; } .lp-hero__ctas .lp-btn { width: 100%; } .lp-tags i { display: none; } }
 
-/* Network lines (hero + connectors) */
-.lp-net { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; overflow: visible;
-  /* Lines stay faint behind the headline and copy, full strength toward the logo. */
-  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,.22) 42%, #000 68%); mask-image: linear-gradient(90deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,.22) 42%, #000 68%); }
-@media (max-width: 1000px) { .lp-net { -webkit-mask-image: none; mask-image: none; opacity: .3; } }
+/* Moving dashes (connectors, industry art) */
 .lp-flow { animation: lp-flow 2.8s linear infinite; }
 .lp-flow--slow { animation-duration: 5s; }
 .lp-pulse { animation: lp-pulse 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -435,3 +406,4 @@ html:has(.lp) { scroll-behavior: smooth; }
 }
 /* Short, wide screens (a phone on its side): the model keeps a usable height and the introduction follows below. */
 @media (max-height: 560px) { .lp-stage { height: auto; min-height: 0; } .lp-ug { flex: none; height: calc(100svh - 72px); min-height: 280px; } .lp-ug__labels { display: none; } }
+@media (min-width: 1001px) { .lp-stage__signin { display: none; } } /* the header already shows it */

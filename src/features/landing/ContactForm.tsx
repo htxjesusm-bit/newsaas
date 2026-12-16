@@ -10,11 +10,11 @@ type Form = { name: string; company: string; email: string; industry: string; cr
 const EMPTY: Form = { name: '', company: '', email: '', industry: '', crew: '', message: '', website: '' };
 
 /**
- * Demo request form. Requests are saved to the Supabase table `demo_requests` (insert-only for visitors; nobody
+ * Contact form. Messages are saved to the Supabase table `demo_requests` (its original name; insert-only for visitors; nobody
  * can read them from the browser). The team sees them in Supabase → Table editor → demo_requests.
  * TODO: also notify sales by email once an email service is configured.
  */
-export function DemoForm() {
+export function ContactForm() {
   const [f, setF] = useState<Form>(EMPTY);
   const [err, setErr] = useState<Partial<Record<keyof Form, string>>>({});
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -30,13 +30,13 @@ export function DemoForm() {
     if (!f.crew) er.crew = 'Choose your crew size.';
     if (f.message.length > 2000) er.message = 'Keep the message under 2,000 characters.';
     setErr(er);
-    if (Object.keys(er).length) { document.getElementById(`demo-${Object.keys(er)[0]}`)?.focus(); return; }
+    if (Object.keys(er).length) { document.getElementById(`contact-${Object.keys(er)[0]}`)?.focus(); return; }
     if (f.website) { setState('sent'); return; } // hidden field filled in: a bot
     if (!supabase) { setState('error'); return; }
     setState('sending');
     const { error } = await supabase.from('demo_requests').insert({
       name: personCase(f.name.trim()), company: companyCase(f.company.trim()), email: f.email.trim(), industry: f.industry,
-      crew_size: f.crew, message: f.message.trim() || null, source: 'landing',
+      crew_size: f.crew, message: f.message.trim() || null, source: 'contact',
     });
     setState(error ? 'error' : 'sent');
   }
@@ -45,18 +45,18 @@ export function DemoForm() {
     return (
       <div className="lp-success" role="status">
         <CheckCircle2 size={44} color="#4fd07a" aria-hidden />
-        <h3>Thanks, request received.</h3>
-        <p>We'll reach out at <strong style={{ color: '#fff' }}>{f.email.trim()}</strong> to set up a walkthrough for {companyCase(f.company.trim()) || 'your team'}.</p>
-        <button type="button" className="lp-btn lp-btn--ghost lp-btn--sm" onClick={() => { setF(EMPTY); setState('idle'); }}>Send another request</button>
+        <h3>Thanks, message received.</h3>
+        <p>We'll reach out at <strong style={{ color: '#fff' }}>{f.email.trim()}</strong> soon.</p>
+        <button type="button" className="lp-btn lp-btn--ghost lp-btn--sm" onClick={() => { setF(EMPTY); setState('idle'); }}>Send another message</button>
       </div>
     );
   }
 
-  const field = (k: keyof Form) => ({ id: `demo-${k}`, 'aria-invalid': err[k] ? true : undefined, 'aria-describedby': err[k] ? `demo-${k}-err` : undefined });
-  const error = (k: keyof Form) => err[k] && <span className="lp-err" id={`demo-${k}-err`}>{err[k]}</span>;
+  const field = (k: keyof Form) => ({ id: `contact-${k}`, 'aria-invalid': err[k] ? true : undefined, 'aria-describedby': err[k] ? `contact-${k}-err` : undefined });
+  const error = (k: keyof Form) => err[k] && <span className="lp-err" id={`contact-${k}-err`}>{err[k]}</span>;
 
   return (
-    <form className="lp-form" onSubmit={submit} noValidate aria-label="Request a demo">
+    <form className="lp-form" onSubmit={submit} noValidate aria-label="Contact Ractify">
       <label>Name<input {...field('name')} autoComplete="name" value={f.name} onChange={set('name')} />{error('name')}</label>
       <label>Company<input {...field('company')} autoComplete="organization" value={f.company} onChange={set('company')} />{error('company')}</label>
       <label className="lp-wide">Work email<input {...field('email')} type="email" autoComplete="email" inputMode="email" value={f.email} onChange={set('email')} />{error('email')}</label>
@@ -67,11 +67,11 @@ export function DemoForm() {
         <select {...field('crew')} value={f.crew} onChange={set('crew')}><option value="">Choose…</option>{CREW_SIZES.map((x) => <option key={x}>{x}</option>)}</select>{error('crew')}
       </label>
       <label className="lp-wide"><span>Message <span className="lp-form__opt">(optional)</span></span>
-        <textarea {...field('message')} value={f.message} onChange={set('message')} placeholder="Tell us about your projects and what you'd like to see." />{error('message')}
+        <textarea {...field('message')} value={f.message} onChange={set('message')} placeholder="How can we help?" />{error('message')}
       </label>
       <label className="lp-hp" aria-hidden>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} /></label>
-      {state === 'error' && <p className="lp-form__msg lp-err" role="alert">Your request couldn't be sent. Please try again in a moment.</p>}
-      <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : <>Request a Demo <ArrowRight size={18} aria-hidden /></>}</button>
+      {state === 'error' && <p className="lp-form__msg lp-err" role="alert">Your message couldn't be sent. Please try again in a moment.</p>}
+      <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : <>Send Message <ArrowRight size={18} aria-hidden /></>}</button>
     </form>
   );
 }

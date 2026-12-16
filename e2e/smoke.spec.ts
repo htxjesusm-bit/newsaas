@@ -175,35 +175,56 @@ test('smart capitalization: on blur, on save, names as typed, never on emails @m
   expect(errors).toEqual([]);
 });
 
-test('landing page: hero, sections, mobile menu, demo form validation, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
+test('landing page: sections, simple navigation, no demo requests, contact form, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
   await expect(page.locator('h1')).toHaveText('See What Lies Beneath.');
-  await expect(page.getByRole('heading', { name: /See what's beneath/ })).toBeAttached(); // the earlier hero, now below
-  await expect(page).toHaveTitle("Ractify | See what's beneath before you dig");
-  for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about', 'demo']) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  await expect(page).toHaveTitle('Ractify | See What Lies Beneath');
+  await expect(page.locator('.lp-hero')).toHaveCount(0);
+  for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about']) await expect(page.locator(`#${id}`)).toHaveCount(1);
   // No placeholder testimonials or invented numbers on the live page.
   await expect(page.getByText(/TODO|lorem|\[placeholder/i)).toHaveCount(0);
   await expect(page.getByText('Always call 811', { exact: false }).first()).toBeAttached();
-  if (isMobile) {
-    await page.getByRole('button', { name: 'Open menu' }).click();
-    await expect(page.locator('#lp-menu')).toBeVisible();
-    await page.locator('#lp-menu').getByRole('link', { name: 'Pricing' }).click();
-    await expect(page.locator('#lp-menu')).toBeHidden();
-    await expect(page.locator('#pricing h2')).toBeInViewport();
+  // Pricing and Solutions, plus account access: nothing else in the header.
+  const menu = page.locator(isMobile ? '#lp-menu' : '.lp-header__in');
+  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
+  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter((t) => t !== 'Ractify')).toEqual(['Pricing', 'Solutions', 'Sign in', 'Sign up']);
+  await menu.getByRole('link', { name: 'Pricing' }).click();
+  if (isMobile) await expect(menu).toBeHidden();
+  await expect(page.locator('#pricing h2')).toBeInViewport();
+  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
+  await menu.getByRole('link', { name: 'Solutions' }).click();
+  await expect(page.locator('#solutions h2')).toBeInViewport();
+  await page.locator('#about').evaluate((e) => e.scrollIntoView({ behavior: 'instant' })); // past both: neither stays highlighted
+  await expect(page.locator('.lp-nav a.is-active')).toHaveCount(0);
+  // The same links from another page, the account links, and no request for a demo anywhere.
+  for (const path of ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/signin', '/signup']) {
+    await page.goto(path);
+    await expect(page.locator('h1').first()).toBeVisible();
+    expect(await page.locator('body').innerText(), path).not.toMatch(/(request|book|schedule|get)\s+(a\s+)?demo|demo request|beneath\s+before you dig/i);
+    await expect(page.locator('a[href*="demo"]')).toHaveCount(0);
   }
-  // Demo form: everything required, focus goes to the first problem.
-  await page.locator('#demo').scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: /^Request a Demo/ }).last().click();
+  for (const [label, url] of [['Pricing', /\/pricing$/], ['Solutions', /\/solutions$/], ['Sign in', /\/signin$/], ['Sign up', /\/signup$/]] as const) {
+    await page.goto('/faq');
+    if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
+    await menu.getByRole('link', { name: label }).click(); await expect(page).toHaveURL(url);
+  }
+  // Contact sales leads to the contact form: everything required, focus goes to the first problem.
+  await page.goto('/home');
+  await page.getByRole('link', { name: 'Contact sales' }).click();
+  await expect(page).toHaveURL(/\/contact$/);
+  const send = page.getByRole('button', { name: 'Send Message' });
+  await send.click();
   await expect(page.locator('.lp-err')).toHaveCount(5);
-  await expect(page.locator('#demo-name')).toBeFocused();
-  await page.fill('#demo-name', 'Jo Field');
-  await page.fill('#demo-company', 'Acme Boring');
-  await page.fill('#demo-email', 'not-an-email');
-  await page.selectOption('#demo-industry', 'Fiber optic');
-  await page.selectOption('#demo-crew', '6–15 people');
-  await page.getByRole('button', { name: /^Request a Demo/ }).last().click();
+  await expect(page.locator('#contact-name')).toBeFocused();
+  await page.fill('#contact-name', 'Jo Field');
+  await page.fill('#contact-company', 'Acme Boring');
+  await page.fill('#contact-email', 'not-an-email');
+  await page.selectOption('#contact-industry', 'Fiber optic');
+  await page.selectOption('#contact-crew', '6–15 people');
+  await send.click();
   await expect(page.locator('.lp-err')).toHaveText(['Enter a valid work email.']);
+  await page.goto('/home');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1);
 

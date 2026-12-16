@@ -1,6 +1,6 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUp, ArrowUpRight, Menu, X } from 'lucide-react';
+import { ArrowUp, Menu, X } from 'lucide-react';
 import '@fontsource/space-grotesk/600.css';
 import '@fontsource/space-grotesk/700.css';
 import '@fontsource/inter/400.css';
@@ -9,13 +9,10 @@ import '@fontsource/inter/600.css';
 import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
 
-export const NAV = [
-  { id: 'platform', label: 'Platform' },
-  { id: 'solutions', label: 'Solutions', page: '/solutions' },
-  { id: 'how-it-works', label: 'How It Works' },
+const NAV = [
   { id: 'pricing', label: 'Pricing', page: '/pricing' },
-  { id: 'about', label: 'About' },
-] as { id: string; label: string; page?: string }[];
+  { id: 'solutions', label: 'Solutions', page: '/solutions' },
+];
 
 export type Accent = 'red' | 'blue' | 'green';
 
@@ -63,7 +60,8 @@ function useScrollSpy(enabled: boolean) {
     if (!enabled || !('IntersectionObserver' in window)) return;
     const io = new IntersectionObserver((entries) => {
       const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-      if (vis) setActive(vis.target.id);
+      const left = entries.filter((e) => !e.isIntersecting).map((e) => e.target.id);
+      setActive((was) => vis?.target.id ?? (was && left.includes(was) ? null : was));
     }, { rootMargin: '-40% 0px -50% 0px', threshold: [0, 0.25, 0.5] });
     NAV.forEach((n) => { const el = document.getElementById(n.id); if (el) io.observe(el); });
     return () => io.disconnect();
@@ -92,9 +90,8 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
   const signedIn = status === 'signed_in';
   // On other pages the section links go back to the landing page.
   const href = (id: string) => (home ? `#${id}` : `/home#${id}`);
-  // Header links: sections on the landing page; elsewhere, a section's own page when it has one.
-  const navHref = (n: (typeof NAV)[number]) => (!home && n.page ? n.page : href(n.id));
-  const demoHref = home ? '#demo' : '/contact';
+  // Header links: sections on the landing page; elsewhere, their own pages.
+  const navHref = (n: (typeof NAV)[number]) => (home ? href(n.id) : n.page);
   const isActive = (n: (typeof NAV)[number]) => (home ? active === n.id : n.page === pathname);
 
   useEffect(() => {
@@ -129,8 +126,10 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
             {NAV.map((n) => <NavA key={n.id} href={navHref(n)} className={isActive(n) ? 'is-active' : undefined} aria-current={isActive(n) ? (home ? 'true' : 'page') : undefined}>{n.label}</NavA>)}
           </nav>
           <div className="lp-header__cta">
-            {signedIn ? <Link to="/" className="lp-signin">Open app</Link> : <Link to="/signin" className="lp-signin">Sign in</Link>}
-            <NavA href={demoHref} className="lp-btn lp-btn--red lp-btn--pill">Request a Demo <ArrowUpRight size={17} aria-hidden /></NavA>
+            {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--pill">Open app</Link> : <>
+              <Link to="/signin" className="lp-signin">Sign in</Link>
+              <Link to="/signup" className="lp-btn lp-btn--red lp-btn--pill">Sign up</Link>
+            </>}
           </div>
           <button type="button" className="lp-burger" aria-expanded={open} aria-controls="lp-menu" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((o) => !o)}>
             {open ? <X size={22} /> : <Menu size={22} />}
@@ -138,8 +137,10 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         </div>
         <div id="lp-menu" className={`lp-menu${open ? ' is-open' : ''}`}>
           {NAV.map((n) => <NavA key={n.id} href={navHref(n)} onClick={() => setOpen(false)}>{n.label}</NavA>)}
-          {signedIn ? <Link to="/">Open app</Link> : <Link to="/signin">Sign in</Link>}
-          <NavA href={demoHref} className="lp-btn lp-btn--red lp-btn--block" onClick={() => setOpen(false)}>Request a Demo <ArrowUpRight size={17} aria-hidden /></NavA>
+          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Open app</Link> : <>
+            <Link to="/signin">Sign in</Link>
+            <Link to="/signup" className="lp-btn lp-btn--red lp-btn--block">Sign up</Link>
+          </>}
         </div>
       </header>
 
@@ -150,7 +151,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
               <Link to="/" className="lp-brand"><span className="lp-tile"><img src="/logo.svg" alt="" width={44} height={44} /></span><span>Ractify</span></Link>
-              <p className="lp-footer__tag">See what's beneath before you dig.</p>
+              <p className="lp-footer__tag">Underground infrastructure in 3D.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
             <div><h4>Company</h4><ul><li><NavA href={href('about')}>About</NavA></li><li><Link to="/contact">Contact</Link></li><li><Link to="/security">Security</Link></li></ul></div>

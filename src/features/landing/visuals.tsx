@@ -3,38 +3,6 @@ import { AlertTriangle, FileText, FolderKanban, Map as MapIcon, Sparkles, Users 
 
 const RED = '#E3262B', BLUE = '#2B6FD6', GREEN = '#2FB35A';
 
-/** Animated network lines behind the hero: red wavy trunk, green dashed riser, blue dashed base line, light rays. */
-export function HeroNetwork() {
-  return (
-    <svg className="lp-net" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden focusable="false">
-      <defs>
-        <filter id="lp-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-        <filter id="lp-glow-lg" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="10" /></filter>
-        <linearGradient id="lp-ray" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stopColor="#fff" stopOpacity=".22" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-      </defs>
-      {/* light rays from the right */}
-      {[120, 210, 300, 390, 480, 600].map((y, i) => <line key={y} x1="1440" y1="320" x2={-100 + i * 40} y2={y + i * 70} stroke="url(#lp-ray)" strokeWidth="1" opacity=".5" />)}
-      {/* blue dashed base line */}
-      <path d="M-20 868 C 380 820 880 890 1460 800" fill="none" stroke={BLUE} strokeWidth="2.5" strokeDasharray="10 14" className="lp-flow lp-flow--slow" opacity=".85" />
-      <circle cx="1140" cy="836" r="14" fill={BLUE} opacity=".45" filter="url(#lp-glow-lg)" className="lp-pulse" />
-      <circle cx="1140" cy="836" r="5.5" fill="#cfe0ff" />
-      {/* green dashed diagonal */}
-      <path d="M-20 828 L 1460 252" fill="none" stroke={GREEN} strokeWidth="2.5" strokeDasharray="12 12" className="lp-flow" opacity=".85" />
-      <circle cx="1010" cy="436" r="14" fill={GREEN} opacity=".5" filter="url(#lp-glow-lg)" className="lp-pulse" />
-      <circle cx="1010" cy="436" r="5.5" fill="#d3ffe2" />
-      {/* red trunk */}
-      <path d="M-30 540 C 220 430 420 650 720 540 S 1180 380 1470 470" fill="none" stroke={RED} strokeWidth="9" opacity=".35" filter="url(#lp-glow-lg)" />
-      <path d="M-30 540 C 220 430 420 650 720 540 S 1180 380 1470 470" fill="none" stroke={RED} strokeWidth="4.5" strokeLinecap="round" />
-      {[[250, 505], [720, 540], [1180, 430]].map(([x, y]) => (
-        <g key={x}>
-          <circle cx={x} cy={y} r="16" fill="#fff" opacity=".35" filter="url(#lp-glow-lg)" className="lp-pulse" />
-          <circle cx={x} cy={y} r="6" fill="#fff" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 /** Product mockup: sidebar, layered map with conflict markers, and the design-screening panel. */
 export function ProductMockup() {
   return (
