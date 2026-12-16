@@ -47,7 +47,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
   let orgId = hosted ?? c.orgId;
   let org = orgId ? await orgOf(orgId) : null;
   if (hosted) { const no = rule(org); if (no) return { why: no, layers: [] }; }
-  const item = await get(`https://www.arcgis.com/sharing/rest/content/items/${c.id.split('_')[0]}?f=json`).catch(() => ({}) as J);
+  let item: J = c.id === '0' ? {} : await get(`https://www.arcgis.com/sharing/rest/content/items/${c.id.split('_')[0]}?f=json`).catch(() => ({}) as J);
   if (!orgId && item.orgId) { orgId = item.orgId as string; org = await orgOf(orgId); }
   const no = rule(org); if (no) return { why: no, layers: [] };
   const publisher = { host, orgName: org?.name ?? null, account: c.owner };
@@ -55,6 +55,10 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
   return onHost(host, async () => {
     const svc = await get(`${c.url}?f=json`);
     if (svc.error) return { why: [498, 499, 401, 403].includes(Number(svc.error.code)) ? 'login required' : 'service error', layers: [] };
+    // Found in a server's directory rather than the catalog: its listing holds the terms. A hosted service whose
+    // listing is not public was not meant to be found, so it is left out.
+    if (c.id === '0' && svc.serviceItemId) item = await get(`https://www.arcgis.com/sharing/rest/content/items/${svc.serviceItemId}?f=json`).catch(() => ({ error: true }) as J);
+    if (c.id === '0' && hosted && (!item.id || item.access !== 'public')) return { why: 'listing not public', layers: [] };
     const one = /\/\d+$/.test(c.url);
     const list: { url: string; name: string }[] = one ? [{ url: c.url, name: svc.name ?? c.title }]
       : (svc.layers ?? []).filter((l: J) => l.geometryType !== 'esriGeometryPolygon' && !l.subLayerIds?.length).map((l: J) => ({ url: `${c.url}/${l.id}`, name: String(l.name) }));

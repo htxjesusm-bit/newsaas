@@ -384,13 +384,14 @@ const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_re
 export const MAX_DISCOVERED = 30;
 export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
   const search = searchCell(cell, db);
+  const limit = new Promise<DiscoveredLayer[]>((r) => setTimeout(() => r([]), 5000));
   const [us, cat] = await Promise.all([usLayersFor(cell), catalogLayersFor(db, cell)]);
   // Where the nationwide catalog has this area, its checked layers are shown at once: the live search only adds
-  // utilities the catalog lacks here, and gets a few seconds (its result is kept for the next visitor).
+  // utilities the catalog lacks here, and gets five seconds (its result is kept for the next visitor).
   const listed = us.filter((l) => !officialCovers(cell, l.layer));
   const have = new Set(listed.map((l) => `${l.layer}:${l.geometry}`));
   if (listed.length) inBackground(search);
-  const live = listed.length ? await Promise.race([search, new Promise<DiscoveredLayer[]>((r) => setTimeout(() => r([]), 4000))]) : await search;
+  const live = listed.length ? await Promise.race([search, limit]) : await search;
   const found = [...live.filter((l) => !have.has(`${l.layer}:${l.geometry}`)), ...listed];
   // Catalog entries win (they carry review state); layers an administrator rejected or disabled are left out.
   const byId = new Map<string, DiscoveredLayer>();

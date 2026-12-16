@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decide, dropCopies, officialPublisher, refineClass, termsOf, type Dup } from './usApproval';
+import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
 import { parseLayerUrl } from './publicGis';
@@ -24,6 +24,10 @@ describe('who may be listed', () => {
     expect(decide({ publisher: { host: h, account: 'CityofKalona' }, terms: 'allowed', title: 'Water Main', service: 'x', hasAssetFields: true, records: 5 }).review).toBe('pending');
     for (const account of ['mbhood_IU', 'zce4207@rit.edu_RITArcGIS', 'dhoff_colliersgis', 'griechers1']) expect(officialPublisher({ host: h, account }).official).toBe(false);
   });
+  it('leaves out folders an agency marks as not for the public', () => {
+    for (const u of ['Private/Hydrants', 'ClosedData/DrainageLine', 'Engineering/Stormwater_Internal', 'Secure/Utilities', 'Consultant_Services/Sewer']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(true);
+    for (const u of ['Public/Sewer', 'Fire/Private_Hydrants', 'OpenData/Water']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(false);
+  });
   it('respects terms that forbid, limit or require permission for use', () => {
     for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0']) expect(termsOf(t).state).toBe('restricted');
     expect(termsOf('This data is provided <b>as is</b> for general reference.').state).toBe('allowed');
@@ -47,6 +51,7 @@ describe('what a layer is', () => {
     expect(l('ss Manholes', 'SanitarySewer_TroyVersion', 'storm', 'Storm inlet', 'point')).toEqual({ layer: 'sewer', noun: 'Sewer manhole' });
     expect(l('Service_Valves', 'GF Water Distribution View', 'water', 'Fire hydrant', 'point')).toEqual({ layer: 'water', noun: 'Water valve' });
     expect(l('Sewer Pump Stations', 'Sewer Pump Stations', 'sewer', 'Sewer manhole', 'point')).toEqual({ layer: 'sewer', noun: 'Sewer lift station' });
+    expect(l('SMCStormSewerLines', 'x', 'sewer', 'Sewer main')).toEqual({ layer: 'storm', noun: 'Storm sewer' });
     expect(l('Water Service Pipe', 'OP_Utilities', 'water', 'Water main')?.noun).toBe('Water service line (lateral)');
   });
   it('keeps mains and drops work logs, trails and unexplained layers', () => {
@@ -57,13 +62,18 @@ describe('what a layer is', () => {
     expect(l('Water_Trails_Input_Line', 'Water Trails', 'water', 'Water main')).toBeNull();
     expect(l('Storm Pipe Direction Arrows', 'x', 'storm', 'Storm sewer')).toBeNull();
     expect(l('UTIL_OPENCHANNEL_L', 'x', 'storm', 'Storm sewer')).toBeNull();
+    expect(l('LiDAR Contours - 1ft', 'sewer', 'sewer', 'Sewer main')).toBeNull();
+    expect(l('SimiMajor', 'Water Lines', 'water', 'Water main')).toBeNull();
+    expect(l('House/Building Wastewater', 'x', 'sewer', 'Sewer main')?.noun).toBe('Sewer service lateral');
     expect(l('Layer 1', 'Assets', 'water', 'Water main')).toBeNull();
   });
   it('keeps one copy of a network, and both neighbours', () => {
-    const d = (o: Partial<Dup>): Dup => ({ owner: 'City A', host: 'a', layer: 'water', noun: 'Water main', geometry: 'line', n: 1000, extent: [-97, 30, -96.9, 30.1], review: 'pending', ...o });
+    const d = (o: Partial<Dup>): Dup => ({ title: 'Water Main', owner: 'City A', host: 'a', layer: 'water', noun: 'Water main', geometry: 'line', n: 1000, extent: [-97, 30, -96.9, 30.1], review: 'pending', ...o });
     expect(dropCopies([d({}), d({ review: 'approved', n: 990 })])).toEqual([d({ review: 'approved', n: 990 })]);
     expect(dropCopies([d({}), d({ owner: 'City B', host: 'b', n: 700 })])).toHaveLength(2);
-    expect(dropCopies([d({}), d({ n: 300 })])).toHaveLength(2); // e.g. transmission mains beside distribution mains
+    expect(dropCopies([d({}), d({ n: 300, title: 'Transmission Main' })])).toHaveLength(2); // a separate part of the network
+    expect(dropCopies([d({ n: 300 }), d({})])).toEqual([d({})]); // a subset of the same network
+    expect(dropCopies([d({}), d({ owner: 'County', host: 'c', n: 960 })])).toHaveLength(1); // the county's copy
   });
 });
 
@@ -77,6 +87,8 @@ describe('nationwide list', () => {
       expect(statesIn(r[8]).length).toBeGreaterThan(0);
       for (const i of [r[3], r[4], r[6], r[12], r[13]]) expect(US_TEXT[i]).toBeTypeOf('string');
       expect(r[5]).not.toBe('telecom');
+      expect(NOT_FOR_PUBLIC.test(r[1])).toBe(false);
+      for (const i of [r[4], r[12], r[13]]) expect(US_TEXT[i]).not.toMatch(/\w@\w/); // agencies, never staff emails
       if (r[10] === 'a') expect(US_TEXT[r[13]]).not.toBe(''); // approved always names the publisher's terms
     }
   });

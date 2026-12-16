@@ -16,6 +16,7 @@ const toLayer = (r: UsRow): DiscoveredLayer => ({
   reviewed: r[10] === 'a' ? 'approved' : 'pending', ...(r[11] ? { lastEdit: r[11] } : {}), ...(US_TEXT[r[12]] ? { copyright: US_TEXT[r[12]] } : {}), ...(US_TEXT[r[13]] ? { terms: US_TEXT[r[13]] } : {}),
 });
 
+const MAX_ASKED = 90;
 const WEEK = 7 * 24 * 3600_000;
 const counted = new Map<string, { at: number; layers: DiscoveredLayer[] }>();
 
@@ -27,7 +28,9 @@ export async function usLayersFor(cell: BBox, rows: UsRow[] = US_ROWS): Promise<
   const key = cell.join(',');
   const hit = counted.get(key);
   if (hit && Date.now() - hit.at < WEEK) return hit.layers;
-  const near = rows.filter((r) => r[8][0] < cell[2] && r[8][2] > cell[0] && r[8][1] < cell[3] && r[8][3] > cell[1]);
+  // The most local layers are asked first, at most MAX_ASKED, so a crowded metro area does not mean hundreds of requests.
+  const span = (r: UsRow) => (r[8][2] - r[8][0]) * (r[8][3] - r[8][1]);
+  const near = rows.filter((r) => r[8][0] < cell[2] && r[8][2] > cell[0] && r[8][1] < cell[3] && r[8][3] > cell[1]).sort((a, b) => Number(a[7] === 'p') - Number(b[7] === 'p') || span(a) - span(b)).slice(0, MAX_ASKED);
   let sure = true;
   const layers = (await Promise.all(near.map(async (r) => {
     const l = toLayer(r);

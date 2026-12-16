@@ -128,17 +128,19 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 - **Verified live.** All 15 layers return records at zoom 16 and 14 (overview). Sampled lines are 0–31 m from Census TIGER road centerlines, with no CRS shift.
 
 ## Nationwide water, storm and sewer (2026-12-16)
-- **What it is.** `api/_lib/usCatalog.data.ts` lists 3,775 public layers from 996 publishers (about 24 million records): links and facts only, under 1 MB. The map loads the records live from each publisher, as it does for Houston.
-- **How it was made.** 22,499 candidate services were checked. Repeat with `scripts/find-us-candidates.mjs`, `scan-us-utilities.mts`, then `build-us-catalog.mts`.
+- **What it is.** `api/_lib/usCatalog.data.ts` lists 7,454 public layers from about 1,580 publishers: links and facts only, 1.8 MB. The map loads the records live from each publisher, as it does for Houston.
+- **How it was made.** Two sweeps: 22,499 services from the ArcGIS Hub catalog, then 18,064 from the public service directories of 3,301 agency servers and organizations (`scripts/crawl-us-servers.mts`), plus about 150 city and county servers on .org, .com and .net addresses confirmed by hand (`AGENCY_HOSTS`). Repeat with `scripts/find-us-candidates.mjs`, `scan-us-utilities.mts`, then `build-us-catalog.mts`.
+- **Not for the public.** Folders an agency names private, internal, closed, secure or contractor are left out, even where the server answers without a login.
+- **Names.** The publisher shown is an agency. Staff emails and user names are never shown.
 - **Rules** (`api/_lib/usApproval.ts`):
   - The publisher must be shown to be a public agency: web address, organization name or government email. An account name alone gives *pending* at most.
   - Terms that forbid, limit or require permission for use: not listed.
   - Each layer is inspected, its real area measured, and one real map tile loaded.
   - Work logs, open channels, drawing aids, old copies and duplicate copies are dropped.
-  - *Approved* (673): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
+  - *Approved* (848): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
   - Telecom is never listed automatically.
 - **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 30 layers shared between utilities, and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
-- **Gaps.** Many large cities publish few or no mains. Downtown New York, Chicago, Phoenix and Nashville had none when checked.
+- **Gaps.** Mains within about 2 miles of the center of the 50 largest cities (2026-12-16): all three utilities in 7 (Houston, Austin, Seattle, Portland, Raleigh, Miami, Tampa), one or two in 19, almost none in 24 (New York, Chicago, Phoenix, Philadelphia, San Antonio, Dallas, Jacksonville, Fort Worth, Columbus, San Francisco, Nashville, Washington, El Paso, Detroit, Louisville, Memphis, Baltimore, Milwaukee, Fresno, Sacramento, Kansas City, Minneapolis, Tulsa, Arlington). Counts for the wider 0.2° cell are higher because they include neighboring towns.
 
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.

@@ -12,6 +12,22 @@ import { REUSE_FORBIDDEN } from './engine/discovery.js';
 
 const GOV_HOST = /(\.gov|\.mil|\.(state|co|ci|city|county|town|village|borough|twp)\.[a-z0-9-]+(\.[a-z]{2})?\.us|\.[a-z]{2}\.us)$/i;
 const GOV_NAME = /\b(city|town|township|village|borough|county|parish|state|commonwealth|municipal(ity)?|metropolitan|consolidated government|metro government|department of|public works|public utilit(y|ies)|utilit(y|ies) (district|authority|commission|department|board)|water (district|authority|department|utility|utilities|works|board|commission|agency|service)|sewer(age)? (district|authority|board)|sanita(ry|tion) district|drainage district|flood control|conservancy district|council of governments|regional planning|reclamation district|development (district|council)|(water|sewer|wastewater|utility|utilities)( (and|&) \w+)* (commission|district|authority|department|board|services?|utility)|city and county|MUD|PUD|WSD|GIS (department|division|office))\b/i;
+/** Servers of cities, counties and utilities on .org, .com and .net addresses, each read and confirmed by hand. */
+const AGENCY_HOSTS = new Set(('maps.lacity.org www.portlandmaps.com geo.sandag.org gis.marionfl.org geomaps.saginaw-mi.com powaygis.poway.org gis.helixwater.org gis.mansfieldcity.com gis.lrwu.com gis.cityoftyler.net gis.cupertino.org '
+  + 'maps.washco-md.net gis.oceansideca.org gis.coawi.org ocgis.com www.ocgis.com external25-gis.gjcity.org gis.titusville.com gis.ocalafl.org gis.greeleygov.com maps.cityofaspen.com geo.forsythco.com gis.cityofames.org gis.aacounty.org '
+  + 'maps.bouldercounty.org gis.achdidaho.org gismo.spokanecounty.org pub.sagis.org gisweb.charlottesville.org webgis.bgky.org geo.vbgov.com maps.minotnd.org maps.cityofmadison.com portal.greenvilleillinois.com gis1.fuquay-varina.org '
+  + 'gismapserver.leegov.com cloud.cityofkilgore.com hubcitygis.cityofalbany.net gis.cityofchesapeake.net dsssgis01.summitoh.net gismaps.cityofallen.org maps.laramiecounty.com arcgiscoa.cityofanacortes.org arcgis.tampagov.net gismaps.flower-mound.com '
+  + 'gis.auglaizecounty.org maps.medfordmaps.org gis.marinpublic.com gisweb.bozeman.net qcmaps.queencreek.org gis.tpcw.org gisnew.delhitownship.com a2mapscw.a2gov.org a2maps.a2gov.org esri.stoughtonutilities.com gis.putnam-fl.com '
+  + 'servergis.brooklynpark.org geoportal.cityoffederalway.com cagisonline.hamilton-co.org arcgisweb.stcloud.org gis.johnsoncitytn.org arcweb1.ycpc.org gisportal.conwaycorp.com maps.deschutes.org maps.las-cruces.org www.joplingis.org gis.cityofmhk.com '
+  + 'gis.townofwestspringfield.org arcgis.cityoffoley.org maps.hillsboroughcounty.org gis.peachtree-city.org maps.oxnard.org gisweb.wycokck.org gis.cityofwoodland.org maps.cityofhenderson.com maps.buffalosewer.org coggis.cityofgadsden.com maps.ventura.org '
+  + 'mapserver.cityofpalmdale.org gisservices.elpasoco.com maps.steamboatsprings.net maps.silverthorne.org gis.santa-ana.org ccggisprod.columbusga.org maps.garfield-county.com webadaptor.cityoflewiston.org gismaps.glendaleaz.com gis.cityofindustry.org gis.crcog.org '
+  + 'gis.arapahoegov.com maps.crgov.com maps.lex-co.com portal.westonfl.org services.deland.org gis.cityofhobart.org maps.arvada.org maps5.vcgov.org gis.cityofshawnee.org gis.cityofdanville.org gis.dupageco.org gismaps.bceo.org '
+  + 'maps2.kcmo.org mapd.kcmo.org arcgisserver.cranstonri.org wpbgisportal.wpb.org maps.cityofevanston.org crgis.cedar-rapids.org gis.tpcg.org www.gfgis.com maps.evansvillegis.com arcgis.olatheks.org gis.kalamazoocity.org gis.gocolumbiamo.com gismaps.sheridanwy.net '
+  + 'gis.harnett.org maps.lebanontn.org nrhmaps.nrhtx.com lcmaps.lanecounty.org gis.gptx.org maps.mckinneytexas.org maps.planogis.org gis.rockwall.com maps.cityofcarrollton.com gis.westplains.net maps.cityofdenton.com gis.burlesontx.com gis.sumter-sc.com '
+  + 'billingsgis.com cw2.townofclaytonnc.org suffolkgis.suffolk-va.net gis.nhcgov.com gis.cityofwhitehouse.com bcgishub.broward.org maps.coj.net gis.lojic.org gis.dallascityhall.com gis.tamarac.org richfieldmngis.com maps.jocogov.org').split(' '));
+/** Folders an agency marks as not for the public, even where its server answers without a login. */
+export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\//i;
+
 /** Private firms, schools and individuals re-post city data: their copies are not the official record. */
 const NOT_OFFICIAL = /\b(llc|inc|corp|corporation|ltd|consult(ing|ants?)|engineer(s|ing)|associates|university|college|school|student|esri|demonstration|tutorials?|try ?it|lab|colliers|solutions?|technologies|surveying|architects?|partners|trial|demo|training|sandbox|personal)\b/i;
 
@@ -30,6 +46,7 @@ export interface Publisher { host: string; orgName?: string | null; account?: st
  */
 export function officialPublisher(p: Publisher): { official: boolean; strong: boolean; by: string } {
   const yes = (by: string, strong = true) => ({ official: true, strong, by });
+  if (AGENCY_HOSTS.has(p.host.toLowerCase())) return yes(`the agency’s own map server (${p.host})`);
   if (GOV_HOST.test(p.host)) return yes(`government web address (${p.host})`);
   const org = (p.orgName ?? '').trim(), account = (p.account ?? '').trim();
   if (org && NOT_OFFICIAL.test(org)) return { official: false, strong: false, by: `organization “${org}” is not a public agency` };
@@ -73,11 +90,11 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   return { review: 'approved', reason: o.by };
 }
 
-const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `;
+const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `;
 /** Work logs and events recorded at a place, not the asset itself. */
 const WORK_LOG = / (clean\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
-const NOT_ASSET = / (arrows?|direction|open ?channels?|water ?courses?|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
+const NOT_ASSET = / (lidar|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
 
 /**
@@ -86,11 +103,14 @@ const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|
  */
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point' }): { layer: string; noun: string } | null {
   const t = words(l.title), s = words(l.service);
-  if (WORK_LOG.test(t) || WORK_LOG.test(s) || NOT_ASSET.test(t)) return null;
+  if (WORK_LOG.test(t) || WORK_LOG.test(s) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t)) return null;
   const kind = (x: string) => (STORM.test(x) ? 'storm' : SEWER.test(x) ? 'sewer' : WATER.test(x) && !/ (ground|surface|rain) water /.test(x) ? 'water' : null);
   const own = kind(t), net = own ?? kind(s);
   if (l.geometry === 'line') {
     if (/ (trails?|kayak|canoe|routes?) /.test(t)) return null;
+    // A name that says neither the network nor "pipe" (a street class, a survey line) is not shown as a main.
+    if (!own && !/ (mains?|lines?|pipes?|pipelines?|gravity|force|pressur\w*|transmission|distribution|collect\w*|trunks?|interceptors?|conduits?|laterals?|services?|siphons?|segments?) /.test(t)) return null;
+    if (/ (house|building|side) /.test(t) && net && net !== 'water') return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer service lateral' } : { layer: 'storm', noun: 'Storm service lateral' };
     // House connections are kept apart from mains.
     if (net && own !== 'storm' && / (laterals?|services?) /.test(t) && !/ (mains?|service area) /.test(t)) {
       if (net === 'water') return { layer: 'water', noun: 'Water service line (lateral)' };
@@ -111,25 +131,43 @@ export function refineClass(l: { title: string; service: string; layer: string; 
 }
 
 type Area = [number, number, number, number];
-export interface Dup { owner: string; host: string; layer: string; noun: string; geometry: string; n: number; extent: Area; review: string; lastEdit?: string }
+export interface Dup { title: string; owner: string; host: string; layer: string; noun: string; geometry: string; n: number; extent: Area; review: string; lastEdit?: string }
 const overlap = (a: Area, b: Area) => {
   const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   if (w <= 0 || h <= 0) return 0;
   const size = (x: Area) => Math.max(1e-9, (x[2] - x[0]) * (x[3] - x[1]));
   return (w * h) / Math.min(size(a), size(b));
 };
+/** Words that set apart networks a publisher splits: gravity and force mains, transmission and distribution. */
+const part = (title: string) => [...new Set(words(title).match(/ (force|pressur\w*|gravity|transmission|distribution|raw|reclaimed|recycled|private|culverts?|trunk|interceptor|combined|abandoned|service|lateral|hydrant|control|system|curb|detention|driveway|underdrain)(?= )/g) ?? [])].map((w) => w.trim().replace(/^pressur.*/, 'force').replace(/s$/, '')).sort().join('+');
+/** Whether a layer is named as the mains themselves: an odd side layer never stands in for them. */
+const named = (title: string) => / (\w*mains?|pipes?|lines?|sewers?) /.test(words(title));
+const iou = (a: Area, b: Area) => {
+  const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  if (w <= 0 || h <= 0) return 0;
+  const size = (x: Area) => (x[2] - x[0]) * (x[3] - x[1]);
+  return (w * h) / Math.max(1e-9, size(a) + size(b) - w * h);
+};
 /**
- * One copy of each network: publishers often serve the same layer from several services. Same publisher, same asset,
- * same area and a similar record count (within 15%) is one network; the approved, then newest, then fullest copy stays.
- * An identical record count in the same area is the same data even under another publisher's name.
+ * One copy of each network, so no pipe is drawn twice:
+ *  - same publisher, same asset and same part of the network (gravity, force, transmission...) in the same area: the
+ *    copy with clearly more records stays, then the approved, then the newest;
+ *  - an identical record count in the same area is the same data even under another publisher's name, and so is
+ *    nearly the same area with a similar count (a county's copy of a city's layer).
  */
 export function dropCopies<T extends Dup>(list: T[]): T[] {
-  const best = [...list].sort((a, b) => Number(b.review === 'approved') - Number(a.review === 'approved') || (b.lastEdit ?? '').localeCompare(a.lastEdit ?? '') || b.n - a.n);
+  const size = (n: number) => Math.round(Math.log(Math.max(1, n)) / Math.log(1.3)); // counts within about 15% tie
+  const best = [...list].sort((a, b) => size(b.n) - size(a.n) || Number(b.review === 'approved') - Number(a.review === 'approved') || (b.lastEdit ?? '').localeCompare(a.lastEdit ?? '') || b.n - a.n);
   const kept = new Map<string, T[]>();
   for (const x of best) {
     const k = `${x.layer}|${x.noun}|${x.geometry}`;
-    const same = (kept.get(k) ?? []).some((y) => overlap(x.extent, y.extent) > 0.8
-      && ((x.n === y.n && x.n > 20) || ((x.owner === y.owner || x.host === y.host) && Math.abs(x.n - y.n) <= 0.15 * Math.max(x.n, y.n))));
+    const same = (kept.get(k) ?? []).some((y) => {
+      const o = overlap(x.extent, y.extent);
+      if (o <= 0.8) return false;
+      if (x.n === y.n && x.n > 20) return true;
+      if ((x.owner === y.owner || x.host === y.host) && part(x.title) === part(y.title) && named(x.title) === named(y.title)) return true;
+      return Math.abs(x.n - y.n) <= 0.15 * Math.max(x.n, y.n) && iou(x.extent, y.extent) > 0.8;
+    });
     if (!same) kept.set(k, [...(kept.get(k) ?? []), x]);
   }
   return [...kept.values()].flat();
