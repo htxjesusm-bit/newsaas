@@ -14,7 +14,7 @@ const LABEL_AT: Record<DemoKind, [number, number, number]> = { storm: [8.6, -3.1
 const COLOR = Object.fromEntries(DEMO_ITEMS.map((i) => [i.id, i.color])) as Record<DemoKind, string>;
 
 const LX = 11, LZ = 7, DEEP = 6;
-const HOME = new THREE.Vector3(13.5, 5.6, 18.5), TARGET = new THREE.Vector3(0, -1.7, 0);
+const HOME = new THREE.Vector3(13.5, 5, 18.5), TARGET = new THREE.Vector3(0, -2, 0);
 
 /** A speckled picture: ground materials without downloading any image. */
 function speckle(w: number, h: number, base: string, dots: string[], n: number, size: number, draw?: (c: CanvasRenderingContext2D) => void) {
@@ -32,7 +32,7 @@ function speckle(w: number, h: number, base: string, dots: string[], n: number, 
 
 export interface DemoScene { setView: (v: DemoView) => void; focus: (k: DemoKind | null) => void; zoom: (dir: 1 | -1) => void; turn: (dx: number, dy: number) => void; reset: () => void; dispose: () => void }
 
-export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTMLElement>, opts: { still: boolean }): DemoScene {
+export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTMLElement>, opts: { still: boolean; onPick: (k: DemoKind) => void; onLost: () => void }): DemoScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -124,18 +124,18 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   // Storm sewer: 5.5 ft concrete pipe, with a manhole and a curb inlet that drains into it.
   const concrete = speckle(512, 256, '#8fa593', ['rgba(0,0,0,.1)', 'rgba(255,255,255,.14)', 'rgba(60,130,80,.2)'], 2600, 2);
   const storm = mat('storm', { map: concrete, color: '#b9e2c2', roughness: 0.85 }), stormBand = mat('storm', { color: COLOR.storm, roughness: 0.6 });
-  put('storm', pipe(0.85, 0.12, LX * 2), storm, 0, -3.95, -1);
-  for (let x = -9.5; x <= 9.5; x += 2.4) if (Math.abs(x + 4.7) > 0.6) put('storm', pipe(0.92, 0.08, 0.26), stormBand, x, -3.95, -1);
+  put('storm', pipe(1, 0.13, LX * 2), storm, 0, -3.95, -1);
+  for (let x = -9.5; x <= 9.5; x += 2.4) if (Math.abs(x + 4.7) > 0.6) put('storm', pipe(1.07, 0.08, 0.3), stormBand, x, -3.95, -1);
   put('storm', path([[3.4, -0.7, 2.8], [3.4, -1.15, 2.6], [3.4, -3.75, -0.5]], 0.24), stormBand);
   put('storm', new THREE.BoxGeometry(1.3, 0.8, 0.7), storm, 3.4, -0.5, 2.75);
   slab(1.2, 0.34, 3.4, 2.83, sMat({ color: '#17181b' }), 0.02, 0.04);
 
   // Water main: ductile iron with joints, a valve, and a branch up to a hydrant.
   const water = mat('water', { color: COLOR.water, metalness: 0.25, roughness: 0.42 }), joint = mat('water', { color: '#1d5cb0', metalness: 0.35, roughness: 0.4 });
-  put('water', pipe(0.4, 0.05, LX * 2), water, 0, -2, 1.6);
-  for (let x = -9; x <= 9; x += 3) put('water', pipe(0.48, 0.07, 0.3), joint, x, -2, 1.6);
+  put('water', pipe(0.55, 0.06, LX * 2), water, 0, -2, 1.6);
+  for (let x = -9; x <= 9; x += 3) put('water', pipe(0.64, 0.08, 0.34), joint, x, -2, 1.6);
   put('water', path([[5.4, -2, 1.6], [5.4, -2, 3.9], [5.4, 0.1, 3.9]], 0.13), water);
-  put('water', new THREE.SphereGeometry(0.5, 24, 16), joint, -1.5, -2, 1.6);
+  put('water', new THREE.SphereGeometry(0.72, 24, 16), joint, -1.5, -2, 1.6);
   put('water', new THREE.CylinderGeometry(0.09, 0.09, 1.5, 14), joint, -1.5, -0.85, 1.6);
   const hydrant = sMat({ color: '#d8262b', roughness: 0.45 });
   add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.75, 18), hydrant), 5.4, 0.45, 3.9);
@@ -175,6 +175,21 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
   canvas.addEventListener('pointerdown', engage);
   canvas.addEventListener('pointerleave', leave);
+  // A click or tap (not a drag) on a pipe picks it. The road is glass to the click unless it is solid on screen.
+  let down: { x: number; y: number } | null = null;
+  const ray = new THREE.Raycaster(), spot = new THREE.Vector2();
+  const onDown = (e: PointerEvent) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; };
+  const onUp = (e: PointerEvent) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || glass.want === 1) return;
+    const b = canvas.getBoundingClientRect();
+    ray.setFromCamera(spot.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), camera);
+    const hit = ray.intersectObjects(DEMO_ITEMS.map((i) => groups[i.id].group), true)[0];
+    const kind = hit && DEMO_ITEMS.find((i) => groups[i.id].group === hit.object.parent)?.id;
+    if (kind) opts.onPick(kind);
+  };
+  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointerup', onUp);
+  const onLost = () => { if (!gone) opts.onLost(); };
+  canvas.addEventListener('webglcontextlost', onLost);
   const controls = new OrbitControls(camera, canvas);
   canvas.style.touchAction = 'pan-y';
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 9, maxDistance: 46, minPolarAngle: 0.25, maxPolarAngle: 2.05, autoRotateSpeed: 0.55 });
@@ -186,7 +201,7 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
     if (!w || !h || (w === width && h === height)) return;
     const was = far;
     width = w; height = h;
-    far = Math.min(1.85, Math.max(1, 1.62 / (w / h)));
+    far = Math.min(1.85, Math.max(1.12, 1.75 / (w / h)));
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     camera.position.sub(controls.target).multiplyScalar(far / was).add(controls.target);
@@ -280,6 +295,7 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
     dispose: () => {
       gone = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); controls.dispose();
       canvas.removeEventListener('wheel', onWheel, { capture: true }); canvas.removeEventListener('pointerdown', engage); canvas.removeEventListener('pointerleave', leave);
+      canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('webglcontextlost', onLost);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const x of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); } });
       renderer.dispose();
     },

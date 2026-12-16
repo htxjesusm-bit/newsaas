@@ -39,8 +39,8 @@ export function Landing() {
   useReveal();
   return (
     <LandingLayout home>
-      <Hero />
       <UndergroundDemo />
+      <Hero />
       <Signature />
       <Trust />
       <Connector color="red" />
@@ -81,7 +81,7 @@ function Hero() {
         <div className="lp-hero__grid">
           <div>
             <Pill>AI Infrastructure Intelligence</Pill>
-            <h1 id="hero-title">See what's beneath<br />before <span className="lp-grad">you dig.</span></h1>
+            <h2 id="hero-title">See what's beneath<br />before <span className="lp-grad">you dig.</span></h2>
             <p className="lp-hero__sub">Ractify brings underground infrastructure data together in one intelligent workspace — AI-powered research, smart mapping, and clear analysis — so fiber, telecom and construction crews plan excavation with confidence instead of guesswork.</p>
             <div className="lp-hero__ctas">
               <a href="#demo" className="lp-btn lp-btn--red">Request a Demo <ArrowRight size={18} aria-hidden /></a>
@@ -93,7 +93,7 @@ function Hero() {
               <span><span className="lp-dot lp-green" />Underground Construction</span>
             </div>
           </div>
-          <div className="lp-hero__mark" aria-hidden><img src="/logo-mark.svg" alt="" width={420} height={420} fetchPriority="high" /></div>
+          <div className="lp-hero__mark" aria-hidden><img src="/logo-mark.svg" alt="" width={420} height={420} loading="lazy" /></div>
         </div>
         <div className="lp-hero__tiles">
           {tiles.map(({ icon: Icon, label }, i) => (

@@ -34,3 +34,43 @@ test('landing 3D demo loads near the screen, turns, zooms and switches views @mo
   }
   expect(errors).toEqual([]);
 });
+
+test('the 3D model opens the page: first in view, with the introduction and the way in beside it @mobile', async ({ page }) => {
+  await page.goto('/home');
+  const first = page.locator('main section').first();
+  await expect(first).toHaveAttribute('id', 'underground');
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1, name: 'See What Lies Beneath.' })).toBeInViewport({ ratio: 1 });
+  const cta = first.getByRole('link', { name: 'Explore Ractify' });
+  await expect(cta).toBeInViewport({ ratio: 1 });
+  await expect(first.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+  const share = await page.evaluate(() => document.querySelector('.lp-ug')!.getBoundingClientRect().height / innerHeight);
+  expect(share).toBeGreaterThan(0.45);
+  await cta.click(); await expect(page).toHaveURL(/\/signup$/);
+});
+
+test('without WebGL a still picture of the model takes its place, and utilities can still be read about @mobile', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, ...a: unknown[]) { return /webgl/.test(t) ? null : (g as (...x: unknown[]) => unknown).call(this, t, ...a); } as typeof g; });
+  await page.goto('/home');
+  await expect(page.getByText('3D is not available in this browser')).toBeVisible({ timeout: 30_000 });
+  const still = page.getByRole('img', { name: /street cut open/ });
+  await expect(still).toBeVisible();
+  expect(await still.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600);
+  await page.getByRole('button', { name: 'Storm sewer' }).click();
+  await expect(page.locator('.lp-ug__info')).toContainText('drain into it');
+  expect(errors).toEqual([]);
+});
+
+test('clicking a pipe in the model says what it is', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // the model holds still
+  await page.goto('/home');
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2500);
+  const b = (await page.locator('.lp-ug__c').boundingBox())!;
+  const info = page.locator('.lp-ug__info');
+  // Down the middle of the model: some pipe is met before the floor.
+  for (let y = 0.45; y < 0.75 && !(await info.count()); y += 0.04) { await page.mouse.click(b.x + b.width * 0.55, b.y + b.height * y); await page.waitForTimeout(400); }
+  await expect(info).toContainText(/down|surface/);
+});

@@ -178,7 +178,8 @@ test('smart capitalization: on blur, on save, names as typed, never on emails @m
 test('landing page: hero, sections, mobile menu, demo form validation, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
-  await expect(page.locator('h1')).toContainText("See what's beneath");
+  await expect(page.locator('h1')).toHaveText('See What Lies Beneath.');
+  await expect(page.getByRole('heading', { name: /See what's beneath/ })).toBeAttached(); // the earlier hero, now below
   await expect(page).toHaveTitle("Ractify | See what's beneath before you dig");
   for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about', 'demo']) await expect(page.locator(`#${id}`)).toHaveCount(1);
   // No placeholder testimonials or invented numbers on the live page.

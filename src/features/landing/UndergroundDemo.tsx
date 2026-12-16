@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Minus, Plus, RotateCcw } from 'lucide-react';
-import { Pill } from './LandingLayout';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Minus, Plus, RotateCcw } from 'lucide-react';
+import { useAuth } from '@/core/auth/AuthProvider';
 import { DEMO_ITEMS, type DemoKind, type DemoView } from './demoItems';
 import type { DemoScene } from './undergroundScene';
 
 const VIEWS: { id: DemoView; label: string }[] = [{ id: 'surface', label: 'Street' }, { id: 'both', label: 'See through' }, { id: 'underground', label: 'Underground' }];
 
+/**
+ * The opening screen of the landing page: the 3D street section fills the first view, with a short introduction under
+ * it. A picture of the same model shows at once, while the 3D code loads, and stays if the browser has no WebGL.
+ */
 export function UndergroundDemo() {
+  const signedIn = useAuth().status === 'signed_in';
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<DemoKind, HTMLElement>());
@@ -23,7 +29,7 @@ export function UndergroundDemo() {
       setState('loading');
       void import('./undergroundScene').then((m) => {
         if (!live || !canvas.current) return;
-        demo.current = m.createDemo(canvas.current, labels.current, { still: matchMedia('(prefers-reduced-motion: reduce)').matches });
+        demo.current = m.createDemo(canvas.current, labels.current, { still: matchMedia('(prefers-reduced-motion: reduce)').matches, onPick: (k) => pickRef.current(k), onLost: () => { demo.current?.dispose(); demo.current = null; setState('failed'); } });
         setState('ready');
       }).catch(() => { if (live) setState('failed'); }); // no WebGL, or the download failed
     };
@@ -35,6 +41,7 @@ export function UndergroundDemo() {
 
   const choose = (v: DemoView) => { setView(v); demo.current?.setView(v); };
   const pick = (k: DemoKind) => { const next = picked === k ? null : k; setPicked(next); demo.current?.focus(next); if (next && view === 'surface') choose('both'); };
+  const pickRef = useRef(pick); pickRef.current = pick;
   const reset = () => { setPicked(null); demo.current?.focus(null); choose('both'); demo.current?.reset(); };
   const key = (e: KeyboardEvent) => {
     const d = demo.current; if (!d) return;
@@ -42,35 +49,47 @@ export function UndergroundDemo() {
     if (act[e.key]) { e.preventDefault(); act[e.key](); }
   };
 
+  const item = DEMO_ITEMS.find((i) => i.id === picked);
+
   return (
-    <section id="underground" className="lp-section lp-section--tight lp-red lp-glow-bg" aria-labelledby="underground-title">
-      <div className="lp-wrap">
-        <div className="lp-head" data-reveal style={{ marginBottom: 28 }}>
-          <Pill color="red">See underground</Pill>
-          <h2 id="underground-title">Look under the street before you open it.</h2>
-          <p>Turn the model, zoom in, and see how pipes, conduit and structures sit at different depths.</p>
+    <section id="underground" className="lp-stage lp-red" aria-labelledby="underground-title">
+      <div className="lp-ug" ref={box} data-state={state}>
+        <img className="lp-ug__still" src="/underground-street.webp" alt={state === 'failed' ? 'A street cut open to show a storm sewer, a water main, a gas line and fiber conduit at different depths.' : ''} width={1600} height={900} fetchPriority="high" />
+        {state !== 'failed' && <canvas ref={canvas} className="lp-ug__c" tabIndex={0} role="img" onKeyDown={key}
+          aria-label="Interactive 3D model of a street with a storm sewer, a water main, a gas line, fiber conduit, a vault and a manhole beneath it. Arrow keys turn it; plus and minus zoom." />}
+        <div className="lp-ug__labels" aria-hidden data-on={state === 'ready' && view !== 'surface'}>
+          {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
         </div>
-        <div className="lp-ug" ref={box}>
-          <canvas ref={canvas} className="lp-ug__c" tabIndex={0} role="img" onKeyDown={key}
-            aria-label="Interactive 3D model of a street with a storm sewer, a water main, a gas line, fiber conduit, a vault and a manhole beneath it. Arrow keys turn it; plus and minus zoom." />
-          <div className="lp-ug__labels" aria-hidden data-on={state === 'ready' && view !== 'surface'}>
-            {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
-          </div>
-          {state !== 'ready' && <p className="lp-ug__wait" role="status">{state === 'failed' ? 'This browser could not show the 3D model.' : 'Loading the 3D model…'}</p>}
+        <div className="lp-ug__top">
           <p className="lp-ug__note">Illustration. Not real utility records.</p>
-          {state === 'ready' && (
-            <div className="lp-ug__zoom">
-              <button type="button" onClick={() => demo.current?.zoom(1)} aria-label="Zoom in"><Plus size={18} /></button>
-              <button type="button" onClick={() => demo.current?.zoom(-1)} aria-label="Zoom out"><Minus size={18} /></button>
-              <button type="button" onClick={reset} aria-label="Reset view"><RotateCcw size={16} /></button>
-            </div>
-          )}
-          <div className="lp-ug__views" role="group" aria-label="What to show">
-            {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} disabled={state !== 'ready'} onClick={() => choose(v.id)}>{v.label}</button>)}
+          <div role="status">
+            {state === 'loading' && <p className="lp-ug__note">Loading 3D…</p>}
+            {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser, so this is a still picture.</p>}
+            {item && <p className="lp-ug__info" style={{ ['--k' as string]: item.color }}><b>{item.label}</b> <i>{item.depth}</i><span>{item.about}</span></p>}
           </div>
         </div>
-        <div className="lp-ug__legend" role="group" aria-label="Highlight a utility">
-          {DEMO_ITEMS.map((i) => <button key={i.id} type="button" aria-pressed={picked === i.id} disabled={state !== 'ready'} onClick={() => pick(i.id)} style={{ ['--k' as string]: i.color }}><i aria-hidden />{i.label}</button>)}
+        {state === 'ready' && (
+          <div className="lp-ug__zoom">
+            <button type="button" onClick={() => demo.current?.zoom(1)} aria-label="Zoom in"><Plus size={18} /></button>
+            <button type="button" onClick={() => demo.current?.zoom(-1)} aria-label="Zoom out"><Minus size={18} /></button>
+            <button type="button" onClick={reset} aria-label="Reset view"><RotateCcw size={16} /></button>
+          </div>
+        )}
+        {state !== 'failed' && <div className="lp-ug__views" role="group" aria-label="What to show">
+          {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} disabled={state !== 'ready'} onClick={() => choose(v.id)}>{v.label}</button>)}
+        </div>}
+      </div>
+      <div className="lp-ug__legend" role="group" aria-label="Inspect a utility">
+        {DEMO_ITEMS.map((i) => <button key={i.id} type="button" aria-pressed={picked === i.id} onClick={() => pick(i.id)} style={{ ['--k' as string]: i.color }}><i aria-hidden />{i.label}</button>)}
+      </div>
+      <div className="lp-wrap lp-stage__bar">
+        <div>
+          <h1 id="underground-title">See What Lies Beneath.</h1>
+          <p>Explore underground infrastructure in 3D with Ractify's utility intelligence map.</p>
+        </div>
+        <div className="lp-stage__cta">
+          <Link to={signedIn ? '/mapping' : '/signup'} className="lp-btn lp-btn--red">Explore Ractify <ArrowRight size={18} aria-hidden /></Link>
+          {!signedIn && <Link to="/signin" className="lp-signin">Sign in</Link>}
         </div>
       </div>
     </section>
