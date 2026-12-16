@@ -68,7 +68,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
       if (curated.has(l.url.toLowerCase())) continue;
       try {
         const i = await inspectLayer(l.url, c.title);
-        if (i.decision !== 'catalogued' || i.category === 'telecom') { layers.push({ url: l.url, drop: i.decision === 'catalogued' ? 'telecom needs a person to review' : i.reason.slice(0, 120) }); continue; }
+        if (i.decision !== 'catalogued') { layers.push({ url: l.url, drop: i.reason.slice(0, 120) }); continue; }
         const t = termsOf(...itemTerms, i.copyright);
         const d = decide({ publisher, terms: t.state, title: i.title, service: c.title, hasAssetFields: !!i.fieldEvidence?.length, records: i.count ?? null });
         if (!d.review) { layers.push({ url: l.url, drop: d.reason, quote: t.quote }); continue; }

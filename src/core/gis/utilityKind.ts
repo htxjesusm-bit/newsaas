@@ -67,7 +67,8 @@ export function utilityFacts(details: Record<string, string>): UtilityFacts {
   const facts: UtilityFacts['facts'] = [];
   const entries = Object.entries(details).filter(([, v]) => meaningful(v));
   for (const fd of FIELDS) {
-    const hit = entries.find(([k]) => !used.has(k) && fd.re.test(k.replace(/\s+/g, '_')));
+    // "As built: DR-P-4" is a plan number: an install date has a year or a written date in it.
+    const hit = entries.find(([k, v]) => !used.has(k) && fd.re.test(k.replace(/\s+/g, '_')) && (fd.key !== 'installed' || /(^|\D)(1[89]|20)\d\d(\D|$)|\d{1,2}[/-]\d{1,2}[/-]\d{2}|^\d{8}$/.test(v)));
     if (!hit) continue;
     used.add(hit[0]);
     let v = hit[1].trim();

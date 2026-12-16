@@ -57,6 +57,8 @@ interface Props {
   draft: { points: LatLng[]; closed: boolean } | null;
   picking: boolean;
   onPick: (p: Pick | undefined) => void;
+  /** 3D: every record at the point clicked (pipes crossing, a manhole over its main), the picked one first. */
+  onPickStack?: (hits: UndergroundHit[]) => void;
   onMapClick: (p: LatLng) => void;
   /** When set, draft vertices can be dragged (reshaping an existing record). */
   onDraftMove?: (index: number, p: LatLng) => void;
@@ -99,6 +101,7 @@ interface Props {
   /** What the underground layer is drawing (3D, street level). */
   onUnderground?: (s: UndergroundStats | null) => void;
 }
+export interface UndergroundHit { id: string; name: string; color: string; text: string }
 export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; waitingForTerrain: number; structures: number }
 
 /** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
@@ -241,7 +244,6 @@ const MARK_MAX_ZOOM = 13;
 /** 3D source and layer ids. */
 const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill', BLD_SRC = 'bld', BLD = 'bld-3d';
 
-type UndergroundModule = typeof import('./underground3d');
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
 
@@ -258,8 +260,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
 
   const searchMarker = useRef<maplibregl.Marker | null>(null);
   /** The 3D pipe layer (loaded with three.js only when 3D is turned on). */
-  const ug = useRef<InstanceType<UndergroundModule['UndergroundLayer']> | null>(null);
-  const ugMod = useRef<UndergroundModule | null>(null);
+  const ug = useRef<InstanceType<typeof import("./underground3d")['UndergroundLayer']> | null>(null);
   const [ugReady, setUgReady] = useState(0);
   /** Close-zoom layers (water, storm) not drawn at the current zoom, comma-joined; changes only when a threshold is crossed. */
   const [hiddenKey, setHiddenKey] = useState(() => hiddenLayersAt(cb.current.initialView?.z ?? 9).join(','));
@@ -390,13 +391,29 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
 
     const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 12 });
     const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks', 'rs-pt', 'rs-line', 'rs-fill'];
+    // A finger covers more of the map than a mouse pointer does.
+    const reach = window.matchMedia?.('(pointer: coarse)').matches ? 16 : 6;
+    /** 3D: surface records at the point (manhole, hydrant and valve markers stand over the pipes), then the pipes. */
+    const at3D = (pt: maplibregl.Point): UndergroundHit[] => {
+      if (!ug.current) return [];
+      const below = ug.current.pickAll(pt, reach);
+      const above: UndergroundHit[] = [];
+      for (const h of m.getLayer('pins') ? m.queryRenderedFeatures(pt, { layers: ['pins'] }) : []) {
+        const own = h.properties?.pick ? JSON.parse(String(h.properties.pick)) as Pick : undefined;
+        const id = own ? (own.kind === 'feature' ? own.id : '') : String(h.properties?.id);
+        const f = refById.current.get(id) ?? (id ? cb.current.features.find((x) => x.id === id) : undefined);
+        if (!f || above.some((x) => x.id === f.id)) continue;
+        above.push(below.find((x) => x.id === f.id) ?? { id: f.id, name: f.name, color: utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa', text: 'Shown at the surface · no depth on record' });
+      }
+      return [...above, ...below.filter((x) => !above.some((y) => y.id === x.id))];
+    };
     m.on('mousemove', (e) => {
       setCursor([e.lngLat.lat, e.lngLat.lng]);
       const busy = cb.current.draft || cb.current.picking || cb.current.dragArea;
-      const pipe = !busy ? ug.current?.pick(e.point) : undefined;
-      if (pipe && ugMod.current) {
+      const under = busy ? [] : at3D(e.point);
+      if (under.length) {
         m.getCanvas().style.cursor = 'pointer';
-        hover.setLngLat(e.lngLat).setHTML(`<b>${esc(pipe.name)}</b><br>${esc(ugMod.current.describeVertical(pipe))}`).addTo(m);
+        hover.setLngLat(e.lngLat).setHTML(`<b>${esc(under[0].name)}</b><br>${esc(under[0].text)}${under.length > 1 ? `<br>${under.length - 1} more here: click to choose` : ''}`).addTo(m);
         return;
       }
       const hit = m.getLayer('pins') ? m.queryRenderedFeatures(e.point, { layers: interactive }) : [];
@@ -418,8 +435,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         cb.current.onMapClick(p); return;
       }
       // 3D pipes first: they are drawn over everything at street level.
-      const pipe = ug.current?.pick(e.point);
-      if (pipe) { cb.current.onPick({ kind: 'feature', id: pipe.id }); return; }
+      const under = at3D(e.point);
+      cb.current.onPickStack?.(under);
+      if (under.length) { cb.current.onPick({ kind: 'feature', id: under[0].id }); return; }
       const hits = m.queryRenderedFeatures(e.point, { layers: interactive });
       const cl = hits.find((h) => h.layer.id === 'clusters');
       if (cl) {
@@ -584,7 +602,6 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     let live = true;
     void import('./underground3d').then((mod) => {
       if (!live || m.getLayer(mod.UNDERGROUND_LAYER)) return;
-      ugMod.current = mod;
       const layer = new mod.UndergroundLayer({ colorOf: (f) => utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa' });
       layer.onChange = (st) => cb.current.onUnderground?.({ ...st });
       ug.current = layer;

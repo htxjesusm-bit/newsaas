@@ -128,7 +128,7 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 - **Verified live.** All 15 layers return records at zoom 16 and 14 (overview). Sampled lines are 0–31 m from Census TIGER road centerlines, with no CRS shift.
 
 ## Nationwide water, storm and sewer (2026-12-16)
-- **What it is.** `api/_lib/usCatalog.data.ts` lists 7,685 public layers from about 1,610 publishers: links and facts only, 1.9 MB. The map loads the records live from each publisher, as it does for Houston.
+- **What it is.** `api/_lib/usCatalog.data.ts` lists 9,950 public layers from about 1,640 publishers: links and facts only, 2.4 MB. The map loads the records live from each publisher, as it does for Houston.
 - **How it was made.** Two sweeps: 22,499 services from the ArcGIS Hub catalog, then 18,064 from the public service directories of 3,301 agency servers and organizations (`scripts/crawl-us-servers.mts`), plus about 150 city and county servers on .org, .com and .net addresses confirmed by hand (`AGENCY_HOSTS`). Repeat with `scripts/find-us-candidates.mjs`, `scan-us-utilities.mts`, then `build-us-catalog.mts`.
 - **Not for the public.** Folders an agency names private, internal, closed, secure or contractor are left out, even where the server answers without a login.
 - **Names.** The publisher shown is an agency. Staff emails and user names are never shown.
@@ -137,9 +137,9 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
   - Terms that forbid, limit or require permission for use: not listed.
   - Each layer is inspected, its real area measured, and one real map tile loaded.
   - Work logs, open channels, drawing aids, old copies and duplicate copies are dropped.
-  - *Approved* (899): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
-  - Telecom is never listed automatically.
-- **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 30 layers shared between utilities, and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
+  - *Approved* (1,223): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
+  - Telecom: only an agency's own fiber and conduit. Phone and cable companies' networks and "where service is available" maps are left out (`CARRIER`). Conduit with no stated use is labeled that way.
+- **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 40 layers shared between utilities, and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
 - **Other utilities.** `find-us-candidates.mjs <folder> other` searches for electric, gas, street lights, poles, conduit, reclaimed water and similar. Electric layers are labeled overhead or underground only when the name says so; only underground ones become 3D pipes. Publishers' test servers (`TEST_HOST`) are left out.
 - **Electric feeders.** Con Edison and Orange & Rockland are connected in `gisRegistry.ts`. Not connected: Pepco (no reuse terms found) and the national petroleum product pipelines (the available copy is under Esri's own license).
 - **Who serves a spot.** `utilityOwners.ts` looks up the water system (EPA, 2025), electric company (HIFLD, 2023) and gas company (HIFLD, 2017) for the map center, anywhere in the US. Names and contacts only, never drawn as lines.

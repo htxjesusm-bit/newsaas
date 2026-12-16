@@ -66,6 +66,17 @@
 .gisx__chip.is-red { border-color: rgba(229, 38, 42, .6); color: #fecaca; background: rgba(60, 12, 14, .88); }
 .gisx__chip.is-blue { border-color: rgba(47, 111, 208, .55); color: #bfdbfe; }
 .gisx__chip.is-amber { border-color: rgba(245, 158, 11, .6); color: #fde68a; background: rgba(50, 34, 6, .9); }
+.gisx__kind i, .gisx__stack li i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.gisx__kind.is-off { opacity: .6; text-decoration: line-through; }
+.gisx__stack { position: absolute; left: 10px; bottom: 60px; z-index: 4; width: min(300px, calc(100% - 130px)); max-height: 45%; display: flex; flex-direction: column; gap: 8px; padding: 10px; color: var(--text); font-size: 12.5px; background: rgba(20, 20, 23, .94); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.gisx__stack header { display: flex; justify-content: space-between; align-items: center; }
+.gisx__stack ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
+.gisx__stack li button { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px; font: inherit; text-align: left; color: inherit; background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
+.gisx__stack li button:hover { border-color: var(--border-strong); }
+.gisx__stack li button[aria-pressed='true'] { border-color: var(--g-blue); background: rgba(47, 111, 208, .22); }
+.gisx__stack li i { margin-top: 4px; }
+.gisx__stack li b, .gisx__stack li small { display: block; overflow-wrap: anywhere; }
+.gisx__stack li small { color: #a1a1aa; }
 .gisx__tools { position: absolute; right: 10px; top: 211px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } /* below the zoom, compass, location and full-screen controls */
 .gisx:fullscreen { height: 100dvh; }
 .gisx__tool { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font: inherit; font-size: 12px; color: var(--text); background: rgba(20, 20, 23, .9); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }

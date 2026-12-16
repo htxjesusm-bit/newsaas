@@ -59,6 +59,9 @@ interface Built {
   radius: number;
 }
 
+/** A record found at a point on screen. */
+export interface UndergroundHit { id: string; name: string; color: string; text: string }
+
 /** Structures drawn as boxes; every other one is round. */
 const BOXES = new Set(['handhole', 'vault']);
 const SURFACE_ONLY = new Set(['pole', 'cabinet', 'captures']);
@@ -126,6 +129,8 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   private modelMatrix = new THREE.Matrix4();
   private clip = new THREE.Matrix4();
   private group = new THREE.Group();
+  /** The selected pipe's outline and the structures: redrawn alone when the selection changes. */
+  private marks = new THREE.Group();
   private features: GisFeature[] = [];
   private points: GisFeature[] = [];
   /** Densified route and vertical placement per record and spacing (cleared when the records change). */
@@ -167,7 +172,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     const sun = new THREE.DirectionalLight(0xffffff, 1.5);
     sun.position.set(0.4, -0.6, 1);
     this.scene.add(sun);
-    this.scene.add(this.group);
+    this.scene.add(this.group, this.marks);
     map.on('moveend', this.schedule);
     map.on('sourcedata', this.onSource);
     this.schedule();
@@ -177,7 +182,8 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.map.off('moveend', this.schedule);
     this.map.off('sourcedata', this.onSource);
     clearTimeout(this.timer);
-    this.clearGroup();
+    this.clearGroup(this.group);
+    this.clearGroup(this.marks);
     this.picture.dispose();
     const sheet = this.overlay.children[0] as THREE.Mesh;
     sheet.geometry.dispose(); (sheet.material as THREE.Material).dispose();
@@ -196,7 +202,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.sig = '';
     this.schedule();
   }
-  setSelected(id?: string) { if (id !== this.selectedId) { this.selectedId = id; this.rebuildMeshes(); } }
+  setSelected(id?: string) { if (id !== this.selectedId) { this.selectedId = id; this.rebuildMarks(); } }
   setCutaway(on: boolean) { if (on !== this.cutaway) { this.cutaway = on; this.rebuildMeshes(); } }
   info(id: string): PipeInfo | undefined { return this.built.find((b) => b.info.id === id)?.info; }
 
@@ -306,9 +312,9 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     return new THREE.Vector3((mc.x - this.origin.x) / this.scale, -(mc.y - this.origin.y) / this.scale, alt);
   }
 
-  private clearGroup() {
-    for (const o of [...this.group.children]) {
-      this.group.remove(o);
+  private clearGroup(group: THREE.Group) {
+    for (const o of [...group.children]) {
+      group.remove(o);
       const mesh = o as THREE.Mesh;
       if (!(o as { sharedGeometry?: boolean }).sharedGeometry) mesh.geometry?.dispose();
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
@@ -318,14 +324,20 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
 
   private rebuildMeshes() {
     if (!this.renderer) return;
-    this.clearGroup();
+    this.clearGroup(this.group);
     this.segOwner = [];
     this.segEnds = [];
     this.addPipes(this.built, false);
+    this.addDropLines();
+    this.rebuildMarks();
+  }
+
+  private rebuildMarks() {
+    if (!this.renderer) return;
+    this.clearGroup(this.marks);
     const sel = this.built.filter((b) => b.info.id === this.selectedId);
     if (sel.length) this.addPipes(sel, true);
     this.addBodies();
-    this.addDropLines();
     this.map.triggerRepaint();
   }
 
@@ -372,7 +384,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       colors.frustumCulled = false;
       colors.renderOrder = highlight ? 4 : 2;
       (colors as unknown as { sharedGeometry: boolean }).sharedGeometry = true;
-      this.group.add(mesh, colors);
+      (highlight ? this.marks : this.group).add(mesh, colors);
     }
   }
 
@@ -402,7 +414,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         });
         mesh.frustumCulled = false;
         mesh.renderOrder = depthOnly ? 1 : 2;
-        this.group.add(mesh);
+        this.marks.add(mesh);
       }
     }
   }
@@ -456,40 +468,48 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.renderer.render(this.overlay, this.camera);
   }
 
-  /** The pipe nearest a screen point (CSS pixels): nearest on screen within a few pixels of its drawn edge, then
-   * nearest the eye, so parallel pipes can be told apart. */
-  pick(pt: { x: number; y: number }, tolerancePx = 6): PipeInfo | undefined {
-    if (!this.segEnds.length) return undefined;
+  /** Everything underground at a screen point (CSS pixels), best match first: what is drawn over the point (nearest
+   * the eye first), then what lies within a few pixels of it (nearest on screen first). One entry per record. */
+  pickAll(pt: { x: number; y: number }, tolerancePx = 6): UndergroundHit[] {
     const canvas = this.map.getCanvas();
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const v = new THREE.Vector4();
     const toScreen = (p: THREE.Vector3) => { v.set(p.x, p.y, p.z, 1).applyMatrix4(this.clip); return v.w > 0 ? { x: ((v.x / v.w + 1) / 2) * w, y: ((1 - v.y / v.w) / 2) * h, d: v.z / v.w } : null; };
-    let best: { over: boolean; d2: number; depth: number; b: Built } | undefined;
+    type Found = { over: boolean; d2: number; depth: number; b?: Built; body?: Body };
+    const better = (a: Found, c: Found) => (a.over !== c.over ? a.over : a.over || Math.abs(a.d2 - c.d2) <= 4 ? a.depth < c.depth : a.d2 < c.d2);
+    const found = new Map<string, Found>();
     const at = new THREE.Vector3();
+    const consider = (id: string, where: THREE.Vector3, radius: number, d2: number, depth: number, what: Pick<Found, 'b' | 'body'>) => {
+      const away = where.distanceTo(view.uEye.value) / view.uFocus.value;
+      // Faded out of this view (see cameraAware): not there to be picked, unless it is the selected one.
+      if (id !== this.selectedId && view.uTilt.value * THREE.MathUtils.smoothstep(away, FADE_FROM, FADE_TO) > 0.9) return;
+      const drawn = radius / this.mpp / Math.max(0.2, away);
+      if (d2 > (tolerancePx + drawn) ** 2) return;
+      const hit: Found = { over: d2 <= drawn * drawn, d2, depth, ...what };
+      const had = found.get(id);
+      if (!had || better(hit, had)) found.set(id, hit);
+    };
     this.segEnds.forEach(([a, c, r], i) => {
       const A = toScreen(a), C = toScreen(c);
       if (!A || !C) return;
       const dx = C.x - A.x, dy = C.y - A.y, L = dx * dx + dy * dy;
       const t = L ? Math.max(0, Math.min(1, ((pt.x - A.x) * dx + (pt.y - A.y) * dy) / L)) : 0;
-      const ex = A.x + dx * t - pt.x, ey = A.y + dy * t - pt.y, d2 = ex * ex + ey * ey;
-      const away = at.lerpVectors(a, c, t).distanceTo(view.uEye.value) / view.uFocus.value;
-      // Faded out of this view (see cameraAware): not there to be picked, unless it is the selected one.
-      if (this.segOwner[i].info.id !== this.selectedId && view.uTilt.value * THREE.MathUtils.smoothstep(away, FADE_FROM, FADE_TO) > 0.9) return;
-      const drawn = r / this.mpp / Math.max(0.2, away);
-      const tol = tolerancePx + drawn;
-      if (d2 > tol * tol) return;
-      const over = d2 <= drawn * drawn;
-      const depth = A.d + (C.d - A.d) * t;
-      // On the body of several pipes: the one in front. Otherwise the nearest on screen.
-      if (!best || (over && best.over ? depth < best.depth : over !== best.over ? over : d2 < best.d2 - 4 || (Math.abs(d2 - best.d2) <= 4 && depth < best.depth))) best = { over, d2, depth, b: this.segOwner[i] };
+      const ex = A.x + dx * t - pt.x, ey = A.y + dy * t - pt.y;
+      consider(this.segOwner[i].info.id, at.lerpVectors(a, c, t), r, ex * ex + ey * ey, A.d + (C.d - A.d) * t, { b: this.segOwner[i] });
     });
-    return best?.b.info;
+    for (const body of this.bodies) {
+      const A = toScreen(body.at);
+      if (A) consider(body.f.id, body.at, body.size / 2, (A.x - pt.x) ** 2 + (A.y - pt.y) ** 2, A.d, { body });
+    }
+    return [...found.values()].sort((a, c) => (better(a, c) ? -1 : better(c, a) ? 1 : 0)).map(({ b, body }) => (body
+      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: `${(body.f.depthM! * FT_PER_M).toFixed(1)} ft deep · depth on record` }
+      : { id: b!.info.id, name: b!.info.name, color: `#${b!.color.getHexString()}`, text: describeVertical(b!.info) }));
   }
 
   /** What is drawn, per pipe: basis, ground and pipe-center heights at each point, and the drawn radius (meters). */
   snapshot() {
     return {
-      selectedId: this.selectedId, cutaway: this.cutaway, meshes: this.group.children.length, tilt: view.uTilt.value, focusM: view.uFocus.value,
+      selectedId: this.selectedId, cutaway: this.cutaway, meshes: this.group.children.length + this.marks.children.length, tilt: view.uTilt.value, focusM: view.uFocus.value,
       structures: this.bodies.map((b) => ({ id: b.f.id, ground: b.ground, top: b.at.z + b.size / 2, depthM: b.f.depthM })),
       pipes: this.built.map((b) => ({ id: b.info.id, layer: this.features.find((f) => f.id === b.info.id)?.layer, basis: b.info.vertical.basis, ground: [...b.ground], center: b.pts.map((p) => p.z), radius: b.radius, diameterM: b.info.vertical.diameterM })),
     };

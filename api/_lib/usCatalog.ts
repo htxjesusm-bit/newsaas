@@ -16,7 +16,7 @@ const toLayer = (r: UsRow): DiscoveredLayer => ({
   reviewed: r[10] === 'a' ? 'approved' : 'pending', ...(r[11] ? { lastEdit: r[11] } : {}), ...(US_TEXT[r[12]] ? { copyright: US_TEXT[r[12]] } : {}), ...(US_TEXT[r[13]] ? { terms: US_TEXT[r[13]] } : {}),
 });
 
-const MAX_ASKED = 90;
+const MAX_ASKED = 120;
 const WEEK = 7 * 24 * 3600_000;
 const counted = new Map<string, { at: number; layers: DiscoveredLayer[] }>();
 
@@ -48,12 +48,13 @@ export async function usLayersFor(cell: BBox, rows: UsRow[] = US_ROWS): Promise<
   return layers;
 }
 
-/** At most `max` layers, taking each utility's largest first so one utility never crowds out another. */
+/** At most `max` layers, taking each utility's largest first so one utility never crowds out another. Lines (the mains)
+ * get two places for each one a kind of structure gets. */
 export function balanced(layers: DiscoveredLayer[], max: number): DiscoveredLayer[] {
   const groups = new Map<string, DiscoveredLayer[]>();
   for (const l of layers) { const k = `${l.geometry}:${l.layer}`; groups.set(k, [...(groups.get(k) ?? []), l]); }
   const lists = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, l]) => [...l]); // lines before points
   const out: DiscoveredLayer[] = [];
-  while (out.length < max && lists.some((l) => l.length)) for (const l of lists) { const x = l.shift(); if (x && out.length < max) out.push(x); }
+  while (out.length < max && lists.some((l) => l.length)) for (const l of lists) for (const x of l.splice(0, l[0]?.geometry === 'line' ? 2 : 1)) if (out.length < max) out.push(x);
   return out;
 }

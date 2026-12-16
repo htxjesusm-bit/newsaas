@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { classifyLayer } from './gisFetch';
 import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
@@ -50,6 +51,30 @@ describe('who may be listed', () => {
     expect(r('Electric Service Area Lines', 'Electric')).toBeNull();
     expect(r('Gas Wells', 'Oil and Gas', 'line', 'gas')).toBeNull();
     expect(r('Sewer Main', 'Utilities Electric Gas Sewer', 'line', 'sewer')).toBe('x');
+  });
+  it('labels lift stations, cleanouts, outfalls, manholes, conduit and fiber', () => {
+    const r = (title: string, service: string, geometry: 'line' | 'point' = 'point', layer = 'sewer') => { const x = refineClass({ title, service, layer, noun: 'x', geometry }); return x ? `${x.layer}: ${x.noun}` : null; };
+    expect(r('Lift Station', 'Sanitary Sewer')).toBe('sewer: Sewer lift station');
+    expect(r('Lift Stations', 'Potable Water Main', 'point', 'water')).toBe('sewer: Sewer lift station');
+    expect(r('UG_Conductor', 'UG_Power_Fiber', 'line', 'telecom')).toBe('electric: Underground electric line');
+    expect(r('Fiber Optic Poles', 'x', 'point', 'pole')).toBe('pole: Utility pole');
+    expect(r('AT&T Conduit', 'Utilities', 'line', 'utility')).toBeNull();
+    expect(r('Sewer Clean Outs', 'x')).toBe('sewer: Sewer cleanout');
+    expect(r('Cleaned Sewer Lines', 'x', 'line')).toBeNull();
+    expect(r('Storm Outfalls', 'x')).toBe('storm: Storm outfall');
+    expect(r('Conduit', 'Storm_Drain_Conduit_view', 'line', 'utility')).toBe('storm: Storm sewer');
+    expect(r('Signal Conduit', 'Traffic', 'line', 'electric')).toBe('electric: Electric conduit');
+    expect(r('Traffic Fiber', 'Public Works', 'line', 'telecom')).toBe('telecom: Fiber route');
+    expect(r('Zayo Fiber', 'Utilities', 'line', 'telecom')).toBeNull();
+    expect(r('Fiber Availability', 'Broadband', 'line', 'telecom')).toBeNull();
+    // A "Comments" field once made a sewer manhole a telecom one.
+    expect(classifyLayer('Manhole', 'Sanitary Sewer System', 'point', ['MH_ID', 'COMMENTS'])).toEqual({ layer: 'sewer', noun: 'Sewer manhole' });
+    expect(classifyLayer('Conduit', 'Storm Drain Conduit', 'line', ['ID'])?.layer).toBe('storm');
+  });
+  it('accepts utilities by their own name, not firms or schools', () => {
+    const o = (orgName: string) => officialPublisher({ host: 'services.arcgis.com', orgName }).official;
+    for (const n of ['Denver Water', 'Loudoun Water', 'Daphne Utilities', 'Kit Carson Electric', 'Bath Electric, Gas & Water Systems', 'City of Woburn Engineering', 'City of College Park', 'Bonneville Power Administration']) expect(o(n), n).toBe(true);
+    for (const n of ['Pasadena City College - GIS', 'Esri Electric', 'Utility Solutions Testing', 'The Unity Water Foundation', 'Storm Water Pipe Solutions', 'Humboldt Waterkeeper', 'Ikeja Electric', 'City of Demo Solutions']) expect(o(n), n).toBe(false);
   });
   it('respects terms that forbid, limit or require permission for use', () => {
     for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0']) expect(termsOf(t).state).toBe('restricted');
@@ -109,7 +134,6 @@ describe('nationwide list', () => {
       expect(r[0]).toBe(layerIdFor(u)); // the id the tile endpoint computes
       expect(statesIn(r[8]).length).toBeGreaterThan(0);
       for (const i of [r[3], r[4], r[6], r[12], r[13]]) expect(US_TEXT[i]).toBeTypeOf('string');
-      expect(r[5]).not.toBe('telecom');
       expect(NOT_FOR_PUBLIC.test(r[1])).toBe(false);
       for (const i of [r[4], r[12], r[13]]) expect(US_TEXT[i]).not.toMatch(/\w@\w/); // agencies, never staff emails
       if (r[10] === 'a') expect(US_TEXT[r[13]]).not.toBe(''); // approved always names the publisher's terms

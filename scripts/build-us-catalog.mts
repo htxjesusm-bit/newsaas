@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { layerIdFor } from '../api/_lib/engine/discovery.js';
 import { parseLayerUrl } from '../api/_lib/publicGis.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
-import { dropCopies, NOT_FOR_PUBLIC, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
+import { dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
@@ -25,6 +25,8 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(B
   if (l.url.length > 400) { drop('address too long'); continue; }
   const c = refineClass(l);
   if (!c) { drop('name does not confirm the class'); continue; }
+  // Fiber routes are sensitive and often re-posted: only where the server or the organization is shown to be the agency's own.
+  if (c.layer === 'telecom' && !officialPublisher({ host: new URL(l.url).hostname }).official && !officialPublisher({ host: 'services.arcgis.com', orgName: l.owner }).official) { drop('fiber without an official publisher'); continue; }
   // A publisher connected by hand for this utility (Houston's water, say) is not listed twice.
   if (curated.has(`${key(l.url)}|${c.layer}`)) { drop('already connected by hand'); continue; }
   all.set(l.id, { ...l, ...c, host: key(l.url) });

@@ -8,7 +8,7 @@ import { ResearchChat } from '@/features/research/ResearchChat';
 import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, SquareDashedMousePointer, X } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
-import { utilityKindOf } from '@/core/gis/utilityKind';
+import { UTILITY_KIND_ORDER, UTILITY_KINDS, utilityKindOf, type UtilityKind } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
@@ -24,7 +24,7 @@ import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import { useAssistantStatus } from '@/core/ai/assistant';
 import { uid } from '@/core/ids';
-import { MapCanvas, type ColorMode, type MapHandle, type Pick, type UndergroundStats } from './MapCanvas';
+import { MapCanvas, type ColorMode, type MapHandle, type Pick, type UndergroundHit, type UndergroundStats } from './MapCanvas';
 import { MapSearch, type SearchHit } from './MapSearch';
 import { AssetPanel } from './AssetPanel';
 import { ToolsPanel, isClosed, type DrawResult, type Tool } from './ToolsPanel';
@@ -155,10 +155,15 @@ export function MappingPage() {
   const [threeD, setThreeD] = useState(false);
   /** 3D cutaway: the ground dimmed, drop lines from the surface to the pipes. */
   const [cutaway, setCutaway] = useState(false);
+  /** 3D: the records at the last point clicked, kinds of utility turned off, and the one record shown alone. */
+  const [stack, setStack] = useState<UndergroundHit[]>([]);
+  const [hiddenKinds, setHiddenKinds] = useState<Set<UtilityKind>>(new Set());
+  const [alone, setAlone] = useState<string | null>(null);
+  const leave3D = useCallback(() => { setStack([]); setHiddenKinds(new Set()); setAlone(null); }, []);
   const [ugStats, setUgStats] = useState<UndergroundStats | null>(null);
   /** Close enough to the ground for 3D (config/mapScale.ts). */
   const [closeUp, setCloseUp] = useState(false);
-  const onCloseUp = useCallback((close: boolean) => { setCloseUp(close); if (!close) { setThreeD(false); setCutaway(false); } }, []);
+  const onCloseUp = useCallback((close: boolean) => { setCloseUp(close); if (!close) { setThreeD(false); setCutaway(false); leave3D(); } }, [leave3D]);
   // The selected area (drag on the map): used by Analyze, Conflicts, Capture, Draw and the research agent.
   const [area, setArea] = useState<LatLng[] | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -196,6 +201,9 @@ export function MappingPage() {
   const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }).filter((im) => drawMinZoom(im.layer) < im.maxZoom), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
+  // 3D only: utilities turned off above the map, or everything but one record.
+  const kinds3D = useMemo(() => { if (!threeD) return []; const has = new Set(drawn.map(utilityKindOf)); return UTILITY_KIND_ORDER.filter((k) => has.has(k)); }, [drawn, threeD]);
+  const onCanvas = useMemo(() => (!threeD || (!alone && !hiddenKinds.size) ? drawn : drawn.filter((f) => { if (alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
   const captures = useMemo(() => data.gis.captures.filter((c) => (projectId === 'all' || !c.projectId || c.projectId === projectId)), [data.gis.captures, projectId]);
@@ -564,7 +572,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={drawn} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
+          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -586,10 +594,21 @@ export function MappingPage() {
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
             {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
           </div>
+          {threeD && (kinds3D.length > 1 || alone) && <div className="gisx__chips" role="group" aria-label="Utilities shown in 3D">
+            {alone ? <button className="gisx__chip is-amber" onClick={() => setAlone(null)}>Showing one record alone · show all</button>
+              : kinds3D.map((k) => { const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D`}
+                onClick={() => setHiddenKinds((s) => { const n = new Set(s); if (shown) n.add(k); else n.delete(k); return n; })}><i style={{ background: UTILITY_KINDS[k].color }} aria-hidden /> {UTILITY_KINDS[k].plural}</button>; })}
+          </div>}
           </div>
+          {threeD && stack.length > 0 && sel?.kind === 'feature' && stack.some((x) => x.id === sel.id) && <section className="gisx__stack" aria-label="Utilities at this point">
+            <header><b>{stack.length > 1 ? `${stack.length} utilities at this point` : 'Selected utility'}</b><button className="glink" onClick={() => setStack([])} aria-label="Close this list"><X size={14} /></button></header>
+            <ul>{stack.map((x) => <li key={x.id}><button aria-pressed={x.id === sel.id} onClick={() => { if (alone) setAlone(x.id); selectFeature(x.id); }}><i style={{ background: x.color }} aria-hidden /><span><b>{x.name}</b><small>{x.text}</small></span></button></li>)}</ul>
+            <div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => { const f = drawn.find((x) => x.id === sel.id); if (f) zoomTo(f); }}>Zoom to</button>
+              <button className="btn btn--secondary btn--sm" aria-pressed={alone === sel.id} onClick={() => setAlone(alone === sel.id ? null : sel.id)}>{alone === sel.id ? 'Show all' : 'Show only this'}</button></div>
+          </section>}
           <div className="gisx__tools">
             <button className={`gisx__tool${selecting ? ' is-on' : ''}`} onClick={() => (selecting ? setSelecting(false) : startArea())} aria-pressed={selecting} title="Hold and drag on the map to select an area"><SquareDashedMousePointer size={16} /><span>Select area</span></button>
-            {closeUp && <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { setThreeD(!threeD); setCutaway(false); }} title={threeD ? 'Back to the flat 2D map' : 'See the utilities beneath the ground. Drag with the right mouse button, or two fingers, to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>}
+            {closeUp && <button className={`gisx__tool${threeD ? ' is-on' : ''}`} onClick={() => { setThreeD(!threeD); setCutaway(false); leave3D(); }} title={threeD ? 'Back to the flat 2D map' : 'See the utilities beneath the ground. Drag with the right mouse button, or two fingers, to rotate and tilt.'} aria-pressed={threeD}><Box size={16} /><span>{threeD ? '2D' : '3D'}</span></button>}
             {threeD && <button className={`gisx__tool${cutaway ? ' is-on' : ''}`} onClick={() => setCutaway(!cutaway)} aria-pressed={cutaway} title={cutaway ? 'Back to the normal satellite view' : 'Underground view: dim the ground and show drop lines from the surface to each pipe'}><Layers size={16} /><span>{cutaway ? 'Surface' : 'Underground'}</span></button>}
             <button className="gisx__tool" onClick={() => map.current?.showUnitedStates()} title="Reset view: back to the whole United States" aria-label="Reset view to the United States"><Home size={16} /><span>U.S. view</span></button>
             {(bearing !== 0 || (pitch !== 0 && threeD)) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}

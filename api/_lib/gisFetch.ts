@@ -343,7 +343,13 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   if (geometry === 'point') {
     if (/hydrant/.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
     if (/inlet|catch ?basin/.test(t)) return { layer: 'storm', noun: 'Storm inlet' };
-    if (/manhole/.test(t)) return /storm|drain/.test(t) ? { layer: 'storm', noun: 'Storm manhole' } : /sewer|sanitary|waste/.test(t) ? { layer: 'sewer', noun: 'Sewer manhole' } : /tele|comm|fiber/.test(t) ? { layer: 'telecom', noun: 'Telecom manhole' } : { layer: 'utility', noun: 'Manhole' };
+    if (/manhole/.test(t)) return /storm|drain/.test(t) ? { layer: 'storm', noun: 'Storm manhole' } : /sewer|sanitary|waste/.test(t) ? { layer: 'sewer', noun: 'Sewer manhole' } : /\btele(com|phone)?|\bcomm(s|unications?)?\b|fiber/.test(t) ? { layer: 'telecom', noun: 'Telecom manhole' } : { layer: 'utility', noun: 'Manhole' };
+    const net = /storm|drain/.test(t) ? 'storm' as const : /sewer|sanitary|waste ?water/.test(t) ? 'sewer' as const : /water/.test(t) ? 'water' as const : null;
+    if (/(lift|pump(ing)?) ?stations?/.test(t) && net) return { layer: net, noun: net === 'storm' ? 'Storm pump station' : net === 'sewer' ? 'Sewer lift station' : 'Water pump station' };
+    if (/clean ?outs?/.test(t) && net !== 'water') return { layer: net ?? 'sewer', noun: net === 'storm' ? 'Storm cleanout' : 'Sewer cleanout' };
+    if (/outfall|discharge point/.test(t) && net !== 'water') return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer outfall' } : { layer: 'storm', noun: 'Storm outfall' };
+    if (/valve/.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
+    if (/structures?\b|junction/.test(t) && net && net !== 'water') return { layer: net, noun: net === 'storm' ? 'Storm structure' : 'Sewer structure' };
     if (/valve/.test(t) && /water/.test(t)) return { layer: 'water', noun: 'Water valve' };
     if (/street ?lights?|light ?poles?|luminaire/.test(t)) return { layer: 'pole', noun: 'Street light' };
     if (/transformer|switch ?gear/.test(t) && !/water|sewer/.test(t)) return { layer: 'electric', noun: /switch ?gear/.test(t) ? 'Electric switchgear' : 'Electric transformer' };
@@ -364,7 +370,9 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   // Names written the other way round ("County Main Line, Water", "Mains - Water"); never surface water features.
   if (/\bwater\b/.test(t) && /\b(mains?|lines?|pipes?|pipelines?)\b/.test(t) && !/watershed|waterway|water ?body|surface water|shoreline|coast/.test(t)) return { layer: 'water', noun: 'Water main' };
   if (/\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas line' };
-  if (/fiber|fibre|telecom|communication|conduit/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
+  if (/fiber|fibre|telecom|communication/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
+  // "Conduit" alone may be a storm pipe, an electric duct or a fiber duct: the fields or the service title decide.
+  if (/conduit/.test(t)) return { layer: 'utility', noun: 'Conduit (use not stated)' };
   if (/electric|power line|transmission line|primary|overhead/.test(t)) return { layer: 'electric', noun: 'Electric line' };
   return null;
 }
@@ -386,7 +394,7 @@ const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_re
  * the area. Where an official registry source already covers a utility type, copies of it are skipped.
  */
 /** Layers offered per area, and accepted per tile request. */
-export const MAX_DISCOVERED = 30;
+export const MAX_DISCOVERED = 40;
 export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
   const search = searchCell(cell, db);
   const limit = new Promise<DiscoveredLayer[]>((r) => setTimeout(() => r([]), 5000));
@@ -408,9 +416,13 @@ export async function discoverCell(cell: BBox, db: Db | null = null): Promise<Di
     byId.set(l.id, { ...l, ...(f?.extent ? { extent: f.extent, terms: f.terms } : {}), countInCell: f?.countInCell ?? l.countInCell, reviewed: f?.reviewed === 'approved' ? 'approved' : l.reviewed });
   }
   // Fiber and telecom layers found automatically are often carrier route maps re-posted by other accounts under
-  // unknown terms, and routes are sensitive. They are shown only after an administrator approves them.
-  for (const [id, l] of byId) if (l.layer === 'telecom' && l.reviewed !== 'approved') byId.delete(id);
-  const ranked = [...byId.values()].sort((a, b) => Number(b.reviewed === 'approved') - Number(a.reviewed === 'approved') || b.countInCell - a.countInCell);
+  // unknown terms, and routes are sensitive: they wait for an administrator. The nationwide list holds only fiber an
+  // agency publishes itself (build-us-catalog.mts), shown as "not reviewed" until then.
+  const ownFiber = new Set(listed.map((l) => l.id));
+  for (const [id, l] of byId) if (l.layer === 'telecom' && l.reviewed !== 'approved' && !ownFiber.has(id)) byId.delete(id);
+  // Approved layers first among similar ones, but a small approved layer never displaces a city's full network.
+  const weight = (l: DiscoveredLayer) => l.countInCell * (l.reviewed === 'approved' ? 3 : 1);
+  const ranked = [...byId.values()].sort((a, b) => weight(b) - weight(a));
   return balanced(ranked, MAX_DISCOVERED);
 }
 

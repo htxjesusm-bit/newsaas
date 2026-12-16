@@ -42,6 +42,11 @@ const GOV_MAIL = /@([\w-]+\.)*(([\w-]+\.)?gov|[a-z]{2}\.us|(cityof|townof|villag
 const GOV_ACCOUNT = /(^|[^a-z])(city|town|village|county|borough|township|parish)[ _-]?(and[ _-]?county[ _-]?)?of[ _-]?[a-z]{3}|[a-z]{3,}[ _-]?(county|township|borough|public[ _-]?works|water[ _-]?(district|dept|authority)|waterdept|utilities|sanitary|sewerdistrict)([ _-]?(gis|[a-z]{2}))?([^a-z]|$)|^(AGOL_Content_OKC|CoSAGIS_Opendata)$/i;
 const ACCOUNT_NOT_OFFICIAL = /\.edu|univ|college|student|school|_IU$|consult|engineer|llc|_inc\b|esri|demo|tryit|colliers|hdr|jacobs|aecom|wsp|stantec|kimley/i;
 
+/** "City of Woburn Engineering", "City of College Park": a government named as such, whatever else the name says. */
+const GOV_OF = /^(the )?(city|town|village|borough|county|township)( and (county|borough))? of (?!.*\b(llc|inc|corp|schools?|university|consult\w*|demo|test\w*|solutions?)\b)[A-Z]/i;
+/** A utility by its own name (Denver Water, Daphne Utilities, Kit Carson Electric): it owns the lines it publishes. */
+const UTILITY_NAME = /^(?!.*\b(esri|demo|test\w*|solutions?|university|college|school|research|institute|foundation|council|museum|keeper|headwaters|innovation|consult\w*|engineer\w*|projects?|clean energy|users|uganda|lanka|liberia|ikeja|tata|jos)\b).*\b(water|water (systems?|gis|service|reclamation)|utilities|utilities gis|electric|electric,? gas (&|and) water systems?|gas (&|and) (water|electric)|electric co-?op(erative)?(, inc\.?)?|water,? sewer( (&|and) gas)?|power administration|lighting authority( of [a-z]+)?|sanitation)$/i;
+
 export interface Publisher { host: string; orgName?: string | null; account?: string | null }
 /**
  * Whether the publisher is shown to be a government body or public utility, and by what. `strong` (web address,
@@ -52,6 +57,8 @@ export function officialPublisher(p: Publisher): { official: boolean; strong: bo
   if (AGENCY_HOSTS.has(p.host.toLowerCase())) return yes(`the agency’s own map server (${p.host})`);
   if (GOV_HOST.test(p.host)) return yes(`government web address (${p.host})`);
   const org = (p.orgName ?? '').trim(), account = (p.account ?? '').trim();
+  if (org && GOV_OF.test(org)) return yes(`ArcGIS organization “${org}”`);
+  if (org && UTILITY_NAME.test(org)) return yes(`the utility itself, “${org}”`);
   if (org && NOT_OFFICIAL.test(org)) return { official: false, strong: false, by: `organization “${org}” is not a public agency` };
   if (org && (GOV_NAME.test(org) || STATE_NAME.test(org) || KNOWN.test(org))) return yes(`ArcGIS organization “${org}”`);
   if (account && !ACCOUNT_NOT_OFFICIAL.test(account)) {
@@ -85,7 +92,7 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   const o = officialPublisher(p.publisher);
   if (!o.official) return { review: null, reason: 'publisher not shown to be official' };
   if (STALE_COPY.test(p.title) || STALE_COPY.test(p.service)) return { review: null, reason: 'old, test or derived copy' };
-  if (NOT_A_PIPE.test(p.title.replace(/_/g, ' '))) return { review: null, reason: 'open channel or drawing aid, not a utility pipe' };
+  if (NOT_A_PIPE.test(p.title.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/street ?(light|inlet)/gi, '$1'))) return { review: null, reason: 'open channel or drawing aid, not a utility pipe' };
   if (!p.records) return { review: null, reason: 'no record count' };
   if (!o.strong) return { review: 'pending', reason: 'publisher known by account name only' };
   if (p.terms === 'not_stated') return { review: 'pending', reason: 'terms not stated' };
@@ -95,14 +102,28 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
 
 const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `;
 /** Work logs and events recorded at a place, not the asset itself. */
-const WORK_LOG = / (clean\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
+const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
 const NOT_ASSET = / (lidar|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
 
 const ELECTRIC = / (electric\w*|elec|power ?lines?|\w*power lines?|energized|kv) /, GAS = / (gas|natural gas) /;
+/** Phone and cable companies' networks re-posted in an agency's account, and maps of where service is sold. */
+const CARRIER = / (rcn|sparklight|cable one|pic|nstar|eversource|mcnc|conterra|fiber ?light|gcec\w*|everstream|astound|consolidated|metronet|ting|hotwire|unite private|zayo|lumen|centurylink|level 3|at t|att|comcast|xfinity|verizon|crown castle|segra|spectrum|charter|frontier|windstream|cox|google|uniti|lightpath|altice|t mobile|sprint|mci|available|availability|coverage|served|unserved|passings?|providers?|bead) /;
+const FIBER = / (fiber|fibre|fiberoptic|telecom\w*|communications?) /;
 function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: string): { layer: string; noun: string } | null | undefined {
-  if (/ (banners?|design files?|directional) /.test(t)) return null;
+  if (/ (banners?|design files?|directional|don t use|do not use|not an asset|template|signs?|(traffic|signal|detector) loops?|load forecast) /.test(t) || / (load forecast|duplicates?|inactive|abandoned) /.test(s)) return null;
+  if (/ traffic poles? /.test(t)) return null;
+  if (CARRIER.test(t) && (layer === 'telecom' || / conduits? /.test(t))) return null;
+  if (/ conductors? /.test(t) && !FIBER.test(t) && geometry === 'line') return / abandoned /.test(t) ? null : { layer: 'electric', noun: / (ug|underground) /.test(t) ? 'Underground electric line' : / (oh|overhead) /.test(t) ? 'Overhead electric line' : 'Electric line' };
+  if (FIBER.test(t) && geometry === 'point' && / poles? /.test(t)) return { layer: 'pole', noun: 'Utility pole' };
+  if (FIBER.test(t) || (layer === 'telecom' && FIBER.test(s))) {
+    if (CARRIER.test(t) || CARRIER.test(s)) return null;
+    if (geometry === 'line') return / (conduits?|ducts?|innerducts?) /.test(t) ? { layer: 'telecom', noun: 'Telecom conduit' } : { layer: 'telecom', noun: FIBER.test(t) || / fib/.test(s) ? 'Fiber route' : 'Telecom line' };
+    if (/ man ?holes? /.test(t)) return { layer: 'telecom', noun: 'Telecom manhole' };
+    if (/ (pull ?box(es)?|hand ?holes?|vaults?) /.test(t)) return { layer: 'handhole', noun: 'Fiber handhole or pull box' };
+    return null;
+  }
   if (layer === 'electric' && (/ (pipelines?|canals?|structures?) /.test(t) || (/ (canals?|fiber) /.test(s) && !ELECTRIC.test(t)))) return null;
   if (geometry === 'point') {
     if (/ (street ?lights?|streetlights?|light ?poles?|luminaires?) /.test(t)) return { layer: 'pole', noun: 'Street light' };
@@ -112,6 +133,8 @@ function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: st
     if (/ valves? /.test(t) && (GAS.test(t) || (GAS.test(s) && !WATER.test(t)))) return { layer: 'gas', noun: 'Gas valve' };
     return undefined;
   }
+  // A conduit its own name does not explain is what its service is about.
+  if ((layer === 'utility' || layer === 'electric') && / conduits? /.test(t) && !SEWER.test(t) && !STORM.test(t) && !WATER.test(t) && !ELECTRIC.test(t)) return STORM.test(s) && !SEWER.test(s) ? { layer: 'storm', noun: 'Storm sewer' } : SEWER.test(s) && !STORM.test(s) ? { layer: 'sewer', noun: 'Sewer main' } : ELECTRIC.test(s) || / (signals?|traffic|lighting|street ?lights?) /.test(`${s}${t}`) ? { layer: 'electric', noun: 'Electric conduit' } : { layer: 'utility', noun: 'Conduit (use not stated)' };
   if (SEWER.test(t) || STORM.test(t) || WATER.test(t)) return / chilled water /.test(t) ? { layer: 'utility', noun: 'Chilled water line' } : undefined;
   if (/ steam /.test(t) && / (mains?|lines?|pipes?|distribution|tunnels?) /.test(t)) return { layer: 'utility', noun: 'Steam line' };
   const run = / (mains?|lines?|pipes?|pipelines?|conductors?|primary|secondary|services?|distribution|transmission|circuits?|feeders?|cables?|conduits?|duct ?banks?|under ?ground|overhead|ug|oh) /;
@@ -156,10 +179,16 @@ export function refineClass(l: { title: string; service: string; layer: string; 
     return own ? { layer: own, noun: own === 'water' ? 'Water main' : own === 'sewer' ? 'Sewer main' : 'Storm sewer' } : null;
   }
   if (/ hydrants? /.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
+  if (/ valves? /.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
   if (/ (valves?|curb stops?) /.test(t)) return net === 'water' || (!own && l.layer === 'water') ? { layer: 'water', noun: 'Water valve' } : null;
+  if (/ clean ?outs? /.test(t)) return net === 'storm' ? { layer: 'storm', noun: 'Storm cleanout' } : net === 'sewer' ? { layer: 'sewer', noun: 'Sewer cleanout' } : null;
+  if (/ (outfalls?|discharge points?) /.test(t)) return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer outfall' } : net === 'storm' ? { layer: 'storm', noun: 'Storm outfall' } : null;
   if (/ (inlets?|catch ?basins?|cb) /.test(t)) return { layer: 'storm', noun: 'Storm inlet' };
-  if (/ (pump|lift) ?stations? /.test(t)) return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer lift station' } : net === 'storm' ? { layer: 'storm', noun: 'Storm pump station' } : net === 'water' ? { layer: 'water', noun: 'Water pump station' } : null;
+  // Lift stations pump sewage: a water map does not make one a water pump station.
+  if (/ lift ?stations? /.test(t) && net === 'water' && own !== 'water') return { layer: 'sewer', noun: 'Sewer lift station' };
+  if (/ (pump(ing)?|lift) ?stations? /.test(t)) return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer lift station' } : net === 'storm' ? { layer: 'storm', noun: 'Storm pump station' } : net === 'water' ? { layer: 'water', noun: 'Water pump station' } : null;
   if (/ (man ?holes?|mh) /.test(t)) return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer manhole' } : net === 'storm' ? { layer: 'storm', noun: 'Storm manhole' } : null;
+  if (/ (structures?|junctions?) /.test(t) && (net === 'storm' || net === 'sewer')) return { layer: net, noun: net === 'storm' ? 'Storm structure' : 'Sewer structure' };
   if (/ (poles?) /.test(t) && l.layer === 'pole') return { layer: 'pole', noun: l.noun };
   return null;
 }

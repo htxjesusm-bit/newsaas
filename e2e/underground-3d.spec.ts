@@ -27,6 +27,7 @@ const util = fixture('houston-utilities-sample.json') as { water: Rec[]; storm: 
 type Pipe = { id: string; layer?: string; basis: string; ground: number[]; center: number[]; radius: number; diameterM: number };
 type Snapshot = { selectedId?: string; cutaway: boolean; meshes: number; pipes: Pipe[] };
 type Ug = {
+  pickAll: (pt: { x: number; y: number }) => { id: string }[];
   snapshot: () => Snapshot; screenOf: (id: string, i: number) => { x: number; y: number } | null;
   groundScreenOf: (id: string, i: number) => { x: number; y: number; lngLat: [number, number] } | null;
 };
@@ -155,6 +156,35 @@ test('real records: every underground category is a 3D pipe below the real groun
   await expect(page.locator('.gisx__panel')).toContainText('Water main', { timeout: 30_000 });
   await expect(page.locator('.gisx__panel')).toContainText(/About 4 ft \(approximate/);
   await expect.poll(async () => (await ug(page))?.selectedId, { timeout: 30_000 }).toBe(water.id);
+
+  // The list at that point: the main, how deep, and any record crossing it. Shown alone, then with everything again.
+  const card = page.getByRole('region', { name: 'Utilities at this point' });
+  await expect(card).toContainText('Water main');
+  await expect(card).toContainText(/ft deep/);
+  await press(page, 'Show only this');
+  await expect.poll(async () => [...new Set((await ug(page))?.pipes.map((p) => p.id))], { timeout: 60_000 }).toEqual([water.id]);
+  await press(page, 'Show all');
+  await expect.poll(async () => new Set((await ug(page))?.pipes.map((p) => p.layer)).size, { timeout: 60_000 }).toBeGreaterThan(2);
+  // One kind of utility off and on again.
+  const layersNow = async () => [...new Set((await ug(page))?.pipes.map((p) => p.layer))];
+  await press(page, 'Water mains');
+  await expect.poll(layersNow, { timeout: 60_000 }).not.toContain('water');
+  await press(page, 'Water mains');
+  await expect.poll(layersNow, { timeout: 60_000 }).toContain('water');
+  // Where two pipes overlap on screen, both are listed and the second can be chosen.
+  const cross = await page.evaluate(() => {
+    const L = window.__ractifyMap!.getLayer('underground-3d')!.implementation!; const cv = document.querySelector('.map-canvas canvas')!;
+    for (let y = 80; y < cv.clientHeight - 80; y += 8) for (let x = 80; x < cv.clientWidth - 80; x += 8) { const h = L.pickAll({ x, y }); if (h.length > 1) return { x, y, ids: h.map((i) => i.id) }; }
+    return null;
+  });
+  expect(cross).not.toBeNull();
+  await page.evaluate(({ x, y }) => {
+    const cv = document.querySelector('.map-canvas canvas') as HTMLCanvasElement; const r = cv.getBoundingClientRect();
+    for (const t of ['mousedown', 'mouseup', 'click']) cv.dispatchEvent(new MouseEvent(t, { clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true, button: 0, view: window }));
+  }, cross!);
+  await expect(card).toContainText(/\d+ utilities at this point/, { timeout: 30_000 });
+  await card.getByRole('listitem').nth(1).getByRole('button').evaluate((b: HTMLButtonElement) => b.click());
+  await expect(card.getByRole('listitem').nth(1).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
 
   // Underground view and back.
   await press(page, 'Underground');

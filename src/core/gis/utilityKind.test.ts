@@ -36,6 +36,9 @@ describe('utility facts', () => {
   });
   it('invents nothing when fields are missing', () => {
     expect(utilityFacts({}).facts).toEqual([]);
+    // A plan number in an "as built" field is not an install date.
+    expect(utilityFacts({ ASBUILT: 'DR-P-4' }).facts).toEqual([]);
+    expect(utilityFacts({ ASBUILT: 'DR-P-4', INSTALLDATE: '1987' }).facts).toMatchObject([{ key: 'installed', value: '1987' }]);
     expect(meaningful('Unknown')).toBe(false);
     expect(meaningful('PVC')).toBe(true);
   });
