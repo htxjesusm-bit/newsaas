@@ -47,7 +47,7 @@ test('zoomed out, a city network is drawn as an image by its publisher; zoomed i
   expect(JSON.parse(u.searchParams.get('dynamicLayers')!)[0]).toMatchObject({ id: 2, drawingInfo: { renderer: { symbol: { color: [139, 90, 43, 255] } } } });
   expect(await page.evaluate(() => !!window.__ractifyMap!.getLayer('ni-tc-main'))).toBe(true);
   await openPanel(page, 'Layers');
-  await expect(page.getByText('At this distance Test City (fictional) network is drawn as images by the publisher (sewer mains).')).toBeVisible();
+  await expect(page.getByTitle('At this distance Test City (fictional) network is drawn as images by the publisher (sewer mains).')).toBeVisible();
   expect(images.filter((i) => i.pathname.includes('/Water/'))).toEqual([]);
   await expect(panel(page)).toContainText('Zoomed out: sewer mains drawn as an image by Test City (fictional) (all sewer mains). A picture of their records, not clickable');
 

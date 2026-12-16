@@ -21,8 +21,8 @@ export function MaterialsPage() {
   return (
     <div className="stack">
       <div className="toolbar">
-        <input type="search" aria-label="Search materials" placeholder="Search SKU or name…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Filter by category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All categories</option>{MATERIAL_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+        <input className="input toolbar__grow" type="search" aria-label="Search materials" placeholder="Search SKU or name…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="select" aria-label="Filter by category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All categories</option>{MATERIAL_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
         <label className="consent"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /><span>Low stock only</span></label>
         {manage && <Button variant="primary" onClick={() => setAdd(true)}>Add material</Button>}
       </div>

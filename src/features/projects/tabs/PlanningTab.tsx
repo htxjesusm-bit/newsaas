@@ -1,3 +1,4 @@
+import { DescriptionField } from '../DescriptionField';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Plus, Trash2, TriangleAlert } from 'lucide-react';
@@ -122,9 +123,9 @@ function Scope({ project, plan, canManage }: TabProps) {
   return (
     <div className="grid grid--two">
       <div className="stack">
-        <Card title="Scope of work" subtitle="Describe what is being built and any constraints">
-          <textarea className="textarea" rows={6} value={scope} disabled={!canManage} onChange={(e) => setScope(e.target.value)} aria-label="Scope of work" />
-          {canManage && <div className="form__actions"><Button variant="primary" disabled={scope === project.scope} onClick={() => updateProject(project.id, { scope }, 'Scope updated.')}>Save scope</Button></div>}
+        <Card title="Project Description" subtitle="What is being built and any constraints">
+          <DescriptionField hideLabel rows={6} value={scope} disabled={!canManage} onChange={setScope} />
+          {canManage && <div className="form__actions"><Button variant="primary" disabled={scope === project.scope} onClick={() => updateProject(project.id, { scope }, 'Project description updated.')}>Save description</Button></div>}
         </Card>
         <Card title="Milestones"><MilestoneList project={project} plan={plan} canManage={canManage} /></Card>
       </div>

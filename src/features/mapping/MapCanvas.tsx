@@ -7,9 +7,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { utilityColor } from '@/core/gis/utilityKind';
 import { labelAnchor } from '@/core/gis/labels';
-import { BASEMAPS, BUILDINGS, TERRAIN, TILES, type BaseMapId, type TileSource } from '@/config/map';
+import { BASEMAPS, BUILDINGS, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
-import { geometryProblem } from '@/core/gis/geo';
+import { geometryProblem, polygonAreaM2 } from '@/core/gis/geo';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
 import { drawsAsPipe } from '@/core/gis/vertical';
@@ -19,8 +19,9 @@ import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/type
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
 import { drawMinZoom, hiddenLayersAt } from '@/config/mapVisibility';
-import { US_BOUNDS } from '@/config/map';
 import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
+import { isCloseUp, SCALE_BAR_PX } from '@/config/mapScale';
+import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
 
 // The worker file is served as its own asset so it loads in development and production builds alike.
 maplibregl.setWorkerUrl(workerUrl);
@@ -30,7 +31,6 @@ export interface MapHandle {
   fit: (pts: LatLng[]) => void;
   view: () => { center: LatLng; zoom: number; bearing: number; pitch: number };
   setView: (c: LatLng, zoom: number, bearing?: number, pitch?: number) => void;
-  setPitch: (p: number) => void;
   resetNorth: () => void;
   /** The nationwide view: the continental United States, flat and north up, fitted to the map's size. */
   showUnitedStates: (animate?: boolean) => void;
@@ -87,10 +87,19 @@ interface Props {
   cutaway?: boolean;
   /** Every loaded record, for finding the structure (manhole, inlet) at a pipe's end even outside the view. */
   structures?: GisFeature[];
+  /** The map came close enough for 3D, or moved out of that range (see config/mapScale.ts). */
+  onCloseUp?: (close: boolean) => void;
+  /** Area selection: while set, pressing and dragging outlines an area instead of moving the map. */
+  dragArea?: 'box' | 'free';
+  /** The area so far while dragging (square meters), null when the drag ends without one. */
+  onAreaDrag?: (m2: number | null) => void;
+  onAreaDrawn?: (ring: LatLng[]) => void;
+  /** The selected area, drawn until it is cleared. */
+  area?: LatLng[] | null;
   /** What the underground layer is drawing (3D, street level). */
   onUnderground?: (s: UndergroundStats | null) => void;
 }
-export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; waitingForTerrain: number }
+export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; waitingForTerrain: number; structures: number }
 
 /** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
 const COORD_FORMATS = [{ id: 'dd', label: 'WGS 84' }, { id: 'dms', label: 'WGS 84 DMS' }, ...CRS_PRESETS.filter((p) => p.id !== 'EPSG:4326').map((p) => ({ id: p.id, label: p.label.replace(/\s*\(EPSG:\d+\)/, '') }))];
@@ -260,6 +269,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   }, [hiddenKey]);
   /** The tilt the user asked for; the map shows as much of it as fits (cameraLimits.ts), more again on zooming in. */
   const tilt = useRef({ want: 0, seen: 0, shown: 0 });
+  /** The most tilt the map may show now: none in 2D. Falls smoothly to 0 when 3D ends (the map may be zooming then). */
+  const tiltCap = useRef(0);
+  /** An area drag in progress: the screen points it passed. */
+  const areaDrag = useRef<{ trail: Px[]; ring: Px[] | null } | null>(null);
+  const closeUp = useRef(false);
   useImperativeHandle(ref, () => ({
     placeMarker: (at, label) => {
       searchMarker.current?.remove();
@@ -272,16 +286,15 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       el.title = label ?? '';
       searchMarker.current = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLat(at)).addTo(map.current);
     },
-    flyTo: (c, zoom) => map.current?.flyTo({ center: lngLat(c), zoom: zoom ?? Math.max(map.current.getZoom(), 17), duration: 700 }),
+    flyTo: (c, zoom) => map.current?.flyTo({ center: lngLat(c), zoom: zoom ?? Math.max(map.current.getZoom(), 17.5), duration: 700 }),
     fit: (pts) => {
       if (!pts.length || !map.current) return;
       const b = new maplibregl.LngLatBounds(lngLat(pts[0]), lngLat(pts[0]));
       pts.forEach((p) => b.extend(lngLat(p)));
-      map.current.fitBounds(b, { padding: 60, maxZoom: 17, duration: 600 });
+      map.current.fitBounds(b, { padding: 60, maxZoom: 17.5, duration: 600 });
     },
     view: () => { const m = map.current!; const c = m.getCenter(); return { center: [c.lat, c.lng], zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }; },
     setView: (c, zoom, bearing = 0, pitch = 0) => { tilt.current.want = pitch; map.current?.jumpTo({ center: lngLat(c), zoom, bearing, pitch }); },
-    setPitch: (p) => { tilt.current.want = p; map.current?.easeTo({ pitch: p, duration: 500 }); },
     resetNorth: () => { tilt.current.want = 0; map.current?.easeTo({ bearing: 0, pitch: 0, duration: 500 }); },
     showUnitedStates: (animate = true) => { tilt.current.want = 0; map.current?.fitBounds(US_BOUNDS, { padding: US_PADDING, bearing: 0, pitch: 0, duration: animate ? 900 : 0 }); },
     bounds: () => { const b = map.current?.getBounds(); return b ? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] : null; },
@@ -301,6 +314,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         const t = tilt.current;
         if (Math.abs(pitch - t.seen) > 0.01 && Math.abs(pitch - t.shown) > 0.01) t.want = pitch; // tilted by the user or a fly-to
         t.seen = pitch;
+        if (!cb.current.threeD) t.want = Math.min(t.want, tiltCap.current); // 2D is flat
         const r = keepOnMap({ lat: center.lat, zoom, pitch: t.want, bearing }, size());
         t.shown = r.pitch;
         return { pitch: r.pitch, ...(r.lat !== center.lat ? { center: new maplibregl.LngLat(center.lng, r.lat) } : {}) };
@@ -309,9 +323,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-right');
     m.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true }), 'top-right');
     m.addControl(new maplibregl.FullscreenControl({ container: box.closest<HTMLElement>('.gisx') ?? undefined }), 'top-right');
-    m.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: 120 }), 'bottom-left');
-    m.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 120 }), 'bottom-left');
-    m.on('styleimagemissing', (e) => { const img = drawImage(e.id); if (img && !m.hasImage(e.id)) m.addImage(e.id, img, { pixelRatio: 2 }); });
+    m.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: SCALE_BAR_PX }), 'bottom-left');
+    m.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: SCALE_BAR_PX }), 'bottom-left');
+    m.setMissingStyleImageResolver((id) => { const img = drawImage(id); if (img && !m.hasImage(id)) m.addImage(id, img, { pixelRatio: 2 }); });
     m.on('load', () => {
       m.addSource('polys', { type: 'geojson', data: EMPTY });
       m.addSource('lines', { type: 'geojson', data: EMPTY });
@@ -321,6 +335,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addSource('warn', { type: 'geojson', data: EMPTY });
       m.addSource('draft', { type: 'geojson', data: EMPTY });
       m.addSource('marks', { type: 'geojson', data: EMPTY });
+      m.addSource('area', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'poly-fill', type: 'fill', source: 'polys', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['*', 0.08, ['get', 'op']] } });
       m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 18, 3], 'line-opacity': ['*', 0.4, ['get', 'op']] } });
       m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'sel'], 2.2, 1], 18, ['case', ['get', 'sel'], 3.5, 1.8]], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
@@ -366,6 +381,10 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f6fd0', 'fill-opacity': 0.15 } });
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
+      // The selected area: the logo's red over a white edge, readable on imagery and street maps alike.
+      m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#e5262a', 'fill-opacity': 0.16 } });
+      m.addLayer({ id: 'area-edge', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.85 } });
+      m.addLayer({ id: 'area-line', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e5262a', 'line-width': 2.6 } });
       setReady(true);
     });
 
@@ -373,7 +392,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks', 'rs-pt', 'rs-line', 'rs-fill'];
     m.on('mousemove', (e) => {
       setCursor([e.lngLat.lat, e.lngLat.lng]);
-      const busy = cb.current.draft || cb.current.picking;
+      const busy = cb.current.draft || cb.current.picking || cb.current.dragArea;
       const pipe = !busy ? ug.current?.pick(e.point) : undefined;
       if (pipe && ugMod.current) {
         m.getCanvas().style.cursor = 'pointer';
@@ -392,7 +411,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     let suppressClick = false;
     m.on('click', async (e: MapLayerMouseEvent) => {
       const p: LatLng = [e.lngLat.lat, e.lngLat.lng];
-      if (suppressClick) return;
+      if (suppressClick || cb.current.dragArea) return;
       if (cb.current.draft || cb.current.picking) {
         // While reshaping, clicking a vertex only grabs it; it does not add a point.
         if (cb.current.onDraftMove && m.queryRenderedFeatures(e.point, { layers: ['draft-pts'] }).length) return;
@@ -430,6 +449,41 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const moveV = (e: { lngLat: maplibregl.LngLat }) => { if (dragging >= 0) cb.current.onDraftMove?.(dragging, [e.lngLat.lat, e.lngLat.lng]); };
     const endV = () => { if (dragging >= 0) { dragging = -1; m.getCanvas().style.cursor = ''; suppressClick = true; setTimeout(() => { suppressClick = false; }, 50); } };
     m.on('mousemove', moveV); m.on('touchmove', moveV); m.on('mouseup', endV); m.on('touchend', endV);
+    // Area selection: press, drag, let go. The outline is drawn straight to the map while dragging.
+    const toLatLng = ([x, y]: Px): LatLng => { const l = m.unproject([x, y]); return [l.lat, l.lng]; };
+    const startArea = (e: maplibregl.MapMouseEvent | maplibregl.MapTouchEvent) => { e.preventDefault(); hover.remove(); areaDrag.current = { trail: [[e.point.x, e.point.y]], ring: null }; };
+    const dragTo = (x: number, y: number) => {
+      const d = areaDrag.current;
+      if (!d) return;
+      const at: Px = [Math.max(0, Math.min(box.clientWidth, x)), Math.max(0, Math.min(box.clientHeight, y))];
+      if (cb.current.dragArea === 'free') {
+        const last = d.trail[d.trail.length - 1];
+        if (Math.hypot(at[0] - last[0], at[1] - last[1]) < 3) return;
+        d.trail.push(at);
+        d.ring = d.trail.length > 2 ? d.trail : null;
+      } else d.ring = Math.abs(at[0] - d.trail[0][0]) >= MIN_DRAG_PX && Math.abs(at[1] - d.trail[0][1]) >= MIN_DRAG_PX ? boxRing(d.trail[0], at) : null;
+      const ring = d.ring?.map(toLatLng) ?? null;
+      paintArea(m, ring);
+      cb.current.onAreaDrag?.(ring ? polygonAreaM2(ring) : null);
+    };
+    const endArea = (keep: boolean) => {
+      const d = areaDrag.current;
+      if (!d) return;
+      areaDrag.current = null;
+      const ring = keep && d.ring ? (cb.current.dragArea === 'free' ? freehandRing(d.trail) : d.ring) : null;
+      suppressClick = true; setTimeout(() => { suppressClick = false; }, 50);
+      if (ring) cb.current.onAreaDrawn?.(ring.map(toLatLng));
+      else { paintArea(m, cb.current.area ?? null); cb.current.onAreaDrag?.(null); }
+    };
+    m.on('mousedown', (e) => { if (cb.current.dragArea && e.originalEvent.button === 0) startArea(e); });
+    // One finger selects; a second finger gives the gesture back to the map (pinch to zoom).
+    m.on('touchstart', (e) => { if (!cb.current.dragArea) return; if (e.points.length === 1) startArea(e); else endArea(false); });
+    m.on('touchmove', (e) => { if (areaDrag.current && e.points.length === 1) { e.preventDefault(); dragTo(e.point.x, e.point.y); } });
+    m.on('touchend', () => endArea(true)); m.on('touchcancel', () => endArea(false));
+    // On the window, so a drag that leaves the map or the browser still ends properly.
+    const winMove = (e: MouseEvent) => { if (areaDrag.current) { const b = box.getBoundingClientRect(); dragTo(e.clientX - b.left, e.clientY - b.top); } };
+    const winUp = () => endArea(true);
+    window.addEventListener('mousemove', winMove); window.addEventListener('mouseup', winUp);
     m.on('contextmenu', (e) => { e.preventDefault(); cb.current.onContextMenu([e.lngLat.lat, e.lngLat.lng], { x: e.point.x, y: e.point.y }); });
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
@@ -437,8 +491,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     // Reported on every move (the page's first jump to the saved or default view included) and once the map has loaded.
     m.on('moveend', report); m.on('load', report);
     // Close-zoom layers hide and show the moment their threshold is crossed, while zooming (not only when it ends).
-    const gate = () => { const k = hiddenLayersAt(m.getZoom()).join(','); setHiddenKey((p) => (p === k ? p : k)); };
-    m.on('zoom', gate); gate();
+    const gate = () => { const k = hiddenLayersAt(m.getZoom()).join(','); setHiddenKey((p) => (p === k ? p : k));
+      const close = isCloseUp(m.getCenter().lat, m.getZoom(), closeUp.current);
+      if (close !== closeUp.current) { closeUp.current = close; cb.current.onCloseUp?.(close); }
+    };
+    m.on('zoom', gate); m.on('moveend', gate); gate();
     if (cb.current.initialView) setTimeout(report, 0); // the opening view is known now: no need to wait for the base map
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
@@ -447,7 +504,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (box.clientWidth && box.clientHeight) { m.setMinZoom(minZoomFor(size())); if (!m.isMoving()) m.jumpTo({ center: m.getCenter() }); } // re-check the view against the new size
     });
     ro.observe(box);
-    return () => { ro.disconnect(); hover.remove(); m.remove(); map.current = null; };
+    return () => { window.removeEventListener('mousemove', winMove); window.removeEventListener('mouseup', winUp); ro.disconnect(); hover.remove(); m.remove(); map.current = null; };
   }, []);
 
   // Basemap: swap the raster source only, so data layers stay put.
@@ -462,6 +519,31 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const before = m.getLayer(HILL) ? HILL : 'poly-fill';
     for (const l of layers) m.addLayer(l, before);
   }, [props.base, ready]);
+
+  // 3D tilts the map; 2D lays it flat again. When the map is zooming out of 3D range the tilt is eased by lowering the
+  // cap each frame, because a second camera animation would stop the zoom the user is making.
+  const was3D = useRef(false);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || was3D.current === !!props.threeD) return;
+    was3D.current = !!props.threeD;
+    if (props.threeD) { tiltCap.current = MAX_PITCH; tilt.current.want = PITCH_3D; m.easeTo({ pitch: PITCH_3D, duration: 600 }); return; }
+    const from = m.getPitch(), t0 = performance.now();
+    let raf = 0;
+    const step = () => { const k = Math.min(1, (performance.now() - t0) / 350); tiltCap.current = from * (1 - k) ** 2; if (k < 1) raf = requestAnimationFrame(step); else if (m.getPitch() > 0 && !m.isMoving()) m.jumpTo({ pitch: 0 }); };
+    step();
+    if (!m.isMoving()) m.easeTo({ pitch: 0, duration: 350 });
+    return () => cancelAnimationFrame(raf);
+  }, [props.threeD, ready]);
+
+  // The selected area, and the end of selecting (Escape, Cancel) in the middle of a drag.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (!props.dragArea) areaDrag.current = null;
+    if (!areaDrag.current) paintArea(m, props.area ?? null);
+    m.getCanvas().style.cursor = props.dragArea ? 'crosshair' : '';
+  }, [ready, props.area, props.dragArea]);
 
   // 3D: elevation the whole map is drawn on (records and labels follow the ground), hill shading, buildings.
   useEffect(() => {
@@ -495,7 +577,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.setTerrain({ source: DEM, exaggeration: TERRAIN.exaggeration });
   }, [props.threeD, ready]);
 
-  // 3D underground pipes: three.js is loaded only now, and the layer sits on top of the map.
+  // 3D underground pipes: three.js is loaded only now.
   useEffect(() => {
     const m = map.current;
     if (!m || !ready || !props.threeD) return;
@@ -506,7 +588,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const layer = new mod.UndergroundLayer({ colorOf: (f) => utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa' });
       layer.onChange = (st) => cb.current.onUnderground?.({ ...st });
       ug.current = layer;
-      m.addLayer(layer);
+      // Over the ground picture, under buildings and surface records, so nothing underground covers what stands above it.
+      m.addLayer(layer, m.getLayer(BLD) ? BLD : 'poly-fill');
       setUgReady((n) => n + 1);
     });
     return () => {
@@ -519,17 +602,17 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   useEffect(() => { ug.current?.setData(drawn(props.features)!, drawn(props.structures)); }, [props.features, props.structures, ugReady, drawn]);
   useEffect(() => { ug.current?.setSelected(props.selectedId); }, [props.selectedId, ugReady]);
 
-  // Cutaway: the surface dimmed (imagery, shading, buildings) so the pipes beneath read clearly; the flat lines on
-  // the surface stay as the reference for where each runs.
+  // 3D dims the surface a little, so pipes read as lying beneath it; the cutaway dims it (imagery, shading, buildings)
+  // much further to inspect them.
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
     const on = !!props.cutaway && !!props.threeD;
     ug.current?.setCutaway(on);
     for (const l of m.getStyle().layers) {
-      if (l.id === 'base' || l.id.startsWith('base-ov')) m.setPaintProperty(l.id, 'raster-opacity', on ? 0.38 : 1);
+      if (l.id === 'base' || l.id.startsWith('base-ov')) m.setPaintProperty(l.id, 'raster-opacity', on ? 0.38 : props.threeD ? 0.78 : 1);
     }
-    if (m.getLayer('bg')) m.setPaintProperty('bg', 'background-color', on ? '#0b1220' : '#e8e6e1');
+    if (m.getLayer('bg')) m.setPaintProperty('bg', 'background-color', props.threeD ? '#0b0b0d' : '#e8e6e1');
     if (m.getLayer(BLD)) m.setPaintProperty(BLD, 'fill-extrusion-opacity', on ? 0.18 : ['interpolate', ['linear'], ['zoom'], BUILDINGS.minZoom, 0, BUILDINGS.minZoom + 1, 0.75]);
     if (m.getLayer(HILL)) m.setPaintProperty(HILL, 'hillshade-exaggeration', on ? 0.15 : 0.35);
   }, [props.cutaway, props.threeD, props.base, ready, ugReady]);
@@ -703,6 +786,11 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     </>
   );
 });
+
+/** Draws the selected (or being dragged) area. */
+function paintArea(m: maplibregl.Map, ring: LatLng[] | null) {
+  (m.getSource('area') as GeoJSONSource | undefined)?.setData(ring && ring.length > 2 ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]].map(lngLat)] } } : EMPTY);
+}
 
 function esc(s: string) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
 

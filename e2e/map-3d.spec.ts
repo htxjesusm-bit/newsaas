@@ -52,19 +52,20 @@ test('3D shows the imagery on real terrain with buildings, and 2D flattens it ag
   });
   expect(await mapState()).toMatchObject({ terrain: null, hill: false, bld: false, dem: false });
 
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.6 })); // offered close up only
   await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('button', { name: '2D', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(mapState).toMatchObject({ terrain: { source: 'dem' }, hill: true, bld: true, dem: true });
   await expect.poll(async () => (await mapState()).pitch).toBeGreaterThan(50);
   // Ground height comes from the elevation tiles (100 m, true scale).
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 15 }));
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.8 }));
   await expect.poll(() => page.evaluate(() => window.__ractifyMap!.queryTerrainElevation([-95.37, 29.76])), { timeout: 60_000 }).toBeCloseTo(100, 0);
   expect(hits.dem).toBeGreaterThan(0);
   expect(hits.buildings).toBeGreaterThan(0);
 
   // The basemap can change while 3D is on: the hill shading stays above the new imagery.
   await page.getByRole('button', { name: 'Expand panel' }).evaluate((b: HTMLButtonElement) => b.click());
-  await page.locator('.gisx__panel').getByRole('button', { name: /^Streets/ }).evaluate((b: HTMLButtonElement) => b.click());
+  await page.locator('.gisx__panel').getByRole('button', { name: /^Streets/ }).evaluate((b: HTMLButtonElement) => b.click(), undefined, { timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => (window.__ractifyMap as unknown as { getSource: (id: string) => { tiles?: string[] } }).getSource('base')?.tiles?.[0] ?? '')).not.toMatch(/World_Imagery|satellite/);
   const order = await page.evaluate(() => (window.__ractifyMap as unknown as { getStyle: () => { layers: { id: string }[] } }).getStyle().layers.map((l) => l.id));
   expect(order.indexOf('base')).toBeLessThan(order.indexOf('dem-hill'));

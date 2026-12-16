@@ -11,11 +11,16 @@
  * its terrain, so a pipe's center is ground elevation (from loaded elevation data only, never the 0 the plain query
  * gives before data arrives) minus its depth. Terrain exaggeration is 1, so depths are never stretched.
  *
- * Drawing is depth-tested against the terrain and buildings. Pipes are underground, so the ground is in front of
- * them: they are drawn where the ground hides them, tinted and partly see-through, with the imagery over them, the
- * way the ground is seen through. Any part of a pipe above the ground would be drawn plainly (and the tests check no
- * pipe reaches the surface). The Underground (cutaway) view dims the ground and draws the pipes at full strength with
- * drop lines from the surface.
+ * The ground is in front of everything here, so the pipes are drawn through it, in a picture of their own laid over the
+ * ground and under the buildings. In it the pipes are sorted among themselves. First their depths alone, then their colors
+ * where they are nearest, so a pipe in front always covers the ones behind it, from any side. Two more cues, both from
+ * the camera's position: edges are shaded, so touching pipes stay apart; and when the view is tilted, pipes well
+ * beyond the point looked at fade out with distance, so a side view shows what is in front, not every line behind it.
+ * Turning or moving the map brings the others forward. The selected pipe never fades. Thin drop lines tie pipe ends to
+ * the surface above them; the Underground (cutaway) view dims the ground and adds more of them.
+ *
+ * Structures (vaults, handholes, manholes, valves) are drawn only at a depth their own record states, as a body of
+ * display size with a line up to the surface; without one they stay pins on the surface and no depth is suggested.
  *
  * Performance: only lines in (and near) the view are built; segments are GPU-instanced cylinders (and joints at
  * street level); geometry is cached per record; zoomed out, routes are split less and cylinders are coarser.
@@ -23,7 +28,7 @@
 import * as THREE from 'three';
 import * as maplibregl from 'maplibre-gl';
 import { pipeVertical, drawsAsPipe, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
-import { FT_PER_M } from '@/core/gis/depth';
+import { FT_PER_M, statedPlacement } from '@/core/gis/depth';
 import type { GisFeature, LatLng } from '@/core/gis/types';
 
 export const UNDERGROUND_LAYER = 'underground-3d';
@@ -54,6 +59,41 @@ interface Built {
   radius: number;
 }
 
+/** Structures drawn as boxes; every other one is round. */
+const BOXES = new Set(['handhole', 'vault']);
+const SURFACE_ONLY = new Set(['pole', 'cabinet', 'captures']);
+interface Body { f: GisFeature; at: THREE.Vector3; ground: number; size: number }
+
+/** Distances as multiples of the distance to the point looked at: full strength up to FADE_FROM, gone by FADE_TO. */
+const FADE_FROM = 1.12, FADE_TO = 2.3;
+/** Camera values shared by every pipe material, set on each frame. */
+const view = { uEye: { value: new THREE.Vector3() }, uFocus: { value: 1 }, uTilt: { value: 0 } };
+
+/** Adds the camera cues described above to a standard material. */
+function cameraAware(m: THREE.Material, fades: boolean) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uEye: view.uEye, uFocus: view.uFocus, uTilt: fades ? view.uTilt : { value: 0 } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;\nvarying vec3 vOut;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 at4 = vec4(transformed, 1.0); vec3 out3 = normal;
+      #ifdef USE_INSTANCING
+        at4 = instanceMatrix * at4;
+        mat3 turn = mat3(instanceMatrix);
+        out3 = turn * (out3 / max(vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2])), vec3(1e-9)));
+      #endif
+      vAt = at4.xyz; vOut = out3;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye;\nuniform float uFocus;\nuniform float uTilt;\nvarying vec3 vAt;\nvarying vec3 vOut;').replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      vec3 toEye = uEye - vAt;
+      float beyond = uTilt * smoothstep(${FADE_FROM.toFixed(2)}, ${FADE_TO.toFixed(2)}, length(toEye) / uFocus);
+      if (beyond > 0.97) discard;
+      float facing = abs(dot(normalize(vOut), normalize(toEye)));
+      gl_FragColor.rgb *= mix(0.38, 1.0, smoothstep(0.0, 0.5, facing)) * (1.0 - 0.45 * beyond);
+      gl_FragColor.a *= 1.0 - beyond;
+      gl_FragColor = sRGBTransferOETF(gl_FragColor);`);
+  };
+  m.customProgramCacheKey = () => 'ractify-underground';
+  return m;
+}
+
 const lngLat = (p: LatLng): [number, number] => [p[1], p[0]];
 const metersBetween = (a: LatLng, b: LatLng) => Math.hypot((b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180), (b[0] - a[0]) * 110540);
 
@@ -78,6 +118,9 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   private renderer!: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.Camera();
+  /** The pipes as drawn from the current camera, and the full-screen sheet that lays them over the ground. */
+  private picture = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+  private overlay = new THREE.Scene();
   private origin = new maplibregl.MercatorCoordinate(0.5, 0.5, 0);
   private scale = 1;
   private modelMatrix = new THREE.Matrix4();
@@ -88,6 +131,10 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   /** Densified route and vertical placement per record and spacing (cleared when the records change). */
   private cache = new Map<string, { dense: LatLng[]; v: PipeVertical }>();
   private built: Built[] = [];
+  private structures: GisFeature[] = [];
+  private bodies: Body[] = [];
+  private eye = new THREE.Vector4();
+  private focus = new THREE.Vector3();
   /** Segment index → built pipe, for picking. */
   private segOwner: Built[] = [];
   private segEnds: [THREE.Vector3, THREE.Vector3, number][] = [];
@@ -99,7 +146,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   private radial = 8;
   private mpp = 1;
   /** What is drawn now, for tests and the status line. */
-  stats = { pipes: 0, segments: 0, estimated: 0, recorded: 0, waitingForTerrain: 0 };
+  stats = { pipes: 0, segments: 0, estimated: 0, recorded: 0, waitingForTerrain: 0, structures: 0 };
   onChange?: (stats: UndergroundLayer['stats']) => void;
 
   constructor(private opts: UndergroundOptions) {}
@@ -108,6 +155,14 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.map = map;
     this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl as WebGL2RenderingContext, antialias: true });
     this.renderer.autoClear = false;
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { picture: { value: this.picture.texture } },
+      vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D picture; varying vec2 at; void main() { gl_FragColor = texture2D(picture, at); if (gl_FragColor.a < 0.004) discard; }',
+      depthTest: false, depthWrite: false, transparent: true, premultipliedAlpha: true,
+    }));
+    sheet.frustumCulled = false;
+    this.overlay.add(sheet);
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.5));
     const sun = new THREE.DirectionalLight(0xffffff, 1.5);
     sun.position.set(0.4, -0.6, 1);
@@ -123,6 +178,9 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.map.off('sourcedata', this.onSource);
     clearTimeout(this.timer);
     this.clearGroup();
+    this.picture.dispose();
+    const sheet = this.overlay.children[0] as THREE.Mesh;
+    sheet.geometry.dispose(); (sheet.material as THREE.Material).dispose();
     this.renderer.dispose();
   }
 
@@ -133,6 +191,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   setData(features: GisFeature[], context: GisFeature[] = features) {
     this.features = features.filter(drawsAsPipe);
     this.points = context.filter((f) => f.geometry.kind === 'point');
+    this.structures = features.filter((f) => f.geometry.kind === 'point' && typeof f.depthM === 'number' && f.depthM > 0 && f.depthM < 60 && !SURFACE_ONLY.has(f.layer) && statedPlacement(f) !== 'aerial');
     this.cache.clear();
     this.sig = '';
     this.schedule();
@@ -154,7 +213,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   /** Builds every underground line near the view. Lines whose ground has not loaded are retried. */
   private rebuild() {
     const m = this.map;
-    if (!m || !m.getTerrain()) { this.built = []; this.sig = ''; this.rebuildMeshes(); return; }
+    if (!m || !m.getTerrain()) { this.built = []; this.bodies = []; this.sig = ''; this.rebuildMeshes(); return; }
     const zoom = m.getZoom();
     const b = m.getBounds();
     const padX = (b.getEast() - b.getWest()) * 0.3, padY = (b.getNorth() - b.getSouth()) * 0.3;
@@ -221,12 +280,21 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       dense.forEach((_, i) => { if (keep[i]) run.push(i); else flush(); });
       flush();
     }
+    this.bodies = [];
+    for (const f of this.structures) {
+      if (f.geometry.kind !== 'point' || !inBox(f.geometry.at)) continue;
+      const g = this.groundAt(f.geometry.at);
+      if (g === null) { waiting++; continue; }
+      const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, f.depthM! * 0.8));
+      // The top of the body is at the recorded depth.
+      this.bodies.push({ f, ground: g, size, at: this.local(f.geometry.at, g - f.depthM! - size / 2) });
+    }
     // Geometry is rebuilt only when what is drawn changed (records, ground, zoom or the view's origin).
-    const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}`;
+    const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}|${this.bodies.map((x) => `${x.f.id}:${x.size.toFixed(2)}:${x.ground.toFixed(2)}`).join(';')}`;
     this.built = out;
     if (sig !== this.sig) { this.sig = sig; this.rebuildMeshes(); }
     const ids = new Set(out.map((x) => x.info.id));
-    const stats = { pipes: ids.size, segments: segs, estimated: new Set(out.filter((x) => x.estimated).map((x) => x.info.id)).size, recorded: new Set(out.filter((x) => !x.estimated).map((x) => x.info.id)).size, waitingForTerrain: waiting };
+    const stats = { pipes: ids.size, segments: segs, estimated: new Set(out.filter((x) => x.estimated).map((x) => x.info.id)).size, recorded: new Set(out.filter((x) => !x.estimated).map((x) => x.info.id)).size, waitingForTerrain: waiting, structures: this.bodies.length };
     if (JSON.stringify(stats) !== JSON.stringify(this.stats)) { this.stats = stats; this.onChange?.(stats); }
     // Elevation still loading for some lines: try again, less and less often (new tiles also trigger a rebuild).
     if (waiting && this.retries < 8) { this.retries++; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.rebuild(), 400 * 2 ** Math.min(this.retries, 4)); }
@@ -256,14 +324,12 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     this.addPipes(this.built, false);
     const sel = this.built.filter((b) => b.info.id === this.selectedId);
     if (sel.length) this.addPipes(sel, true);
-    if (this.cutaway) this.addDropLines();
+    this.addBodies();
+    this.addDropLines();
     this.map.triggerRepaint();
   }
 
-  /**
-   * Two draws of the same instances: where nothing is in front (would only happen above ground) drawn plainly, and
-   * where the ground or a building is in front, drawn see-through (normal view) or at full strength (cutaway).
-   */
+  /** Two draws of the same instances: depths first, then colors where nothing is nearer (see the notes at the top). */
   private addPipes(items: Built[], highlight: boolean) {
     if (!items.length) return;
     const joints = this.map.getZoom() >= JOINT_ZOOM;
@@ -271,8 +337,8 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     const j = joints ? items.reduce((s, b) => s + b.pts.length, 0) : 0;
     const cylGeo = new THREE.CylinderGeometry(1, 1, 1, this.radial, 1, !joints);
     const jntGeo = new THREE.SphereGeometry(1, this.radial, Math.max(4, this.radial / 2));
-    const cyl = new THREE.InstancedMesh(cylGeo, this.material(highlight, false), n);
-    const jnt = j ? new THREE.InstancedMesh(jntGeo, this.material(highlight, false), j) : null;
+    const cyl = new THREE.InstancedMesh(cylGeo, this.material(highlight, true), n);
+    const jnt = j ? new THREE.InstancedMesh(jntGeo, this.material(highlight, true), j) : null;
     const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), mtx = new THREE.Matrix4(), dir = new THREE.Vector3(), mid = new THREE.Vector3(), s = new THREE.Vector3();
     const tone = new THREE.Color();
     let ci = 0, ji = 0;
@@ -300,61 +366,94 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.frustumCulled = false; // local meters: culling is done by the view box above
       mesh.renderOrder = highlight ? 3 : 1;
-      // Second draw of the same instances for the parts the ground hides.
-      const hidden = new THREE.InstancedMesh(mesh.geometry, this.material(highlight, true), mesh.count);
-      hidden.instanceMatrix = mesh.instanceMatrix;
-      hidden.instanceColor = mesh.instanceColor;
-      hidden.frustumCulled = false;
-      hidden.renderOrder = highlight ? 4 : 2;
-      (hidden as unknown as { sharedGeometry: boolean }).sharedGeometry = true;
-      this.group.add(mesh, hidden);
+      const colors = new THREE.InstancedMesh(mesh.geometry, this.material(highlight, false), mesh.count);
+      colors.instanceMatrix = mesh.instanceMatrix;
+      colors.instanceColor = mesh.instanceColor;
+      colors.frustumCulled = false;
+      colors.renderOrder = highlight ? 4 : 2;
+      (colors as unknown as { sharedGeometry: boolean }).sharedGeometry = true;
+      this.group.add(mesh, colors);
     }
   }
 
-  private material(highlight: boolean, hidden: boolean): THREE.Material {
+  private material(highlight: boolean, depthOnly: boolean): THREE.Material {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: highlight ? 0xffffff : 0x000000, emissiveIntensity: highlight ? 0.5 : 0 });
-    if (!hidden) { m.depthFunc = THREE.LessEqualDepth; return m; }
-    // Behind the ground (or a building): see-through in the normal view, full strength in the cutaway.
-    m.depthFunc = THREE.GreaterDepth;
+    m.depthFunc = THREE.LessEqualDepth;
+    if (depthOnly) { m.colorWrite = false; return cameraAware(m, !highlight); }
     m.depthWrite = false;
     m.transparent = true;
-    m.opacity = this.cutaway ? (highlight ? 0.75 : 1) : highlight ? 0.55 : 0.62;
-    if (!this.cutaway && !highlight) m.color.setScalar(0.85);
-    return m;
+    // Seen through the ground: a little of the surface shows over the pipes in the normal view.
+    m.opacity = highlight ? (this.cutaway ? 0.75 : 0.6) : this.cutaway ? 1 : 0.9;
+    return cameraAware(m, !highlight);
   }
 
-  /** Cutaway: a vertical line from the surface down to the top of the pipe at each end and every ~60 m. */
+  /** Vaults, handholes, manholes and valves at the depth on their own record. */
+  private addBodies() {
+    for (const box of [true, false]) {
+      const items = this.bodies.filter((b) => BOXES.has(b.f.layer) === box);
+      if (!items.length) continue;
+      const geo = box ? new THREE.BoxGeometry(1.3, 0.9, 1) : new THREE.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2);
+      for (const depthOnly of [true, false]) {
+        const mesh = new THREE.InstancedMesh(depthOnly ? geo : geo.clone(), this.material(false, depthOnly), items.length);
+        const mtx = new THREE.Matrix4(), tone = new THREE.Color();
+        items.forEach((b, i) => {
+          mesh.setMatrixAt(i, mtx.makeScale(b.size, b.size, b.size).setPosition(b.at));
+          mesh.setColorAt(i, b.f.id === this.selectedId ? tone.set(0xffffff) : tone.set(this.opts.colorOf(b.f)));
+        });
+        mesh.frustumCulled = false;
+        mesh.renderOrder = depthOnly ? 1 : 2;
+        this.group.add(mesh);
+      }
+    }
+  }
+
+  /** Vertical lines from the surface down to the top of the pipe at each end (and every ~60 m in the cutaway). */
   private addDropLines() {
     const pos: number[] = [];
     for (const b of this.built) {
       let last = -Infinity, run = 0;
       b.pts.forEach((p, i) => {
         if (i) run += p.distanceTo(b.pts[i - 1]);
-        if (i !== 0 && i !== b.pts.length - 1 && run - last < 60) return;
+        if (i !== 0 && i !== b.pts.length - 1 && (!this.cutaway || run - last < 60)) return;
         last = run;
         pos.push(p.x, p.y, b.ground[i], p.x, p.y, p.z + b.radius);
       });
     }
+    for (const b of this.bodies) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.size / 2);
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    // Underground, so drawn regardless of the ground in front.
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthTest: false }));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: this.cutaway ? 0.6 : 0.4, depthWrite: false }));
     lines.frustumCulled = false;
     lines.renderOrder = 5;
     this.group.add(lines);
   }
 
   render(_gl: WebGLRenderingContext | WebGL2RenderingContext, options: maplibregl.CustomRenderMethodInput) {
-    if (!this.built.length) return;
+    if (!this.built.length && !this.bodies.length) return;
     this.modelMatrix.makeTranslation(this.origin.x, this.origin.y, 0).scale(new THREE.Vector3(this.scale, -this.scale, this.scale));
     // Mercator 0..1 (heights in meters above sea level, in mercator units) to clip space.
     this.clip.fromArray(options.defaultProjectionData.mainMatrix as unknown as number[]).multiply(this.modelMatrix);
     this.camera.projectionMatrix.copy(this.clip);
     this.camera.projectionMatrixInverse.copy(this.clip).invert();
     this.renderer.resetState();
-    // The map's depth buffer (terrain, buildings) is kept: the ground is in front of the pipes.
+    // Where the camera is, in this layer's meters: the one point the projection sends to (0, 0, z, 0).
+    this.eye.set(0, 0, 1, 0).applyMatrix4(this.camera.projectionMatrixInverse);
+    view.uEye.value.set(this.eye.x, this.eye.y, this.eye.z).divideScalar(this.eye.w || 1);
+    const c = this.map.getCenter();
+    view.uFocus.value = Math.max(1, view.uEye.value.distanceTo(this.focus.copy(this.local([c.lat, c.lng], this.bodies[0]?.ground ?? this.built[0]?.ground[0] ?? 0))));
+    view.uTilt.value = THREE.MathUtils.smoothstep(this.map.getPitch(), 20, 55);
+    // The pipes are sorted among themselves in a picture of their own, then laid over the ground. The map's depth values
+    // stay as they were, so the buildings and surface records drawn next are placed on the real ground.
+    const gl = this.renderer.getContext();
+    this.picture.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+    this.renderer.setRenderTarget(this.picture);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    this.renderer.render(this.overlay, this.camera);
   }
 
   /** The pipe nearest a screen point (CSS pixels): nearest on screen within a few pixels of its drawn edge, then
@@ -365,17 +464,24 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const v = new THREE.Vector4();
     const toScreen = (p: THREE.Vector3) => { v.set(p.x, p.y, p.z, 1).applyMatrix4(this.clip); return v.w > 0 ? { x: ((v.x / v.w + 1) / 2) * w, y: ((1 - v.y / v.w) / 2) * h, d: v.z / v.w } : null; };
-    let best: { d2: number; depth: number; b: Built } | undefined;
+    let best: { over: boolean; d2: number; depth: number; b: Built } | undefined;
+    const at = new THREE.Vector3();
     this.segEnds.forEach(([a, c, r], i) => {
       const A = toScreen(a), C = toScreen(c);
       if (!A || !C) return;
       const dx = C.x - A.x, dy = C.y - A.y, L = dx * dx + dy * dy;
       const t = L ? Math.max(0, Math.min(1, ((pt.x - A.x) * dx + (pt.y - A.y) * dy) / L)) : 0;
       const ex = A.x + dx * t - pt.x, ey = A.y + dy * t - pt.y, d2 = ex * ex + ey * ey;
-      const tol = tolerancePx + r / this.mpp;
+      const away = at.lerpVectors(a, c, t).distanceTo(view.uEye.value) / view.uFocus.value;
+      // Faded out of this view (see cameraAware): not there to be picked, unless it is the selected one.
+      if (this.segOwner[i].info.id !== this.selectedId && view.uTilt.value * THREE.MathUtils.smoothstep(away, FADE_FROM, FADE_TO) > 0.9) return;
+      const drawn = r / this.mpp / Math.max(0.2, away);
+      const tol = tolerancePx + drawn;
       if (d2 > tol * tol) return;
+      const over = d2 <= drawn * drawn;
       const depth = A.d + (C.d - A.d) * t;
-      if (!best || d2 < best.d2 - 4 || (Math.abs(d2 - best.d2) <= 4 && depth < best.depth)) best = { d2, depth, b: this.segOwner[i] };
+      // On the body of several pipes: the one in front. Otherwise the nearest on screen.
+      if (!best || (over && best.over ? depth < best.depth : over !== best.over ? over : d2 < best.d2 - 4 || (Math.abs(d2 - best.d2) <= 4 && depth < best.depth))) best = { over, d2, depth, b: this.segOwner[i] };
     });
     return best?.b.info;
   }
@@ -383,7 +489,8 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   /** What is drawn, per pipe: basis, ground and pipe-center heights at each point, and the drawn radius (meters). */
   snapshot() {
     return {
-      selectedId: this.selectedId, cutaway: this.cutaway, meshes: this.group.children.length,
+      selectedId: this.selectedId, cutaway: this.cutaway, meshes: this.group.children.length, tilt: view.uTilt.value, focusM: view.uFocus.value,
+      structures: this.bodies.map((b) => ({ id: b.f.id, ground: b.ground, top: b.at.z + b.size / 2, depthM: b.f.depthM })),
       pipes: this.built.map((b) => ({ id: b.info.id, layer: this.features.find((f) => f.id === b.info.id)?.layer, basis: b.info.vertical.basis, ground: [...b.ground], center: b.pts.map((p) => p.z), radius: b.radius, diameterM: b.info.vertical.diameterM })),
     };
   }

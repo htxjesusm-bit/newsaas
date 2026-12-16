@@ -1,6 +1,15 @@
-# PROJECT_STATUS (updated 2026-12-14)
+# PROJECT_STATUS (updated 2026-12-16)
 
 ## 1. Completed work
+- **Map UX, 3D, project form and dark design (2026-12-16).** Where this differs from older notes below, this is current.
+  - **Select area:** drag a rectangle or freehand shape on the map (`AreaBar.tsx`, `src/core/gis/area.ts`). Its size shows automatically. It feeds utility analysis, conflicts, field records and research. The old area measuring and typed input are gone; polygon records are also drawn by dragging.
+  - **3D is close-up only:** offered when the scale bar reads 50 m / 100 ft or closer (`src/config/mapScale.ts`). Zooming out returns to flat 2D, and 3D never comes back on by itself. Pipes are drawn at their own depth behind the ground and buildings, fade with distance, and vaults and manholes appear in 3D only when their depth is recorded.
+  - **Map panels** slide, resize and tuck away (`PanelSheet.tsx`); on phones they are bottom sheets. The yellow warning banner is gone; safety notes are under **Help**.
+  - **Import and Data sources** are shown to platform admins only. The integrations themselves are unchanged. The GIS Cloud connection is inside Data sources, so companies can no longer connect their own account from the app.
+  - **Create a Project:** address and city suggestions from the Esri geocoder (`AddressInput.tsx`); saved coordinates come from Nominatim because Esri results may not be stored without a token. "Scope of work" is now **Project Description**, with **Improve with AI** (`api/_lib/research/describe.ts`): reviewed before use, undoable, and figures the contractor did not write are flagged. It needs the company AI setting on and OpenAI credit.
+  - **Design:** one dark theme for every page (tokens in `src/styles/tokens.css`; printing stays white), branded loading screen (`index.html`, `splash.ts`), red date pill, logo in the menu panel.
+  - **Landing page:** interactive 3D underground illustration (`src/features/landing/undergroundScene.ts`), labelled as an illustration, loaded only when reached.
+  - Tests: `e2e/map-tools`, `project-form`, `landing-demo`, `underground-3d`. Rollback tag: `before-ux-upgrade-2026-12-16`.
 - **Demo removed.** No demo mode, sample companies, fake people, fake projects or fake figures in the app or on the website. Sample datasets now live only in `src/test/fixtures/` for unit tests and are not in the production bundle (bundle scanned and confirmed clean). Without Supabase configuration the app shows "Not configured". The only exception is an empty, dev-only test workspace (`VITE_LOCAL_TEST=1`), which production builds strip out.
 - **Empty states.** A new company sees a "Get started" checklist (open the map → first project → invite team). Every module shows a proper empty state. New companies can assign themselves as project manager right away; this was broken before.
 - **Public website** (`src/features/site/`):

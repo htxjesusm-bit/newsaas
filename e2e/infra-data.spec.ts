@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './operator';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -61,7 +62,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
 
   // Every layer explains why it is empty before anything is imported.
   await openPanel(page, 'Layers');
-  await expect(panel(page).getByText('Nothing imported or drawn yet.').first()).toBeVisible();
+  await expect(panel(page).getByText('Nothing drawn here yet.').first()).toBeVisible();
 
   await openPanel(page, 'Import');
   await panel(page).locator('input[type=file]').setInputFiles(fixture('test-network.geojson'));
@@ -149,7 +150,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await view(page, 29.7520, -95.3600, 17);
   await expect.poll(() => drawnNames(page)).not.toContain('NET-FIBER-1');
   await openPanel(page, 'Layers');
-  await expect(panel(page).getByText('No public source has records of this type here, and none imported. Import the owner’s records under Import.').first()).toBeVisible();
+  await expect(panel(page).getByText('No connected source has records of this type here. That does not mean there are none underground.').first()).toBeVisible();
 
   expect(errors).toEqual([]);
 });

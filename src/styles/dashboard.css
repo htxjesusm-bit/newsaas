@@ -25,3 +25,9 @@
 .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 12.5px; color: var(--text-3); }
 .legend__sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
 .legend__sw--billed { background: var(--brand); }
+
+/* Today's date: the logo's red as the pill, its green and blue as the lettering. The red is deepened and the green and
+   blue lightened so the text keeps a readable contrast (over 5.5:1). */
+.datepill { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 6px 14px; margin-bottom: 6px; border-radius: 999px; background: linear-gradient(180deg, #86131a, #6d0d13); border: 1px solid var(--brand-red); font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+.datepill__day { color: #6be398; }
+.datepill__date { color: #a9cbff; }

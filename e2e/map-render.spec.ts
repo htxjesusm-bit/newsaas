@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './operator';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -54,7 +55,7 @@ test('the map opens on satellite imagery with labels, without an empty-company p
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/No infrastructure records/)).toHaveCount(0);
   await openPanel(page, 'Layers');
-  await expect(panel(page).getByText('Nothing imported or drawn yet.').first()).toBeVisible();
+  await expect(panel(page).getByText('Nothing drawn here yet.').first()).toBeVisible();
   await page.waitForFunction(() => !!window.__ractifyMap);
   const style = await page.evaluate(() => Object.keys(window.__ractifyMap!.getStyle().sources));
   expect(style).toContain('base');

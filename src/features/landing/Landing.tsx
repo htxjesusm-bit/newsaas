@@ -9,6 +9,7 @@ import { ANNUAL_MONTHS_CHARGED, ENTERPRISE, PLANS } from '@/config/plans';
 import { Connector, LandingLayout, Pill, useMeta, useReveal, type Accent } from './LandingLayout';
 import { ChatDemo, HeroNetwork, IndustryArt, ProductMockup } from './visuals';
 import { DemoForm } from './DemoForm';
+import { UndergroundDemo } from './UndergroundDemo';
 
 const TITLE = "Ractify | See what's beneath before you dig";
 const DESCRIPTION = 'Ractify brings underground infrastructure records, layered maps, conflict screening and an AI assistant into one workspace for fiber, telecom and underground construction crews.';
@@ -39,6 +40,7 @@ export function Landing() {
   return (
     <LandingLayout home>
       <Hero />
+      <UndergroundDemo />
       <Signature />
       <Trust />
       <Connector color="red" />
@@ -125,7 +127,7 @@ function Signature() {
 function Trust() {
   const stats: { big: string; em?: string; text: string; c: Accent }[] = [
     { big: '1', em: ' workspace', text: 'for projects, maps, utility records and crews', c: 'red' },
-    { big: 'AI', em: '-assisted', text: 'answers drawn from your own records', c: 'blue' },
+    { big: 'AI', em: '-assisted', text: 'answers drawn from your records', c: 'blue' },
     { big: 'Before', em: ' you dig', text: 'conflict screening on planned work', c: 'green' },
   ];
   return (
@@ -241,7 +243,7 @@ function HowItWorks() {
     io.observe(el); return () => io.disconnect();
   }, []);
   const steps: { n: string; c: Accent; title: string; text: string }[] = [
-    { n: '01', c: 'red', title: 'Discover', text: 'Bring in utility records, maps, permits and files, so everything about the job lives in one place.' },
+    { n: '01', c: 'red', title: 'Discover', text: 'Utility records from connected public sources, your permits and your files, in one place for every job.' },
     { n: '02', c: 'blue', title: 'Map', text: 'See every recorded asset and your planned work on one layered map, with how sure you are of each position.' },
     { n: '03', c: 'green', title: 'Understand', text: 'Conflict screening, smart checks and the AI assistant flag what needs a locate or a closer look before anyone breaks ground.' },
   ];
@@ -348,7 +350,7 @@ function DataAndSecurity() {
         <div className="lp-card lp-blue" data-reveal>
           <Pill color="blue">Your data</Pill>
           <h2 id="data-title" style={{ fontSize: 'clamp(26px, 3vw, 36px)', margin: '16px 0 10px' }}>Works with your data</h2>
-          <p>Upload the plans, permits and photos you already have, draw and capture assets on the map, and export your data whenever you need it.</p>
+          <p>Add the plans, permits and photos you already have, draw and capture assets on the map, and export your data whenever you need it.</p>
           <div className="lp-chips">{chips.map(({ icon: Icon, label }) => <span key={label} className="lp-chip lp-blue"><Icon size={15} aria-hidden />{label}</span>)}</div>
         </div>
         <div className="lp-card lp-green" data-reveal style={{ ['--d' as string]: '.1s' }}>
@@ -415,7 +417,7 @@ const FAQS: [string, string][] = [
   ['What is Ractify?', 'Ractify is a workspace for underground infrastructure work. It keeps your utility records, layered maps, permits, documents, crews and field reports together, screens planned work against recorded utilities, and includes an AI assistant that answers questions from your own records.'],
   ['Who is it for?', 'Fiber optic, telecommunications and underground construction contractors: office staff, engineers, project managers and field crews.'],
   ['Does it replace 811?', 'No. Ractify helps you plan and keep track of what you know, but it never replaces a locate request. Always call 811 before you dig, and verify positions in the field.'],
-  ['What data can I upload?', 'PDF plans, permits, as-builts, documents and photos (with GPS when available). You can draw and record routes, structures and existing utilities on the map, and export your data as CSV.'],
+  ['What can I add to a project?', 'PDF plans, permits, as-builts, documents and photos (with GPS when available). You can draw and record routes, structures and existing utilities on the map, and export your data as CSV.'],
   ['Can my whole crew use it?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members, and Enterprise is sized to your company. It works on phones and tablets in the field.'],
   ['Is my data secure?', "Your data is encrypted in transit and at rest, access is role-based, and each company's workspace is isolated from every other company at the database level."],
 ];

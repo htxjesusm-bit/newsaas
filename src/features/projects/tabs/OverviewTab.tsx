@@ -39,7 +39,7 @@ export function OverviewTab({ project, plan }: TabProps) {
           </Card>
           <Card title="Project summary">
             <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <p className="scope">{project.scope || 'No scope entered yet.'}</p>
+            <p className="scope">{project.scope || 'No project description yet.'}</p>
           </Card>
         </div>
         <div className="stack">

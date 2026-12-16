@@ -21,6 +21,10 @@ export function setResearchClient(c: ResponsesClient | null) { client = c; }
 /** The server's OpenAI client: key from the environment only, 90 s per request, 2 retries on rate limits and server errors. */
 const openai = () => new OpenAI({ timeout: 90_000, maxRetries: 2 });
 
+/** The client every OpenAI feature on the server uses (or the one a test put in its place). */
+export const researchClient = (): ResponsesClient => client ?? (openai() as unknown as ResponsesClient);
+export const hasTestClient = () => client !== null;
+
 /** A plain explanation of an OpenAI failure (the key is never included). */
 export function openaiProblem(e: unknown): string {
   if (!(e instanceof OpenAI.APIError)) return e instanceof Error && /timed? ?out|abort/i.test(e.message) ? 'The AI service did not answer in time. Try again.' : 'The AI service could not be reached. Try again.';
@@ -146,7 +150,7 @@ export async function research(req: VercelRequest, res: VercelResponse, m: Membe
   const t0 = Date.now();
   let out: Awaited<ReturnType<typeof runResearch>> | null = null, error: string | null = null;
   try {
-    out = await runResearch({ client: client ?? (openai() as unknown as ResponsesClient), question, history, focus, deadlineMs: 120_000, ctx: { companyId: m.companyId, companyName: company.name, role: m.role, rows: () => companyRows(m), cache: db(), view }, onEvent: send });
+    out = await runResearch({ client: researchClient(), question, history, focus, deadlineMs: 120_000, ctx: { companyId: m.companyId, companyName: company.name, role: m.role, rows: () => companyRows(m), cache: db(), view }, onEvent: send });
     send({ type: 'done', ...out, results: out.results.slice(0, MAX_RESULTS) });
   } catch (e) {
     error = e instanceof HttpError ? e.message : openaiProblem(e);

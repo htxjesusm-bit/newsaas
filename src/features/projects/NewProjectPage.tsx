@@ -54,7 +54,7 @@ export function NewProjectPage() {
           {uploader.error && <p className="notice notice--warn" role="alert">{uploader.error}</p>}
           <section className="form__docs">
             <h3>Project documents <span className="sub">(optional)</span></h3>
-            <p className="sub">Plans, contracts, permits and photos.Files are stored privately with your company (up to 25 MB each).</p>
+            <p className="sub">Plans, contracts, permits and photos. Files are stored privately with your company (up to 25 MB each).</p>
             <label className="btn btn--secondary btn--sm file-btn"><Paperclip size={14} /> Choose files
               <input type="file" multiple hidden onChange={(e) => { const picked = [...(e.target.files ?? [])].map((file) => ({ file, category: 'Attachments' as DocCategory })); setFiles((f) => [...f, ...picked]); e.target.value = ''; }} />
             </label>

@@ -1,5 +1,7 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BootScreen } from '@/components/ui/BrandMark';
+import { PageBoundary } from '@/components/ui/ErrorBoundary';
 import { SECTIONS } from '@/core/sections';
 import { AppShell } from '@/layout/AppShell';
 import { Dashboard } from '@/features/dashboard/Dashboard';
@@ -47,6 +49,9 @@ const DataOps = lazy(() => import('@/features/dataops/DataOps'));
 const ResearchPage = lazy(() => import('@/features/research/ResearchPage').then((m) => ({ default: m.ResearchPage })));
 const MappingPage = lazy(() => import('@/features/mapping/MappingPage').then((m) => ({ default: m.MappingPage })));
 
+/** A page with its own code: the branded loading screen while it arrives, a way on if it does not. */
+const Page = ({ children }: { children: ReactNode }) => <PageBoundary resetKey={useLocation().pathname}><Suspense fallback={<BootScreen />}>{children}</Suspense></PageBoundary>;
+
 /** The signed-in application. Loaded on demand, so the public landing page stays small and fast. */
 export default function ProtectedApp() {
   return (
@@ -55,13 +60,13 @@ export default function ProtectedApp() {
           <Route element={<AppShell />}>
             <Route path="account" element={<AccountSettings />} />
             <Route path="billing" element={<Billing />} />
-            <Route path="research" element={<Suspense fallback={<p className="empty" role="status">Loading…</p>}><ResearchPage /></Suspense>} />
-            <Route path="data-ops" element={<Suspense fallback={<p className="empty" role="status">Loading…</p>}><DataOps /></Suspense>} />
+            <Route path="research" element={<Page><ResearchPage /></Page>} />
+            <Route path="data-ops" element={<Page><DataOps /></Page>} />
             <Route index element={<Dashboard />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/new" element={<NewProjectPage />} />
             <Route path="projects/:id/:tab?" element={<ProjectDetail />} />
-            <Route path="mapping" element={<Suspense fallback={<p className="empty" role="status">Loading map…</p>}><MappingPage /></Suspense>} />
+            <Route path="mapping" element={<Page><MappingPage /></Page>} />
             <Route path="fiber" element={<FiberLayout />}>
               <Route index element={<InventoryTab />} />
               <Route path="cables/:id" element={<CableDetail />} />

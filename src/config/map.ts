@@ -84,24 +84,36 @@ export interface AddressSuggestion { id: string; label: string; at?: LatLng; mag
  * - otherwise the Esri World Geocoding Service suggest operation, which is made for search-as-you-type and is used
  *   here for display only (results are not stored). Nominatim's usage policy forbids autocomplete, so it is kept
  *   for explicit searches (geocode above).
- * Results are biased toward the map center so nearby streets come first.
+ * Results are biased toward the map center so nearby streets come first. `kind` limits them to street addresses or cities.
  */
-export async function suggestAddresses(q: string, near: LatLng | null, signal?: AbortSignal): Promise<{ hits: AddressSuggestion[]; source: string }> {
+export async function suggestAddresses(q: string, near: LatLng | null, signal?: AbortSignal, kind?: 'address' | 'city'): Promise<{ hits: AddressSuggestion[]; source: string }> {
   const text = q.trim();
-  if (text.length < 3) return { hits: [], source: '' };
+  if (text.length < (kind === 'city' ? 2 : 3)) return { hits: [], source: '' };
   if (token) {
     const prox = near ? `&proximity=${near[1].toFixed(4)},${near[0].toFixed(4)}` : '';
-    const r = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?country=us&autocomplete=true&limit=6${prox}&q=${encodeURIComponent(text)}&access_token=${token}`, { signal });
+    const r = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?country=us&autocomplete=true&limit=6${kind ? `&types=${kind === 'city' ? 'place' : 'address'}` : ''}${prox}&q=${encodeURIComponent(text)}&access_token=${token}`, { signal });
     if (!r.ok) throw new Error(String(r.status));
     const j: { features: { id: string; properties: { full_address?: string; name: string }; geometry: { coordinates: [number, number] } }[] } = await r.json();
     return { source: 'Mapbox', hits: j.features.map((f) => ({ id: f.id, label: f.properties.full_address ?? f.properties.name, at: [f.geometry.coordinates[1], f.geometry.coordinates[0]] as LatLng })) };
   }
   const loc = near ? `&location=${near[1].toFixed(4)},${near[0].toFixed(4)}` : '';
-  const r = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?f=json&countryCode=USA&maxSuggestions=6${loc}&text=${encodeURIComponent(text)}`, { signal });
+  const r = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?f=json&countryCode=USA&maxSuggestions=6${kind ? `&category=${kind === 'city' ? 'City' : 'Address'}` : ''}${loc}&text=${encodeURIComponent(text)}`, { signal });
   if (!r.ok) throw new Error(String(r.status));
   const j: { suggestions?: { text: string; magicKey: string; isCollection: boolean }[]; error?: { message: string } } = await r.json();
   if (j.error) throw new Error(j.error.message);
-  return { source: 'Esri World Geocoder', hits: (j.suggestions ?? []).filter((s) => !s.isCollection).map((s) => ({ id: s.magicKey, label: s.text.replace(/, USA$/, ''), magicKey: s.magicKey })) };
+  return { source: 'Esri World Geocoder', hits: (j.suggestions ?? []).filter((s) => !s.isCollection).map((s) => ({ id: s.magicKey, label: s.text.replace(/, USA(?=$| \()/, ''), magicKey: s.magicKey })) };
+}
+
+/**
+ * Coordinates of an address that will be SAVED with a record. Esri's and Mapbox's keyless/temporary geocoding results
+ * may be shown but not stored, so this one explicit lookup goes to OpenStreetMap Nominatim, whose results may be kept.
+ * Null when it has no match: the coordinates are then left empty, never estimated.
+ */
+export async function locateForRecord(address: string, signal?: AbortSignal): Promise<LatLng | null> {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(address)}`, { headers: { Accept: 'application/json' }, signal });
+  if (!r.ok) throw new Error(String(r.status));
+  const j: { lat: string; lon: string }[] = await r.json();
+  return j[0] ? [parseFloat(j[0].lat), parseFloat(j[0].lon)] : null;
 }
 
 /** Coordinates for a suggestion (Esri suggestions carry a key, not a position). */

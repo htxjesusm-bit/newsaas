@@ -143,7 +143,7 @@ export function analyzeConflicts(features: GisFeature[], s: ConflictSettings = D
         id: `${d.id}|none`, kind: 'unverified_area', severity: 'info', design: d, at: dPts[Math.floor(dPts.length / 2)],
         title: `No utility records loaded within ${formatLength(s.unverifiedRadiusM)} of ${d.name}`,
         reasons: ['The workspace holds no records near this work. That does not mean the area is clear: records may simply be missing.'],
-        investigate: ['Import the utility owners’ records for this area, and request an 811 locate before work.'],
+        investigate: ['Request an 811 locate before work.'],
       });
     }
   }

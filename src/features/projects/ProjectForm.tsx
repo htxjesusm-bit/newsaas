@@ -1,10 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { LocateFixed } from 'lucide-react';
 import type { Project, WorkType } from '@/core/data/types';
 import { WORK_TYPES } from '@/core/projects/meta';
 import { useSession } from '@/core/company/SessionProvider';
 import { Field } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
+import { AddressInput } from '@/components/ui/AddressInput';
+import { locateForRecord } from '@/config/map';
+import { parseAddressLabel } from '@/core/address';
+import { DescriptionField } from './DescriptionField';
 
 export interface ProjectFormValues {
   name: string; client: string; address: string; location: string; lat: string; lng: string;
@@ -70,6 +74,24 @@ export function ProjectForm({ initial, submitLabel, onSubmit, children, disabled
     else document.querySelector<HTMLElement>('.field__error')?.scrollIntoView({ block: 'center' });
   };
 
+  /** A chosen address fills street, city and state, then looks up coordinates that may be saved with the project. */
+  const lookup = useRef(0);
+  const pickAddress = async (label: string) => {
+    const p = parseAddressLabel(label);
+    const address = p?.street || label;
+    setV((s) => ({ ...s, address, location: p?.cityState ?? s.location, lat: '', lng: '' }));
+    setErrors((e) => ({ ...e, address: undefined, location: p ? undefined : e.location }));
+    const me = ++lookup.current;
+    setGeoMsg('Finding the coordinates of this address…');
+    try {
+      const at = await locateForRecord(p ? `${address}, ${p.cityState} ${p.zip}`.trim() : label);
+      if (me !== lookup.current) return;
+      if (at) setV((s) => (s.lat || s.lng ? s : { ...s, lat: at[0].toFixed(6), lng: at[1].toFixed(6) }));
+      setGeoMsg(at ? 'Coordinates filled in from OpenStreetMap. Check them if the exact spot matters.' : 'No coordinates on record for this address. You can add them, or leave them empty.');
+    } catch { if (me === lookup.current) setGeoMsg('Coordinates could not be looked up. You can add them, or leave them empty.'); }
+  };
+  const pickCity = (label: string) => { set('location', parseAddressLabel(label)?.cityState ?? label); setErrors((e) => ({ ...e, location: undefined })); };
+
   const useMyLocation = () => {
     if (!navigator.geolocation) { setGeoMsg('This browser cannot provide a location.'); return; }
     setGeoMsg('Requesting location…');
@@ -87,8 +109,8 @@ export function ProjectForm({ initial, submitLabel, onSubmit, children, disabled
           <input className="input" list="customers" value={v.client} onChange={(e) => set('client', e.target.value)} />
           <datalist id="customers">{customers.map((c) => <option key={c} value={c} />)}</datalist>
         </Field>
-        <Field label="Street address *" error={errors.address}><input className="input" value={v.address} onChange={(e) => set('address', e.target.value)} /></Field>
-        <Field label="City, State *" error={errors.location}><input className="input" value={v.location} placeholder="Katy, TX" onChange={(e) => set('location', e.target.value)} /></Field>
+        <AddressInput label="Street address *" kind="address" error={errors.address} value={v.address} placeholder="Start typing an address" onChange={(x) => { lookup.current++; set('address', x); }} onPick={(l) => void pickAddress(l)} />
+        <AddressInput label="City, State *" kind="city" error={errors.location} value={v.location} placeholder="Katy, TX" onChange={(x) => set('location', x)} onPick={pickCity} />
         <Field label="Latitude" error={errors.lat} hint="Optional. Decimal degrees."><input className="input" inputMode="decimal" value={v.lat} onChange={(e) => set('lat', e.target.value)} /></Field>
         <Field label="Longitude"><input className="input" inputMode="decimal" value={v.lng} onChange={(e) => set('lng', e.target.value)} /></Field>
         <div className="field field--wide geo-row">
@@ -106,7 +128,7 @@ export function ProjectForm({ initial, submitLabel, onSubmit, children, disabled
         </Field>
         <Field label="Start date *" error={errors.startDate}><input className="input" type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
         <Field label="End date *" error={errors.endDate}><input className="input" type="date" value={v.endDate} onChange={(e) => set('endDate', e.target.value)} /></Field>
-        <Field label="Scope of work" wide hint="What is being built, where, and any known constraints."><textarea className="textarea" rows={4} value={v.scope} onChange={(e) => set('scope', e.target.value)} /></Field>
+        <DescriptionField value={v.scope} onChange={(x) => set('scope', x)} disabled={disabled} />
       </fieldset>
       {children}
       <div className="form__actions">

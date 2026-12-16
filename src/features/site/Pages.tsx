@@ -184,7 +184,7 @@ export function FaqList({ items }: { items: { q: string; a: string }[] }) {
 
 export function FaqPage() {
   return (
-    <MarketingPage title="FAQ" description="Answers about Ractify: who it is for, mapping and 811, offline field use, data separation, billing, the AI assistant and imports.">
+    <MarketingPage title="FAQ" description="Answers about Ractify: who it is for, mapping and 811, offline field use, data separation, billing, the AI assistant and where records come from.">
       <PageHero color="blue" label="FAQ" title="Frequently asked questions" lede="Short, straight answers about how Ractify works." />
       <section className="lp-section" style={{ paddingTop: 0 }}><div className="lp-wrap"><FaqList items={FAQ} /></div></section>
       <CtaBand />

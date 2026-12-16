@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import type { Cable, NetNode, RecordStatus } from '@/core/fiber/types';
 import { FIBER_COLORS, strandColor, tubeColor, tubeOf } from '@/core/fiber/logic';
 
-export const RECORDS_NOTE = 'Records show what your team entered or imported. Test values are recorded as reported and are not certifications.';
+export const RECORDS_NOTE = 'Records show what your team entered. Test values are recorded as reported and are not certifications.';
 
 export const RECORD: Record<RecordStatus, { label: string; tone: 'success' | 'warning' | 'danger'; help: string }> = {
   verified: { label: 'Verified record', tone: 'success', help: 'A person confirmed this record against the field or source documents.' },

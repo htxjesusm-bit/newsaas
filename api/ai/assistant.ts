@@ -6,6 +6,7 @@ import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
 import { openaiConfigured } from '../_lib/research/agent.js';
 import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
+import { describe as describeProject } from '../_lib/research/describe.js';
 import { isRemovedCollection } from '../_lib/removedCollections.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
@@ -21,6 +22,7 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  *  GET   ?companyId=&check=openai -> owner/admin: OpenAI connection test (key, model, a tiny request)
  *  GET   ?companyId=&usage=1 -> owner/admin: research usage over 30 days
  *  POST  { companyId, mode: 'research', question, history?, view?, focus? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
+ *  POST  { companyId, mode: 'describe', text } -> { text, check }: a project description rewritten for the user to review
  *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources }
  *        `map` adds distances the server computes from stored geometry; `image` (a field photo) is analyzed for
  *        possible asset types, labeled as suggestions that need human confirmation.
@@ -101,6 +103,11 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   if ((req.body as { mode?: unknown })?.mode === 'research') {
     if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
     return research(req, res, m, company);
+  }
+
+  if ((req.body as { mode?: unknown })?.mode === 'describe') {
+    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+    return describeProject(req.body as { text?: unknown }, m, company);
   }
 
   // POST: ask a question

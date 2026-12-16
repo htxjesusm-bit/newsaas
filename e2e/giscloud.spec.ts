@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './operator';
 
 /**
  * GIS Cloud: an admin connects a key, chooses a layer and its utility type, and the company's GIS Cloud records

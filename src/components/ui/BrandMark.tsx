@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { Layers } from 'lucide-react';
 import { BRAND, pageTitle } from '@/config/brand';
+import { holdSplash } from './splash';
 
 /** Product logo (from branding config) or a neutral placeholder mark, plus the product name. */
 export function BrandMark({ showName = true, className = '' }: { showName?: boolean; className?: string }) {
@@ -14,14 +15,10 @@ export function BrandMark({ showName = true, className = '' }: { showName?: bool
   );
 }
 
-/** Full-screen loading state with the product logo. */
-export function BootScreen({ children }: { children: ReactNode }) {
-  return (
-    <div className="boot-screen" role="status">
-      <img className="boot-screen__logo" src={BRAND.logoUrl} alt="" />
-      <span>{children}</span>
-    </div>
-  );
+/** Full-screen loading state: holds the branded loading screen (splash.ts) open while it is mounted. */
+export function BootScreen({ children }: { children?: ReactNode }) {
+  useLayoutEffect(() => holdSplash(), []);
+  return <span className="sr-only" role="status">{children ?? 'Loading…'}</span>;
 }
 
 export function useTitle(title?: string) {

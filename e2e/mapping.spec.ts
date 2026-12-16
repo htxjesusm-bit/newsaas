@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './operator';
 import { fileURLToPath } from 'node:url';
 
 // Map workflows on the local test workspace (empty, in memory, nothing saved). Test files in e2e/fixtures are
@@ -155,6 +156,7 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   await expect(panel(page).getByRole('button', { name: /Test view/ }).first()).toBeVisible();
 
   // 3D tilt toggle (no legend: each utility type has its own color).
+  await page.evaluate(() => (window as unknown as { __ractifyMap: { jumpTo: (o: object) => void } }).__ractifyMap.jumpTo({ zoom: 17.6 })); // 3D is offered close up only
   await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('button', { name: '2D', exact: true })).toBeVisible();
   await expect(page.locator('.glegend')).toHaveCount(0);

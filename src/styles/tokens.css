@@ -1,26 +1,31 @@
+/* One theme for every page: the infrastructure map's black, red and dark surfaces. */
 :root {
+  color-scheme: dark;
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --bg: #f7f7f8;
-  --surface: #fff;
-  --surface-2: #fafafa;
-  --border: #e4e4e7;
-  --text: #09090b;
-  --text-2: #52525b;
-  --text-3: #71717a;
+  --bg: #0b0b0d;
+  --surface: #141417;
+  --surface-2: #1c1c21;
+  --border: #2a2a31;
+  --border-strong: #3a3a43;  /* edges of inputs and segmented controls */
+  --fill: #26262c;  /* neutral chips, tracks and hover */
+  --text: #f4f4f5;
+  --text-2: #b4b4bd;
+  --text-3: #92929d;
   --navy: #000000;  /* sidebar and dark surfaces: the logo's black */
   --navy-2: #141416;
   --brand: #d9232a;  /* primary accent: the logo's red (white text passes AA); override with VITE_BRAND_COLOR */
   --brand-red: #e5262a;   /* exact logo colors, for decorative accents */
   --brand-blue: #2f6fd0;
   --brand-green: #2db35a;
-  --brand-600: color-mix(in srgb, var(--brand) 82%, black);
-  --brand-50: color-mix(in srgb, var(--brand) 7%, white);
-  --success: #1f8a45; --success-bg: #e6f6ec;  /* the logo's green, darkened for text contrast */
-  --warning: #b45309; --warning-bg: #fef3c7;
-  --danger: #b91c1c; --danger-bg: #fde8e8;
-  --info: #2f6fd0; --info-bg: #e8f0fb;  /* the logo's blue */
+  --brand-600: color-mix(in srgb, var(--brand) 62%, white);  /* brand-colored text and links on dark */
+  --brand-hover: color-mix(in srgb, var(--brand) 86%, black);  /* filled brand buttons, pointed at */
+  --brand-50: color-mix(in srgb, var(--brand) 16%, transparent);
+  --success: #4ade80; --success-bg: rgba(45, 179, 90, .16);
+  --warning: #fbbf24; --warning-bg: rgba(245, 158, 11, .16);
+  --danger: #f87171; --danger-bg: rgba(229, 38, 42, .16); --danger-solid: #c4161c;
+  --info: #7aa7ec; --info-bg: rgba(47, 111, 208, .18);  /* the logo's blue, lightened for text */
   --radius: 10px;
-  --shadow: 0 1px 2px rgba(9, 9, 11, .04), 0 1px 3px rgba(9, 9, 11, .06);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .3);
   --on-dark: #d4d4d8;
   --on-dark-2: #a1a1aa;
   --on-dark-3: #71717a;

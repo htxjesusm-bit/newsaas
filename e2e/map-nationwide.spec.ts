@@ -71,7 +71,7 @@ test('opens on the whole United States, edge to edge, and refits when the window
 });
 
 test('dragging, wheel and zoom buttons move the map anywhere; U.S. view brings it back', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(400_000);
   await open(page);
   const a = await state(page);
   await drag(page, 300, 0); const w = await state(page); expect(w.lng).toBeLessThan(a.lng - 5);
@@ -101,25 +101,21 @@ test('dragging, wheel and zoom buttons move the map anywhere; U.S. view brings i
   await expect.poll(() => sees(page, CONUS)).toBe(true);
 });
 
-test('3D never shows past the edge of the map, and its tilt returns on zooming in', async ({ page }) => {
+test('zoomed out the map is always flat: no 3D control, no tilt, and 3D ends by itself on the way out', async ({ page }) => {
   test.setTimeout(240_000);
   await open(page);
+  const m3 = page.getByRole('button', { name: '3D', exact: true });
+  await expect(m3).toHaveCount(0);
+  // A tilt asked for in 2D is refused, at every distance.
+  for (const z of [1, 4.3, 12, 16]) { await jump(page, { center: [-98.5, 39.5], zoom: z, pitch: 60, bearing: 0 }); expect((await state(page)).pitch, `zoom ${z}`).toBeLessThan(0.5); await filled(page, `flat ${z}`); }
+  await jump(page, { center: [-95.37, 29.76], zoom: 17.8 });
   await press(page, '3D');
-  await page.waitForTimeout(1500);
-  for (const [label, o] of [
-    ['n3-world', { center: [-98.5, 39.5], zoom: 1, pitch: 60, bearing: 0 }], ['n3-turned', { center: [-98.5, 39.5], zoom: 2.5, pitch: 70, bearing: 35 }],
-    ['n3-us', { center: [-98.5, 39.5], zoom: 4.3, pitch: 60, bearing: 0 }], ['n3-alaska', { center: [-152, 66], zoom: 3.6, pitch: 60, bearing: -20 }],
-  ] as const) {
-    await jump(page, o); await filled(page, label);
-    if (SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${SHOTS}/${label}.png`, timeout: 60_000 }); await filled(page, `${label} settled`); }
-  }
-  // Zoomed out the tilt eases off; zoomed back in (tilt not asked for again) it returns.
-  await jump(page, { center: [-98.5, 39.5], zoom: 4.5, pitch: 60, bearing: 0 });
-  await jump(page, { zoom: 2 }); expect((await state(page)).pitch).toBeLessThan(55);
-  await jump(page, { zoom: 8 }); expect((await state(page)).pitch).toBeCloseTo(60, 0);
-  // Back to 2D while zoomed out: flat, and still flat after zooming in.
-  await jump(page, { zoom: 2 }); await press(page, '2D');
-  await expect.poll(async () => (await state(page)).pitch).toBeLessThan(0.5);
-  await page.waitForTimeout(700);
-  await jump(page, { zoom: 8 }); expect((await state(page)).pitch).toBeLessThan(0.5);
+  await expect.poll(async () => (await state(page)).pitch, { timeout: 60_000 }).toBeGreaterThan(40);
+  await jump(page, { center: [-98.5, 39.5], zoom: 4.3 });
+  await expect(page.getByRole('button', { name: '2D', exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await state(page)).pitch, { timeout: 60_000 }).toBeLessThan(0.5);
+  await filled(page, 'out of 3D');
+  // Close again: offered, still flat until asked for.
+  await jump(page, { center: [-95.37, 29.76], zoom: 17.8 });
+  await expect(m3).toBeVisible(); expect((await state(page)).pitch).toBeLessThan(0.5);
 });

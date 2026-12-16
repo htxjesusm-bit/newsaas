@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
-import { BASEMAPS, MAP_PROVIDER, type BaseMapId } from '@/config/map';
+import { BASEMAPS, type BaseMapId } from '@/config/map';
 import { CATEGORY_LABEL, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
@@ -9,7 +9,6 @@ import { VERIFICATION, VERIFICATION_ORDER } from '@/core/gis/verification';
 import { formatLength } from '@/core/gis/geo';
 import type { GisFeature, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
 import type { Project } from '@/core/data/types';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import type { ColorMode } from './MapCanvas';
 
@@ -70,7 +69,7 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
       })}
       {notDrawn.length > 0 && (
         <section className="gcard" aria-label="Records not drawn">
-          <p className="gerr"><b>{notDrawn.length} record{notDrawn.length > 1 ? 's are' : ' is'} not drawn</b> because the stored coordinates are not usable. Fix them by re-importing with the right coordinate system.</p>
+          <p className="gerr"><b>{notDrawn.length} record{notDrawn.length > 1 ? 's are' : ' is'} not drawn</b> because the stored coordinates are not usable. They are kept in your records. Contact Ractify support to correct them.</p>
           <ul className="gplain">{notDrawn.slice(0, 30).map(({ f, why }) => <li key={f.id}><button className="glink" onClick={() => onSelect?.(f.id)}>{f.name || f.id}</button> · {why}</li>)}</ul>
           {notDrawn.length > 30 && <p className="gsub">and {notDrawn.length - 30} more.</p>}
         </section>
@@ -136,8 +135,10 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
   );
 }
 
-export function ConflictsPanel({ conflicts, settings, setSettings, projects, selectedId, onShow }: {
+export function ConflictsPanel({ conflicts, settings, setSettings, projects, selectedId, onShow, area }: {
   conflicts: Conflict[]; settings: ConflictSettings; setSettings: (s: ConflictSettings) => void; projects: Project[]; selectedId?: string; onShow: (c: Conflict) => void;
+  /** Set while the list is limited to the selected area; `total` counts every conflict on the map. */
+  area?: { total: number; clear: () => void };
 }) {
   const [cfg, setCfg] = useState(false);
   const by = useMemo(() => conflicts.reduce<Record<string, number>>((a, c) => ({ ...a, [c.severity]: (a[c.severity] ?? 0) + 1 }), {}), [conflicts]);
@@ -148,8 +149,8 @@ export function ConflictsPanel({ conflicts, settings, setSettings, projects, sel
   );
   return (
     <div className="gstack">
-      <p className="gwarn">{SAFETY_NOTICE}</p>
-      <p className="gsub">These are <b>potential</b> conflicts found by comparing planned excavation with the records in this workspace. A line crossing on the map is not proof of a physical conflict, and no warning does not mean an area is clear. Every result needs professional verification.</p>
+      <details className="ghelp"><summary>These are potential conflicts, not confirmed ones</summary><p className="gsub">Planned excavation is compared with the records in this workspace. A line crossing on the map is not proof of a physical conflict, and no warning does not mean an area is clear. {SAFETY_NOTICE}</p></details>
+      {area && <p className="gnote">Showing {conflicts.length} of {area.total} in the selected area. <button className="glink" onClick={area.clear}>Show all</button></p>}
       <div className="gsev">{(['high', 'medium', 'low', 'info'] as Severity[]).map((s) => <span key={s} className={`gsev__b gsev__b--${s}`}>{SEVERITY_LABEL[s]} <b>{by[s] ?? 0}</b></span>)}</div>
       <button className="glink" onClick={() => setCfg(!cfg)} aria-expanded={cfg}>{cfg ? 'Hide' : 'Adjust'} distance thresholds</button>
       {cfg && (
@@ -217,22 +218,27 @@ export function ViewsPanel({ views, canSave, onSave, onApply, onDelete }: {
   );
 }
 
+/** Help: what the map can and cannot tell you, and how to use it. */
 export function LimitsPanel({ aiConfigured }: { aiConfigured: boolean | null }) {
-  const row = (ok: boolean | null, title: string, text: string) => <li className="glim"><Badge tone={ok ? 'success' : ok === null ? 'neutral' : 'warning'} dot>{ok ? 'Working' : ok === null ? 'Checking' : 'Needs setup'}</Badge><div><b>{title}</b><p className="gsub">{text}</p></div></li>;
+  const tip = (title: string, text: string) => <li><b>{title}</b><p className="gsub">{text}</p></li>;
   return (
     <div className="gstack">
-      <p className="gwarn">{SAFETY_NOTICE}</p>
-      <ul className="gplain">
-        {row(true, 'Map, layers, filters, measuring, drawing', 'Records are saved to your company with row-level security. Only members of your company can read them.')}
-        {row(true, 'Imports', 'GeoJSON, GeoPackage, KML/KMZ, GPX, CSV (lat/lon, x/y or WKT) and zipped Shapefiles, with coordinate-system conversion (checked against QGIS) and a review step. CAD (DXF/DWG) must be exported to Shapefile or GeoJSON first.')}
-        {row(true, 'Spatial analysis and export', 'Buffer, intersection, proximity and select-by-area queries (Analyze), measured on the WGS 84 ellipsoid and checked against QGIS. Results and map records export to GeoJSON or CSV with their source information.')}
-        {row(true, 'Conflict screening and confidence', 'Runs in your browser on the records loaded in this workspace. Comfortable up to tens of thousands of records per company.')}
-        {row(MAP_PROVIDER !== 'public', 'Licensed basemaps', MAP_PROVIDER === 'public' ? 'Basemap tiles come from public evaluation servers (OpenStreetMap and Esri) that are not licensed for a commercial product. Set VITE_MAPBOX_TOKEN in Vercel.' : 'Basemaps and address search use your map provider.')}
-        {row(aiConfigured, 'AI infrastructure assistant', aiConfigured ? 'Answers from your company’s records only, and labels its interpretations as suggestions. An owner or admin turns it on in AI & Automation → Setup.' : 'Needs ANTHROPIC_API_KEY in the server environment, then an owner or admin turns it on.')}
-        {row(false, 'GPS / locator equipment', 'Phone and tablet GPS works now. High-accuracy receivers (for example Trimble, Emlid, Juniper) work when they share their position through the device’s location service. Direct locator integrations are not built yet.')}
-        {row(true, 'Live GIS services', 'Public ArcGIS feature services, WFS and GeoJSON load for the area on screen (Data sources). WMS, WMTS/XYZ and ArcGIS map services can be added as image layers (Layers → Map service layers) when the service allows browser access (CORS).')}
-        {row(false, 'Licensed GIS providers', 'Services that need an account key are not connected: keys are kept on the server only, and each provider needs its own agreement and setup.')}
-      </ul>
+      <section>
+        <h4 className="gh">Before you dig</h4>
+        <p className="gnote">{SAFETY_NOTICE}</p>
+        <p className="gsub">Records come from many owners and differ in age and accuracy. Coverage is not complete anywhere, and an empty map does not mean the ground is clear. Each record shows its source, and whether its depth is on record or estimated.</p>
+      </section>
+      <section>
+        <h4 className="gh">Using the map</h4>
+        <ul className="gplain ghelplist">
+          {tip('Select an area', 'Choose Select area, then hold and drag across the map. Find utilities, review conflicts or start a field record for it.')}
+          {tip('3D', 'Zoom in until the scale bar reads 50 m or 100 ft: the 3D button appears. Pipes are drawn at the depth on record; banded pipes use a typical depth. Zooming out returns to 2D.')}
+          {tip('Make room', 'Drag the handle on a panel to resize it or tuck it away. Nothing you entered is lost.')}
+          {tip('Analyze', 'Finds records within a distance of a route, point or record, or inside the selected area. Results export to GeoJSON or CSV.')}
+          {tip('Field records', 'Capture saves photos, notes and positions from a phone or tablet. They change the map only after review.')}
+          {tip('AI', aiConfigured === false ? 'The assistant is not available right now.' : 'Answers come from your company’s records and are suggestions to check. An owner or admin turns it on in AI & Automation.')}
+        </ul>
+      </section>
       <p className="gsub"><Link className="link" to="/projects">Back to projects</Link></p>
     </div>
   );

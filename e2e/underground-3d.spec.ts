@@ -87,13 +87,14 @@ test('real records: every underground category is a 3D pipe below the real groun
   test.setTimeout(420_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && /THREE|shader/i.test(m.text())) errors.push(m.text().slice(0, 400)); }); // a pipe material that does not compile draws nothing
   await serveRecords(page);
   await openMap(page);
 
   // Over the downtown sample (records load for the tiles in view).
   const all = [...sewer.mains, ...util.storm, ...util.water].flatMap((m) => m.path);
   const c = [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length];
-  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.2, bearing: 30 }), c);
+  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.7, bearing: 30 }), c);
   // 2D: the records are flat lines.
   await expect.poll(async () => (await flatLineIds(page)).filter((id) => id.startsWith('ref:')).length, { timeout: 60_000 }).toBeGreaterThan(8);
   expect((await flatLineIds(page)).some((id) => id.includes('coh-water-main'))).toBe(true);
@@ -160,19 +161,24 @@ test('real records: every underground category is a 3D pipe below the real groun
   await expect.poll(() => page.evaluate(() => window.__ractifyMap!.getPaintProperty('base', 'raster-opacity')), { timeout: 60_000 }).toBe(0.38);
   if (process.env.SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${process.env.SHOTS}/ug-cutaway.png` }); }
   await press(page, 'Surface');
-  await expect.poll(() => page.evaluate(() => window.__ractifyMap!.getPaintProperty('base', 'raster-opacity')), { timeout: 60_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__ractifyMap!.getPaintProperty('base', 'raster-opacity')), { timeout: 60_000 }).toBe(0.78); // dimmed a little so pipes read as underground
   if (process.env.SHOTS) { await page.waitForTimeout(5000); await page.screenshot({ path: `${process.env.SHOTS}/ug-3d.png` }); }
+
+  // Side view: nothing is drawn above ground, and lines well beyond the point looked at have faded out.
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ bearing: 90, pitch: 68 }));
+  if (process.env.SHOTS) { await page.waitForTimeout(9000); await page.screenshot({ path: `${process.env.SHOTS}/ug-side.png` }); }
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ bearing: 30, pitch: 55 }));
 
   // Gas: the real EIA pipelines run about 7 km from downtown; go to one, at street level.
   const g = util.gas[0].path;
-  await page.evaluate(([a, b]) => window.__ractifyMap!.jumpTo({ center: [(a[1] + b[1]) / 2, (a[0] + b[0]) / 2], zoom: 16, bearing: 0, pitch: 60 }), [g[0], g[1]]);
+  await page.evaluate(([a, b]) => window.__ractifyMap!.jumpTo({ center: [(a[1] + b[1]) / 2, (a[0] + b[0]) / 2], zoom: 17.7, bearing: 0, pitch: 60 }), [g[0], g[1]]);
   await expect.poll(async () => (await ug(page))?.pipes.filter((p) => p.layer === 'gas').length ?? 0, { timeout: 200_000 }).toBeGreaterThan(0);
   for (const p of (await ug(page))!.pipes.filter((x) => x.layer === 'gas')) {
     expect(p.basis).toBe('estimated');
     p.center.forEach((z, i) => expect(z + p.radius).toBeLessThan(p.ground[i]));
   }
   expect((await flatLineIds(page)).filter((id) => id.includes('eia-gas'))).toEqual([]);
-  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.2, bearing: 30 }), c);
+  await page.evaluate(([lat, lng]) => window.__ractifyMap!.jumpTo({ center: [lng, lat], zoom: 17.7, bearing: 30 }), c);
 
   // 2D again at once: pipes gone, flat lines back; 3D again: flat lines gone again.
   await press(page, '2D');
@@ -188,7 +194,7 @@ test('company line types: underground ones become pipes in 3D, overhead and unpl
   await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
   await openMap(page);
   await press(page, /Load development sample/);
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 17 })); // water pipes are drawn from zoom 17
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 17.6 })); // 3D is offered from here (scale bar 50 m)
   await expect.poll(async () => (await flatLineIds(page)).length, { timeout: 60_000 }).toBeGreaterThan(10);
   await press(page, '3D');
   const layersOfPipes = async () => [...new Set(((await ug(page))?.pipes ?? []).map((p) => p.layer))].sort();

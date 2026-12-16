@@ -132,7 +132,7 @@ const LABEL_RULES: Array<[RegExp, TextCase]> = [
   [/^(company name|business name|customer|client|vendor \/ payee|vendor|manufacturer)$/, 'company'],
   [/^(location|city, state|city|state|street address|address|headquarters|work locations)$/, 'place'],
   [/^(project name|crew name|job title|title|document name|certification name|task|item|milestone|phase name)$/, 'title'],
-  [/^(description|details|notes?|scope of work|instructions|what happened\??|what is wrong|what is required\??|what did you check\??|reason|root cause|immediate actions taken|delays|obstacles|safety observations|work completed|weather|materials used|message|technician’s statement|people \/ equipment involved)$/, 'sentence'],
+  [/^(description|details|notes?|scope of work|project description|instructions|what happened\??|what is wrong|what is required\??|what did you check\??|reason|root cause|immediate actions taken|delays|obstacles|safety observations|work completed|weather|materials used|message|technician’s statement|people \/ equipment involved)$/, 'sentence'],
 ];
 
 export function caseForLabel(label: string): TextCase | null {

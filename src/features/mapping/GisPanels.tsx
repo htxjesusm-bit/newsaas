@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Plus, Search, Trash2, X } from 'lucide-react';
 import { toCSV, toGeoJSON, withinDistance, type QueryHit, type Relation } from '@/core/gis/analysis';
 import { recordOrigin } from '@/core/gis/filters';
@@ -9,7 +9,7 @@ import type { Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { uid } from '@/core/ids';
-import type { Tool } from './ToolsPanel';
+import type { AreaControl, Tool } from './ToolsPanel';
 
 export function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -30,7 +30,7 @@ const REL: Record<Relation, string> = { crosses: 'Crosses or touches', inside: '
 
 // ---------------------------------------------------------------- Analyze
 
-export function AnalysisPanel({ tool, setTool, selected, shown, loaded, onResult, onSelect, onFit }: {
+export function AnalysisPanel({ tool, setTool, selected, shown, loaded, onResult, onSelect, onFit, area, areaRun }: {
   tool: Tool; setTool: (t: Tool) => void;
   /** The selected record, usable as the query shape. */
   selected?: GisFeature;
@@ -38,34 +38,42 @@ export function AnalysisPanel({ tool, setTool, selected, shown, loaded, onResult
   shown: GisFeature[]; loaded: GisFeature[];
   onResult: (r: { geometry: Geometry; meters: number; ids: string[] } | null) => void;
   onSelect: (id: string) => void; onFit: (pts: LatLng[]) => void;
+  area: AreaControl;
+  /** Changes when the user asks, on the map, to find what is in the selected area. */
+  areaRun: number;
 }) {
   const [dist, setDist] = useState('10');
   const [unit, setUnit] = useState<'ft' | 'm'>('ft');
   const [scope, setScope] = useState<'shown' | 'loaded'>('shown');
-  const [run, setRun] = useState<{ geometry: Geometry; meters: number; label: string; exclude?: string } | null>(null);
+  const [run, setRun] = useState<{ geometry: Geometry; meters: number; label: string; exclude?: string; area?: boolean } | null>(null);
   const meters = Math.max(0, Number(dist) || 0) / (unit === 'ft' ? M_TO_FT : 1);
   const drawing = tool.mode === 'query';
   const pts = drawing ? tool.points : [];
-  const minPts = drawing ? (tool.shape === 'point' ? 1 : tool.shape === 'line' ? 2 : 3) : 0;
+  const minPts = drawing ? (tool.shape === 'point' ? 1 : 2) : 0;
 
   const hits: QueryHit[] = useMemo(() => (run ? withinDistance(run.geometry, scope === 'shown' ? shown : loaded, run.meters, run.exclude) : []), [run, scope, shown, loaded]);
   const byLayer = useMemo(() => { const m = new Map<string, number>(); for (const h of hits) m.set(h.feature.layer, (m.get(h.feature.layer) ?? 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]); }, [hits]);
 
   const go = (geometry: Geometry, label: string, exclude?: string) => setRun({ geometry, meters, label, exclude });
+  // Everything in the selected area: asked for on the map (areaRun) or here. A new selection updates the results.
+  const runArea = () => area.ring && setRun({ geometry: { kind: 'polygon', ring: area.ring }, meters: 0, label: 'the selected area', area: true });
+  const asked = useRef(0);
+  useEffect(() => { if (areaRun && areaRun !== asked.current) { asked.current = areaRun; runArea(); } }, [areaRun]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (run?.area) { if (area.ring) runArea(); else setRun(null); } }, [area.ring]); // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the map (buffer and highlighted results) in step with the results, also when the scope or loaded records change.
   useEffect(() => { onResult(run ? { geometry: run.geometry, meters: run.meters, ids: hits.map((h) => h.feature.id) } : null); }, [run, hits]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishDrawing = () => {
     if (tool.mode !== 'query' || pts.length < minPts) return;
-    const g: Geometry = tool.shape === 'point' ? { kind: 'point', at: pts[pts.length - 1] } : tool.shape === 'line' ? { kind: 'line', path: pts } : { kind: 'polygon', ring: pts };
+    const g: Geometry = tool.shape === 'point' ? { kind: 'point', at: pts[pts.length - 1] } : { kind: 'line', path: pts };
     setTool({ mode: 'none' });
-    go(g, tool.shape === 'point' ? 'a point on the map' : tool.shape === 'line' ? 'a drawn line' : 'a drawn area');
+    go(g, tool.shape === 'point' ? 'a point on the map' : 'a drawn line');
   };
   const clear = () => { setRun(null); if (drawing) setTool({ mode: 'none' }); };
   const extra = (f: GisFeature) => { const h = hits.find((x) => x.feature.id === f.id); return { distance_m: h ? Math.round(h.distanceM * 1000) / 1000 : null, relation: h?.relation ? REL[h.relation] : 'Within distance', query: run?.label ?? '' }; };
 
   return (
     <div className="gstack">
-      <p className="gsub">Find recorded infrastructure that crosses, lies inside, or lies within a distance of a route, area or point. Distances are between <b>recorded positions</b>, measured on the WGS 84 ellipsoid (checked against QGIS). Results are potential conflicts to investigate, not confirmed physical conflicts.</p>
+      <p className="gsub">Find recorded utilities in an area, or within a distance of a route, point or record. Distances are between <b>recorded positions</b>; results are potential conflicts to check, not confirmed ones.</p>
       <section>
         <h4 className="gh">1. Distance</h4>
         <div className="grow-row">
@@ -88,8 +96,11 @@ export function AnalysisPanel({ tool, setTool, selected, shown, loaded, onResult
           <Button size="sm" variant="secondary" disabled={!selected} title={selected ? undefined : 'Select a record on the map first'} onClick={() => selected && go(selected.geometry, selected.name, selected.id)}>Selected record{selected ? `: ${selected.name}` : ''}</Button>
         </div>
         <div className="gbtns">
-          {(['line', 'polygon', 'point'] as const).map((sh) => (
-            <Button key={sh} size="sm" variant={drawing && tool.shape === sh ? 'primary' : 'secondary'} onClick={() => setTool({ mode: 'query', shape: sh, points: [] })}>{sh === 'line' ? 'Draw a route' : sh === 'polygon' ? 'Draw an area' : 'Pick a point'}</Button>
+          {area.ring
+            ? <Button size="sm" variant="primary" onClick={runArea}>In the selected area</Button>
+            : <Button size="sm" variant={area.selecting ? 'primary' : 'secondary'} onClick={area.selecting ? area.cancel : area.start}>{area.selecting ? 'Cancel selecting' : 'Select an area'}</Button>}
+          {(['line', 'point'] as const).map((sh) => (
+            <Button key={sh} size="sm" variant={drawing && tool.shape === sh ? 'primary' : 'secondary'} onClick={() => setTool({ mode: 'query', shape: sh, points: [] })}>{sh === 'line' ? 'Draw a route' : 'Pick a point'}</Button>
           ))}
         </div>
         {drawing && (
@@ -106,7 +117,7 @@ export function AnalysisPanel({ tool, setTool, selected, shown, loaded, onResult
 
       {run && (
         <section aria-label="Analysis results">
-          <div className="ghead-row"><h4 className="gh">{hits.length.toLocaleString()} record{hits.length === 1 ? '' : 's'} within {formatLength(run.meters)} of {run.label}</h4><button className="glink" onClick={clear}>Clear</button></div>
+          <div className="ghead-row"><h4 className="gh">{hits.length.toLocaleString()} record{hits.length === 1 ? '' : 's'} {run.area && !run.meters ? 'in the selected area' : `within ${formatLength(run.meters)} of ${run.label}`}</h4><button className="glink" onClick={clear}>Clear</button></div>
           {byLayer.length > 0 && <p className="gsub">{byLayer.map(([l, n]) => `${LAYER_BY_ID[l as keyof typeof LAYER_BY_ID]?.label ?? l} ${n}`).join(' · ')}</p>}
           {hits.length === 0 ? <p className="gempty">No records found. This does not mean the area is clear: only records loaded in Ractify are searched. Call 811 before digging.</p> : (
             <>

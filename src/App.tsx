@@ -1,10 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/core/auth/AuthProvider';
 import { hasStoredSession } from '@/core/auth/supabase';
 import { misconfigured } from '@/config/runtime';
 import { SECTIONS } from '@/core/sections';
 import { BootScreen } from '@/components/ui/BrandMark';
+import { PageBoundary } from '@/components/ui/ErrorBoundary';
+import { firstRenderDone } from '@/components/ui/splash';
 import { SignIn } from '@/features/auth/SignIn';
 import { SignUp } from '@/features/auth/SignUp';
 import { VerifyEmail } from '@/features/auth/VerifyEmail';
@@ -28,7 +30,7 @@ const ProtectedApp = lazy(() => import('./ProtectedApp'));
 const APP_ROOTS = new Set(['account', 'billing', 'research', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
 
 function AppLoader() {
-  return <Suspense fallback={<BootScreen>Loading…</BootScreen>}><ProtectedApp /></Suspense>;
+  return <PageBoundary><Suspense fallback={<BootScreen />}><ProtectedApp /></Suspense></PageBoundary>;
 }
 
 /**
@@ -49,6 +51,8 @@ function Gate() {
 }
 
 export default function App() {
+  // Runs after the first render's own loading screens have taken hold, so the two meet without a gap.
+  useEffect(firstRenderDone, []);
   return (
     <BrowserRouter>
       <AuthProvider>

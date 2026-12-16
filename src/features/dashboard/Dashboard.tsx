@@ -43,12 +43,15 @@ export function Dashboard() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const now = new Date();
 
   return (
     <div className="stack">
       <header className="page-head">
-        <p className="eyebrow">{today}</p>
+        <time className="datepill" dateTime={now.toLocaleDateString('en-CA')}>
+          <span className="datepill__day">{now.toLocaleDateString('en-US', { weekday: 'long' })}</span>
+          <span className="datepill__date">{now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+        </time>
         <h1>{greeting}, {user.name.split(' ')[0]}</h1>
         <p className="lede">Here is where {company.name} stands today.</p>
       </header>

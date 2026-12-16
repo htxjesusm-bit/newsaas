@@ -30,11 +30,11 @@ export const FEATURES: Feature[] = [
 
 export const FAQ: { q: string; a: string }[] = [
   { q: 'Who is this software for?', a: 'Fiber-optic, telecommunications and outside-plant construction contractors in the United States: boring, trenching, aerial, splicing and testing companies, from single crews to multi-crew operations.' },
-  { q: 'Does the map show where underground utilities are?', a: 'No software can do that reliably. The map shows records your team enters or imports, labeled by confidence, and flags designs that come close to recorded utilities. You must still request 811 locates and verify on site, for example by potholing, before excavation.' },
+  { q: 'Does the map show where underground utilities are?', a: 'No software can do that reliably. The map shows records from connected public sources and the ones your team adds, labeled by confidence, and flags designs that come close to recorded utilities. You must still request 811 locates and verify on site, for example by potholing, before excavation.' },
   { q: 'Can my crews use it in the field with poor coverage?', a: 'Yes. Entries such as daily reports, issues and notes are saved on the device and sent when the connection returns. Photos need a connection to upload.' },
   { q: 'Is our data separate from other companies?', a: 'Yes. Each company has its own workspace. Separation is enforced inside the database, not just in the app.' },
   { q: 'How does billing work?', a: 'You subscribe per company workspace, monthly or annually, through our payment processor, Stripe. You can change plans, update your card or cancel from the Billing page. Cancellation takes effect at the end of the paid period.' },
   { q: 'Does the AI assistant send our data anywhere?', a: 'The assistant is off by default. If an owner turns it on, the question and the records needed to answer it are sent to the AI provider configured for the service to generate the answer. Only records the user’s role can already see are included.' },
-  { q: 'Can we import our existing records?', a: 'GIS files (GeoJSON, KML, Shapefile and others) can be imported on the map today. Contact us about bulk imports of GIS and fiber records.' },
+  { q: 'Where do the utility records come from?', a: 'Ractify connects to published sources, such as city GIS, state and federal datasets and OpenStreetMap, and keeps those connections running for you. Every record shows its source. Coverage differs from place to place and is not complete anywhere.' },
   { q: 'Can we add our own logo?', a: 'Yes. Company owners and admins can upload a company logo in Account settings.' },
 ];

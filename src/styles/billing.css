@@ -5,7 +5,7 @@
 .pricing__price strong { font-size: 1.75rem; }
 .seg { display: inline-flex; border: 1px solid var(--border, #d0d5dd); border-radius: 8px; overflow: hidden; }
 .seg__btn { padding: 8px 16px; background: transparent; border: 0; cursor: pointer; font: inherit; }
-.seg__btn.is-active { background: var(--text); color: #fff; }
+.seg__btn.is-active { background: var(--brand); color: #fff; }
 
 /* Authentication */
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); background: var(--bg); }

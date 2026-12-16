@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './operator';
 import { fileURLToPath } from 'node:url';
 
 /** Imagery detection (licensed provider or a clear "needs imagery license") and the 3D depth view. Fictional fixtures. */
@@ -50,6 +51,7 @@ test('3D depth view places imported underground lines at an estimated depth unti
   await panel(page).getByLabel('Source description *').fill('E2E test gas');
   await panel(page).getByLabel('How the positions were collected *').selectOption('asbuilt');
   await panel(page).getByRole('button', { name: /^Import 2 records/ }).click();
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ zoom: 17.2 }));
   await openPanel(page, 'Layers');
   await panel(page).getByRole('button', { name: 'Open 3D depth view' }).click();
   await expect(page.getByTestId('depth3d-summary')).toHaveText(/0 at a recorded depth .*2 at an estimated typical depth/);
