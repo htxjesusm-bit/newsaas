@@ -100,7 +100,7 @@ type EsriFeature = { attributes?: Record<string, unknown>; geometry?: { x?: numb
 /** Facts a contractor needs about an asset: kept however far down the publisher's field list they are. */
 const KEY_FACT = /inv|rim|depth|cover|bury|elev|crown|diam|^dia|size|width|height|mater|^mat|pipe_?type|instal|year|const|own|status|stage|facility|asset|_id$|^id$|name|slope|length|pressure|type|class|shape|comment|note|locat|street|address|datum|accura|source/i;
 /** Never passed on: editors', inspectors' and customers' names and contacts, and columns that are only bookkeeping. */
-const NOT_SHOWN = /^(shape|globalid|objectid|fid|se_anno|gdb_)|(creat|edit|modif|updat)\w*_?(user|by)$|^(creator|editor)$|user_?name|phone|e_?mail|cust(omer|_?type|_?name|_?id)|inspector|resident|occupant|tenant|accounts?_?(no|num|id|name|service|$)|acct|billing|bill_(amt|dt|stat)|_acct|utb_|register_?read|dials_read/i;
+const NOT_SHOWN = /^(shape|globalid|objectid|fid|se_anno|gdb_)|(creat|edit|modif|updat)\w*_?(user|by)$|^(creator|editor|contact|att_source)$|contact_?(name|person)|user_?name|phone|e_?mail|cust(omer|_?type|_?name|_?id)|inspector|resident|occupant|tenant|accounts?_?(no|num|id|name|service|$)|acct|billing|bill_(amt|dt|stat)|_acct|utb_|register_?read|dials_read/i;
 /** A water meter belongs to one customer's property: only what describes the device is passed on, never who or how much. */
 const METER_FACT = /^(wm_|ums_)?(meter_?)?(size|type|mater(ial)?|diam(eter)?|manufacturer|brand|model|status|lifecycle_?status|owned_?by|owner|maint_?by|elevation|bury_?depth|depth|pressure_?zone|facility_?id|asset_?id)\d?$|^(meter_?(size|type|status)|install_?(date|year)|date_?installed)$/i;
 const MAX_FACTS = 40;

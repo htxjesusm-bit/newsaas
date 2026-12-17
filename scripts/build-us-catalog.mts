@@ -18,8 +18,9 @@ const tally: Record<string, number> = {}; const drop = (w: string) => { tally[w]
 const all = new Map<string, Row & { host: string }>();
 const args = process.argv.slice(2), deadFile = args.find((a) => a.startsWith('--dead='))?.slice(7);
 // Second copies of a table under another name (checked 2026-12-17): Exeter CA valves as hydrants, Montgomery County OH
-// water valves as sewer valves, Georgetown SC sewer valves as water valves.
-const SAME_TABLE = ['d-e3097e8c49b2', 'd-2a1e926911ef', 'd-4e66fd361cc3', 'd-e053a522a327'];
+// water valves as sewer valves, Georgetown SC sewer valves as water valves; Vermont's statewide lines (listed by type
+// from anrmaps.vermont.gov) and a partial copy of Kentucky's water lines.
+const SAME_TABLE = ['d-e3097e8c49b2', 'd-2a1e926911ef', 'd-4e66fd361cc3', 'd-e053a522a327', 'd-ec688159d483', 'd-2b2a11803ca9'];
 const dead = new Set<string>([...SAME_TABLE, ...(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : [])]);
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.
 for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
@@ -33,6 +34,8 @@ for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.rea
   if (!l.review) continue;
   // The address exactly as the tile endpoint will normalize it, so the ids match.
   try { l.url = parsePublicLayer(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
+  if (dead.has(l.id)) { drop('same table under another name'); continue; }
+  if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   if (NOT_FOR_PUBLIC.test(l.url) || / (internal|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
   if (TEST_HOST.test(new URL(l.url).hostname)) { drop('test server'); continue; }
   if (/@[\w.-]+\.edu/i.test(l.owner)) { drop('school account'); continue; }
@@ -52,6 +55,15 @@ for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.rea
 const defsFile = args.find((a) => a.startsWith('--defs='))?.slice(7);
 const fields = new Map<string, string[]>(defsFile ? fs.readFileSync(defsFile, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x) as { id: string; f?: [string][] }).filter((d) => d.f).map((d) => [d.id, d.f!.map((f) => f[0])]) : []);
 for (const [id, l] of all) if (l.layer === 'storm' && l.geometry === 'line' && l.noun === 'Storm sewer' && !isSocrata(l.url) && !stormPipes(l.title, l.service, fields.get(id))) { all.delete(id); drop('streams, ditches or weather, not pipes'); if (args.includes('--list')) console.log('out:', l.n, l.title, '|', l.service, '|', l.owner); }
+// "Water lines" that are really rivers, shores, flood-map or census water, lot lines or power lines: told by the columns
+// those datasets carry, by the layer's own name, or (RIVERS) by reading the records one layer at a time.
+const RIVER_FIELD = /reach_?code|gnis_?(id|name)|nhdplus|nhdperm|permanent_?identifier|^dfirm_id$|^wtr_nm$|river_sys|stream_?(order|type)|^strm_|^wtrtype$|hydro_edges|^kv$/i; // census columns count only beside no pipe fact
+const CENSUS = /mtfcc|^linearid$|^tlid$/i;
+const PIPE_FACT = /diam|mater|matl|mtrl|pipe_?(size|type|class)|^size|invert|install|slope|manhole|joint/i;
+const NOT_PIPE_NAME = /lot lines?|water features?|high ?water|water ?mark|easement|line errors|no build|salt ?water|water change|water use auth|water bod|to address line|sev_water|wtr_ln|outstanding resource/i;
+// Milwaukee, Waupaca, Ramsey and Peoria counties, Aspen, Calera, Centre County and one unnamed: rivers, shorelines or roads. Roanoke County: open channels mixed in.
+const RIVERS = new Set(['d-62fd40cb221c', 'd-970cced4c197', 'd-b9db95e88863', 'd-537711b28adf', 'd-d4db8482253b', 'd-85716a1a4987', 'd-0ee46ff77dca', 'd-04f4bca6fdbe', 'd-4ca221981734']);
+for (const [id, l] of all) if (l.geometry === 'line' && (RIVERS.has(id) || (/^(water|sewer|reclaimed)$/.test(l.layer) && !/culvert/i.test(l.noun) && ((!fields.get(id)?.some((f) => PIPE_FACT.test(f)) && fields.get(id)?.some((f) => RIVER_FIELD.test(f) || CENSUS.test(f))) || NOT_PIPE_NAME.test(l.title))))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.noun, l.title, '|', l.service, '|', l.owner); }
 const rows = dropCopies([...all.values()]).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
 drop('copies'); tally.copies = all.size - rows.length;
 
@@ -62,6 +74,8 @@ const t = (s: string | undefined, max: number) => { const v = (s ?? '').replace(
 const AGENCY = /\b(City and County|City|Town|Village|County|Borough|Township) of [A-Z][\w.]+( [A-Z][\w.]+){0,2}|\b([A-Z][\w.]+ ){1,3}(County|Township|Borough|Utility District|Water District|Public Utilities)\b/;
 const name = (r: Row) => {
   const o = r.owner.replace(/\s+/g, ' ').trim(), host = new URL(r.url).hostname;
+  if (/^KyGovMaps$/i.test(o) || /ghsX9CKghMvyYjBU/.test(r.url)) return 'Commonwealth of Kentucky (KyGovMaps)';
+  if (/gcww$/i.test(o)) return 'Greater Cincinnati Water Works';
   if (/ /.test(o) && !/@|universit|college/i.test(o) && o.length <= 60 && !/^(this|these|the) (data|layer|map)/i.test(o)) return o;
   const named = AGENCY.exec(o)?.[0] ?? AGENCY.exec(r.copyright ?? '')?.[0] ?? AGENCY.exec(r.service)?.[0];
   if (named) return named;

@@ -356,11 +356,11 @@ function Coverage() {
   return (
     <div className="stack">
       <p className="sub">Water, sewer and storm records that public agencies publish, counted inside each Census boundary on {res.countedOn}. “No public records found” does not mean nothing is buried there: ask the city or utility for its GIS data under the state’s public records law, and always call 811. No source states how much of its network is mapped, so a count is not a percentage of completeness. Counts too small for the number of residents (a neighbor’s pipe crossing the city limit, for example) are listed as missing.</p>
-      {res.nation && <p>{n(res.nation.places.all)} of {n(res.nation.places.total)} cities ({res.nation.places.allPop}% of city residents) have water, sewer and storm mains. {n(res.nation.places.none)} cities ({res.nation.places.nonePop}% of city residents) have no public record. Of {n(res.nation.counties.total)} counties, {n(res.nation.counties.none)} have none.</p>}
+      {res.nation && <p>{n(res.nation.places.all)} of {n(res.nation.places.total)} places ({res.nation.places.allPop}% of their residents) have water, sewer and storm mains. {n(res.nation.places.none)} places ({res.nation.places.nonePop}% of their residents) have no public record. Of {n(res.nation.counties.total)} counties, {n(res.nation.counties.none)} have none.</p>}
       <div className="toolbar">
         <input className="input toolbar__search" placeholder={state ? 'Filter by name' : 'Filter states'} aria-label={state ? 'Filter by name' : 'Filter states'} value={q} onChange={(e) => setQ(e.target.value)} />
         {state && <>
-          <select className="input" aria-label="Areas" value={by} onChange={(e) => setBy(e.target.value as 'counties' | 'places')}><option value="counties">Counties</option><option value="places">Cities and towns</option></select>
+          <select className="input" aria-label="Areas" value={by} onChange={(e) => setBy(e.target.value as 'counties' | 'places')}><option value="counties">Counties</option><option value="places">Cities, towns, villages and CDPs</option></select>
           <select className="input" aria-label="Coverage" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All coverage</option>{Object.entries(LEVEL).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}</select>
           <Button size="sm" onClick={() => { setState(''); setQ(''); setOnly(''); }}>All states</Button>
         </>}

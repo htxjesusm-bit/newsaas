@@ -154,8 +154,7 @@ export function copyForCompany(f: GisFeature, projectId: string | undefined, by:
 
 /**
  * Folds community (OpenStreetMap) points into an official record of the same layer within `meters` (the same hydrant
- * or manhole mapped twice). Lines are never merged: two parallel mains a few feet apart are both real. Returns the kept
- * features and how many were folded.
+ * or manhole mapped twice). Returns the kept features and how many were folded. Lines are handled by foldCopies.
  */
 export function foldDuplicates(fs: GisFeature[], meters = 4): { kept: GisFeature[]; folded: number } {
   const cell = (lat: number, lng: number) => `${Math.round(lat * 4000)}:${Math.round(lng * 4000)}`; // ~28 m cells
@@ -178,4 +177,35 @@ export function foldDuplicates(fs: GisFeature[], meters = 4): { kept: GisFeature
     return true;
   });
   return { kept, folded };
+}
+
+/**
+ * The same pipe published by two agencies (a city and its flood district, a state and a water district) is shown once.
+ * Only records of one utility from different owners count, and for a line both of its ends must agree within `meters`:
+ * two parallel mains never share both ends. The copy with a recorded depth is kept, then the one with more facts.
+ */
+export function foldCopies(fs: GisFeature[], meters = 2.5): { kept: GisFeature[]; folded: number } {
+  const CELL = 1 / 20_000; // ~5.5 m, so a match is always in a neighboring cell
+  const ends = (f: GisFeature): [number, number][] => (f.geometry.kind === 'point' ? [f.geometry.at] : f.geometry.kind === 'line' && f.geometry.path.length > 1 ? [f.geometry.path[0], f.geometry.path[f.geometry.path.length - 1]] : []);
+  const near = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) * 111_320, (a[1] - b[1]) * 111_320 * Math.cos((a[0] * Math.PI) / 180)) <= meters;
+  const owner = (f: GisFeature) => f.reference!.owner || f.reference!.provider;
+  const candidates = fs.filter((f) => f.reference && !f.reference.simplified && (f.reference.class === 'discovered' || f.reference.class === 'official_record'));
+  if (new Set(candidates.map(owner)).size < 2) return { kept: fs, folded: 0 };
+  const facts = (f: GisFeature) => (f.depthM != null ? 1000 : 0) + Object.values(f.details ?? {}).filter((v) => v !== '' && v != null).length;
+  const score = new Map(candidates.map((f) => [f.id, facts(f)]));
+  const seen = new Map<string, { f: GisFeature; e: [number, number][] }[]>();
+  const drop = new Set<string>();
+  for (const f of [...candidates].sort((a, b) => score.get(b.id)! - score.get(a.id)! || (a.id < b.id ? -1 : 1))) {
+    const e = ends(f);
+    if (!e.length) continue;
+    const kind = `${f.layer}|${f.geometry.kind}|${f.geometry.kind === 'point' ? f.reference!.noun : ''}`;
+    const same = (o: { f: GisFeature; e: [number, number][] }) => owner(o.f) !== owner(f)
+      && (e.length === 1 ? near(e[0], o.e[0]) : (near(e[0], o.e[0]) && near(e[1], o.e[1])) || (near(e[0], o.e[1]) && near(e[1], o.e[0])));
+    const ci = Math.round(e[0][0] / CELL), cj = Math.round(e[0][1] / CELL);
+    let copy = false;
+    for (let i = -1; i <= 1 && !copy; i++) for (let j = -1; j <= 1 && !copy; j++) copy = !!seen.get(`${kind}|${ci + i}|${cj + j}`)?.some(same);
+    if (copy) { drop.add(f.id); continue; }
+    for (const p of e) { const k = `${kind}|${Math.round(p[0] / CELL)}|${Math.round(p[1] / CELL)}`; const l = seen.get(k); if (l) l.push({ f, e }); else seen.set(k, [{ f, e }]); }
+  }
+  return drop.size ? { kept: fs.filter((f) => !drop.has(f.id)), folded: drop.size } : { kept: fs, folded: 0 };
 }

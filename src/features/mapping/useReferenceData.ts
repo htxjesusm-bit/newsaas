@@ -3,7 +3,7 @@ import { api, apiLines } from '@/features/billing/client';
 import { freshFor, getTiles, putTile } from './tileStore';
 import type { GisFeature } from '@/core/gis/types';
 import {
-  DISCOVERED_MIN_ZOOM, DISCOVERED_OVERVIEW_ZOOM, DISCOVERED_TILE_ZOOM, DISCOVERY_MIN_ZOOM, cellKey, foldDuplicates, intersects, originOf, originOfDiscovered, tileBBox, tilesFor, toFeature,
+  DISCOVERED_MIN_ZOOM, DISCOVERED_OVERVIEW_ZOOM, DISCOVERED_TILE_ZOOM, DISCOVERY_MIN_ZOOM, cellKey, foldCopies, foldDuplicates, intersects, originOf, originOfDiscovered, tileBBox, tilesFor, toFeature,
   type BBox, type Catalog, type DiscoveredLayer, type RefOrigin, type RefRecord, type TileResult,
 } from '@/core/gis/reference';
 
@@ -325,7 +325,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
       st.state = !tier ? 'zoom' : loading ? 'loading' : errors.length && !st.count ? 'error' : 'ok';
       if (errors.length) st.error = errors[0];
     }
-    const { kept, folded } = foldDuplicates(features);
+    const { kept, folded } = foldDuplicates(foldCopies(features).kept);
     return { features: kept, status, folded };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, layers, view, hidden, version]);

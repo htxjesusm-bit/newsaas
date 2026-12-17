@@ -17,24 +17,33 @@ const TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb';
 const UA = { 'User-Agent': 'Ractify/1.0' };
 const get = async (url: string, body?: URLSearchParams, ms = 45_000) => { const r = await fetch(url, { method: body ? 'POST' : 'GET', body, headers: UA, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as Record<string, any>; };
 
+/** CT, ME, MA, NH, NJ, NY, PA, RI, VT, WI. */
+const TOWN_STATES = [9, 23, 25, 33, 34, 36, 42, 44, 50, 55];
 async function areas(kind: 'counties' | 'places'): Promise<Area[]> {
   const file = `${dir}/${kind}.json`;
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as Area[];
-  const url = kind === 'counties' ? `${TIGER}/State_County/MapServer/1/query` : `${TIGER}/Places_CouSub_ConCity_SubMCD/MapServer/4/query`;
+  // Places: every incorporated city, town, village and borough (4), every census-designated place (5), and the towns and
+  // townships with their own government (1) in the states where those are the municipalities and are not filed as places.
+  const P = `${TIGER}/Places_CouSub_ConCity_SubMCD/MapServer`;
+  const from: [string, string, number[] | null][] = kind === 'counties' ? [[`${TIGER}/State_County/MapServer/1/query`, '', null]]
+    : [[`${P}/4/query`, '', null], [`${P}/5/query`, '', null], [`${P}/1/query`, " AND FUNCSTAT='A'", TOWN_STATES]];
   const out: Area[] = [];
-  for (let st = 1; st <= 78; st++) {
-    const s2 = String(st).padStart(2, '0');
-    for (let off = 0; ; off += 200) {
-      const d = await get(url, new URLSearchParams({ where: `STATE='${s2}'`, outFields: 'GEOID,NAME,STATE', outSR: '4326', returnGeometry: 'true', maxAllowableOffset: kind === 'counties' ? '0.002' : '0.0005', geometryPrecision: '4', resultOffset: String(off), resultRecordCount: '200', orderByFields: 'GEOID', f: 'json' }), 120_000);
-      if (d.error) throw new Error(JSON.stringify(d.error));
-      for (const f of d.features ?? []) {
-        const rings = (f.geometry?.rings ?? []).filter((r: Ring) => r.length > 3) as Ring[]; if (!rings.length) continue;
-        const p = rings.flat(); let b: Area['b'] = [180, 90, -180, -90]; for (const [x, y] of p) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
-        out.push({ id: f.attributes.GEOID, name: f.attributes.NAME, st: f.attributes.STATE, b, rings });
+  for (const [url, extra, only] of from) {
+    for (let st = 1; st <= 78; st++) {
+      const s2 = String(st).padStart(2, '0');
+      if (only && !only.includes(st)) continue;
+      for (let off = 0; ; off += 200) {
+        const d = await get(url, new URLSearchParams({ where: `STATE='${s2}'${extra}`, outFields: 'GEOID,NAME,STATE', outSR: '4326', returnGeometry: 'true', maxAllowableOffset: kind === 'counties' ? '0.002' : '0.0005', geometryPrecision: '4', resultOffset: String(off), resultRecordCount: '200', orderByFields: 'GEOID', f: 'json' }), 120_000);
+        if (d.error) throw new Error(JSON.stringify(d.error));
+        for (const f of d.features ?? []) {
+          const rings = (f.geometry?.rings ?? []).filter((r: Ring) => r.length > 3) as Ring[]; if (!rings.length) continue;
+          const p = rings.flat(); let b: Area['b'] = [180, 90, -180, -90]; for (const [x, y] of p) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+          out.push({ id: f.attributes.GEOID, name: f.attributes.NAME, st: f.attributes.STATE, b, rings });
+        }
+        if ((d.features ?? []).length < 200) break;
       }
-      if ((d.features ?? []).length < 200) break;
     }
-    console.log(kind, s2, out.length);
+    console.log(url.slice(-9), out.length);
   }
   fs.writeFileSync(file, JSON.stringify(out));
   return out;

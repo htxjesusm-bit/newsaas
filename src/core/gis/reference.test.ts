@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyForCompany, foldDuplicates, originOfDiscovered, tileBBox, tilesFor, toFeature, type CatalogSource, type RefRecord } from './reference';
+import { copyForCompany, foldCopies, foldDuplicates, originOfDiscovered, tileBBox, tilesFor, toFeature, type CatalogSource, type RefRecord } from './reference';
 import { originOf } from './reference';
 import { matchFeature, recordOrigin, EMPTY_FILTERS } from './filters';
 
@@ -52,6 +52,22 @@ describe('duplicates and record origin', () => {
     ]);
     expect(r.folded).toBe(1);
     expect(r.kept.map((f) => f.name)).toEqual(['city', 'osm-far', 'osm-other-kind']);
+  });
+  it('shows a pipe published by two agencies once, and never merges parallel pipes or one owner\'s own pipes', () => {
+    const line = (id: string, owner: string, c: [number, number][], a: Record<string, string> = {}, layer: 'storm' | 'sewer' = 'storm') =>
+      toFeature({ id, layer, noun: 'Storm sewer', name: id, g: { t: 'l', c }, a }, { ...originOf(src, 'x'), class: 'discovered', owner }, '2026-12-17T00:00:00Z');
+    const A: [number, number] = [-104.99, 39.739], B: [number, number] = [-104.989, 39.739];
+    const up = (p: [number, number], m: number): [number, number] => [p[0], p[1] + m / 111_320];
+    const r = foldCopies([
+      line('district', 'Flood district', [up(A, 1.5), up(B, 1.5)]),
+      line('city', 'City', [B, A], { DIAMETER: '18', MATERIAL: 'RCP' }),            // drawn the other way, more facts: kept
+      line('parallel', 'Flood district', [up(A, 4), up(B, 4)]),                      // 4 m away: another pipe
+      line('one-end', 'Flood district', [A, up(B, 60)]),                             // shares a manhole only
+      line('barrel-2', 'City', [A, B]),                                              // same owner, twin barrel
+      line('sewer', 'Flood district', [A, B], {}, 'sewer'),                          // another utility
+    ]);
+    expect(r.kept.map((f) => f.name)).toEqual(['city', 'parallel', 'one-end', 'barrel-2', 'sewer']);
+    expect(r.folded).toBe(1);
   });
   it('tells company record origins apart and never treats inferred as confirmed', () => {
     const base = toFeature(rec, originOf(src, 'coh-water-main'), '2026-12-13T00:00:00Z');

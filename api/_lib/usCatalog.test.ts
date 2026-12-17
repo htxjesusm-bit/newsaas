@@ -1,3 +1,4 @@
+import { notAsset } from './usApproval';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyLayer } from './gisFetch';
 import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
@@ -162,4 +163,9 @@ describe('cities inside a registry source’s box', () => {
     expect(officialOwns(meadows, { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(true);
     expect(officialOwns([-97.8, 30.2, -97.6, 30.4], { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(false);
   });
+});
+
+it('streams, highway bridges and model results are not utilities, but places named Bridge or Cambridge are', () => {
+  for (const n of ['Hydrographic Line Feature Periodicity BLM OR Water', 'National Wetlands Inventory Lines', 'Water Quality Classifications (Line)', 'Structure Type Bridges and Culverts', 'Model Pipe Results', 'Storm Drain Trace CP']) expect([n, notAsset(n)]).toEqual([n, true]);
+  for (const n of ['Cambridge Water Mains', 'Bainbridge Island Storm Pipes', 'Bridge City Sewer Lines', 'Designed Storm Sewer', 'Water Main Design Bridge Street']) expect([n, notAsset(n)]).toEqual([n, false]);
 });
