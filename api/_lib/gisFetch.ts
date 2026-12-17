@@ -396,6 +396,10 @@ export { overviewZoomOf };
 export const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main', 'storm sewer', 'storm drain', 'hydrant', 'manhole', 'gas main', 'fiber', 'electric line', 'water line', 'sanitary sewer', 'storm inlet', 'conduit', 'telecommunication'];
 const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|district|basin|parcel|easement|project|break|leak|odor|survey|report|request|complaint|inspection|test|training|demo|copy|sample|abandon|proposed|future|planned|plan\b|dashboard|tweet|damage|flood|retention|service area|coverage|availability|ccn|buffer|heat ?map|density|grid|index|cip)\w*/i;
 
+/** A layer name as words: "wsWater_Main" is "water water main", "ssManhole" is "sanitary sewer manhole". The short
+ * prefixes are the usual GIS codes for each network (ss and san sanitary, ws and wtr water, sd and stm storm). */
+const CODES: Record<string, string> = { ss: 'sanitary sewer', san: 'sanitary sewer', sswr: 'sanitary sewer', ws: 'water', wtr: 'water', sd: 'storm', stm: 'storm' };
+export const spelled = (name: string) => name.replace(/^([a-z]{2,4})(?=[A-Z])/, '$1 ').replace(/[_-]+/g, ' ').toLowerCase().replace(/^([a-z]{2,4}) (?=\S)/, (m, c: string) => (CODES[c] ? `${CODES[c]} ` : m)).trim();
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
@@ -403,7 +407,7 @@ export function classifyLayer(name: string, service: string, geometry: 'line' | 
   if (EXCLUDE.test(plain(name)) || EXCLUDE.test(plain(service))) return null;
   // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), and only then the service title,
   // without catalog category words such as "Utilities & Communication" that say nothing about the network.
-  const own = classifyText(name.toLowerCase(), geometry);
+  const own = classifyText(spelled(name), geometry);
   if (own && own.layer !== 'utility') return own;
   const byFields = fields.length ? classifyText(`${name} ${fields.join(' ')}`.toLowerCase().replace(/_/g, ' '), geometry) : null;
   if (byFields && byFields.layer !== 'utility') return byFields;

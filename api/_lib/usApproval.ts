@@ -169,7 +169,19 @@ function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: st
  * Corrects or drops a layer whose name contradicts the automatic class. The layer's own name decides first and its
  * service name second; a layer neither of them explains is dropped rather than guessed.
  */
-export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point' }): { layer: string; noun: string } | null {
+/**
+ * Layers whose name says nothing about the network, placed by their publisher's own data and checked by hand. Each
+ * line says what proves it.
+ */
+export const CONFIRMED: Record<string, { layer: string; noun: string; why: string }> = {
+  // The town's "Stormwater Pipes" (2,383 records) went private; this public copy has the same 2,383 records.
+  'https://services3.arcgis.com/Ln79nASXXta396ZQ/arcgis/rest/services/NorthWilkesboro_TownWebMap/FeatureServer/9': { layer: 'storm', noun: 'Storm sewer', why: 'same records as the town\'s Stormwater Pipes' },
+  // Outfall inspections: receiving stream, turbidity, floatables.
+  'https://services3.arcgis.com/Ln79nASXXta396ZQ/arcgis/rest/services/NorthWilkesboro_TownWebMap/FeatureServer/8': { layer: 'storm', noun: 'Storm outfall', why: 'fields name the receiving stream' },
+};
+export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point'; url?: string }): { layer: string; noun: string } | null {
+  const sure = l.url ? CONFIRMED[l.url] : undefined;
+  if (sure) return { layer: sure.layer, noun: sure.noun };
   const t = words(l.title), s = words(l.service);
   const kinds = (x: string) => [STORM.test(x) && 'storm', SEWER.test(x) && 'sewer', WATER.test(x) && !/ (ground|surface|rain) water /.test(x) && 'water'].filter(Boolean) as string[];
   // Inside a maintenance or inspection service, only layers named as the asset itself count ("Storm Manholes").

@@ -33,6 +33,12 @@ describe('public GIS retrieval', () => {
 
   it('classifies discovered layers by their own name and rejects non-network layers', () => {
     expect(classifyLayer('Gravity Main', 'Sewer System', 'line')?.layer).toBe('sewer');
+    // Names written as GIS codes (North Wilkesboro, NC).
+    expect(classifyLayer('wsWater_Main', 'NorthWilkesboro_TownWebMap', 'line')).toEqual({ layer: 'water', noun: 'Water main' });
+    expect(classifyLayer('ssForce_Main', 'NorthWilkesboro_TownWebMap', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('ssManhole', 'NorthWilkesboro_TownWebMap', 'point')?.layer).toBe('sewer');
+    expect(classifyLayer('wsHydrant', 'NorthWilkesboro_TownWebMap', 'point')?.layer).toBe('water');
+    expect(classifyLayer('Pipes', 'NorthWilkesboro_TownWebMap', 'line')).toBeNull(); // nothing says which network
     expect(classifyLayer('Storm Main', 'Storm & Sewer System Data', 'line')?.layer).toBe('storm');
     expect(classifyLayer('Hydrant', 'Water System', 'point')?.layer).toBe('water');
     // Abbreviated names: Denver publishes sanitary mains as UTIL_SANMAIN_L, with storm-like field names (sewershed, drain).
