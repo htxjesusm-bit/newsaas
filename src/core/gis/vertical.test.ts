@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sample from './__fixtures__/houston-sewer-sample.json';
 import utilities from './__fixtures__/houston-utilities-sample.json';
-import { depthReference, drawsAsPipe, lengthM, pipeDiameter, pipeVertical, stations } from './vertical';
+import { depthReference, drawsAsPipe, heldUnderGround, lengthM, pipeDiameter, pipeVertical, stations } from './vertical';
 import { FT_PER_M } from './depth';
 import type { GisFeature, LatLng } from './types';
 
@@ -104,9 +104,14 @@ describe('other depth sources', () => {
     expect(v.basis).toBe('measured');
     expect(v.centerZ([10, 10])[0]).toBeCloseTo(10 - 1.5 - 0.1524);
   });
-  it('a depth attribute needs a unit', () => {
-    expect(pipeVertical(line({ 'Depth (ft)': '5' }))!.basis).toBe('record_depth');
-    expect(pipeVertical(line({ Depth: '5' }))!.basis).toBe('estimated');
+  it('a depth without a unit is read as feet and says so, unless it could be inches', () => {
+    expect(pipeVertical(line({ 'Depth (ft)': '5' }))!).toMatchObject({ basis: 'record_depth' });
+    expect(pipeVertical(line({ 'Depth (ft)': '5' }))!.assumedUnit).toBeUndefined();
+    const bare = pipeVertical(line({ DEPTH: '5' }))!;
+    expect(bare).toMatchObject({ basis: 'record_depth', assumedUnit: true });
+    expect(bare.note).toMatch(/no unit on record; read as feet/);
+    expect(pipeVertical(line({ DEPTH: '48' }))!.basis).toBe('estimated'); // 48 in or 48 ft: not used
+    expect(pipeVertical(line({ DEPTH_INCH: '48' }))!.coverM![0]).toBeCloseTo(48 * 0.0254);
   });
   it('crown elevation is converted to invert with the diameter; NAVD 88 elevations are used directly', () => {
     const v = pipeVertical(line({ Diameter: '12 in', 'Upstream crown elevation (ft, NAVD 88)': '40', 'Downstream crown elevation (ft, NAVD 88)': '39' }))!;
@@ -200,5 +205,14 @@ describe('every utility category from real records', () => {
     expect(drawsAsPipe(l('fiber_route', {}))).toBe(true);
     expect(drawsAsPipe(l('conduit', {}))).toBe(true);
     expect(drawsAsPipe(l('aerial', {}))).toBe(false);
+  });
+});
+
+describe('never above the ground', () => {
+  it('holds a pipe under a dip the recorded slope would cross, says by how much, and leaves the rest as recorded', () => {
+    const r = heldUnderGround([8, 8.2, 8.4], [10, 8.1, 10], 0.25);
+    expect(r.z[0]).toBe(8); expect(r.z[2]).toBe(8.4);
+    expect(r.z[1] + 0.125).toBeLessThan(8.1);
+    expect(r.heldM).toBeCloseTo(8.2 - (8.1 - 0.15 - 0.125), 6);
   });
 });

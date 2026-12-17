@@ -13,7 +13,7 @@ const [hostsFile, doneFile, outFile] = process.argv.slice(2);
 const { hosts, orgs } = JSON.parse(fs.readFileSync(hostsFile, 'utf8')) as { hosts: [string, string][]; orgs: [string, string][] };
 const done = new Set(fs.readFileSync(doneFile, 'utf8').split('\n').filter(Boolean).map((l) => String(JSON.parse(l).svc).toLowerCase().replace(/\/\d+$/, '')));
 const get = (u: string) => fetchJson(u, {}, 6_000_000, 20_000, 1) as Promise<J>;
-const UTIL = /water|sewer|storm|sanit|drain|hydrant|utilit|manhole|wastewater|\bww|\bss_|\bsd_|public.?works|infrastructure|dpw|open.?data|gravity|main/i;
+const UTIL = /water|catch.?basin|inlet|culvert|sewer|storm|sanit|drain|hydrant|utilit|manhole|wastewater|\bww|\bss_|\bsd_|public.?works|infrastructure|dpw|open.?data|gravity|main/i;
 const SKIP = /watershed|waterfront|waterway|water_?bod|flood|test|backup|_old|edit|collector|cityworks|workorder|survey|inspection|domain/i;
 const out = new Map<string, J>(); const stats = { servers: 0, noAnswer: 0, notOfficial: 0, locked: 0 };
 const push = (url: string, owner: string, orgId: string | null) => { const k = url.toLowerCase(); if (!NOT_FOR_PUBLIC.test(url) && !done.has(k) && !out.has(k)) out.set(k, { url, id: '0', title: decodeURIComponent(url.split('/').slice(-2)[0]).replace(/_/g, ' '), owner, orgId, source: '', licenseInfo: '', snippet: '' }); };

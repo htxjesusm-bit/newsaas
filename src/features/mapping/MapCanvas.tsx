@@ -9,7 +9,8 @@ import { utilityColor } from '@/core/gis/utilityKind';
 import { labelAnchor } from '@/core/gis/labels';
 import { BASEMAPS, BUILDINGS, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
-import { geometryProblem, polygonAreaM2 } from '@/core/gis/geo';
+import { geometryProblem, pathLengthM, polygonAreaM2 } from '@/core/gis/geo';
+import { thinLabels, type LabelSpot } from './labelThinning';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
 import { drawsAsPipe } from '@/core/gis/vertical';
@@ -642,7 +643,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const features = drawn(props.features)!; // water and storm lines only at close zoom; own pins always (config/mapVisibility.ts)
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
-    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: GeoJSON.Feature[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
+    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: (LabelSpot & { make: () => GeoJSON.Feature })[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
@@ -670,7 +671,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         lines.push({ type: 'Feature', properties: { ...props0, op: lineOp }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
         const lbl = lineName(f);
         const anchor = lbl ? labelAnchor(g.path) : null;
-        if (lbl && anchor) labels.push({ type: 'Feature', properties: { lbl, rot: anchor.rot, z: props0.z, op: lineOp, lcolor: mix(color, dark ? '#ffffff' : '#000000', dark ? 0.45 : 0.3), lhalo: dark ? '#0b0b0d' : '#ffffff' }, geometry: { type: 'Point', coordinates: lngLat(anchor.at) } });
+        if (lbl && anchor) labels.push({ at: anchor.at, z: props0.z, lengthM: pathLengthM(g.path), make: () => ({ type: 'Feature', properties: { lbl, rot: anchor.rot, z: props0.z, op: lineOp, lcolor: mix(color, dark ? '#ffffff' : '#000000', dark ? 0.45 : 0.3), lhalo: dark ? '#0b0b0d' : '#ffffff' }, geometry: { type: 'Point', coordinates: lngLat(anchor.at) } }) });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
       }
     }
@@ -686,7 +687,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
     (m.getSource('polys') as GeoJSONSource).setData({ type: 'FeatureCollection', features: polys });
     (m.getSource('lines') as GeoJSONSource).setData({ type: 'FeatureCollection', features: lines });
-    (m.getSource('labels') as GeoJSONSource).setData({ type: 'FeatureCollection', features: labels });
+    (m.getSource('labels') as GeoJSONSource).setData({ type: 'FeatureCollection', features: thinLabels(labels).map((l) => l.make()) });
     (m.getSource('actual') as GeoJSONSource).setData({ type: 'FeatureCollection', features: actual });
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });

@@ -1,24 +1,26 @@
 /**
- * Map layers shown only at close street-level zoom. Rendering only: the records stay loaded, searchable and
- * analysed (conflict checks, AI search, details) at every zoom; they are just not drawn until the map is this close.
+ * Map layers drawn only when the map is close. Rendering only: the records stay loaded, searchable and analysed
+ * (conflict checks, AI search, details) at every zoom; they are just not drawn until the map is this close.
  *
- * Water mains and storm sewers (with their hydrants, valves, inlets and manholes) are dense city-wide networks that
- * bury everything else at wider zooms. Points a company placed or imported itself (pins) are never hidden this way:
- * they stay on the map at every zoom, grouped into counted clusters when they are close together. Change the zoom here, or set VITE_WATER_STORM_MIN_ZOOM at build time.
- * Zoom 17 is about 1:4,500: a few blocks across, individual streets and lots readable.
+ * Water mains and storm sewers are dense city-wide networks that bury everything else at wider zooms, so they come in
+ * two steps: the lines from the neighborhood (15.5: about 1:13,000), and their hydrants, valves, inlets and manholes
+ * from the street (17: about 1:4,500, single lots readable). Points a company placed or imported itself (pins) are
+ * never hidden this way: they stay on the map at every zoom, grouped into counted clusters when close together.
+ * Change the zooms here, or set VITE_WATER_STORM_MIN_ZOOM (points) at build time.
  */
 const fromEnv = Number(import.meta.env.VITE_WATER_STORM_MIN_ZOOM);
 export const WATER_STORM_MIN_ZOOM = Number.isFinite(fromEnv) && fromEnv >= 10 && fromEnv <= 22 ? fromEnv : 17;
+export const WATER_STORM_LINE_ZOOM = Math.min(15.5, WATER_STORM_MIN_ZOOM);
 
-/** Map layer id → the zoom from which it is drawn (2D lines, points, labels, network pictures and 3D pipes). */
-export const CLOSE_ZOOM_LAYERS: Readonly<Record<string, number>> = { water: WATER_STORM_MIN_ZOOM, storm: WATER_STORM_MIN_ZOOM };
+/** Map layer id → the zooms from which its lines and its points are drawn (2D, labels, network pictures and 3D pipes). */
+const CLOSE_ZOOM_LAYERS: Readonly<Record<string, { line: number; point: number }>> = Object.fromEntries(['water', 'storm'].map((l) => [l, { line: WATER_STORM_LINE_ZOOM, point: WATER_STORM_MIN_ZOOM }]));
 
-/** The zoom from which a layer is drawn (0: always). */
-export const drawMinZoom = (layer: string): number => CLOSE_ZOOM_LAYERS[layer] ?? 0;
+/** The zoom from which a layer's lines are drawn (0: always). */
+export const drawMinZoom = (layer: string): number => CLOSE_ZOOM_LAYERS[layer]?.line ?? 0;
 
-/** Close-zoom layers not drawn at this zoom, as a stable key (changes only when a threshold is crossed). */
-export const hiddenLayersAt = (zoom: number): string[] => Object.entries(CLOSE_ZOOM_LAYERS).filter(([, z]) => zoom < z).map(([id]) => id).sort();
+/** What is not drawn at this zoom, as a stable key ("water", "water points"), changing only when a threshold is crossed. */
+export const hiddenLayersAt = (zoom: number): string[] => Object.entries(CLOSE_ZOOM_LAYERS).flatMap(([id, z]) => [...(zoom < z.line ? [id] : []), ...(zoom < z.point ? [`${id} points`] : [])]).sort();
 
-/** What to draw when `hidden` layers are too dense for the zoom: their lines and public records go, company pins stay. */
+/** What to draw when `hidden` is too dense for the zoom: lines and public records go, company pins stay. */
 export const drawnFeatures = <T extends { layer: string; reference?: unknown; geometry: { kind: string } }>(features: T[], hidden: ReadonlySet<string>): T[] =>
-  hidden.size ? features.filter((f) => !hidden.has(f.layer) || (!f.reference && f.geometry.kind === 'point')) : features;
+  hidden.size ? features.filter((f) => { const point = f.geometry.kind === 'point'; return !hidden.has(point ? `${f.layer} points` : f.layer) || (point && !f.reference); }) : features;

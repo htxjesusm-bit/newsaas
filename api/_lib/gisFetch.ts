@@ -5,7 +5,8 @@
  */
 import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
-import { assertPublicHost, fetchJson, parseLayerUrl } from './publicGis.js';
+import { assertPublicHost, fetchJson } from './publicGis.js';
+import { isSocrata, parsePublicLayer, querySocrata } from './socrata.js';
 import { fiberFacts, type FiberFacts } from './fiber.js';
 import { inBackground } from './background.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
@@ -92,15 +93,33 @@ function fmtAttr(v: unknown, f?: 'date' | 'inch' | 'ft' | 'text'): string | unde
   return String(v).slice(0, 200);
 }
 
+/** What the publisher says about its columns: the record number and the dates (sent as milliseconds). */
+interface LayerInfo { oid?: string; dates?: Set<string> }
 type EsriFeature = { attributes?: Record<string, unknown>; geometry?: { x?: number; y?: number; paths?: number[][][]; points?: number[][] } };
-export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe'>, features: EsriFeature[]): RefRecord[] {
+/** Facts a contractor needs about an asset: kept however far down the publisher's field list they are. */
+const KEY_FACT = /inv|rim|depth|cover|bury|elev|crown|diam|^dia|size|width|height|mater|^mat|pipe_?type|instal|year|const|own|status|stage|facility|asset|_id$|^id$|name|slope|length|pressure|type|class|shape|comment|note|locat|street|address|datum|accura|source/i;
+/** Never passed on: editors', inspectors' and customers' names and contacts, and columns that are only bookkeeping. */
+const NOT_SHOWN = /^(shape|globalid|objectid|fid|se_anno|gdb_)|(creat|edit|modif|updat)\w*_?(user|by)$|^(creator|editor)$|user_?name|phone|e_?mail|cust(omer|_?type|_?name|_?id)|inspector|resident|occupant|tenant|accounts?_?(no|num|id|name|service|$)|acct|billing|bill_(amt|dt|stat)|_acct|utb_|register_?read|dials_read/i;
+/** A water meter belongs to one customer's property: only what describes the device is passed on, never who or how much. */
+const METER_FACT = /^(wm_|ums_)?(meter_?)?(size|type|mater(ial)?|diam(eter)?|manufacturer|brand|model|status|lifecycle_?status|owned_?by|owner|maint_?by|elevation|bury_?depth|depth|pressure_?zone|facility_?id|asset_?id)\d?$|^(meter_?(size|type|status)|install_?(date|year)|date_?installed)$/i;
+const MAX_FACTS = 40;
+/** Columns kept for a record whose source has no hand-written field list, in the publisher's order. */
+function factKeys(a: Record<string, unknown>, noun: string): string[] {
+  const keys = Object.keys(a).filter((k) => !NOT_SHOWN.test(k) && (noun !== 'Water meter' || METER_FACT.test(k)));
+  if (keys.length <= 25) return keys;
+  const keep = new Set(keys.filter((k) => KEY_FACT.test(k)).slice(0, MAX_FACTS));
+  for (const k of keys) { if (keep.size >= 25) break; keep.add(k); }
+  return keys.filter((k) => keep.has(k));
+}
+
+export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe'>, features: EsriFeature[], info: LayerInfo = {}): RefRecord[] {
   const out: RefRecord[] = [];
   for (const f of features) {
     const a = f.attributes ?? {};
-    const oid = a.OBJECTID ?? a.objectid ?? a.FID ?? a.OBJECTID_1;
+    const oid = a[info.oid ?? ''] ?? a.OBJECTID ?? a.objectid ?? a.FID ?? a.OBJECTID_1 ?? a.OID ?? a.ESRI_OID;
     const attrs: Record<string, string> = {};
     if (layer.fields) for (const [k, label, fm] of layer.fields) { const v = fmtAttr(a[k], fm); if (v) attrs[label] = v; }
-    else for (const [k, v] of Object.entries(a).slice(0, 25)) { if (/^(shape|globalid|objectid|fid)/i.test(k)) continue; const t = fmtAttr(v, /date/i.test(k) ? 'date' : undefined); if (t) attrs[k] = t; }
+    else for (const k of factKeys(a, layer.noun)) { const t = fmtAttr(a[k], info.dates?.has(k) || (!info.dates && /date/i.test(k)) ? 'date' : undefined); if (t) attrs[k] = t; }
     const d = layer.describe?.(a) ?? { name: `${layer.noun} ${oid ?? out.length + 1}` };
     const x = layer.layer === 'telecom' ? fiberFacts(a) : undefined;
     const base = { layer: layer.layer, noun: layer.noun, name: d.name.slice(0, 120), label: d.label?.slice(0, 120) || undefined, symbol: layer.symbol, a: attrs, ...(x ? { x } : {}) };
@@ -117,22 +136,24 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
  * Records of an ArcGIS layer in a box, paged. With `simplify` (degrees), the publisher's server generalizes line
  * geometry to that tolerance before sending it (maxAllowableOffset): for display at a zoomed-out scale only.
  */
-async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number): Promise<{ features: EsriFeature[]; truncated: boolean }> {
+async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number): Promise<{ features: EsriFeature[]; truncated: boolean; info: LayerInfo }> {
   const features: EsriFeature[] = [];
+  const info: LayerInfo = {};
   let offset = 0; let truncated = false;
   const max = simplify ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE;
   for (let page = 0; page < 12; page++) {
     const q = new URLSearchParams({ where: '1=1', geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: simplify ? '2000' : '1000' });
     if (simplify) { q.set('maxAllowableOffset', String(simplify)); q.set('geometryPrecision', '6'); }
-    const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string } };
+    const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string }; objectIdFieldName?: string; fields?: { name: string; type: string }[] };
     if (r.error) throw new HttpError(502, `The service refused the query: ${r.error.message ?? 'error'}.`);
+    if (r.fields) { info.oid = r.objectIdFieldName ?? r.fields.find((x) => x.type === 'esriFieldTypeOID')?.name; info.dates = new Set(r.fields.filter((x) => x.type === 'esriFieldTypeDate').map((x) => x.name)); }
     const got = r.features ?? [];
     features.push(...got);
     if (!r.exceededTransferLimit || !got.length) break;
     offset += got.length;
     if (features.length >= max) { truncated = true; break; }
   }
-  return { features: features.slice(0, max), truncated };
+  return { features: features.slice(0, max), truncated, info };
 }
 
 // ---------------------------------------------------------------- OpenStreetMap
@@ -263,8 +284,9 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       if (layer.adapter === 'osm') records = normalizeOsm(await queryOverpass(bbox));
       else {
         // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
-        const r = await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined);
-        records = normalizeArcGIS(layer, r.features); truncated = r.truncated;
+        const r = isSocrata(layer.url!) ? await querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
+          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined);
+        records = normalizeArcGIS(layer, r.features, r.info); truncated = r.truncated;
         if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
       }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
@@ -325,7 +347,9 @@ const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|dist
 
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
-  if (EXCLUDE.test(name) || EXCLUDE.test(service)) return null;
+  // A catch basin is a storm inlet; any other "basin" is a drainage area.
+  const plain = (t: string) => t.replace(/catch[ _-]?basins?/gi, 'inlet');
+  if (EXCLUDE.test(plain(name)) || EXCLUDE.test(plain(service))) return null;
   // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), and only then the service title,
   // without catalog category words such as "Utilities & Communication" that say nothing about the network.
   const own = classifyText(name.toLowerCase(), geometry);
@@ -348,6 +372,8 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     if (/(lift|pump(ing)?) ?stations?/.test(t) && net) return { layer: net, noun: net === 'storm' ? 'Storm pump station' : net === 'sewer' ? 'Sewer lift station' : 'Water pump station' };
     if (/clean ?outs?/.test(t) && net !== 'water') return { layer: net ?? 'sewer', noun: net === 'storm' ? 'Storm cleanout' : 'Sewer cleanout' };
     if (/outfall|discharge point/.test(t) && net !== 'water') return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer outfall' } : { layer: 'storm', noun: 'Storm outfall' };
+    if (/culvert/.test(t)) return { layer: 'storm', noun: 'Culvert' };
+    if (/\bmeters?\b|watermeter/.test(t) && net === 'water' && !/flow ?meter|parking|rain|stream/.test(t)) return { layer: 'water', noun: 'Water meter' };
     if (/valve/.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
     if (/structures?\b|junction/.test(t) && net && net !== 'water') return { layer: net, noun: net === 'storm' ? 'Storm structure' : 'Sewer structure' };
     if (/valve/.test(t) && /water/.test(t)) return { layer: 'water', noun: 'Water valve' };
@@ -364,6 +390,7 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   // Service connections are not mains: kept apart so a lateral is never shown as a main.
   if (/lateral|service ?lines?/.test(t) && /water|potable/.test(t) && !/sewer|sanitary|waste/.test(t)) return { layer: 'water', noun: 'Water service line (lateral)' };
   if (/lateral|service ?lines?/.test(t) && /sewer|sanitary|waste/.test(t)) return { layer: 'sewer', noun: 'Sewer service lateral' };
+  if (/culvert/.test(t) && !/storm|drain/.test(t)) return { layer: 'storm', noun: 'Culvert' };
   if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
   if (/sewer|sanitary|wastewater|gravity main|force main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
   if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
@@ -384,6 +411,12 @@ const officialCovers = (cell: BBox, layer: RefLayerId) => {
   const cx = (cell[0] + cell[2]) / 2, cy = (cell[1] + cell[3]) / 2;
   return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
 };
+/** The registry source's own agency: its box also holds other cities (Stafford inside Houston's), whose layers are theirs alone. */
+const OF_AGENCY = /\b(city|county|town|village|of|the|department|public|works|water|u\.?s\.?|and|district|utilit\w+)\b/gi;
+export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'owner'>) => {
+  const owner = (l.owner ?? '').toLowerCase();
+  return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((x) => x.layer === l.layer && intersects(x.coverage, cell)) && s.provider.replace(OF_AGENCY, ' ').toLowerCase().split(/\W+/).some((w) => w.length > 3 && owner.includes(w)));
+};
 /** Publishers already in the registry (host, or ArcGIS Online organization): per utility: their other copies would duplicate records. */
 const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
 const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${publisherKey(l.url)}|${l.layer}`] : []))));
@@ -393,15 +426,17 @@ const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_re
  * local layers, reads each layer's metadata, classifies it, and keeps only layers that actually have records inside
  * the area. Where an official registry source already covers a utility type, copies of it are skipped.
  */
-/** Layers offered per area, and accepted per tile request. */
-export const MAX_DISCOVERED = 40;
+/** Layers accepted per tile request. */
+export const MAX_DISCOVERED = 80;
+/** Layers offered per area: a metro area holds dozens of cities, and a tile asks only the layers whose own area it touches. */
+const MAX_OFFERED = 150;
 export async function discoverCell(cell: BBox, db: Db | null = null): Promise<DiscoveredLayer[]> {
   const search = searchCell(cell, db);
   const limit = new Promise<DiscoveredLayer[]>((r) => setTimeout(() => r([]), 5000));
   const [us, cat] = await Promise.all([usLayersFor(cell), catalogLayersFor(db, cell)]);
   // Where the nationwide catalog has this area, its checked layers are shown at once: the live search only adds
   // utilities the catalog lacks here, and gets five seconds (its result is kept for the next visitor).
-  const listed = us.filter((l) => !officialCovers(cell, l.layer));
+  const listed = us.filter((l) => !officialOwns(cell, l));
   const have = new Set(listed.map((l) => `${l.layer}:${l.geometry}`));
   if (listed.length) inBackground(search);
   const live = listed.length ? await Promise.race([search, limit]) : await search;
@@ -423,7 +458,7 @@ export async function discoverCell(cell: BBox, db: Db | null = null): Promise<Di
   // Approved layers first among similar ones, but a small approved layer never displaces a city's full network.
   const weight = (l: DiscoveredLayer) => l.countInCell * (l.reviewed === 'approved' ? 3 : 1);
   const ranked = [...byId.values()].sort((a, b) => weight(b) - weight(a));
-  return balanced(ranked, MAX_DISCOVERED);
+  return balanced(ranked, MAX_OFFERED);
 }
 
 async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]> {
@@ -479,7 +514,7 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
 export async function checkDiscovered(d: unknown): Promise<DiscoveredLayer> {
   const x = d as DiscoveredLayer;
   if (!x || typeof x !== 'object') throw new HttpError(400, 'Bad discovered layer.');
-  const u = parseLayerUrl(x.url);
+  const u = parsePublicLayer(x.url);
   await assertPublicHost(u.hostname);
   const okLayer = ['water', 'sewer', 'storm', 'gas', 'electric', 'telecom', 'utility', 'pole', 'handhole'].includes(x.layer);
   if (!okLayer || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');

@@ -1,4 +1,5 @@
 import { depthOf, FT_PER_M } from './depth';
+import { UNIT_NOTE, verticalFields, type VerticalField } from './recordDepth';
 import type { GisFeature, LatLng } from './types';
 
 /**
@@ -9,7 +10,8 @@ import type { GisFeature, LatLng } from './types';
  *     the same provider. Both are in the provider's own vertical datum, so their difference is a real depth whatever
  *     that datum is (Houston publishes "city datum" without naming it, so its inverts are never compared with the
  *     terrain model directly). With a rim at one end only, the other end follows the invert slope;
- *  3. a burial depth / cover attribute with a stated unit;
+ *     Rim or manhole-depth fields kept on the pipe itself are used the same way;
+ *  3. a burial depth / cover attribute (recordDepth.ts says how a missing unit is handled);
  *  4. invert or crown elevations stated in NAVD 88, the datum of the US terrain model (USGS 3DEP), compared with it
  *     directly; the terrain model's own accuracy (about a meter) applies;
  *  5. otherwise a typical depth for the asset type, always marked estimated (depth.ts).
@@ -42,6 +44,8 @@ export interface PipeVertical {
   /** The record states the size (else a nominal size for drawing, see diameterNote). */
   diameterStated: boolean;
   diameterNote: string;
+  /** The record gives the number without a unit, and it was read as feet. */
+  assumedUnit?: boolean;
 }
 
 const NUM = /(-?\d+(?:\.\d+)?)/;
@@ -93,11 +97,6 @@ export function pipeDiameter(f: GisFeature): { m: number; stated: boolean; note:
   return { m: nominal * 0.0254, stated: false, note: `size not on record; drawn at a nominal ${nominal} in` };
 }
 
-const UP_INV = /\b(up(stream)?|us|start|from)\b.*\b(invert|inv|elev(ation)?)\b|^(up|us)_?inv|^upelev/i;
-const DN_INV = /\b(down(stream)?|ds|dn|end|to)\b.*\b(invert|inv|elev(ation)?)\b|^(down|ds|dn)_?inv|^downelev/i;
-const CROWN = /crown/i;
-const RIM = /\b(rim|ground|surface|top)\b.*\belev|^rim/i;
-const DEPTH_ANY = /depth|\bcover\b|bury|burial/i;
 /** What a depth field measures to, from its name. */
 export function depthReference(key: string): 'invert' | 'center' | 'top' | 'unstated' {
   const k = key.replace(/[_-]/g, ' ').toLowerCase();
@@ -106,7 +105,6 @@ export function depthReference(key: string): 'invert' | 'center' | 'top' | 'unst
   if (/crown|\btop\b|cover|soffit/.test(k)) return 'top';
   return 'unstated';
 }
-const NAVD88 = /navd\s*-?\s*88/i;
 
 const dist = (a: LatLng, b: LatLng) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110540);
 /** Cumulative distance along a path, meters. */
@@ -124,19 +122,20 @@ function samePublisher(a: GisFeature, b: GisFeature): boolean {
   return false;
 }
 
+interface Rim { m: number; inv: number | null; name: string; assumed: boolean }
 /** The structure (manhole, inlet) whose rim elevation is stated, within 2 m of a line end, from the same publisher,
  * with its own invert / flow-line elevation where stated (meters, publisher's datum). */
-function rimAt(end: LatLng, line: GisFeature, points: GisFeature[]): { m: number; inv: number | null; name: string } | null {
-  let best: { d: number; m: number; inv: number | null; name: string } | null = null;
+function rimAt(end: LatLng, line: GisFeature, points: GisFeature[]): Rim | null {
+  let best: (Rim & { d: number }) | null = null;
   for (const p of points) {
-    if (p.geometry.kind !== 'point' || !samePublisher(line, p)) continue;
+    if (p.geometry.kind !== 'point' || Math.abs(p.geometry.at[0] - end[0]) > 3e-5 || !samePublisher(line, p)) continue;
     const d = dist(end, p.geometry.at);
     if (d > 2 || (best && d >= best.d)) continue;
-    const hit = find(p, RIM);
-    const m = hit ? lengthM(hit[1], hit[0]) : null;
-    if (m === null) continue;
-    const ih = find(p, /\b(invert|flow)\b.*\belev|^(invert|flow)_?elev|^flowelev/i, RIM);
-    best = { d, m, inv: ih ? lengthM(ih[1], ih[0]) : null, name: p.name };
+    const v = verticalFields(p);
+    const rim = v.find((x) => x.kind === 'rim');
+    if (!rim) continue;
+    const inv = v.filter((x) => x.kind === 'invert').sort((x, y) => x.m - y.m)[0];
+    best = { d, m: rim.m, inv: inv?.m ?? null, name: p.name, assumed: rim.assumed };
   }
   return best;
 }
@@ -176,28 +175,30 @@ export function pipeVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
     return { ...base, basis: 'measured', note: `Depth profile: ${prof.length} station${prof.length === 1 ? '' : 's'} (${[...new Set(prof.map((p) => p.source))].join(', ')})`, coverM: [at(0), at(len)], centerZ: (g) => g.map((z, i) => z - at(st[i]) - r) };
   }
 
-  // 2. Invert (or crown) elevations, related to the ground through a rim elevation from the same publisher.
-  // Elevations only: a depth field ("depth to invert") is a depth, read in step 3.
-  const up = find(f, UP_INV, /crown|depth|cover/i), dn = find(f, DN_INV, /crown|depth|cover/i);
-  const isDepth = (k: string) => /depth|cover/i.test(k);
-  const upC = entries(f).find(([k]) => CROWN.test(k) && !DN_INV.test(k) && !isDepth(k)), dnC = entries(f).find(([k]) => CROWN.test(k) && DN_INV.test(k) && !isDepth(k));
-  const elev = (hit: [string, string] | undefined, crown = false) => {
-    if (!hit) return null;
-    const m = lengthM(hit[1], hit[0]);
-    return m === null ? null : crown ? m - d.m : m; // invert = crown - diameter
-  };
-  let inv0 = elev(up) ?? elev(upC, true), inv1 = elev(dn) ?? elev(dnC, true);
+  // 2. Invert (or crown) elevations, related to the ground through a rim elevation from the same publisher: the
+  // structure at the pipe's end, or a rim the pipe's own record carries.
+  const fields = verticalFields(f);
+  const at = (kind: VerticalField['kind'], end: 'up' | 'down') => fields.find((x) => x.kind === kind && x.end === end);
+  const elev = (end: 'up' | 'down') => { const i = at('invert', end), c = at('crown', end); return i ? { m: i.m, src: i } : c ? { m: c.m - d.m, src: c } : null; };
+  const e0 = elev('up'), e1 = elev('down');
+  const unit = (...xs: ({ assumed: boolean } | null | undefined)[]) => (xs.some((x) => x?.assumed) ? { assumedUnit: true } : {});
+  const unitNote = (...xs: ({ assumed: boolean } | null | undefined)[]) => (xs.some((x) => x?.assumed) ? `; ${UNIT_NOTE}` : '');
+  const ok = (x: number | null) => x !== null && x > d.m && x < 40;
+  let inv0 = e0?.m ?? null, inv1 = e1?.m ?? null;
   if (inv0 !== null && inv1 !== null) {
-    const rim0 = rimAt(path[0], f, points), rim1 = rimAt(path[path.length - 1], f, points);
+    const own = (end: 'up' | 'down'): Rim | null => { const x = at('rim', end); return x ? { m: x.m, inv: null, name: `this pipe’s own record (${x.key})`, assumed: x.assumed } : null; };
+    let rim0 = rimAt(path[0], f, points), rim1 = rimAt(path[path.length - 1], f, points);
     // Upstream is taken as the first vertex (the usual digitizing convention) unless the structures' own invert
     // elevations clearly fit the other way round.
     const fit = (a: number, b: number) => (rim0?.inv != null ? Math.abs(a - rim0.inv) : 0) + (rim1?.inv != null ? Math.abs(b - rim1.inv) : 0);
-    if (fit(inv1, inv0) + 0.03 < fit(inv0, inv1)) [inv0, inv1] = [inv1, inv0];
+    const flip = fit(inv1, inv0) + 0.03 < fit(inv0, inv1);
+    if (flip) [inv0, inv1] = [inv1, inv0];
+    if (!rim0 || !ok(rim0.m - inv0)) rim0 = own(flip ? 'down' : 'up') ?? rim0;
+    if (!rim1 || !ok(rim1.m - inv1)) rim1 = own(flip ? 'up' : 'down') ?? rim1;
     const dep0 = rim0 ? rim0.m - inv0 : null, dep1 = rim1 ? rim1.m - inv1 : null;
-    const ok = (x: number | null) => x !== null && x > d.m && x < 40;
     if (ok(dep0) && ok(dep1)) {
       // Depth to invert at each end; the center line runs between them following the ground in between.
-      return { ...base, basis: 'rim_invert', note: `Invert ${ftTxt(dep0!)} below rim of ${rim0!.name} and ${ftTxt(dep1!)} below rim of ${rim1!.name} (same publisher and datum)`,
+      return { ...base, ...unit(e0!.src, e1!.src, rim0, rim1), basis: 'rim_invert', note: `Invert ${ftTxt(dep0!)} below rim of ${rim0!.name} and ${ftTxt(dep1!)} below rim of ${rim1!.name} (same publisher and datum)${unitNote(e0!.src, e1!.src, rim0, rim1)}`,
         coverM: [dep0! - d.m, dep1! - d.m], centerZ: (g) => g.map((z, i) => z - lerp(dep0!, dep1!, st[i] / len) + r) };
     }
     if (ok(dep0) || ok(dep1)) {
@@ -206,33 +207,47 @@ export function pipeVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
       const i0 = inv0, i1 = inv1;
       const depA = (ok(dep0) ? dep0 : dep1)!, invA = a === 0 ? i0 : i1;
       const rim = (a === 0 ? rim0 : rim1)!;
-      return { ...base, basis: 'rim_invert', note: `Invert ${ftTxt(depA)} below rim of ${rim.name}; the other end follows the stated invert slope (${ftTxt(Math.abs(inv0 - inv1))} fall)`,
+      return { ...base, ...unit(e0!.src, e1!.src, rim), basis: 'rim_invert', note: `Invert ${ftTxt(depA)} below rim of ${rim.name}; the other end follows the stated invert slope (${ftTxt(Math.abs(inv0 - inv1))} fall)${unitNote(e0!.src, e1!.src, rim)}`,
         centerZ: (g) => { const zA = g[a] - depA + r; return st.map((s) => zA + (lerp(i0, i1, s / len) - invA)); } };
     }
   }
 
-  // 3. A depth attribute with a stated unit (lines: never a structure's depth). What it measures to is read from the
-  //    field name: invert (bottom), centerline, or crown/top/cover; a bare "depth" is taken as cover and said to be so.
-  const dep = find(f, DEPTH_ANY, /manhole|structure|water ?depth|elev/i);
-  const raw = dep ? lengthM(dep[1], dep[0]) : null;
-  if (dep && raw !== null && raw !== 0 && Math.abs(raw) < 40) {
-    const v = Math.abs(raw); // some publishers store depth below ground as a negative number
-    const sign = raw < 0 ? ` (recorded as ${dep[1]}, a depth below ground)` : '';
-    const to = depthReference(dep[0]);
-    const top = to === 'invert' ? v - d.m : to === 'center' ? v - r : v;
-    if (top > 0) {
-      const what = to === 'invert' ? 'depth to invert (bottom of pipe)' : to === 'center' ? 'depth to centerline' : to === 'top' ? 'depth to top of pipe' : 'depth; the field does not say to which part of the pipe, so it is taken as depth to top (approximate within one pipe diameter)';
-      return { ...base, basis: 'record_depth', note: `${dep[0]}: ${dep[1]}${sign}, read as ${what}`, coverM: [top, top], centerZ: (g) => g.map((z) => z - top - r) };
-    }
+  // 3. A depth attribute. What it measures to is read from the field name: invert (bottom), centerline, or
+  //    crown/top/cover; a bare "depth" is taken as cover and said to be so. Where each end has its own, both are used.
+  const topOf = (x: VerticalField) => { const v = Math.abs(x.m); return x.kind === 'invert_depth' ? v - d.m : x.kind === 'center_depth' ? v - r : v; };
+  const deps = fields.filter((x) => /depth|cover/.test(x.kind) && Math.abs(x.m) < 40 && topOf(x) > 0);
+  const up = deps.find((x) => x.end === 'up'), dn = deps.find((x) => x.end === 'down' && x.kind === up?.kind);
+  const used = up && dn ? [up, dn] : deps.length ? [deps.find((x) => !x.end) ?? deps[0]] : [];
+  if (used.length) {
+    const [x, y] = [used[0], used[used.length - 1]];
+    const what = { invert_depth: 'depth to invert (bottom of pipe)', center_depth: 'depth to centerline', cover: 'depth to top of pipe', crown_depth: 'depth to top of pipe' }[x.kind as string]
+      ?? 'depth; the field does not say to which part of the pipe, so it is taken as depth to top (approximate within one pipe diameter)';
+    const said = used.map((u) => `${u.key}: ${u.raw}${u.m < 0 ? ` (recorded as ${u.raw}, a depth below ground)` : ''}`).join(', '); // some publishers store depth below ground as a negative number
+    const t0 = topOf(x), t1 = topOf(y);
+    return { ...base, ...unit(x, y), basis: 'record_depth', note: `${said}, read as ${what}${unitNote(x, y)}`, coverM: [t0, t1], centerZ: (g) => g.map((z, i) => z - lerp(t0, t1, st[i] / len) - r) };
   }
 
   // 4. Elevations in NAVD 88 (stated), compared with the terrain model (US 3DEP is NAVD 88).
-  if (inv0 !== null && inv1 !== null && [up, dn, upC, dnC].some((h) => h && NAVD88.test(`${h[0]} ${h[1]}`))) {
-    return { ...base, basis: 'navd88', note: 'Invert elevations in NAVD 88 compared with the terrain model (about ±1 m vertical accuracy)', centerZ: () => st.map((s) => lerp(inv0, inv1, s / len) + r) };
+  if (inv0 !== null && inv1 !== null && (e0!.src.navd88 || e1!.src.navd88)) {
+    const i0 = inv0, i1 = inv1;
+    return { ...base, ...unit(e0!.src, e1!.src), basis: 'navd88', note: `Invert elevations in NAVD 88 compared with the terrain model (about ±1 m vertical accuracy)${unitNote(e0!.src, e1!.src)}`, centerZ: () => st.map((s) => lerp(i0, i1, s / len) + r) };
   }
 
   // 5. Typical depth, clearly estimated.
   const c = typical.ft / FT_PER_M;
   const why = inv0 !== null || inv1 !== null ? '; invert elevations are on record but no rim elevation from the same publisher is loaded at its ends to relate them to the ground' : '';
   return { ...base, basis: 'estimated', note: `Estimated: typical ${typical.ft} ft cover for this type, no depth on record${why}`, coverM: [c, c], centerZ: (g) => g.map((z) => z - c - r) };
+}
+
+/** Least soil kept over a drawn pipe (0.5 ft). */
+const LEAST_COVER_M = 0.15;
+/**
+ * Heights a pipe may be drawn at: never reaching the ground surface. Recorded elevations can cross the terrain model
+ * (a dip between two manholes, an older survey, another datum); there the pipe is held just under the ground, and
+ * `heldM` says by how much, so the drawing never passes for the recorded height.
+ */
+export function heldUnderGround(z: number[], ground: number[], diameterM: number): { z: number[]; heldM: number } {
+  let heldM = 0;
+  const out = z.map((v, i) => { const top = ground[i] - LEAST_COVER_M - diameterM / 2; if (!(v > top)) return v; heldM = Math.max(heldM, v - top); return top; });
+  return { z: out, heldM };
 }

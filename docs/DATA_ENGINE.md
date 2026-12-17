@@ -139,11 +139,27 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
   - Work logs, open channels, drawing aids, old copies and duplicate copies are dropped.
   - *Approved* (1,223): official publisher, stated terms, asset fields. *Pending* (the rest): shown as "not reviewed", mostly because no terms are stated.
   - Telecom: only an agency's own fiber and conduit. Phone and cable companies' networks and "where service is available" maps are left out (`CARRIER`). Conduit with no stated use is labeled that way.
-- **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 40 layers shared between utilities, and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
+- **Serving.** `discoverCell` asks the nearby publishers how many records they have in the 0.2° cell, shows up to 150 layers shared between utilities (a tile asks only those whose own area it touches), and adds live search results only for utilities the list lacks. A layer an administrator rejects or disables is not shown.
 - **Other utilities.** `find-us-candidates.mjs <folder> other` searches for electric, gas, street lights, poles, conduit, reclaimed water and similar. Electric layers are labeled overhead or underground only when the name says so; only underground ones become 3D pipes. Publishers' test servers (`TEST_HOST`) are left out.
 - **Electric feeders.** Con Edison and Orange & Rockland are connected in `gisRegistry.ts`. Not connected: Pepco (no reuse terms found) and the national petroleum product pipelines (the available copy is under Esri's own license).
 - **Who serves a spot.** `utilityOwners.ts` looks up the water system (EPA, 2025), electric company (HIFLD, 2023) and gas company (HIFLD, 2017) for the map center, anywhere in the US. Names and contacts only, never drawn as lines.
 - **Gaps.** Mains within about 2 miles of the center of the 50 largest cities (2026-12-16): all three utilities in 7 (Houston, Austin, Seattle, Portland, Raleigh, Miami, Tampa), one or two in 19, almost none in 24 (New York, Chicago, Phoenix, Philadelphia, San Antonio, Dallas, Jacksonville, Fort Worth, Columbus, San Francisco, Nashville, Washington, El Paso, Detroit, Louisville, Memphis, Baltimore, Milwaukee, Fresno, Sacramento, Kansas City, Minneapolis, Tulsa, Arlington). Counts for the wider 0.2° cell are higher because they include neighboring towns.
+
+## Nationwide acquisition and coverage (2026-12-17)
+11,076 public layers (about 76 million records at their publishers, 1,776 publishers) load live by map tile. The repo holds links and facts only (`api/_lib/usCatalog.data.ts`).
+
+How to extend it, each step resumable, with `W` a work folder outside the repo:
+1. `scripts/find-county-candidates.mts W` searches ArcGIS Online inside every county; with `cities`, by name for every city of 5,000 or more still missing mains. `scripts/crawl-us-servers.mts` reads the directories of known servers and organizations.
+2. `scripts/scan-us-utilities.mts` inspects each service (official publisher, terms, fields, records, one real map tile). `scripts/scan-socrata.mts` does the same for hand-picked Socrata datasets.
+3. `scripts/build-us-catalog.mts --defs=W/layers.jsonl <results>` merges into the catalog already in the repo: classes read again, copies dropped, streams, ditches, flow paths and weather "storms" refused (`stormPipes` in `usApproval.ts`).
+4. `scripts/audit-us-catalog.mts W/layers.jsonl` reads every layer's fields. `scripts/audit-us-coverage.mts W bounds|counties|places` counts records inside each Census boundary, then `scripts/build-us-coverage.mts W W/layers.jsonl` writes `usCoverage.data.ts`.
+5. `scripts/check-us-live.mts W out.json` runs the map's own steps in three cities of every state. `LIVE=1 npx playwright test e2e/live-us.spec.ts` does it in a browser.
+
+- **Coverage report:** `/data-ops` → Coverage gaps, by state, county and city. A city counts as covered only when a network has at least one record per 250 residents (and 10 in all), so a neighbor's pipe crossing the limit is not coverage. It is never a percentage of completeness: no publisher states what it has not mapped.
+- **Socrata** (`api/_lib/socrata.ts`): New York, Los Angeles, New Orleans, Austin, Prince George's County, Pierce County, Everett and others.
+- **Depth** (`src/core/gis/recordDepth.ts`, `vertical.ts`): an "invert" that the record's own sum shows to be a distance down from the rim is read as a depth, and an unclear one is not used; depth, invert, crown and rim columns are read by their real names. No unit means feet, and the details say so; a bare number that could be inches is not used. No depth on record means an estimate, drawn banded. No pipe is drawn above the terrain: where a recorded height crosses it, the pipe is held just under the ground and the details say by how much.
+- **Customer privacy:** account, billing, reading, name and contact columns are never passed on; a water meter shows only what describes the device.
+- **Zoom:** water and storm mains from 15.5, their public structures from 17 (`src/config/mapVisibility.ts`).
 
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.

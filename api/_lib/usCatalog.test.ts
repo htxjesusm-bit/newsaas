@@ -3,7 +3,8 @@ import { classifyLayer } from './gisFetch';
 import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
-import { parseLayerUrl } from './publicGis';
+import { officialOwns } from './gisFetch';
+import { parsePublicLayer } from './socrata';
 import { layerIdFor } from './engine/discovery';
 import { statesIn } from './engine/states';
 import type { DiscoveredLayer } from './gisFetch';
@@ -130,7 +131,7 @@ describe('nationwide list', () => {
     expect(US_ROWS.length).toBeGreaterThan(1000);
     expect(new Set(US_ROWS.map((r) => r[0])).size).toBe(US_ROWS.length);
     for (const r of US_ROWS) {
-      const u = parseLayerUrl(r[1]).toString();
+      const u = parsePublicLayer(r[1]).toString();
       expect(r[0]).toBe(layerIdFor(u)); // the id the tile endpoint computes
       expect(statesIn(r[8]).length).toBeGreaterThan(0);
       for (const i of [r[3], r[4], r[6], r[12], r[13]]) expect(US_TEXT[i]).toBeTypeOf('string');
@@ -150,5 +151,15 @@ describe('nationwide list', () => {
   it('shares the per-area limit between utilities', () => {
     const l = (id: string, layer: string) => ({ id, layer, geometry: 'line' }) as DiscoveredLayer;
     expect(balanced([l('w1', 'water'), l('w2', 'water'), l('w3', 'water'), l('s1', 'storm')], 3).map((x) => x.id)).toEqual(['s1', 'w1', 'w2']);
+  });
+});
+
+describe('cities inside a registry source’s box', () => {
+  it('keeps their own layers, and drops only the registry agency’s copies', () => {
+    const meadows = [-95.6, 29.6, -95.4, 29.8] as [number, number, number, number];
+    expect(officialOwns(meadows, { layer: 'storm', owner: 'City of Meadows Place, Texas' })).toBe(false);
+    expect(officialOwns(meadows, { layer: 'sewer', owner: 'City of Stafford' })).toBe(false);
+    expect(officialOwns(meadows, { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(true);
+    expect(officialOwns([-97.8, 30.2, -97.6, 30.4], { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(false);
   });
 });

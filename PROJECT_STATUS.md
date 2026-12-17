@@ -1,4 +1,4 @@
-# PROJECT_STATUS (updated 2026-12-16)
+# PROJECT_STATUS (updated 2026-12-17)
 
 ## 1. Completed work
 - **Map UX, 3D, project form and dark design (2026-12-16).** Where this differs from older notes below, this is current.
@@ -91,6 +91,11 @@
   - **Live check:** a real 2,928-record water layer was collected through PostGIS (re-collecting created no false versions). Matching against a shifted copy found 2,827 of 2,928 same-asset pairs; the unmatched ones are 0–1 m pieces. The check also found and fixed false matches between junction pieces.
 
 - **Clicking utilities in 3D** (2026-12-16). Pipes, manholes and other structures can be hovered and clicked; a click lists everything at that point with its depth; any record can be shown alone; each kind of utility turns on and off above the 3D map.
+- **Nationwide map completion (2026-12-17).** Where this differs from older notes, this is current; details in `docs/DATA_ENGINE.md` § Nationwide acquisition and coverage.
+  - 11,076 public layers, about 76 million records: every county searched by area, 4,471 cities by name, 1,785 organizations' directories read. New: Socrata portals (New York, Los Angeles, New Orleans and others), catch basins, culverts, water meters.
+  - Coverage, counted inside Census boundaries: some water, sewer or storm record in 1,765 of 3,235 counties (88% of residents) and 5,456 of 19,733 cities (78%). Mains for all three in 352 cities (8%). 24 of the 50 largest cities publish no mains, so full national coverage is not possible from public data.
+  - Fixed: other cities inside Houston's box were hidden; metro areas were cut at 40 layers; depth and invert columns dropped; wrong record numbers; a pipe could be drawn above the ground; `/data-ops` answered 404; the tab crashed in the densest cities (names of 22,000 lines at once, now limited in `labelThinning.ts`); Snohomish County's distances below the rim were read as elevations (110 ft deep instead of 7.5 ft).
+  - Checked against the real publishers in a browser, 2D and 3D: Seattle, Tampa, Los Angeles, Wichita, Everett, Meadows Place.
 - **Nationwide water, storm and sewer** (2026-12-16). 9,950 public layers from about 1,640 cities, counties and utilities load live on the map, from a 2.4 MB list of links (no pipes stored in the project). Places that publish nothing stay empty. See `docs/DATA_ENGINE.md` § Nationwide.
 - **Fiber data** (2026-12-14). Government-published fiber from 11 publishers now loads automatically, in UT, VT, WA, IA, CO, OH, CA and FL. Lines are styled by stated placement, status and tier. Discovered telecom layers need admin approval before they are shown. See `docs/DATA_ENGINE.md` § Fiber.
 

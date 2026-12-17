@@ -1,4 +1,6 @@
-import { depthOf } from '@/core/gis/depth';
+import { depthOf, FT_PER_M } from '@/core/gis/depth';
+import { pipeVertical } from '@/core/gis/vertical';
+import { structureDepth } from '@/core/gis/recordDepth';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Copy, Crosshair, ExternalLink, FilePlus2, Flag, Move, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -21,6 +23,17 @@ const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 export function ConfidenceBadge({ c }: { c: Confidence }) {
   return <Badge tone={CONFIDENCE[c].tone} dot>{CONFIDENCE[c].label}</Badge>;
+}
+
+/** Depth in words: what the record states (and how it was read), else the estimate the 3D view uses, else nothing. */
+function recordedDepth(f: GisFeature, others: GisFeature[]): string {
+  const ft = (m: number) => `${(m * FT_PER_M).toFixed(1)} ft`;
+  const s = structureDepth(f);
+  if (s) return `${ft(s.m)}, from the record: ${s.note}`;
+  const v = f.geometry.kind === 'line' ? pipeVertical(f, others.filter((o) => o.geometry.kind === 'point')) : null;
+  if (v && v.basis !== 'estimated') return `${v.coverM ? `Top of pipe ${ft(v.coverM[0])}${Math.abs(v.coverM[0] - v.coverM[1]) > 0.05 ? ` to ${ft(v.coverM[1])}` : ''} deep. ` : ''}From the record, not measured by you: ${v.note}`;
+  const d = depthOf(f);
+  return d ? `Not recorded. Estimated ${d.ft} ft (typical for this asset type; enter a real depth to replace it)` : 'Not recorded';
 }
 
 export function AssetPanel({ feature, level, features, compareWith, onSelect, onZoom, onAddNote, onAsk, onDeleted, onReshape }: {
@@ -73,7 +86,7 @@ export function AssetPanel({ feature, level, features, compareWith, onSelect, on
         {g.kind === 'line' && <div><dt>Length</dt><dd>{formatLength(pathLengthM(g.path))}</dd></div>}
         {g.kind === 'polygon' && <div><dt>Area</dt><dd>{formatArea(polygonAreaM2(g.ring))}</dd></div>}
         <div><dt>Location (WGS 84)</dt><dd>{fmt(c)}</dd></div>
-        <div><dt>Depth</dt><dd>{typeof feature.depthM === 'number' ? `${feature.depthM.toFixed(2)} m (${(feature.depthM * 3.2808).toFixed(1)} ft), ${feature.depthSource ?? 'source not stated'}` : feature.depthProfile?.length ? `${feature.depthProfile.length} profile station(s)` : (() => { const d = depthOf(feature); return d ? `Not recorded. Estimated ${d.ft} ft (typical for this asset type; enter a real depth to replace it)` : 'Not recorded'; })()}</dd></div>
+        <div><dt>Depth</dt><dd>{typeof feature.depthM === 'number' ? `${feature.depthM.toFixed(2)} m (${(feature.depthM * 3.2808).toFixed(1)} ft), ${feature.depthSource ?? 'source not stated'}` : feature.depthProfile?.length ? `${feature.depthProfile.length} profile station(s)` : recordedDepth(feature, compareWith ?? features)}</dd></div>
         <div><dt>Source</dt><dd>{feature.source || 'Not recorded'}</dd></div>
         <div><dt>Collected by</dt><dd>{feature.collectionMethod ? COLLECTION_METHOD[feature.collectionMethod]?.label ?? feature.collectionMethod : 'Not stated'}</dd></div>
         {feature.dataDate && <div><dt>Data date</dt><dd>{formatDate(feature.dataDate)}</dd></div>}

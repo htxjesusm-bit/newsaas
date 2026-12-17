@@ -27,8 +27,9 @@
  */
 import * as THREE from 'three';
 import * as maplibregl from 'maplibre-gl';
-import { pipeVertical, drawsAsPipe, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
+import { pipeVertical, heldUnderGround, drawsAsPipe, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
 import { FT_PER_M, statedPlacement } from '@/core/gis/depth';
+import { structureDepth, type StructureDepth } from '@/core/gis/recordDepth';
 import type { GisFeature, LatLng } from '@/core/gis/types';
 
 export const UNDERGROUND_LAYER = 'underground-3d';
@@ -65,7 +66,12 @@ export interface UndergroundHit { id: string; name: string; color: string; text:
 /** Structures drawn as boxes; every other one is round. */
 const BOXES = new Set(['handhole', 'vault']);
 const SURFACE_ONLY = new Set(['pole', 'cabinet', 'captures']);
-interface Body { f: GisFeature; at: THREE.Vector3; ground: number; size: number }
+/** `height`: a manhole, inlet or other shaft runs from the surface to its recorded bottom; other structures are a body
+ * whose top is at the recorded depth. */
+interface Body { f: GisFeature; at: THREE.Vector3; ground: number; size: number; height: number; depth: StructureDepth }
+const SHAFT = /manhole|inlet|catch ?basin|structure|clean ?out|lift station|junction/i;
+/** Most structures drawn at once (nearest the center first). */
+const MAX_BODIES = 1500;
 
 /** Distances as multiples of the distance to the point looked at: full strength up to FADE_FROM, gone by FADE_TO. */
 const FADE_FROM = 1.12, FADE_TO = 2.3;
@@ -136,7 +142,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   /** Densified route and vertical placement per record and spacing (cleared when the records change). */
   private cache = new Map<string, { dense: LatLng[]; v: PipeVertical }>();
   private built: Built[] = [];
-  private structures: GisFeature[] = [];
+  private structures: { f: GisFeature; depth: StructureDepth }[] = [];
   private bodies: Body[] = [];
   private eye = new THREE.Vector4();
   private focus = new THREE.Vector3();
@@ -197,7 +203,11 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   setData(features: GisFeature[], context: GisFeature[] = features) {
     this.features = features.filter(drawsAsPipe);
     this.points = context.filter((f) => f.geometry.kind === 'point');
-    this.structures = features.filter((f) => f.geometry.kind === 'point' && typeof f.depthM === 'number' && f.depthM > 0 && f.depthM < 60 && !SURFACE_ONLY.has(f.layer) && statedPlacement(f) !== 'aerial');
+    this.structures = features.flatMap((f) => {
+      if (f.geometry.kind !== 'point' || SURFACE_ONLY.has(f.layer) || statedPlacement(f) === 'aerial') return [];
+      const depth = structureDepth(f);
+      return depth ? [{ f, depth }] : [];
+    });
     this.cache.clear();
     this.sig = '';
     this.schedule();
@@ -264,7 +274,8 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       const ground = dense.map((p, i) => (keep[i] ? this.groundAt(p) : i === 0 || i === dense.length - 1 ? this.groundAt(p) ?? NaN : NaN));
       if (ground.some((x) => x === null)) { waiting++; continue; }
       const g = ground as number[];
-      const z = v.centerZ(g);
+      const { z, heldM } = heldUnderGround(v.centerZ(g), g, v.diameterM);
+      const shown = heldM > 0.01 ? { ...v, note: `${v.note}. The recorded height reaches the ground surface of the terrain model on part of this pipe, so that part is drawn up to ${(heldM * FT_PER_M).toFixed(1)} ft lower, just under the ground` } : v;
       const color = new THREE.Color(this.opts.colorOf(f));
       let run: number[] = [];
       const flush = () => {
@@ -276,7 +287,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
             const radius = Math.max(0.01, Math.min(Math.max(minR, v.diameterM / 2), clearance * 0.85));
             out.push({
               key: ck, estimated, color, radius, ground: run.map((i) => g[i]), at: run.map((i) => dense[i]), pts: run.map((i) => this.local(dense[i], z[i])),
-              info: { id: f.id, name: f.name, vertical: v, drawnRadiusM: radius, coverFt: v.coverM ? [v.coverM[0] * FT_PER_M, v.coverM[1] * FT_PER_M] : undefined },
+              info: { id: f.id, name: f.name, vertical: shown, drawnRadiusM: radius, coverFt: v.coverM ? [v.coverM[0] * FT_PER_M, v.coverM[1] * FT_PER_M] : undefined },
             });
             segs += run.length - 1;
           }
@@ -287,13 +298,19 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       flush();
     }
     this.bodies = [];
-    for (const f of this.structures) {
-      if (f.geometry.kind !== 'point' || !inBox(f.geometry.at)) continue;
+    const near = this.structures.filter(({ f }) => f.geometry.kind === 'point' && inBox(f.geometry.at));
+    if (near.length > MAX_BODIES) {
+      const far = ({ f }: { f: GisFeature }) => (f.geometry.kind === 'point' ? metersBetween(f.geometry.at, [c.lat, c.lng]) : Infinity);
+      near.sort((x, y) => far(x) - far(y)).length = MAX_BODIES;
+    }
+    for (const { f, depth } of near) {
+      if (f.geometry.kind !== 'point') continue;
       const g = this.groundAt(f.geometry.at);
       if (g === null) { waiting++; continue; }
-      const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, f.depthM! * 0.8));
-      // The top of the body is at the recorded depth.
-      this.bodies.push({ f, ground: g, size, at: this.local(f.geometry.at, g - f.depthM! - size / 2) });
+      const shaft = depth.basis !== 'measured' && SHAFT.test(f.reference?.noun ?? f.name);
+      const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, depth.m * 0.8));
+      const height = shaft ? depth.m : size;
+      this.bodies.push({ f, depth, ground: g, size, height, at: this.local(f.geometry.at, shaft ? g - height / 2 : g - depth.m - size / 2) });
     }
     // Geometry is rebuilt only when what is drawn changed (records, ground, zoom or the view's origin).
     const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}|${this.bodies.map((x) => `${x.f.id}:${x.size.toFixed(2)}:${x.ground.toFixed(2)}`).join(';')}`;
@@ -409,7 +426,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         const mesh = new THREE.InstancedMesh(depthOnly ? geo : geo.clone(), this.material(false, depthOnly), items.length);
         const mtx = new THREE.Matrix4(), tone = new THREE.Color();
         items.forEach((b, i) => {
-          mesh.setMatrixAt(i, mtx.makeScale(b.size, b.size, b.size).setPosition(b.at));
+          mesh.setMatrixAt(i, mtx.makeScale(b.size, b.size, b.height).setPosition(b.at));
           mesh.setColorAt(i, b.f.id === this.selectedId ? tone.set(0xffffff) : tone.set(this.opts.colorOf(b.f)));
         });
         mesh.frustumCulled = false;
@@ -431,7 +448,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         pos.push(p.x, p.y, b.ground[i], p.x, p.y, p.z + b.radius);
       });
     }
-    for (const b of this.bodies) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.size / 2);
+    for (const b of this.bodies) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.height / 2);
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -499,10 +516,10 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     });
     for (const body of this.bodies) {
       const A = toScreen(body.at);
-      if (A) consider(body.f.id, body.at, body.size / 2, (A.x - pt.x) ** 2 + (A.y - pt.y) ** 2, A.d, { body });
+      if (A) consider(body.f.id, body.at, Math.max(body.size, body.height) / 2, (A.x - pt.x) ** 2 + (A.y - pt.y) ** 2, A.d, { body });
     }
     return [...found.values()].sort((a, c) => (better(a, c) ? -1 : better(c, a) ? 1 : 0)).map(({ b, body }) => (body
-      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: `${(body.f.depthM! * FT_PER_M).toFixed(1)} ft deep · depth on record` }
+      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: `${(body.depth.m * FT_PER_M).toFixed(1)} ft deep · depth on record${body.depth.assumedUnit ? ' (read as feet)' : ''}` }
       : { id: b!.info.id, name: b!.info.name, color: `#${b!.color.getHexString()}`, text: describeVertical(b!.info) }));
   }
 
@@ -510,7 +527,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   snapshot() {
     return {
       selectedId: this.selectedId, cutaway: this.cutaway, meshes: this.group.children.length + this.marks.children.length, tilt: view.uTilt.value, focusM: view.uFocus.value,
-      structures: this.bodies.map((b) => ({ id: b.f.id, ground: b.ground, top: b.at.z + b.size / 2, depthM: b.f.depthM })),
+      structures: this.bodies.map((b) => ({ id: b.f.id, ground: b.ground, top: b.at.z + b.height / 2, bottom: b.at.z - b.height / 2, depthM: b.depth.m, basis: b.depth.basis })),
       pipes: this.built.map((b) => ({ id: b.info.id, layer: this.features.find((f) => f.id === b.info.id)?.layer, basis: b.info.vertical.basis, ground: [...b.ground], center: b.pts.map((p) => p.z), radius: b.radius, diameterM: b.info.vertical.diameterM })),
     };
   }
@@ -542,5 +559,5 @@ export function describeVertical(info: PipeInfo): string {
   const v = info.vertical;
   const cover = info.coverFt ? (Math.abs(info.coverFt[0] - info.coverFt[1]) < 0.15 ? `${info.coverFt[0].toFixed(1)} ft` : `${info.coverFt[0].toFixed(1)}–${info.coverFt[1].toFixed(1)} ft`) : undefined;
   const size = v.diameterStated ? '' : ' · size not on record';
-  return `${BASIS_LABEL[v.basis]}${cover ? ` · top of pipe ${cover} deep` : ''}${size}`;
+  return `${BASIS_LABEL[v.basis]}${v.assumedUnit ? ' (read as feet)' : ''}${cover ? ` · top of pipe ${cover} deep` : ''}${size}`;
 }

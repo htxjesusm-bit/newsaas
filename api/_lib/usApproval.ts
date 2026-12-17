@@ -85,7 +85,7 @@ export function termsOf(...texts: (string | null | undefined)[]): { state: Terms
 export const STALE_COPY = /\b(old|backup|bak|archive[ds]?|supersed\w*|deprecated|do not use|temp|tmp|draft|test\w*|copy|export(ed)?|clip(ped)?|select(ion|ed)|dissolve[d]?|joined?|merge[d]?|view only|(19|20)\d\d)\b|_(old|bak|copy|test|temp|tmp|export|clip|\d{6,8})\b/i;
 
 /** Open water and surface drainage: real assets, but not buried pipes, so they are never drawn as a main. */
-export const NOT_A_PIPE = /\b(channel|ditch|swale|stream|creek|river|canal|bayou|flow ?(line|path|direction)|drainage (line|path|way)|centerline|virtual|connector|casing|right.of.way|route|trail|kayak|canoe|tour|paving|street|road)s?\b/i;
+export const NOT_A_PIPE = /\b(channel|ditch(?:es)?|swale|stream|creek|river|canal|bayou|flow ?(line|path|direction)|drainage (line|path|way)|centerline|virtual|connector|casing|right.of.way|route|trail|kayak|canoe|tour|paving|street|road)s?\b/i;
 
 export function decide(p: { publisher: Publisher; terms: TermsState; title: string; service: string; hasAssetFields: boolean; records: number | null }): { review: 'approved' | 'pending' | null; reason: string } {
   if (p.terms === 'restricted') return { review: null, reason: 'terms forbid or limit use' };
@@ -104,7 +104,7 @@ const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/
 /** Work logs and events recorded at a place, not the asset itself. */
 const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
-const NOT_ASSET = / (lidar|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
+const NOT_ASSET = / (lidar|mapillary|dump|ditch(es)?|barriers?|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
 
 const ELECTRIC = / (electric\w*|elec|power ?lines?|\w*power lines?|energized|kv) /, GAS = / (gas|natural gas) /;
@@ -161,6 +161,7 @@ export function refineClass(l: { title: string; service: string; layer: string; 
   if (WORK_LOG.test(t) || WORK_LOG.test(s) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t.replace(/ street ?lights? /, ' light '))) return null;
   // Electric, gas, steam and lighting: the layer's own name must say so ("Primary Underground" inside an electric map also counts).
   const other = refineOther(t, s, l.geometry, l.layer); if (other !== undefined) return other;
+  if (/ culverts? /.test(t) && !/ non culvert /.test(t)) return / (headwalls?|end ?walls?|markers?|signs?|crossings? inventory) /.test(t) ? null : { layer: 'storm', noun: 'Culvert' };
   const kind = (x: string) => (STORM.test(x) ? 'storm' : SEWER.test(x) ? 'sewer' : WATER.test(x) && !/ (ground|surface|rain) water /.test(x) ? 'water' : null);
   const own = kind(t), net = own ?? kind(s);
   if (l.geometry === 'line') {
@@ -169,15 +170,17 @@ export function refineClass(l: { title: string; service: string; layer: string; 
     if (!own && !/ (mains?|lines?|pipes?|pipelines?|gravity|force|pressur\w*|transmission|distribution|collect\w*|trunks?|interceptors?|conduits?|laterals?|services?|siphons?|segments?) /.test(t)) return null;
     if (/ (house|building|side) /.test(t) && net && net !== 'water') return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer service lateral' } : { layer: 'storm', noun: 'Storm service lateral' };
     // House connections are kept apart from mains.
-    if (net && own !== 'storm' && / (laterals?|services?) /.test(t) && !/ (mains?|service area) /.test(t)) {
+    if (net && / (laterals?( ?lines?)?|service ?lines?|services?|wyes?|leads?|connections?) /.test(t) && !/ (mains?|service area) /.test(t)) {
       if (net === 'water') return { layer: 'water', noun: 'Water service line (lateral)' };
       if (net === 'sewer') return { layer: 'sewer', noun: 'Sewer service lateral' };
+      return { layer: 'storm', noun: 'Storm lateral' };
     }
     if (!['water', 'sewer', 'storm'].includes(l.layer)) return own && own !== l.layer ? null : { layer: l.layer, noun: l.noun };
     if (!net) return null;
     if (net === l.layer) return { layer: l.layer, noun: l.noun };
     return own ? { layer: own, noun: own === 'water' ? 'Water main' : own === 'sewer' ? 'Sewer main' : 'Storm sewer' } : null;
   }
+  if (/ meters? /.test(t)) return net === 'water' && l.layer === 'water' && !/ (flow|rain|parking|pressure|electric|gas|station) /.test(t) ? { layer: 'water', noun: 'Water meter' } : null;
   if (/ hydrants? /.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
   if (/ valves? /.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
   if (/ (valves?|curb stops?) /.test(t)) return net === 'water' || (!own && l.layer === 'water') ? { layer: 'water', noun: 'Water valve' } : null;
@@ -234,4 +237,22 @@ export function dropCopies<T extends Dup>(list: T[]): T[] {
     if (!same) kept.set(k, [...(kept.get(k) ?? []), x]);
   }
   return [...kept.values()].flat();
+}
+
+/** Detections, barriers, ditches and raw exports listed before these were ruled out. */
+export const notAsset = (name: string) => /mapillary|data.?dump|concrete.?barrier|(^|[^a-z])ditch(es)?([^a-z]|$)/i.test(name);
+
+const PIPE_NAME = /pip(e|ing)|sewer|main|grav|culvert|conduit|hook ?ups?|drain ?lines?|(^| )s[dw] ?lines?|infrastructure|storm ?flow ?lines?|lateral|force|storm[ _]*(water)?[ _]*(drains?|lines?|conveyances?|leaders?)|under(ground)?|closed|french|trench ?drain|tile/i;
+const PIPE_FIELD = /diam|material|matl|pipe|invert|_inv|inv_|^inv/i;
+const SURFACE_WATER = /natural|lidar|creek|(^|[^a-z])(river|stream)s?([^a-z]|$)|(^|[^a-z])fish|hurricane|precip|isopluvial|track|shelter|response|snow|winter|incident|curb|slope|levee|bayou|channel|ditch|flume|swale|intermittent|open ?drain|county[ _]?drains?|regulated|flow ?(way|path|direction|line)|water ?flow|discharge ?flow|virtual|pseudo|power ?line|lake ?line|illicit|coulee|basins|corridor|major ?drainage|drainage ?(way|path|network|design|road)|road ?drainage|work ?order|[a-z]WO_|symbology/i;
+/**
+ * Whether a storm line layer is pipes. Streams, ditches, flow paths, county (open) drains and weather "storms" carry the
+ * same words, so the name must say pipe, or the records must hold pipe facts, and nothing may say surface water.
+ * `fields` is what the publisher lists; undefined when it was not read.
+ */
+export function stormPipes(title: string, service: string, fields?: string[]): boolean {
+  const t = (/^lines?( ?layer)?$/i.test(title) ? service : title).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+  if (SURFACE_WATER.test(t) && !/pip(e|ing)|sewer|culvert|closed|(^|[^a-z])mains?([^a-z]|$)/i.test(t)) return false;
+  if (PIPE_NAME.test(t)) return !/hurricane|tropical|lidar|shelter|snow|incident|winter/i.test(`${t} ${service}`);
+  return !!fields?.some((f) => PIPE_FIELD.test(f)) && !SURFACE_WATER.test(service.replace(/_/g, ' '));
 }

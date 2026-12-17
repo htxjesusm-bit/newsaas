@@ -1,12 +1,14 @@
 /**
  * Turns scan results (scripts/scan-us-utilities.mts) into api/_lib/usCatalog.data.ts: links and facts, no pipes.
- *   npx tsx scripts/build-us-catalog.mts <results.json.jsonl>
+ * New results are added to the catalog already in the repo; a layer found again takes the newer facts.
+ *   npx tsx scripts/build-us-catalog.mts [--dead=<ids.json>] [--defs=<layers.jsonl from audit-us-catalog.mts>] <results.jsonl>...
  */
 import fs from 'node:fs';
 import { layerIdFor } from '../api/_lib/engine/discovery.js';
-import { parseLayerUrl } from '../api/_lib/publicGis.js';
+import { isSocrata, parsePublicLayer } from '../api/_lib/socrata.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
-import { dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
+import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
+import { dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
@@ -14,23 +16,39 @@ const curated = new Set(SOURCES.filter((s) => s.class === 'official_record').fla
 const tally: Record<string, number> = {}; const drop = (w: string) => { tally[w] = (tally[w] ?? 0) + 1; };
 
 const all = new Map<string, Row & { host: string }>();
-for (const line of fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(Boolean)) for (const l of (JSON.parse(line) as { layers: Row[] }).layers) {
+const args = process.argv.slice(2), deadFile = args.find((a) => a.startsWith('--dead='))?.slice(7);
+const dead = new Set<string>(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : []);
+// Rows already listed passed every check below when they were added; only their class is read again with today's rules.
+for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
+  if (dead.has(id)) { drop('no longer answers'); continue; }
+  const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n, extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms] };
+  if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
+  all.set(id, { ...l, ...(isSocrata(url) ? {} : refineClass(l) ?? {}), host: key(url) });
+}
+const before = all.size;
+for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))) for (const l of (JSON.parse(line) as { layers: Row[] }).layers) {
   if (!l.review) continue;
   // The address exactly as the tile endpoint will normalize it, so the ids match.
-  try { l.url = parseLayerUrl(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
+  try { l.url = parsePublicLayer(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
   if (NOT_FOR_PUBLIC.test(l.url) || / (internal|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
   if (TEST_HOST.test(new URL(l.url).hostname)) { drop('test server'); continue; }
   if (/@[\w.-]+\.edu/i.test(l.owner)) { drop('school account'); continue; }
   if (l.extent[2] - l.extent[0] > 12 || l.extent[3] - l.extent[1] > 12) { drop('area wider than a state'); continue; }
   if (l.url.length > 400) { drop('address too long'); continue; }
-  const c = refineClass(l);
+  const c = isSocrata(l.url) ? { layer: l.layer, noun: l.noun } : refineClass(l); // Socrata datasets were each classified and confirmed by hand
   if (!c) { drop('name does not confirm the class'); continue; }
   // Fiber routes are sensitive and often re-posted: only where the server or the organization is shown to be the agency's own.
   if (c.layer === 'telecom' && !officialPublisher({ host: new URL(l.url).hostname }).official && !officialPublisher({ host: 'services.arcgis.com', orgName: l.owner }).official) { drop('fiber without an official publisher'); continue; }
   // A publisher connected by hand for this utility (Houston's water, say) is not listed twice.
   if (curated.has(`${key(l.url)}|${c.layer}`)) { drop('already connected by hand'); continue; }
-  all.set(l.id, { ...l, ...c, host: key(l.url) });
+  // Terms read earlier from the layer's own listing stand when this search did not see that listing.
+  const had = all.get(l.id), keep = had?.review === 'approved' && l.review !== 'approved' ? { review: had.review, terms: had.terms } : {};
+  all.set(l.id, { ...l, ...keep, ...c, host: key(l.url) });
 }
+// Streams, ditches and weather out of the storm pipes. Layers whose definitions were not read yet are judged by name.
+const defsFile = args.find((a) => a.startsWith('--defs='))?.slice(7);
+const fields = new Map<string, string[]>(defsFile ? fs.readFileSync(defsFile, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x) as { id: string; f?: [string][] }).filter((d) => d.f).map((d) => [d.id, d.f!.map((f) => f[0])]) : []);
+for (const [id, l] of all) if (l.layer === 'storm' && l.geometry === 'line' && l.noun === 'Storm sewer' && !isSocrata(l.url) && !stormPipes(l.title, l.service, fields.get(id))) { all.delete(id); drop('streams, ditches or weather, not pipes'); if (args.includes('--list')) console.log('out:', l.n, l.title, '|', l.service, '|', l.owner); }
 const rows = dropCopies([...all.values()]).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
 drop('copies'); tally.copies = all.size - rows.length;
 
@@ -46,12 +64,14 @@ const name = (r: Row) => {
   if (named) return named;
   const mail = /@([\w.-]+?)(_|$)/.exec(o)?.[1];
   if (mail) return mail;
-  const m = /^(city|town|village|county|township|borough)_?of_?([A-Za-z]{3,})/i.exec(o);
-  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} of ${m[2][0].toUpperCase()}${m[2].slice(1)}`;
+  const m = /(?:^|_)(city|town|village|county|township|borough)_?of_?([A-Za-z]{3,}?)(?:GIS\d*)?(?:_|$)/i.exec(o);
+  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} of ${m[2][0].toUpperCase()}${m[2] === m[2].toUpperCase() ? m[2].slice(1).toLowerCase() : m[2].slice(1)}`;
+  const c = /(?:^|_)([A-Za-z]{3,})_?county$/i.exec(o);
+  if (c) return `${c[1][0].toUpperCase()}${c[1].slice(1).toLowerCase()} County`;
   return /\.arcgis\.com$/i.test(host) ? 'Public agency (ArcGIS Online)' : host;
 };
 /** Credits sometimes name a staff member's email. */
 const noMail = (s?: string) => s?.replace(/[\w.+-]+@[\w.-]+\.\w+/g, '').trim();
 const out = rows.map((r) => [r.id, r.url, r.title.trim().slice(0, 70), t(r.service, 70), t(name(r), 70), r.layer, t(r.noun, 60), r.geometry === 'line' ? 'l' : 'p', r.extent, r.n, r.review === 'approved' ? 'a' : 'p', r.lastEdit?.slice(0, 10) ?? 0, t(noMail(r.copyright), 120), t(noMail(r.terms), 180)]);
 fs.writeFileSync('api/_lib/usCatalog.data.ts', `// Generated by scripts/build-us-catalog.mts on ${new Date().toISOString().slice(0, 10)}. Do not edit by hand.\nimport type { UsRow } from './usCatalog.js';\nexport const US_TEXT: string[] = ${JSON.stringify(text)};\nexport const US_ROWS = [\n${out.map((r) => JSON.stringify(r)).join(',\n')}\n] as unknown as UsRow[];\n`);
-console.log({ layers: rows.length, approved: rows.filter((r) => r.review === 'approved').length, publishers: new Set(rows.map((r) => r.owner)).size, records: rows.reduce((n, r) => n + r.n, 0), kb: Math.round(fs.statSync('api/_lib/usCatalog.data.ts').size / 1024), dropped: tally });
+console.log({ before, layers: rows.length, approved: rows.filter((r) => r.review === 'approved').length, publishers: new Set(rows.map((r) => r.owner)).size, records: rows.reduce((n, r) => n + r.n, 0), kb: Math.round(fs.statSync('api/_lib/usCatalog.data.ts').size / 1024), dropped: tally });

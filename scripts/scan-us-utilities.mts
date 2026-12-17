@@ -88,7 +88,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
         const t0 = Date.now();
         const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);
         if (tile.error || !tile.records.length) { layers.push({ url: l.url, drop: `map tile did not load: ${tile.error ?? 'empty'}` }); continue; }
-        layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: c.title, owner: org?.name || item.accessInformation || c.source || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
+        layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: c.title, owner: org?.name || item.accessInformation || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
           extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, ms: Date.now() - t0, tileRecords: tile.records.length });
       } catch (err) { layers.push({ url: l.url, drop: `error: ${String(err instanceof Error ? err.message : err).slice(0, 100)}` }); }
     }

@@ -3,7 +3,7 @@
  * Sources discovered nationwide, their review and licensing, collection jobs, record matches between sources and
  * coverage gaps. Nothing here makes a record verified: approval only allows a public source to be collected and shown.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/features/billing/client';
 import { Badge, type Tone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -331,22 +331,57 @@ function Matches() {
   );
 }
 
+interface Brief { total: number; all: number; some: number; none: number; allPop: number; nonePop: number; depth: number }
+interface CoverArea { id: string; name: string; population: number; level: 'all' | 'some' | 'none'; records: number[]; missing: string[]; layers: number; depth: boolean; lastEdit: string | null; sources: string[] }
+interface CoverReport {
+  countedOn: string; kinds: string[]; nation?: { counties: Brief; places: Brief }; states?: { state: string; name: string; counties: Brief; places: Brief; missing: string[] }[];
+  state?: string; counties?: CoverArea[]; places?: CoverArea[];
+}
+const LEVEL: Record<CoverArea['level'], [string, Tone]> = { all: ['Water, sewer and storm mains', 'success'], some: ['Some records', 'warning'], none: ['No public records found', 'neutral'] };
+const AREAS_SHOWN = 100;
+
+/** Public records found by state, county and city, counted inside the Census boundary of each. */
 function Coverage() {
-  const { s, err } = useSummary();
+  const [state, setState] = useState('');
+  const [by, setBy] = useState<'counties' | 'places'>('counties');
+  const [only, setOnly] = useState('');
   const [q, setQ] = useState('');
-  const rows = useMemo(() => (s?.gaps ?? []).filter((g) => !q || `${g.state} ${g.name}`.toLowerCase().includes(q.toLowerCase())), [s, q]);
+  const [res, setRes] = useState<CoverReport | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { let on = true; setRes(null); setErr(''); ops<CoverReport>({ action: 'ops_coverage', state }).then((r) => on && setRes(r)).catch((e) => on && setErr((e as Error).message)); return () => { on = false; }; }, [state]);
+  const hit = (name: string) => !q || name.toLowerCase().includes(q.toLowerCase());
+  const areas = (res?.[by] ?? []).filter((a) => hit(a.name) && (!only || a.level === only));
   if (err) return <p className="notice notice--warn">{err}</p>;
-  if (!s) return <p className="empty">Loading…</p>;
+  if (!res) return <p className="empty" role="status">Loading…</p>;
   return (
     <div className="stack">
-      <p className="sub">States without an approved source for a main utility type. A gap means Ractify has no reviewed public record for it, not that nothing is buried there. Private networks (most gas distribution, electric distribution, telecom and fiber) are rarely published and need owner records or 811 locates.</p>
-      <div className="toolbar"><input className="input toolbar__search" placeholder="Filter states" aria-label="Filter states" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <Card flush title={`${rows.length} state${rows.length === 1 ? '' : 's'} with gaps`}>
+      <p className="sub">Water, sewer and storm records that public agencies publish, counted inside each Census boundary on {res.countedOn}. “No public records found” does not mean nothing is buried there: ask the city or utility for its GIS data under the state’s public records law, and always call 811. No source states how much of its network is mapped, so a count is not a percentage of completeness. Counts too small for the number of residents (a neighbor’s pipe crossing the city limit, for example) are listed as missing.</p>
+      {res.nation && <p>{n(res.nation.places.all)} of {n(res.nation.places.total)} cities ({res.nation.places.allPop}% of city residents) have water, sewer and storm mains. {n(res.nation.places.none)} cities ({res.nation.places.nonePop}% of city residents) have no public record. Of {n(res.nation.counties.total)} counties, {n(res.nation.counties.none)} have none.</p>}
+      <div className="toolbar">
+        <input className="input toolbar__search" placeholder={state ? 'Filter by name' : 'Filter states'} aria-label={state ? 'Filter by name' : 'Filter states'} value={q} onChange={(e) => setQ(e.target.value)} />
+        {state && <>
+          <select className="input" aria-label="Areas" value={by} onChange={(e) => setBy(e.target.value as 'counties' | 'places')}><option value="counties">Counties</option><option value="places">Cities and towns</option></select>
+          <select className="input" aria-label="Coverage" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All coverage</option>{Object.entries(LEVEL).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}</select>
+          <Button size="sm" onClick={() => { setState(''); setQ(''); setOnly(''); }}>All states</Button>
+        </>}
+      </div>
+      {res.states && <Card flush title="States, most city residents without records first">
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>State</th><th>No approved source for</th></tr></thead>
-          <tbody>{rows.map((g) => <tr key={g.state}><td>{g.name} ({g.state})</td><td>{g.missing.join(', ')}</td></tr>)}</tbody>
+          <thead><tr><th>State</th><th>Cities with all mains</th><th>Cities with some</th><th>Cities with none</th><th>Counties with none</th><th>Counties with depth fields</th><th>Missing in the whole state</th></tr></thead>
+          <tbody>{res.states.filter((s) => hit(`${s.state} ${s.name}`)).map((s) => <tr key={s.state}>
+            <td><Button size="sm" onClick={() => { setState(s.state); setQ(''); }}>{s.name}</Button></td><td>{n(s.places.all)}</td><td>{n(s.places.some)}</td><td>{n(s.places.none)} ({s.places.nonePop}% of residents)</td>
+            <td>{n(s.counties.none)} of {n(s.counties.total)}</td><td>{n(s.counties.depth)}</td><td>{s.missing.join(', ') || 'Nothing'}</td></tr>)}</tbody>
         </table></div>
-      </Card>
+      </Card>}
+      {state && <Card flush title={`${n(areas.length)} ${by === 'counties' ? 'counties' : 'cities and towns'} in ${state}, largest first`}>
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Name</th><th>Residents</th><th>Coverage</th>{res.kinds.map((k) => <th key={k}>{k}</th>)}<th>Depth fields</th><th>Newest edit</th>{by === 'counties' && <th>Publishers</th>}</tr></thead>
+          <tbody>{areas.slice(0, AREAS_SHOWN).map((a) => <tr key={a.id}>
+            <td>{a.name}</td><td>{n(a.population)}</td><td><Badge tone={LEVEL[a.level][1]}>{LEVEL[a.level][0]}</Badge></td>{a.records.map((r, i) => <td key={res.kinds[i]}>{r ? n(r) : 'None found'}</td>)}
+            <td>{a.depth ? 'Yes' : 'No'}</td><td>{a.lastEdit ?? (a.layers ? 'Not stated' : '')}</td>{by === 'counties' && <td>{a.sources.join(', ')}</td>}</tr>)}</tbody>
+        </table></div>
+        {areas.length > AREAS_SHOWN && <p className="sub" style={{ padding: '0.75rem' }}>The {AREAS_SHOWN} largest are shown. Filter by name to find others.</p>}
+      </Card>}
     </div>
   );
 }

@@ -4,6 +4,7 @@
  * usApproval.ts). The map loads the records live from the publisher for the area on screen.
  */
 import { fetchJson } from './publicGis.js';
+import { isSocrata, socrataCount } from './socrata.js';
 import type { DiscoveredLayer } from './gisFetch.js';
 import type { BBox, RefLayerId } from './gisRegistry.js';
 import { US_ROWS, US_TEXT } from './usCatalog.data.js';
@@ -16,7 +17,7 @@ const toLayer = (r: UsRow): DiscoveredLayer => ({
   reviewed: r[10] === 'a' ? 'approved' : 'pending', ...(r[11] ? { lastEdit: r[11] } : {}), ...(US_TEXT[r[12]] ? { copyright: US_TEXT[r[12]] } : {}), ...(US_TEXT[r[13]] ? { terms: US_TEXT[r[13]] } : {}),
 });
 
-const MAX_ASKED = 120;
+const MAX_ASKED = 150;
 const WEEK = 7 * 24 * 3600_000;
 const counted = new Map<string, { at: number; layers: DiscoveredLayer[] }>();
 
@@ -35,6 +36,7 @@ export async function usLayersFor(cell: BBox, rows: UsRow[] = US_ROWS): Promise<
   const layers = (await Promise.all(near.map(async (r) => {
     const l = toLayer(r);
     try {
+      if (isSocrata(l.url)) { const n = await socrataCount(l.url, cell); return n ? { ...l, countInCell: n } : null; }
       const q = new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' });
       const c = await fetchJson(`${l.url}/query?${q}`, {}, 100_000, 6000, 0) as { count?: number };
       if (typeof c.count === 'number') return c.count ? { ...l, countInCell: c.count } : null;
