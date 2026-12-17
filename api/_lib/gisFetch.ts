@@ -9,6 +9,7 @@ import { assertPublicHost, fetchJson } from './publicGis.js';
 import { isSocrata, parsePublicLayer, querySocrata } from './socrata.js';
 import { fiberFacts, type FiberFacts } from './fiber.js';
 import { inBackground } from './background.js';
+import { hasFilter, whereOf } from './layerFilter.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
@@ -53,7 +54,7 @@ export interface DiscoveredLayer {
 const MAX_PER_LAYER_TILE = 4000;
 /** Overview tiles cover 16 detail tiles, with simplified lines. */
 const MAX_PER_OVERVIEW_TILE = 12000;
-export interface TileOptions { overview?: boolean }
+export interface TileOptions { overview?: boolean; /** Stored copies already read for this tile (storedFor). */ stored?: Map<string, { records: RefRecord[]; truncated: boolean; fetchedAt: string; at: number }> }
 
 // ---------------------------------------------------------------- tiles
 
@@ -142,7 +143,7 @@ async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number): Promi
   let offset = 0; let truncated = false;
   const max = simplify ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE;
   for (let page = 0; page < 12; page++) {
-    const q = new URLSearchParams({ where: '1=1', geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: simplify ? '2000' : '1000' });
+    const q = new URLSearchParams({ where: whereOf(url), geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: simplify ? '2000' : '1000' });
     if (simplify) { q.set('maxAllowableOffset', String(simplify)); q.set('geometryPrecision', '6'); }
     const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string }; objectIdFieldName?: string; fields?: { name: string; type: string }[] };
     if (r.error) throw new HttpError(502, `The service refused the query: ${r.error.message ?? 'error'}.`);
@@ -238,21 +239,44 @@ const dbCacheFault = () => { dbCacheOffUntil = Date.now() + 60_000; };
 /** A database read slower than this is given up; the tile is then fetched from the publisher. */
 const DB_READ_LIMIT = 2500;
 
-async function dbGet(db: Db | null, key: string, z: number, x: number, y: number, maxAge: number): Promise<CacheRow | null> {
-  if (!db || !dbCacheOk()) return null;
+/** The key a layer's tiles are stored under. Layers read with a condition have their own, so older unfiltered copies are never served. */
+const cacheIdOf = (layer: { id: string; url?: string }, ov: boolean) => `${layer.id}${ov ? '@ov' : ''}${hasFilter(layer.url) ? '@only' : ''}`;
+
+const dbGet = async (db: Db | null, key: string, z: number, x: number, y: number) => (await storedTiles(db, [key], z, x, y)).get(key) ?? null;
+/** Stored copies of many layers in one tile, read together: one question to the database, not one per layer. */
+async function storedTiles(db: Db | null, keys: string[], z: number, x: number, y: number): Promise<Map<string, CacheRow>> {
+  const out = new Map<string, CacheRow>();
+  if (!db || !keys.length || !dbCacheOk()) return out;
   try {
-    const read = db.from('public_gis_tiles').select('records, truncated, fetched_at').eq('layer_id', key).eq('z', z).eq('x', x).eq('y', y).maybeSingle();
+    const read = db.from('public_gis_tiles').select('layer_id, records, truncated, fetched_at').in('layer_id', keys).eq('z', z).eq('x', x).eq('y', y);
     const r = await Promise.race([read, new Promise<'slow'>((res) => setTimeout(() => res('slow'), DB_READ_LIMIT))]);
-    if (r === 'slow') return null;
+    // A database this slow is busy: it is left alone for a minute, so signing in and saving work come first.
+    if (r === 'slow') { dbCacheFault(); return out; }
     const { data, error } = r;
-    if (error) { dbCacheFault(); return null; }
-    if (!data || !Array.isArray(data.records)) return null;
-    const at = Date.parse(data.fetched_at);
-    if (!Number.isFinite(at) || Date.now() - at > maxAge) return null;
-    return { records: data.records, truncated: data.truncated, fetchedAt: data.fetched_at, at };
-  } catch { dbCacheFault(); return null; }
+    if (error) { dbCacheFault(); return out; }
+    for (const d of data ?? []) {
+      const at = Date.parse(d.fetched_at);
+      if (Array.isArray(d.records) && Number.isFinite(at)) out.set(d.layer_id, { records: d.records, truncated: d.truncated, fetchedAt: d.fetched_at, at });
+    }
+  } catch { dbCacheFault(); }
+  return out;
 }
-async function dbPut(db: Db | null, key: string, z: number, x: number, y: number, r: TileResult) {
+/** Reads the stored tiles of these layers that this server does not already hold in memory. */
+export const storedFor = (db: Db | null, layers: { id: string; url?: string }[], z: number, x: number, y: number, ov: boolean) =>
+  storedTiles(db, layers.map((l) => cacheIdOf(l, ov)).filter((id) => !memory.has(`${id}/${z}/${x}/${y}`)), z, x, y);
+
+/** Writes wait their turn, two at a time: a dense city must not crowd out sign-in and saved work in the same database. */
+let writing = 0;
+const waiting: (() => void)[] = [];
+const MAX_WAITING = 300;
+async function inTurn(job: () => Promise<void>): Promise<void> {
+  if (writing >= 2) { if (waiting.length >= MAX_WAITING) return; await new Promise<void>((go) => waiting.push(go)); } else writing++;
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  // A write that hangs gives up its turn, so it never blocks the ones after it.
+  try { await Promise.race([job(), new Promise<void>((r) => { limit = setTimeout(r, 15_000); })]); } finally { clearTimeout(limit); const next = waiting.shift(); if (next) next(); else writing--; }
+}
+const dbPut = (db: Db | null, key: string, z: number, x: number, y: number, r: TileResult) => inTurn(() => putTile(db, key, z, x, y, r));
+async function putTile(db: Db | null, key: string, z: number, x: number, y: number, r: TileResult) {
   if (!db || !dbCacheOk()) return;
   const [w, s, e, n] = tileBBox(z, x, y);
   try {
@@ -268,7 +292,7 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   const ov = !!opts.overview && layer.adapter === 'arcgis';
   // Overview tiles are cached under their own key; their simplified geometry is never written to the PostGIS store,
   // which keeps only full-resolution records.
-  const cacheId = ov ? `${layer.id}@ov` : layer.id;
+  const cacheId = cacheIdOf(layer, ov);
   const key = `${cacheId}/${z}/${x}/${y}`;
   // A tile is fresh while within its time limit and newer than the publisher's last edit (incremental refresh).
   const edited = lastEditOf(layer.id);
@@ -277,7 +301,8 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
   if (m && Date.now() - m.at < maxAge) return { ...m, via: 'mem' };
   if (inflight.has(key)) return inflight.get(key)!;
   const p = (async (): Promise<TileResult> => {
-    const cached = await dbGet(db, cacheId, z, x, y, maxAge);
+    const row = opts.stored ? opts.stored.get(cacheId) ?? null : await dbGet(db, cacheId, z, x, y);
+    const cached = row && Date.now() - row.at <= maxAge ? row : null;
     if (cached) { remember(key, cached); return { ...cached, via: 'db' }; }
     try {
       let records: RefRecord[]; let truncated = false;
@@ -291,10 +316,11 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
       remember(key, { ...res, at: Date.now() });
-      // Durable copies: the tile (fast re-serving) and, for detail tiles, the normalized records in PostGIS. Written
+      // Durable copies: the tile (fast re-serving) and, for connected layers' detail tiles, the records in PostGIS.
+      // A catalog layer's records are stored only by the collector, once the layer is approved. Written
       // after the answer is sent where the platform allows it; otherwise waited for, bounded.
       const meta = ov ? undefined : store ?? metaFor(layer.id);
-      const writes = Promise.all([dbPut(db, cacheId, z, x, y, res), meta ? storeRecords(db, meta, records) : null]);
+      const writes = Promise.all([dbPut(db, cacheId, z, x, y, res), meta ? inTurn(async () => { await storeRecords(db, meta, records); }) : null]);
       if (!inBackground(writes)) await Promise.race([writes, new Promise((r) => setTimeout(r, 4000))]);
       return { ...res, via: 'src' };
     } catch (e) {
@@ -495,7 +521,7 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
         if (!geometry) continue;
         const c = classifyLayer(li.name ?? '', meta.title, geometry, (li.fields ?? []).map((f) => String(f.name ?? '')).filter((n) => !/^(objectid|globalid|shape|fid)/i.test(n)).slice(0, 60));
         if (!c || officialCovers(cell, c.layer) || curatedPublishers.has(`${publisherKey(u)}|${c.layer}`)) continue;
-        const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
+        const cnt = await fetchJson(`${lu}/query?${new URLSearchParams({ where: whereOf(lu), geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`) as { count?: number };
         if (!cnt.count) continue;
         const sr = li.sourceSpatialReference ?? li.extent?.spatialReference; const wk = sr?.latestWkid ?? sr?.wkid;
         const edit = li.editingInfo?.dataLastEditDate ?? li.editingInfo?.lastEditDate;

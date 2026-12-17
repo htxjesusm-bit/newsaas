@@ -4,6 +4,7 @@
  *   npx tsx scripts/audit-us-coverage.mts <work folder> bounds|counties|places
  * Then: npx tsx scripts/build-us-coverage.mts <work folder>
  */
+import { whereOf } from '../api/_lib/layerFilter.js';
 import fs from 'node:fs';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { isSocrata } from '../api/_lib/socrata.js';
@@ -71,7 +72,7 @@ async function count(url: string, a: Area): Promise<number> {
     const d = await get(`${u.origin}${u.pathname}.json`.concat('?', new URLSearchParams({ $select: 'count(*) as n', $where: `intersects(${g},'POLYGON((${a.b[0]} ${a.b[1]},${a.b[2]} ${a.b[1]},${a.b[2]} ${a.b[3]},${a.b[0]} ${a.b[3]},${a.b[0]} ${a.b[1]}))')` }).toString())) as unknown as { n: string }[];
     return Number(d[0].n);
   }
-  const d = await get(`${url}/query`, new URLSearchParams({ where: '1=1', geometry: JSON.stringify({ rings: a.rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
+  const d = await get(`${url}/query`, new URLSearchParams({ where: whereOf(url), geometry: JSON.stringify({ rings: a.rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
   if (typeof d.count !== 'number') throw new Error(JSON.stringify(d.error ?? d).slice(0, 100));
   return d.count;
 }

@@ -146,7 +146,7 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 - **Gaps.** Mains within about 2 miles of the center of the 50 largest cities (2026-12-16): all three utilities in 7 (Houston, Austin, Seattle, Portland, Raleigh, Miami, Tampa), one or two in 19, almost none in 24 (New York, Chicago, Phoenix, Philadelphia, San Antonio, Dallas, Jacksonville, Fort Worth, Columbus, San Francisco, Nashville, Washington, El Paso, Detroit, Louisville, Memphis, Baltimore, Milwaukee, Fresno, Sacramento, Kansas City, Minneapolis, Tulsa, Arlington). Counts for the wider 0.2° cell are higher because they include neighboring towns.
 
 ## Nationwide acquisition and coverage (2026-12-17)
-11,076 public layers (about 76 million records at their publishers, 1,776 publishers) load live by map tile. The repo holds links and facts only (`api/_lib/usCatalog.data.ts`).
+11,071 public layers (about 74 million records at their publishers, 1,769 publishers) load live by map tile. The repo holds links and facts only (`api/_lib/usCatalog.data.ts`).
 
 How to extend it, each step resumable, with `W` a work folder outside the repo:
 1. `scripts/find-county-candidates.mts W` searches ArcGIS Online inside every county; with `cities`, by name for every city of 5,000 or more still missing mains. `scripts/crawl-us-servers.mts` reads the directories of known servers and organizations.
@@ -158,6 +158,8 @@ How to extend it, each step resumable, with `W` a work folder outside the repo:
 - **Coverage report:** `/data-ops` → Coverage gaps, by state, county and city. A city counts as covered only when a network has at least one record per 250 residents (and 10 in all), so a neighbor's pipe crossing the limit is not coverage. It is never a percentage of completeness: no publisher states what it has not mapped.
 - **Socrata** (`api/_lib/socrata.ts`): New York, Los Angeles, New Orleans, Austin, Prince George's County, Pierce County, Everett and others.
 - **Depth** (`src/core/gis/recordDepth.ts`, `vertical.ts`): an "invert" that the record's own sum shows to be a distance down from the rim is read as a depth, and an unclear one is not used; depth, invert, crown and rim columns are read by their real names. No unit means feet, and the details say so; a bare number that could be inches is not used. No depth on record means an estimate, drawn banded. No pipe is drawn above the terrain: where a recorded height crosses it, the pipe is held just under the ground and the details say by how much.
+- **One table behind two layers** (`api/_lib/layerFilter.ts`): where a publisher tells utilities apart only by map symbols, each layer is asked with the publisher's own code. Look for new cases by equal record counts within one service.
+- **Database load:** one read per tile for all its layers, writes queued two at a time, and no per-record copies of browsed catalog layers (the collector stores those once a layer is approved). A slow database is left alone for a minute and tiles come from the publishers.
 - **Customer privacy:** account, billing, reading, name and contact columns are never passed on; a water meter shows only what describes the device.
 - **Zoom:** water and storm mains from 15.5, their public structures from 17 (`src/config/mapVisibility.ts`).
 

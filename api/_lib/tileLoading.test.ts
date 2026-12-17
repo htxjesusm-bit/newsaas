@@ -17,8 +17,8 @@ function fakeDb(opts: { readError?: boolean; hang?: boolean } = {}) {
     rpc: () => (opts.hang ? new Promise(() => {}) : Promise.resolve({ data: 1, error: null })),
     from: () => {
       const q = {
-        select: () => q, eq: () => q,
-        maybeSingle: async () => { calls.reads++; return opts.readError ? { data: null, error: { message: 'connection reset' } } : { data: null, error: null }; },
+        select: () => q, eq: () => q, in: () => q,
+        then: (done: (v: unknown) => void) => { calls.reads++; done(opts.readError ? { data: null, error: { message: 'connection reset' } } : { data: [], error: null }); },
         upsert: () => { calls.writes++; return opts.hang ? new Promise(() => {}) : Promise.resolve({ error: null }); },
       };
       return q;

@@ -17,7 +17,10 @@ const tally: Record<string, number> = {}; const drop = (w: string) => { tally[w]
 
 const all = new Map<string, Row & { host: string }>();
 const args = process.argv.slice(2), deadFile = args.find((a) => a.startsWith('--dead='))?.slice(7);
-const dead = new Set<string>(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : []);
+// Second copies of a table under another name (checked 2026-12-17): Exeter CA valves as hydrants, Montgomery County OH
+// water valves as sewer valves, Georgetown SC sewer valves as water valves.
+const SAME_TABLE = ['d-e3097e8c49b2', 'd-2a1e926911ef', 'd-4e66fd361cc3', 'd-e053a522a327'];
+const dead = new Set<string>([...SAME_TABLE, ...(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : [])]);
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.
 for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
   if (dead.has(id)) { drop('no longer answers'); continue; }

@@ -1,6 +1,6 @@
 import { HttpError } from './stripe.js';
 import type { Db } from './gisStore.js';
-import { checkDiscovered, layerTile, MAX_DISCOVERED, registryLayersFor, registryOverviewLayersFor, tileBBox, validTile, type TileResult } from './gisFetch.js';
+import { checkDiscovered, layerTile, MAX_DISCOVERED, registryLayersFor, registryOverviewLayersFor, storedFor, tileBBox, validTile, type TileResult } from './gisFetch.js';
 import { catalogStates, storeTile } from './engine/serve.js';
 import { layerIdFor } from './engine/discovery.js';
 
@@ -18,10 +18,13 @@ export async function tileAction(body: TileRequest, cache: Db | null, onLayer?: 
   const put = (id: string, r: TileResult) => { results[id] = r; onLayer?.(id, r); };
   const overview = body.overview === true;
   const opts = { overview };
+  const atZoom = z === (overview ? 14 : 16);
+  const known = atZoom ? disc.flatMap((d) => { const u = (d as { url?: unknown } | null)?.url; return typeof u === 'string' ? [{ id: layerIdFor(u), url: u }] : []; }) : [];
+  const stored = await storedFor(cache, known, z, x, y, overview);
   const states = await catalogStates(cache, disc.flatMap((d) => (d && typeof (d as { url?: unknown }).url === 'string' ? [layerIdFor(String((d as { url: string }).url))] : [])));
   await Promise.all([
     ...(overview ? registryOverviewLayersFor(ids, z) : registryLayersFor(ids, z)).map(async (l) => put(l.id, await layerTile(l, l.source.class, z, x, y, cache, undefined, opts))),
-    ...(z === (overview ? 14 : 16) ? disc.map(async (d) => {
+    ...(atZoom ? disc.map(async (d) => {
       try {
         const v = await checkDiscovered(d);
         const st = states.get(v.id);
@@ -30,9 +33,8 @@ export async function tileAction(body: TileRequest, cache: Db | null, onLayer?: 
         // come simplified from the publisher, which keeps the store free of generalized geometry.
         if (st?.review === 'approved' && st.harvested && !overview) { for (const [id, r] of Object.entries(await storeTile(cache!, [v.id], tileBBox(z, x, y)))) put(id, r); return; }
         if (overview && v.geometry !== 'line') return;
-        const host = new URL(v.url).hostname;
         put(v.id, await layerTile({ id: v.id, layer: v.layer, noun: v.noun, adapter: 'arcgis', url: v.url, coverage: [-180, -85, 180, 85], symbol: v.geometry === 'point' ? v.noun[0] : undefined }, 'discovered', z, x, y, cache,
-          { id: v.id, sourceId: `disc:${v.id}`, agency: v.owner ? `${v.owner} (${host})` : host, url: v.url, cls: 'discovered', confidence: 'unknown' }, opts));
+          undefined, { ...opts, stored }));
       } catch (e) { put(String((d as { id?: string })?.id ?? 'discovered'), { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: e instanceof HttpError ? e.message : 'Layer rejected.' }); }
     }) : []),
   ]);

@@ -3,6 +3,7 @@
  * checked to be a public agency, its terms read, and one real map tile loaded (scripts/scan-us-utilities.mts; rules in
  * usApproval.ts). The map loads the records live from the publisher for the area on screen.
  */
+import { whereOf } from './layerFilter.js';
 import { fetchJson } from './publicGis.js';
 import { isSocrata, socrataCount } from './socrata.js';
 import type { DiscoveredLayer } from './gisFetch.js';
@@ -37,7 +38,7 @@ export async function usLayersFor(cell: BBox, rows: UsRow[] = US_ROWS): Promise<
     const l = toLayer(r);
     try {
       if (isSocrata(l.url)) { const n = await socrataCount(l.url, cell); return n ? { ...l, countInCell: n } : null; }
-      const q = new URLSearchParams({ where: '1=1', geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' });
+      const q = new URLSearchParams({ where: whereOf(l.url), geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' });
       const c = await fetchJson(`${l.url}/query?${q}`, {}, 100_000, 6000, 0) as { count?: number };
       if (typeof c.count === 'number') return c.count ? { ...l, countInCell: c.count } : null;
     } catch { /* counted as unknown below */ }

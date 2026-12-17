@@ -12,7 +12,8 @@ export interface StoredTile { r: TileResult; ov: boolean; at: number }
 
 const DB = 'ractify-gis-tiles';
 const STORE = 'tiles';
-const VERSION = 1;
+/** Raised to 2 on 2026-12-17: older copies held King County's wastewater laterals as storm pipes. */
+const VERSION = 2;
 const MAX_AGE = 7 * 24 * 3600_000;
 const MAX_ENTRIES = 5000;
 
@@ -27,7 +28,7 @@ function open(): Promise<IDBDatabase | null> {
     if (typeof indexedDB === 'undefined') return resolve(null);
     let req: IDBOpenDBRequest;
     try { req = indexedDB.open(DB, VERSION); } catch { return resolve(null); }
-    req.onupgradeneeded = () => { const s = req.result.createObjectStore(STORE); s.createIndex('at', 'at'); };
+    req.onupgradeneeded = () => { if (req.result.objectStoreNames.contains(STORE)) req.result.deleteObjectStore(STORE); const s = req.result.createObjectStore(STORE); s.createIndex('at', 'at'); };
     req.onsuccess = () => { const db = req.result; resolve(db); void prune(db); };
     req.onerror = () => resolve(null);
     req.onblocked = () => resolve(null);
