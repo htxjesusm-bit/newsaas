@@ -68,6 +68,7 @@
 .gisx__chip.is-amber { border-color: rgba(245, 158, 11, .6); color: #fde68a; background: rgba(50, 34, 6, .9); }
 .gisx__kind i, .gisx__stack li i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .gisx__kind.is-off { opacity: .6; text-decoration: line-through; }
+.gisx__kind.is-none { opacity: .55; border-style: dashed; cursor: default; } .gisx__kind.is-none i { border: 1px solid currentColor; }
 .gisx__stack { position: absolute; left: 10px; bottom: 60px; z-index: 4; width: min(300px, calc(100% - 130px)); max-height: 45%; display: flex; flex-direction: column; gap: 8px; padding: 10px; color: var(--text); font-size: 12.5px; background: rgba(20, 20, 23, .94); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
 .gisx__stack header { display: flex; justify-content: space-between; align-items: center; }
 .gisx__stack ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }

@@ -41,7 +41,7 @@ import { useReferenceData, type MapView } from './useReferenceData';
 import { api } from '@/features/billing/client';
 import { UtilityOwners } from './UtilityOwners';
 import { PropertyPanel, type PropertyState } from './PropertyPanel';
-import { nearestServices, SERVICES } from '@/core/gis/nearest';
+import { nearestServices, SERVICES, serviceOf } from '@/core/gis/nearest';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
@@ -205,7 +205,7 @@ export function MappingPage() {
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   // 3D only: utilities turned off above the map, or everything but one record.
-  const kinds3D = useMemo(() => { if (!threeD) return []; const has = new Set(drawn.map(utilityKindOf)); return UTILITY_KIND_ORDER.filter((k) => has.has(k)); }, [drawn, threeD]);
+  const kinds3D = useMemo(() => new Set(threeD ? drawn.map(utilityKindOf) : []), [drawn, threeD]);
   const onCanvas = useMemo(() => (!threeD || (!alone && !hiddenKinds.size) ? drawn : drawn.filter((f) => { if (alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
@@ -270,7 +270,7 @@ export function MappingPage() {
   const nearest = useMemo(() => (property ? nearestServices(propertyRing ?? [property.at], compareAll.filter((f) => !f.reference?.simplified)) : {}), [property, propertyRing, compareAll]);
   const propertyDrawn = useMemo(() => property && { at: property.at, ring: propertyRing,
     links: SERVICES.flatMap((s) => { const x = nearest[s.id]; return x && x.distanceM > 0.3 ? [{ from: x.from, to: x.to, text: `${s.label} ${Math.round(x.distanceM * M_TO_FT)} ft` }] : []; }) }, [property, propertyRing, nearest]);
-  const failedServices = useMemo(() => new Set(ref.status.filter((st) => st.state === 'error').flatMap((st) => { const k = utilityKindOf({ layer: st.layer as LayerId, name: st.title, label: '' }); return SERVICES.filter((s) => (s.kinds as readonly string[]).includes(k ?? '')).map((s) => s.id as string); })), [ref.status]);
+  const failedServices = useMemo(() => new Set(ref.status.filter((st) => st.state === 'error').flatMap((st) => serviceOf({ layer: st.layer as LayerId, name: st.title, label: '' }) ?? [])), [ref.status]);
   const selectedOwn = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
   const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? refFeatures.find((f) => f.id === sel.id) : undefined;
   // Keep a selected public record while the map moves away from it.
@@ -619,9 +619,9 @@ export function MappingPage() {
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
             {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
           </div>
-          {threeD && (kinds3D.length > 1 || alone) && <div className="gisx__chips" role="group" aria-label="Utilities shown in 3D">
+          {threeD && (kinds3D.size > 0 || alone) && <div className="gisx__chips" role="group" aria-label="Utilities shown in 3D">
             {alone ? <button className="gisx__chip is-amber" onClick={() => setAlone(null)}>Showing one record alone · show all</button>
-              : kinds3D.map((k) => { const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D`}
+              : UTILITY_KIND_ORDER.filter((k) => k !== 'unknown' || kinds3D.has(k)).map((k) => { if (!kinds3D.has(k)) return <span key={k} className="gisx__chip gisx__kind is-none" title={`No ${UTILITY_KINDS[k].plural.toLowerCase()} loaded in this view. That does not mean none are there.`}><i aria-hidden /> {UTILITY_KINDS[k].plural}: none loaded</span>; const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D`}
                 onClick={() => setHiddenKinds((s) => { const n = new Set(s); if (shown) n.add(k); else n.delete(k); return n; })}><i style={{ background: UTILITY_KINDS[k].color }} aria-hidden /> {UTILITY_KINDS[k].plural}</button>; })}
           </div>}
           </div>

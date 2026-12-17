@@ -32,7 +32,7 @@ await pool(domains, 60, async ({ d, who, st }) => {
 });
 console.log(domains.length, 'domains', hosts.length, 'map host names not listed yet');
 
-const get = (u: string) => fetch(u, { signal: AbortSignal.timeout(12_000), headers: { 'User-Agent': 'Ractify/1.0' } }).then((r) => r.json() as Promise<J>).catch(() => null);
+const get = (u: string) => fetch(u, { signal: AbortSignal.timeout(12_000), headers: { 'User-Agent': 'gis-coverage-audit/1.0' } }).then((r) => r.json() as Promise<J>).catch(() => null);
 const found: J[] = []; const open: string[] = [];
 await pool(hosts, 40, async ({ h, who, st }) => {
   for (const p of PATHS) {

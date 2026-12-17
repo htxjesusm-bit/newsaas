@@ -13,11 +13,15 @@ import { dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, re
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
-const curated = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${key(l.url)}|${l.layer}`] : []))));
+const byHand = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
+// NCDOT's project plans are connected by hand beside its statewide pipe inventory, which stays in the catalog.
+const curated = new Set(SOURCES.filter((s) => s.class === 'official_record' && s.id !== 'ncdot-designs').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${key(l.url)}|${l.layer}`] : []))));
 const tally: Record<string, number> = {}; const drop = (w: string) => { tally[w] = (tally[w] ?? 0) + 1; };
 
 const all = new Map<string, Row & { host: string }>();
 const args = process.argv.slice(2), deadFile = args.find((a) => a.startsWith('--dead='))?.slice(7);
+// Services whose listing forbids selling or profiting from the data: --not=<json list of service addresses, lower case>.
+const notFile = args.find((a) => a.startsWith('--not='))?.slice(6), noResale = new Set<string>(notFile ? JSON.parse(fs.readFileSync(notFile, 'utf8')) as string[] : []);
 // Second copies of a table under another name (checked 2026-12-17): Exeter CA valves as hydrants, Montgomery County OH
 // water valves as sewer valves, Georgetown SC sewer valves as water valves; Vermont's statewide lines (listed by type
 // from anrmaps.vermont.gov) and a partial copy of Kentucky's water lines.
@@ -26,6 +30,8 @@ const dead = new Set<string>([...SAME_TABLE, ...(deadFile ? JSON.parse(fs.readFi
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.
 for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
   if (dead.has(id)) { drop('no longer answers'); continue; }
+  if (byHand.has(url.toLowerCase())) { drop('already connected by hand'); continue; }
+  if (noResale.has(url.toLowerCase().replace(/\/\d+$/, ''))) { drop('terms forbid resale'); continue; }
   const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n, extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms] };
   if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   all.set(id, { ...l, ...(isSocrata(url) ? {} : refineClass(l) ?? {}), host: key(url) });
@@ -46,6 +52,8 @@ for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.rea
   if (!c) { drop('name does not confirm the class'); continue; }
   // Fiber routes are sensitive and often re-posted: only where the server or the organization is shown to be the agency's own.
   if (c.layer === 'telecom' && !officialPublisher({ host: new URL(l.url).hostname }).official && !officialPublisher({ host: 'services.arcgis.com', orgName: l.owner }).official) { drop('fiber without an official publisher'); continue; }
+  if (byHand.has(l.url.toLowerCase())) { drop('already connected by hand'); continue; }
+  if (noResale.has(l.url.toLowerCase().replace(/\/\d+$/, ''))) { drop('terms forbid resale'); continue; }
   // A publisher connected by hand for this utility (Houston's water, say) is not listed twice.
   if (curated.has(`${key(l.url)}|${c.layer}`)) { drop('already connected by hand'); continue; }
   // Terms read earlier from the layer's own listing stand when this search did not see that listing.
@@ -65,9 +73,15 @@ const NOT_PIPE_NAME = /lot lines?|water features?|high ?water|water ?mark|easeme
 // Milwaukee, Waupaca, Ramsey and Peoria counties, Aspen, Calera, Centre County and one unnamed: rivers, shorelines or roads. Roanoke County: open channels mixed in.
 const RIVERS = new Set(['d-62fd40cb221c', 'd-970cced4c197', 'd-b9db95e88863', 'd-537711b28adf', 'd-d4db8482253b', 'd-85716a1a4987', 'd-0ee46ff77dca', 'd-04f4bca6fdbe', 'd-4ca221981734']);
 for (const [id, l] of all) if (l.geometry === 'line' && (RIVERS.has(id) || (/^(water|sewer|reclaimed)$/.test(l.layer) && !/culvert/i.test(l.noun) && ((!fields.get(id)?.some((f) => PIPE_FACT.test(f)) && fields.get(id)?.some((f) => RIVER_FIELD.test(f) || CENSUS.test(f))) || NOT_PIPE_NAME.test(l.title))))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.noun, l.title, '|', l.service, '|', l.owner); }
-const rows = dropCopies([...all.values()]).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
+// --apart=<pairs .jsonl from check-us-copies.mts>: pairs whose records differ stay. --pairs=<out.json>: the pairs joined now.
+const apartFile = args.find((a) => a.startsWith('--apart='))?.slice(8), pairsFile = args.find((a) => a.startsWith('--pairs='))?.slice(8), pairs: unknown[] = [];
+const apart = new Set(apartFile && fs.existsSync(apartFile) ? fs.readFileSync(apartFile, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x) as { k: string; found: number; answered: number }).filter((p) => p.found < p.answered / 2).map((p) => p.k) : []);
+// "Waterlines" in one word is as often a shoreline as a main: it stays only with a pipe fact among its columns.
+for (const [id, l] of all) if (l.noun === 'Water main' && /waterlines?/i.test(l.title) && fields.has(id) && !fields.get(id)!.some((f) => PIPE_FACT.test(f))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.title, '|', l.service, '|', l.owner); }
+const rows = dropCopies([...all.values()], apart, (x, y) => pairs.push({ k: `${x.id}|${y.id}`, from: x.url, to: y.url, n: x.n, m: y.n, line: x.geometry === 'line', title: x.title, by: y.title })).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
 drop('copies'); tally.copies = all.size - rows.length;
 
+if (pairsFile) fs.writeFileSync(pairsFile, JSON.stringify(pairs));
 const text = ['']; const at = new Map([['', 0]]);
 const t = (s: string | undefined, max: number) => { const v = (s ?? '').replace(/[\u0000-\u001f]+|\s+/g, ' ').trim().slice(0, max); if (!at.has(v)) { at.set(v, text.length); text.push(v); } return at.get(v)!; };
 // The publisher shown on the map is an agency, never a person: staff emails and user names are replaced by the agency

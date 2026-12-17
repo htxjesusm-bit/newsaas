@@ -59,10 +59,10 @@ export function PropertyPanel({ p, nearest, loading, failed, threeD, can3D, onTo
                   <button className="glink" onClick={() => onSelect(n.feature.id)}>{n.feature.name}</button>
                   <span className="gsub">{[feet(n.distanceM), ...facts, depthText(n.feature)].join(' · ')}</span>
                   {n.feature.reference && <span className="gsub">From {n.feature.reference.provider}</span>}
-                </> : <span className="gsub">{loading ? 'Loading records…' : failed.has(s.id) ? 'None loaded within 500 ft. Some sources did not answer, so there may be more.' : 'No published record within 500 ft. That does not mean nothing is there.'}</span>}
+                </> : <span className="gsub">{loading ? 'Loading records…' : failed.has(s.id) ? 'None loaded within 500 ft. Some sources did not answer, so there may be more.' : 'No published record within 500 ft.'}</span>}
                 {!n && !loading && s.id === 'sewer' && <span className="gsub">Ask the city or county public works office.</span>}
                 {!n && !loading && s.id === 'storm' && <span className="gsub">Ask the city, county or state road office.</span>}
-                {!n && !loading && s.id === 'telecom' && <span className="gsub">Companies rarely publish these routes. <a href={`https://broadbandmap.fcc.gov/location-summary/fixed?lat=${p.at[0].toFixed(5)}&lon=${p.at[1].toFixed(5)}&zoom=15`} target="_blank" rel="noreferrer noopener">See who offers service here (FCC)</a></span>}
+                {!n && !loading && (s.id === 'fiber' || s.id === 'telecom') && <span className="gsub">Companies rarely publish these. <a href={`https://broadbandmap.fcc.gov/location-summary/fixed?lat=${p.at[0].toFixed(5)}&lon=${p.at[1].toFixed(5)}&zoom=15`} target="_blank" rel="noreferrer noopener">See who offers service here (FCC)</a></span>}
                 {g && <span className="gsub">{g.error ?? (g.owners.length
                   ? <>Served by {g.owners.slice(0, 3).map((o, i) => <span key={o.name + (o.id ?? '')}>{i > 0 && ' or '}{o.website || o.report ? <a href={o.website ?? o.report} target="_blank" rel="noreferrer noopener">{o.name}</a> : o.name}{o.phone ? `, ${o.phone}` : ''}{o.note ? ` (${o.note})` : ''}</span>)}</>
                   : s.id === 'water' ? 'Outside every mapped water system: the building may use a well.' : s.id === 'sewer' ? 'Outside every mapped sewer system: the building may use a septic system.' : 'No serving company on record here.')}</span>}
@@ -71,6 +71,7 @@ export function PropertyPanel({ p, nearest, loading, failed, threeD, can3D, onTo
           );
         })}
       </ul>
+      {!loading && SERVICES.some((s) => !nearest[s.id]) && <p className="gsub">The same {SERVICES.length} categories are checked everywhere. “No published record” is missing data: it never means nothing is there.</p>}
       {Object.keys(nearest).length > 0 && <p className="gsub">The white dashed lines on the map only measure the distance to the nearest record. They are not pipes or wires: connections to buildings are rarely published.</p>}
       <p className="gwarn"><MapPin size={12} aria-hidden /> Published records can be wrong, old or incomplete. Always call 811 before digging.</p>
     </div>

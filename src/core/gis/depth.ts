@@ -29,7 +29,7 @@ export const TYPICAL_DEPTH_FT: Partial<Record<LayerId, { ft: number; needsUnderg
 export interface AssetDepth { ft: number; kind: 'recorded' | 'profile' | 'estimated'; note: string }
 
 const UNDERGROUND_TEXT = /\b(underground|buried|direct.?bur\w*|ug|conduit|duct|bore\w*)\b/i;
-const AERIAL_TEXT = /\b(aerial|overhead|pole)\b|^\s*oh\s*$/i;
+const AERIAL_TEXT = /\b(aerial|overhead|pole|above.?ground|exposed)\b|^\s*oh\s*$/i;
 
 /** Whether the feature is placed underground, as far as its own data says. */
 export function statedPlacement(f: GisFeature): 'underground' | 'aerial' | undefined {
@@ -43,7 +43,7 @@ export function statedPlacement(f: GisFeature): 'underground' | 'aerial' | undef
   }
   // The layer the publisher keeps the record in ("Underground electric line") states it when the record itself does not.
   const noun = f.reference?.noun ?? '';
-  if (/\b(overhead|aerial)\b/i.test(noun)) return 'aerial';
+  if (/\b(overhead|aerial|above.?ground)\b/i.test(noun)) return 'aerial';
   if (/\b(underground|conduit)\b/i.test(noun)) return 'underground';
   return undefined;
 }
@@ -56,6 +56,8 @@ export function depthOf(f: GisFeature): AssetDepth | null {
   }
   const t = TYPICAL_DEPTH_FT[f.layer];
   if (!t) return null;
+  // Under the sea, land cover depths do not apply.
+  if (/\b(offshore|submarine)\b/i.test(f.reference?.noun ?? '')) return null;
   const place = statedPlacement(f);
   if (place === 'aerial') return null;
   if (t.needsUnderground && place !== 'underground') return null;

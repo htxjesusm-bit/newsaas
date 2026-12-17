@@ -13,3 +13,4 @@ supabase/RUN_IN_SQL_EDITOR.sql
 .stripe-key
 .smtp-gmail
 __pycache__/
+.coverage-work

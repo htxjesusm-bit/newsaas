@@ -8,6 +8,7 @@
  *
  * "Approved" is about the publisher and its terms. It never means a location was verified in the field.
  */
+import { osp } from './ospAssets.js';
 import { REUSE_FORBIDDEN } from './engine/discovery.js';
 
 const GOV_HOST = /(\.gov|\.mil|\.(state|co|ci|city|county|town|village|borough|twp)\.[a-z0-9-]+(\.[a-z]{2})?\.us|\.[a-z]{2}\.us)$/i;
@@ -75,13 +76,15 @@ export function officialPublisher(p: Publisher): { official: boolean; strong: bo
 }
 
 const RESTRICTED = /(non-?commercial|not (be )?(used )?for (any )?commercial|commercial (use|purposes?|resale)[^.]{0,40}(prohibited|not (allowed|permitted|authorized)|forbidden)|no commercial use|(may|shall|must|can) ?not be (re-?distributed|re-?produced|copied|shared|published|disseminated|transmitted|transferred|sold)|(prior|express|written)( written)? (consent|permission|approval|authorization)|(internal|official|staff|employee|city|county) use only|not (intended )?for public (use|release|distribution)|confidential|(is|are) (strictly )?prohibited|\bCC[- ]BY[- ]NC|-ND\b|licen[cs]e agreement (is )?required|security sensitive|critical infrastructure information)/i;
+/** Ractify is a paid product: terms that keep others from selling or profiting from the data need an agreement first. */
+export const NO_RESALE = /(no ?one|not|never|prohibit\w*|forbid\w*|without)[^.]{0,80}\b(re-?s(ell|old|ale)|sell|sold|for (a )?profit|make a profit|commercial gain|profit from)\b|\b(re-?s(ell|old|ale)|sell|sale)\b[^.]{0,60}(prohibited|forbidden|not (be )?(allowed|permitted))/i;
 /** Text that tells users how the data may be used: an open license, or an "as is / general reference" notice. */
 const USE_TERMS = /(creative commons|\bCC[- ]?(BY|0)\b|public domain|open (data|database|government) licen[cs]e|\bODbL\b|\bPDDL\b|no (restrictions|access and use|use limitations?)|as[- ]is|general (reference|information)|reference (only|purposes?)|informational? (use|purposes?)|planning purposes|no warrant(y|ies)|without (any )?warrant(y|ies)|not (warrant|guarantee)|makes no (warrant|claim|representation|guarantee)|disclaim|not (a )?(legal|survey|substitute)|free(ly)? (to use|available)|user assumes|at (your|their|the user.?s) own risk|not (be )?(held )?(liable|responsible))/i;
 
 export type TermsState = 'allowed' | 'not_stated' | 'restricted';
 export function termsOf(...texts: (string | null | undefined)[]): { state: TermsState; quote?: string } {
   const t = texts.filter(Boolean).join(' . ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\s+/g, ' ').trim();
-  const bad = REUSE_FORBIDDEN.exec(t) ?? RESTRICTED.exec(t);
+  const bad = REUSE_FORBIDDEN.exec(t) ?? RESTRICTED.exec(t) ?? NO_RESALE.exec(t);
   if (bad) return { state: 'restricted', quote: bad[0].slice(0, 160) };
   const ok = USE_TERMS.exec(t);
   return ok ? { state: 'allowed', quote: t.slice(0, 240) } : { state: 'not_stated' };
@@ -106,9 +109,13 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   return { review: 'approved', reason: o.by };
 }
 
-const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `;
+const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `
+  // "Sewerlines", "WATERMAIN", "stmmain": names written as one word say the same thing.
+  .replace(/ (water|sewer|storm|stm|san|gas|fiber)(drains?|lines?|mains?|pipes?|valves?|meters?|man ?holes?|laterals?|hydrants?|inlets?|clean ?outs?)(?= )/g, ' $1 $2');
 /** Work logs and events recorded at a place, not the asset itself. */
 const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
+/** Service names that mean everything inside is out of use. */
+const OUT_OF_USE = / (history|historical|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
 const NOT_ASSET = / (lidar|mapillary|dump|ditch(es)?|barriers?|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
@@ -127,23 +134,23 @@ function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: st
     if (CARRIER.test(t) || CARRIER.test(s)) return null;
     if (geometry === 'line') return / (conduits?|ducts?|innerducts?) /.test(t) ? { layer: 'telecom', noun: 'Telecom conduit' } : { layer: 'telecom', noun: FIBER.test(t) || / fib/.test(s) ? 'Fiber route' : 'Telecom line' };
     if (/ man ?holes? /.test(t)) return { layer: 'telecom', noun: 'Telecom manhole' };
-    if (/ (pull ?box(es)?|hand ?holes?|vaults?) /.test(t)) return { layer: 'handhole', noun: 'Fiber handhole or pull box' };
-    return null;
+    return osp(FIBER.test(t) ? t : `${t} fiber`);
   }
   if (layer === 'electric' && (/ (pipelines?|canals?|structures?) /.test(t) || (/ (canals?|fiber) /.test(s) && !ELECTRIC.test(t)))) return null;
   if (geometry === 'point') {
     if (/ (street ?lights?|streetlights?|light ?poles?|luminaires?) /.test(t)) return { layer: 'pole', noun: 'Street light' };
     if (/ (utility|power|electric) ?poles? /.test(t) || (/ poles? /.test(t) && ELECTRIC.test(s))) return { layer: 'pole', noun: 'Utility pole' };
     if (/ (transformers?|switch ?gears?) /.test(t)) return { layer: 'electric', noun: / switch/.test(t) ? 'Electric switchgear' : 'Electric transformer' };
-    if (/ (pull ?box(es)?|hand ?holes?) /.test(t)) return { layer: 'handhole', noun: 'Handhole or pull box' };
+    const asset = osp(t) ?? (/ (vaults?|cabinets?|pedestals?|splices?|hand ?holes?|pull ?box(es)?) /.test(t) && !WATER.test(s) && !SEWER.test(s) && !STORM.test(s) ? osp(`${t} ${s}`) : null); if (asset) return asset;
     if (/ valves? /.test(t) && (GAS.test(t) || (GAS.test(s) && !WATER.test(t)))) return { layer: 'gas', noun: 'Gas valve' };
     return undefined;
   }
+  if (/ duct ?banks? /.test(t)) return FIBER.test(t) || FIBER.test(s) || layer === 'telecom' ? { layer: 'telecom', noun: 'Telecom duct bank' } : ELECTRIC.test(t) || ELECTRIC.test(s) || layer === 'electric' ? { layer: 'electric', noun: 'Electric duct bank (underground)' } : { layer: 'utility', noun: 'Duct bank (use not stated)' };
   // A conduit its own name does not explain is what its service is about.
   if ((layer === 'utility' || layer === 'electric') && / conduits? /.test(t) && !SEWER.test(t) && !STORM.test(t) && !WATER.test(t) && !ELECTRIC.test(t)) return STORM.test(s) && !SEWER.test(s) ? { layer: 'storm', noun: 'Storm sewer' } : SEWER.test(s) && !STORM.test(s) ? { layer: 'sewer', noun: 'Sewer main' } : ELECTRIC.test(s) || / (signals?|traffic|lighting|street ?lights?) /.test(`${s}${t}`) ? { layer: 'electric', noun: 'Electric conduit' } : { layer: 'utility', noun: 'Conduit (use not stated)' };
   if (SEWER.test(t) || STORM.test(t) || WATER.test(t)) return / chilled water /.test(t) ? { layer: 'utility', noun: 'Chilled water line' } : undefined;
   if (/ steam /.test(t) && / (mains?|lines?|pipes?|distribution|tunnels?) /.test(t)) return { layer: 'utility', noun: 'Steam line' };
-  const run = / (mains?|lines?|pipes?|pipelines?|conductors?|primary|secondary|services?|distribution|transmission|circuits?|feeders?|cables?|conduits?|duct ?banks?|under ?ground|overhead|ug|oh) /;
+  const run = / (mains?|lines?|pipes?|pipelines?|conductors?|primary|secondary|services?|distribution|transmission|circuits?|feeders?|cables?|spans?|conduits?|duct ?banks?|under ?ground|overhead|ug|oh) /;
   // "Transmission" alone can be a water main: without the word electric, only a power company's own terms count.
   if (ELECTRIC.test(t) || (layer === 'electric' && / (conductors?|primary|secondary) /.test(t) && !WATER.test(s)) || (ELECTRIC.test(s) && !GAS.test(t) && run.test(t))) {
     if (!run.test(t) || / (service (area|territor\w*)|vehicles?|charg\w*|fences?|meters?) /.test(t)) return null;
@@ -164,8 +171,12 @@ function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: st
  */
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point' }): { layer: string; noun: string } | null {
   const t = words(l.title), s = words(l.service);
-  if (WORK_LOG.test(t) || WORK_LOG.test(s) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t.replace(/ street ?lights? /, ' light '))) return null;
+  const kinds = (x: string) => [STORM.test(x) && 'storm', SEWER.test(x) && 'sewer', WATER.test(x) && !/ (ground|surface|rain) water /.test(x) && 'water'].filter(Boolean) as string[];
+  // Inside a maintenance or inspection service, only layers named as the asset itself count ("Storm Manholes").
+  const asset = kinds(t).length === 1 && / (mains?|lines?|pipes?|man ?holes?|inlets?|catch ?basins?|hydrants?|valves?|clean ?outs?|laterals?) /.test(t);
+  if (WORK_LOG.test(t) || OUT_OF_USE.test(s) || (WORK_LOG.test(s) && !asset) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t.replace(/ street ?lights? /, ' light '))) return null;
   // Electric, gas, steam and lighting: the layer's own name must say so ("Primary Underground" inside an electric map also counts).
+  if (l.geometry === 'line' && / gathering (pipe)?lines? /.test(t) && GAS.test(`${t}${s}`)) return / oil /.test(t) ? { layer: 'pipeline', noun: 'Oil and gas gathering line' } : { layer: 'gas', noun: 'Gas gathering line' };
   const other = refineOther(t, s, l.geometry, l.layer); if (other !== undefined) return other;
   if (/ culverts? /.test(t) && !/ non culvert /.test(t)) return / (headwalls?|end ?walls?|markers?|signs?|crossings? inventory) /.test(t) ? null : { layer: 'storm', noun: 'Culvert' };
   const kind = (x: string) => (STORM.test(x) ? 'storm' : SEWER.test(x) ? 'sewer' : WATER.test(x) && !/ (ground|surface|rain) water /.test(x) ? 'water' : null);
@@ -173,7 +184,7 @@ export function refineClass(l: { title: string; service: string; layer: string; 
   if (l.geometry === 'line') {
     if (/ (trails?|kayak|canoe|routes?) /.test(t)) return null;
     // A name that says neither the network nor "pipe" (a street class, a survey line) is not shown as a main.
-    if (!own && !/ (mains?|lines?|pipes?|pipelines?|gravity|force|pressur\w*|transmission|distribution|collect\w*|trunks?|interceptors?|conduits?|laterals?|services?|siphons?|segments?) /.test(t)) return null;
+    if (!own && !/ (mains?|lines?|pipes?|pipelines?|gravity|force|pressur\w*|transmission|distribution|collect\w*|trunks?|interceptors?|conduits?|laterals?|services?|siphons?|segments?|closed conveyances?) /.test(t)) return null;
     if (/ (house|building|side) /.test(t) && net && net !== 'water') return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer service lateral' } : { layer: 'storm', noun: 'Storm service lateral' };
     // House connections are kept apart from mains.
     if (net && / (laterals?( ?lines?)?|service ?lines?|services?|wyes?|leads?|connections?) /.test(t) && !/ (mains?|service area) /.test(t)) {
@@ -184,7 +195,9 @@ export function refineClass(l: { title: string; service: string; layer: string; 
     if (!['water', 'sewer', 'storm'].includes(l.layer)) return own && own !== l.layer ? null : { layer: l.layer, noun: l.noun };
     if (!net) return null;
     if (net === l.layer) return { layer: l.layer, noun: l.noun };
-    return own ? { layer: own, noun: own === 'water' ? 'Water main' : own === 'sewer' ? 'Sewer main' : 'Storm sewer' } : null;
+    // A name that fits any network ("Gravity Mains") is what its service is about, when that is one thing only.
+    const is = own ?? (kinds(s).length === 1 ? kinds(s)[0] : null);
+    return is ? { layer: is, noun: is === 'water' ? 'Water main' : is === 'sewer' ? 'Sewer main' : 'Storm sewer' } : null;
   }
   if (/ meters? /.test(t)) return net === 'water' && l.layer === 'water' && !/ (flow|rain|parking|pressure|electric|gas|station) /.test(t) ? { layer: 'water', noun: 'Water meter' } : null;
   if (/ hydrants? /.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
@@ -203,13 +216,15 @@ export function refineClass(l: { title: string; service: string; layer: string; 
 }
 
 type Area = [number, number, number, number];
-export interface Dup { title: string; owner: string; host: string; layer: string; noun: string; geometry: string; n: number; extent: Area; review: string; lastEdit?: string }
+export interface Dup { id?: string; title: string; owner: string; host: string; layer: string; noun: string; geometry: string; n: number; extent: Area; review: string; lastEdit?: string }
 const overlap = (a: Area, b: Area) => {
   const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   if (w <= 0 || h <= 0) return 0;
   const size = (x: Area) => Math.max(1e-9, (x[2] - x[0]) * (x[3] - x[1]));
   return (w * h) / Math.min(size(a), size(b));
 };
+/** How much of a lies inside b. */
+const covered = (a: Area, b: Area) => { const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return w <= 0 || h <= 0 ? 0 : (w * h) / Math.max(1e-9, (a[2] - a[0]) * (a[3] - a[1])); };
 /** Words that set apart networks a publisher splits: gravity and force mains, transmission and distribution. */
 const part = (title: string) => [...new Set(words(title).match(/ (force|pressur\w*|gravity|transmission|distribution|raw|reclaimed|recycled|private|culverts?|trunk|interceptor|combined|abandoned|service|lateral|hydrant|control|system|curb|detention|driveway|underdrain)(?= )/g) ?? [])].map((w) => w.trim().replace(/^pressur.*/, 'force').replace(/s$/, '')).sort().join('+');
 /** Whether a layer is named as the mains themselves: an odd side layer never stands in for them. */
@@ -226,27 +241,30 @@ const iou = (a: Area, b: Area) => {
  *    copy with clearly more records stays, then the approved, then the newest;
  *  - an identical record count in the same area is the same data even under another publisher's name, and so is
  *    nearly the same area with a similar count (a county's copy of a city's layer).
+ * Names and areas only suggest a copy, so `apart` holds the pairs ("dropped|kept") whose records were compared and found
+ * to be different networks (scripts/check-us-copies.mts); `onCopy` reports each pair that was joined.
  */
-export function dropCopies<T extends Dup>(list: T[]): T[] {
+export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy?: (dropped: T, kept: T) => void): T[] {
   const size = (n: number) => Math.round(Math.log(Math.max(1, n)) / Math.log(1.3)); // counts within about 15% tie
   const best = [...list].sort((a, b) => size(b.n) - size(a.n) || Number(b.review === 'approved') - Number(a.review === 'approved') || (b.lastEdit ?? '').localeCompare(a.lastEdit ?? '') || b.n - a.n);
   const kept = new Map<string, T[]>();
   for (const x of best) {
     const k = `${x.layer}|${x.noun}|${x.geometry}`;
-    const same = (kept.get(k) ?? []).some((y) => {
+    const same = (kept.get(k) ?? []).find((y) => {
+      if (apart?.has(`${x.id}|${y.id}`)) return false;
       const o = overlap(x.extent, y.extent);
       if (o <= 0.8) return false;
       if (x.n === y.n && x.n > 20) return true;
-      if ((x.owner === y.owner || x.host === y.host) && part(x.title) === part(y.title) && named(x.title) === named(y.title)) return true;
+      if ((x.owner === y.owner || x.host === y.host) && part(x.title) === part(y.title) && named(x.title) === named(y.title) && covered(x.extent, y.extent) > 0.8) return true; // a township's layer never stands in for its whole county
       return Math.abs(x.n - y.n) <= 0.15 * Math.max(x.n, y.n) && iou(x.extent, y.extent) > 0.8;
     });
-    if (!same) kept.set(k, [...(kept.get(k) ?? []), x]);
+    if (same) onCopy?.(x, same); else kept.set(k, [...(kept.get(k) ?? []), x]);
   }
   return [...kept.values()].flat();
 }
 
 /** Detections, barriers, ditches and raw exports listed before these were ruled out. */
-export const notAsset = (name: string) => /mapillary|data.?dump|concrete.?barrier|hydrograph(ic|y)[ _]line|wetlands?[ _](local[ _])?inventory|water[ _]?(quality[ _]?)?classification|periodicity|ephemeral|water[ _]depth[ _]line|main\.drnet|trace[ _]cp|segment[ _]scoring|(^|[^a-z])signs?([^a-z]|$)|milepoints?|mile[ _]?posts?|geometrics|historical[ _]numbering|end[ _]treatments?|fish[ _]?passage|risk[ _]category|(^|[^a-z])bridges?[ _]*(&|and|inventory|[ _]culvert)|long[ _]structures|structure_all|traffic[ _]structures|potential[ _]?culvert|level[ _]of[ _]service|model(ed)?[ _](junction|pipe)|subdivision[ _]drain|contours?([^a-z]|$)|pavement|surface[ _]flow|cross[ _]gutter|storm[ _]?sewer[ _]?background|pipe[ _]rating|(^|[^a-z])ditch(es)?([^a-z]|$)/i.test(name);
+export const notAsset = (name: string) => /mapillary|qa[ _\/]?qc|for[ _]review|tv[ _]observation|attributes[ _]change|pipe[ _]?candidate|txt_test|model[ _]direct[ _]inputs|grant[ _]funding|festival|data.?dump|concrete.?barrier|hydrograph(ic|y)[ _]line|wetlands?[ _](local[ _])?inventory|water[ _]?(quality[ _]?)?classification|periodicity|ephemeral|water[ _]depth[ _]line|main\.drnet|trace[ _]cp|segment[ _]scoring|(^|[^a-z])signs?([^a-z]|$)|milepoints?|mile[ _]?posts?|geometrics|historical[ _]numbering|end[ _]treatments?|fish[ _]?passage|risk[ _]category|(^|[^a-z])bridges?[ _]*(&|and|inventory|[ _]culvert)|long[ _]structures|structure_all|traffic[ _]structures|potential[ _]?culvert|level[ _]of[ _]service|model(ed)?[ _](junction|pipe)|subdivision[ _]drain|contours?([^a-z]|$)|pavement|surface[ _]flow|cross[ _]gutter|storm[ _]?sewer[ _]?background|pipe[ _]rating|(^|[^a-z])ditch(es)?([^a-z]|$)/i.test(name);
 
 const PIPE_NAME = /pip(e|ing)|sewer|main|grav|culvert|conduit|hook ?ups?|drain ?lines?|(^| )s[dw] ?lines?|infrastructure|storm ?flow ?lines?|lateral|force|storm[ _]*(water)?[ _]*(drains?|lines?|conveyances?|leaders?)|under(ground)?|closed|french|trench ?drain|tile/i;
 const PIPE_FIELD = /diam|material|matl|pipe|invert|_inv|inv_|^inv/i;

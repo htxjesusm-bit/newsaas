@@ -11,6 +11,7 @@ import { fiberFacts, type FiberFacts } from './fiber.js';
 import { inBackground } from './background.js';
 import { hasFilter, whereOf } from './layerFilter.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
+import { osp } from './ospAssets.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
 import { balanced, usLayersFor } from './usCatalog.js';
@@ -430,11 +431,12 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     if (/street ?lights?|light ?poles?|luminaire/.test(t)) return { layer: 'pole', noun: 'Street light' };
     if (/transformer|switch ?gear/.test(t) && !/water|sewer/.test(t)) return { layer: 'electric', noun: /switch ?gear/.test(t) ? 'Electric switchgear' : 'Electric transformer' };
     if (/valve/.test(t) && /\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas valve' };
-    if (/hand ?hole|pull ?box/.test(t)) return { layer: 'handhole', noun: 'Handhole' };
+    const asset = osp(t); if (asset) return asset;
     if (/\bpoles?\b/.test(t)) return { layer: 'pole', noun: 'Utility pole' };
     return null;
   }
   if (/chilled ?water|\bsteam\b|district (heat|cool|energy)/.test(t) && !/stream/.test(t)) return { layer: 'utility', noun: /steam/.test(t) ? 'Steam line' : 'Chilled water line' };
+  if (/duct ?banks?/.test(t.replace(/_/g, ' '))) return /fiber|fibre|tele|comm/.test(t) ? { layer: 'telecom', noun: 'Telecom duct bank' } : /electric|power|primary/.test(t) ? { layer: 'electric', noun: 'Electric duct bank (underground)' } : { layer: 'utility', noun: 'Duct bank (use not stated)' };
   if (/conduit/.test(t) && /electric|signal|street ?light|traffic|lighting/.test(t)) return { layer: 'electric', noun: 'Electric conduit' };
   if (/reclaim|reuse|non-?potable|purple pipe/.test(t)) return { layer: 'water', noun: 'Reclaimed (non-potable) water main' };
   // Service connections are not mains: kept apart so a lateral is never shown as a main.
@@ -457,16 +459,19 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
 export const cellOf = (lat: number, lng: number): BBox => { const sz = 0.2; const w = Math.floor(lng / sz) * sz, s = Math.floor(lat / sz) * sz; return [w, s, w + sz, s + sz].map((v) => Math.round(v * 1000) / 1000) as BBox; };
 const discoverMemory = new Map<string, { at: number; layers: DiscoveredLayer[] }>();
 const curatedUrls = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
+/** Sources connected by hand that are one city's own network. A state or federal agency's records (road drains, range
+ * pipelines) say nothing about the cities inside its area, so they never stand in for a city's layers. */
+const CITY_SOURCES = SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => {
+  const name = /^city of ([^,(]+)/i.exec(s.provider)?.[1] ?? /^([^,(]+) city$/i.exec(s.provider)?.[1];
+  return name ? [{ layers: s.layers, name: new RegExp(`\\b${name.trim().replace(/[^a-z ]/gi, '.').replace(/ +/g, '\\W*')}\\b`, 'i') }] : [];
+});
 const officialCovers = (cell: BBox, layer: RefLayerId) => {
   const cx = (cell[0] + cell[2]) / 2, cy = (cell[1] + cell[3]) / 2;
-  return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
+  return CITY_SOURCES.some((s) => s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
 };
 /** The registry source's own agency: its box also holds other cities (Stafford inside Houston's), whose layers are theirs alone. */
-const OF_AGENCY = /\b(city|county|town|village|of|the|department|public|works|water|u\.?s\.?|and|district|utilit\w+)\b/gi;
-export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'owner'>) => {
-  const owner = (l.owner ?? '').toLowerCase();
-  return SOURCES.some((s) => s.class === 'official_record' && s.layers.some((x) => x.layer === l.layer && intersects(x.coverage, cell)) && s.provider.replace(OF_AGENCY, ' ').toLowerCase().split(/\W+/).some((w) => w.length > 3 && owner.includes(w)));
-};
+export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'owner'>) =>
+  CITY_SOURCES.some((s) => s.name.test(l.owner ?? '') && s.layers.some((x) => x.layer === l.layer && intersects(x.coverage, cell)));
 /** Publishers already in the registry (host, or ArcGIS Online organization): per utility: their other copies would duplicate records. */
 const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
 const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${publisherKey(l.url)}|${l.layer}`] : []))));

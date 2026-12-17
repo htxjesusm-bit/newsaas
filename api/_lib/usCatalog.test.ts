@@ -79,7 +79,7 @@ describe('who may be listed', () => {
     for (const n of ['Pasadena City College - GIS', 'Esri Electric', 'Utility Solutions Testing', 'The Unity Water Foundation', 'Storm Water Pipe Solutions', 'Humboldt Waterkeeper', 'Ikeja Electric', 'City of Demo Solutions']) expect(o(n), n).toBe(false);
   });
   it('respects terms that forbid, limit or require permission for use', () => {
-    for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0']) expect(termsOf(t).state).toBe('restricted');
+    for (const t of ['For internal use only', 'Not for commercial use', 'May not be redistributed', 'Requires prior written consent of the City', 'CC BY-NC 4.0', 'No one is permitted to sell, trade, or make a profit from this information', 'Data may not be resold']) expect(termsOf(t).state).toBe('restricted');
     expect(termsOf('This data is provided <b>as is</b> for general reference.').state).toBe('allowed');
     expect(termsOf('City of Waco', null, '').state).toBe('not_stated');
   });
@@ -161,6 +161,10 @@ describe('cities inside a registry source’s box', () => {
     expect(officialOwns(meadows, { layer: 'storm', owner: 'City of Meadows Place, Texas' })).toBe(false);
     expect(officialOwns(meadows, { layer: 'sewer', owner: 'City of Stafford' })).toBe(false);
     expect(officialOwns(meadows, { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(true);
+    // A federal or state source that shares a state's name never hides that state's cities.
+    expect(officialOwns([-122.4, 47.8, -122.2, 48], { layer: 'water', owner: 'City of Everett, Washington' })).toBe(false);
+    expect(officialOwns([-123.2, 44.8, -123, 45], { layer: 'storm', owner: 'City of Salem, Oregon' })).toBe(false);
+    expect(officialOwns([-77.6, 35.4, -77.2, 35.8], { layer: 'sewer', owner: 'Greenville, North Carolina' })).toBe(false);
     expect(officialOwns([-97.8, 30.2, -97.6, 30.4], { layer: 'storm', owner: 'Houston Public Works Department - AGO' })).toBe(false);
   });
 });

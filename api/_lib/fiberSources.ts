@@ -17,6 +17,7 @@ const fibers = (n: unknown) => (typeof n === 'number' && n > 0 ? `${n}-fiber` : 
 void day;
 
 const UTAH: BBox = [-114.1, 36.96, -108.9, 42.02];
+const COLORADO: BBox = [-109.1, 36.95, -102, 41.05];
 const NOTE = 'Published by the agency for general reference. Fiber positions are not locates: call 811 and have the owner mark the line before digging.';
 
 export const FIBER_SOURCES: RefSource[] = [
@@ -31,6 +32,20 @@ export const FIBER_SOURCES: RefSource[] = [
     layers: [{ id: 'udot-fiber-span', title: 'Fiber spans', layer: 'telecom', noun: 'Fiber optic cable', geometry: 'line', adapter: 'arcgis', url: 'https://central.udot.utah.gov/server/rest/services/Fiber/UDOT_Fiber_Network/MapServer/4', tileZoom: 16, minZoom: 15.5, coverage: UTAH,
       fields: [['DESCR', 'Description (UDOT)'], ['DESCR2', 'Area'], ['MODEL', 'Cable model'], ['OWNER', 'Owner (as recorded by UDOT)'], ['LENGTH', 'Length (ft, as recorded)'], ['CREATEDATE', 'Created', 'date'], ['UPDATEDATE', 'Updated', 'date']],
       describe: (a) => ({ name: s(a.DESCR) ?? `UDOT fiber span ${s(a.OBJECTID)}`, label: join(s(a.MODEL), s(a.OWNER) && `· ${s(a.OWNER)}`) || 'Fiber span (UDOT)' }) }],
+  },
+  {
+    id: 'cdot-fiber', provider: 'Colorado Department of Transportation', name: 'CDOT fiber and conduit', homepage: 'https://www.codot.gov/programs/intelligent-transportation-systems',
+    class: 'official_record', confidence: 'recorded',
+    contents: 'CDOT fiber optic cable (about 3,900 segments) and conduit (about 13,500 segments) along state highways, with underground or aboveground placement where recorded.',
+    coverageLabel: 'Colorado state highways, mountain passes and plains included', geometry: 'Lines',
+    license: `CDOT public map service; terms not stated. ${NOTE}`, attribution: 'Colorado Department of Transportation', updated: 'Continuously edited by CDOT', crs: 'Served in WGS 84',
+    accuracy: 'GPS, digitized or from older records, as stated on each record.', limitations: 'CDOT’s own network only. No depths.', access: 'Public CDOT ArcGIS feature service; no key.',
+    layers: [
+      { id: 'cdot-fiber-cable', title: 'CDOT fiber cable', layer: 'telecom', noun: 'Fiber optic cable', geometry: 'line', adapter: 'arcgis', url: 'https://maps.codot.gov/server/rest/services/ITS/ITS_Assets/FeatureServer/10', tileZoom: 16, minZoom: 15.5, coverage: COLORADO,
+        fields: [['CablePlacement', 'Placement'], ['NumberOfFiberStrands', 'Fiber strands'], ['Route', 'Route'], ['Source', 'How it was mapped'], ['InstallDate', 'Installed', 'date']], describe: (a) => ({ name: s(a.CableName) ?? 'CDOT fiber cable', label: join(fibers(a.NumberOfFiberStrands), s(a.CablePlacement)?.toLowerCase(), 'cable') }) },
+      { id: 'cdot-conduit', title: 'CDOT conduit', layer: 'telecom', noun: 'Telecom conduit', geometry: 'line', adapter: 'arcgis', url: 'https://maps.codot.gov/server/rest/services/ITS/ITS_Assets/FeatureServer/13', tileZoom: 16, minZoom: 15.5, coverage: COLORADO,
+        fields: [['aboveunder', 'Placement'], ['ASSETTYPE', 'Type'], ['lifecyclestatus', 'Status'], ['source', 'How it was mapped'], ['installdate', 'Installed', 'date']], describe: (a) => ({ name: `CDOT conduit ${s(a.OBJECTID) ?? ''}`.trim(), label: join(s(a.aboveunder), 'conduit') }) },
+    ],
   },
   {
     id: 'vt-sov-fiber', provider: 'Vermont Department of Public Service', name: 'State of Vermont–owned fiber routes', homepage: 'https://geodata.vermont.gov/',

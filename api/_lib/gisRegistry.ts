@@ -7,10 +7,12 @@
  * company's own records unless a user saves one deliberately.
  */
 import { ELECTRIC_SOURCES } from './electricSources.js';
+import { DOT_DESIGN_SOURCES } from './dotDesigns.js';
+import { FEDERAL_LAND_SOURCES } from './federalLand.js';
 import { FIBER_SOURCES, UNCONNECTED_FIBER } from './fiberSources.js';
 export type RefLayerId =
   | 'water' | 'sewer' | 'storm' | 'gas' | 'pipeline' | 'electric' | 'telecom' | 'utility'
-  | 'pole' | 'handhole' | 'vault' | 'cabinet' | 'fiber_route';
+  | 'pole' | 'handhole' | 'vault' | 'cabinet' | 'splice_closure' | 'fiber_route';
 /** How authoritative a source is. Drives the confidence shown on the map. */
 export type SourceClass = 'official_record' | 'regional_dataset' | 'community' | 'discovered';
 export type BBox = [number, number, number, number];
@@ -197,6 +199,15 @@ export const SOURCES: RefSource[] = [
     ],
   },
   {
+    id: 'north-slope', provider: 'Alaska Center for Conservation Science, University of Alaska Anchorage', name: 'North Slope oil field pipelines', homepage: 'https://accscatalog.uaa.alaska.edu/',
+    class: 'regional_dataset', confidence: 'estimated',
+    contents: 'Above-ground pipelines of the Arctic oil fields, such as Prudhoe Bay, traced from satellite and aerial images with state and federal records.', coverageLabel: 'North Slope of Alaska', geometry: 'Lines',
+    license: 'Public dataset; all locations are approximate.', attribution: 'Alaska Center for Conservation Science, University of Alaska Anchorage', updated: '2026', crs: 'Served in WGS 84',
+    accuracy: 'Approximate. Several pipelines side by side may be drawn as one.', limitations: 'No operator, contents or size.', access: 'Public ArcGIS feature service; no key.',
+    layers: [{ id: 'north-slope-pipeline', title: 'North Slope pipelines', layer: 'pipeline', noun: 'Aboveground pipeline', geometry: 'line', adapter: 'arcgis', url: 'https://services7.arcgis.com/DlE4MSUhoXlyq64t/arcgis/rest/services/NorthSlopeInfrastructure_2026/FeatureServer/3', tileZoom: 12, minZoom: 11.5, coverage: [-164, 68, -141, 71.5],
+      fields: [['UnitName', 'Oil field unit'], ['Year', 'First seen']], describe: (a) => ({ name: s(a.UnitName) ? `${s(a.UnitName)} pipeline` : 'North Slope pipeline', label: 'Aboveground pipeline' }) }],
+  },
+  {
     id: 'usbr-conveyance', provider: 'U.S. Bureau of Reclamation', name: 'Reclamation water supply pipes', homepage: 'https://www.usbr.gov/gis/',
     class: 'regional_dataset', confidence: 'recorded',
     contents: 'About 11,400 pipes that carry irrigation and supply water across the western states, with project and operator.', coverageLabel: 'Western United States, including deserts and open range', geometry: 'Lines',
@@ -239,7 +250,7 @@ export const SOURCES: RefSource[] = [
     ],
   },
   // Power companies' own distribution lines (electricSources.ts).
-  ...ELECTRIC_SOURCES,
+  ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...DOT_DESIGN_SOURCES,
   {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',
@@ -276,6 +287,12 @@ export const UNCONNECTED: UnconnectedSource[] = [
     contents: 'Private distribution networks.', reason: 'Not public. Obtain records from the owner (data-sharing agreement or project request) and import them; request locates through Texas 811.' },
   { id: 'texas-rrc-download', provider: 'Railroad Commission of Texas', name: 'Pipeline layers by county (download)', homepage: 'https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/', status: 'download_only',
     contents: 'Same pipelines as the connected RRC service, as county shapefiles.', reason: 'Already connected through the live RRC service; the shapefiles can also be imported in Data sources.' },
+  { id: 'noanet', provider: 'NoaNet and Washington public utility districts', name: 'Member fiber network (about 33,000 lines)', homepage: 'https://www.noanet.net/', status: 'requires_agreement',
+    contents: 'Fiber routes of Benton, Clallam, Franklin, Jefferson, Kitsap, Mason, Okanogan, Pacific and Pend Oreille PUDs.', reason: 'Its terms forbid reproduction in any form without written permission from NoaNet. A permission letter from NoaNet would let Ractify connect it as it is.' },
+  { id: 'lacounty-substructure', provider: 'Los Angeles County Public Works', name: 'Substructure utility lines (about 1,400)', homepage: 'https://egis-lacounty.hub.arcgis.com/', status: 'requires_agreement',
+    contents: 'Gas, telephone, cable, power and water lines in some contract cities.', reason: 'Its terms forbid selling, trading or profiting from the data without a written agreement with the County.' },
+  { id: 'co-flowlines', provider: 'FracTracker Alliance, from Colorado regulator filings', name: 'Colorado oil and gas flowlines, 2017', homepage: 'https://ecmc.state.co.us/', status: 'not_physical',
+    contents: 'About 48,000 flowlines.', reason: 'Almost all are straight lines between two reported end points, not the route of the pipe. Drawing them would be a guess.' },
   ...UNCONNECTED_FIBER,
 ];
 

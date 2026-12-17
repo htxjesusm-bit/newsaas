@@ -1,12 +1,14 @@
 /**
  * Coverage audit: how many public records each US county and city really has, per utility, by asking every listed layer
  * for its count inside the Census boundary. Resumable. Counts are records found, not a share of what is in the ground.
- *   npx tsx scripts/audit-us-coverage.mts <work folder> bounds|counties|places
+ *   npx tsx scripts/audit-us-coverage.mts <work folder> bounds|counties|places [--only=<layer ids .json>]
  * Then: npx tsx scripts/build-us-coverage.mts <work folder>
  */
 import { whereOf } from '../api/_lib/layerFilter.js';
 import fs from 'node:fs';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
+import { ELECTRIC_SOURCES } from '../api/_lib/electricSources.js';
+import { kindOf } from '../api/_lib/usCoverage.js';
 import { isSocrata } from '../api/_lib/socrata.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 
@@ -14,7 +16,7 @@ const [dir, what] = process.argv.slice(2) as [string, 'bounds' | 'counties' | 'p
 type Ring = [number, number][];
 export interface Area { id: string; name: string; st: string; b: [number, number, number, number]; rings: Ring[]; pop?: number }
 const TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb';
-const UA = { 'User-Agent': 'Ractify/1.0' };
+const UA = { 'User-Agent': 'gis-coverage-audit/1.0' };
 const get = async (url: string, body?: URLSearchParams, ms = 45_000) => { const r = await fetch(url, { method: body ? 'POST' : 'GET', body, headers: UA, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as Record<string, any>; };
 
 /** CT, ME, MA, NH, NJ, NY, PA, RI, VT, WI. */
@@ -53,10 +55,13 @@ const hits = (a: number[], b: number[]) => a[0] <= b[2] && a[2] >= b[0] && a[1] 
 const counties = await areas('counties');
 if (what === 'bounds') { await areas('places'); process.exit(0); }
 const list = what === 'places' ? await areas('places') : counties;
+const onlyFile = process.argv.find((x) => x.startsWith('--only='))?.slice(7);
+/** Only these layers (new ones): build-us-coverage.mts --add joins their counts to the report already in the repo. */
+const only = onlyFile ? new Set(JSON.parse(fs.readFileSync(onlyFile, 'utf8')) as string[]) : null;
 const layers = [
   ...US_ROWS.map((r) => ({ id: r[0], url: r[1], layer: r[5] as string, noun: US_TEXT[r[6]], line: r[7] === 'l', extent: r[8] as number[] })),
-  ...SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.filter((l) => l.url && /(Feature|Map)Server\/\d+$/i.test(l.url)).map((l) => ({ id: l.id, url: l.url!, layer: l.layer as string, noun: l.noun, line: l.geometry === 'line', extent: l.coverage as number[] }))),
-].filter((l) => ['water', 'sewer', 'storm'].includes(l.layer));
+  ...SOURCES.filter((s) => s.class === 'official_record' || s.id === 'coned-feeders' || ELECTRIC_SOURCES.includes(s)).flatMap((s) => s.layers.filter((l) => l.url && /(Feature|Map)Server\/\d+$/i.test(l.url)).map((l) => ({ id: l.id, url: l.url!, layer: l.layer as string, noun: l.noun, line: l.geometry === 'line', extent: l.coverage as number[] }))),
+].filter((l) => kindOf(l.layer, l.noun, l.line) >= 0 && (!only || only.has(l.id)));
 const log = `${dir}/${what}.jsonl`;
 const done = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((x) => (JSON.parse(x) as { k: string }).k) : []);
 // Cities: only layers already found to have records in that county.

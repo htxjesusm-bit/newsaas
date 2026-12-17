@@ -10,7 +10,9 @@ describe('coverage report', () => {
     expect(levelOf([400, 0, 300, 0, 200, 0], 5000)).toBe('all');
     expect(kindOf('sewer', 'Sewer service lateral', true)).toBe(3);
     expect(kindOf('storm', 'Culvert', true)).toBe(5);
-    expect(kindOf('gas', 'Gas main', true)).toBe(-1);
+    expect(kindOf('gas', 'Gas main', true)).toBe(7);
+    expect(kindOf('electric', 'Electric transmission line', true)).toBe(-1); // passes through, does not serve
+    expect(levelOf([0, 0, 0, 0, 0, 0, 900, 900], 5000)).toBe('none'); // power and gas never stand in for water or sewer
   });
   it('reports every state, and one state by county and city', async () => {
     const us = await coverageReport();
@@ -25,6 +27,17 @@ describe('coverage report', () => {
 
 describe('what a line layer is', () => {
   const is = (title: string, service: string, layer: string) => refineClass({ title, service, layer, noun: 'x', geometry: 'line' })?.noun;
+  it('reads names written as one word, and names a network only its service explains', () => {
+    expect(is('Mont_Sewerlines', 'Mont_Sewerlines', 'sewer')).toBe('x'); // the automatic class stands
+    expect(is('WATERMAINS', 'watermains022420', 'water')).toBe('x');
+    expect(is('Gravity Mains', 'StormwaterNetwork', 'sewer')).toBe('Storm sewer');
+    expect(is('Gravity Mains', 'Basemap', 'sewer')).toBeUndefined(); // nothing says which network
+    expect(is('Closed Conveyances', 'Storm', 'storm')).toBe('x');
+    expect(is('Oil and Gas Gathering Lines', 'Kentucky Oil and Gas Gathering Lines', 'gas')).toBe('Oil and gas gathering line');
+    expect(is('Sewer Gravity Mains', 'SewerMaintenance', 'sewer')).toBe('x');
+    expect(is('Sewer Pipes To Clean Maintenance', 'SewerMaintenance', 'sewer')).toBeUndefined();
+    expect(is('Sewer Mains', 'Inactive Utility Infrastructure', 'sewer')).toBeUndefined();
+  });
   it('keeps house connections apart from mains', () => {
     expect(is('SewerWyes', 'Master sewer', 'sewer')).toBe('Sewer service lateral');
     expect(is('Storm Lateral Lines', 'Storm', 'storm')).toBe('Storm lateral');
@@ -38,5 +51,19 @@ describe('what a line layer is', () => {
     for (const [t, s, f] of out) expect(stormPipes(t, s, f), t).toBe(false);
     const keep: [string, string, string[]?][] = [['Riverside Stormwater Main', 'Riverside Stormwater Main'], ['Pipes', 'Storm Data Separated For Online'], ['Stormwater_Piping', 'Stormwater Piping'], ['Storm_Drain', 'ccpw Stormdrains Public'], ['StormLines', 'StormLines'], ['Drainage', 'Utilities', ['DIAMETER', 'MATERIAL']], ['Sanitary and Stream Crossing Pipe', 'Storm']];
     for (const [t, s, f] of keep) expect(stormPipes(t, s, f), t).toBe(true);
+  });
+});
+
+describe('Houston benchmark', () => {
+  it('compares each kind Houston has, per resident, and never counts kinds Houston lacks', async () => {
+    const { vsBenchmark, rendersIn } = await import('./usCoverage');
+    const houston = ['4835000', 'Houston city', 1000, [100, 50, 80, 40, 120, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]] as never;
+    expect(vsBenchmark([100, 50, 80, 40, 120, 60, 9, 9], 1000, houston)).toBe(1);
+    expect(vsBenchmark([10, 5, 8, 4, 12, 6, 500, 500], 1000, houston)).toBeCloseTo(0.1); // electric and gas do not make up for pipes
+    expect(vsBenchmark([10, 0, 0, 0, 0, 0], 100, houston)).toBeCloseTo(1 / 6);
+    expect(vsBenchmark([10], 0, houston)).toBeNull();
+    expect(rendersIn([0, 0, 0, 0, 0, 0, 30])).toEqual({ in2d: true, in3d: false });
+    expect(rendersIn([0, 0, 5])).toEqual({ in2d: true, in3d: true });
+    expect(rendersIn(undefined)).toEqual({ in2d: false, in3d: false });
   });
 });

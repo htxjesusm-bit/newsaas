@@ -17,6 +17,12 @@ describe('asset depth', () => {
   it('a depth profile is used before any estimate', () => {
     expect(depthOf(f({ depthProfile: [{ stationM: 0, depthM: 1, source: 'measured' }, { stationM: 10, depthM: 2, source: 'measured' }] }))).toMatchObject({ kind: 'profile' });
   });
+  it('a pipe recorded as exposed, or under the sea, gets no land depth; a buried one does', () => {
+    expect(depthOf({ layer: 'water', details: { Type: 'EXPOSED PVC' } } as never)).toBeNull();
+    expect(depthOf({ layer: 'gas', reference: { noun: 'Offshore gas pipeline' } } as never)).toBeNull();
+    expect(depthOf({ layer: 'water', details: { Type: 'BURIED PVC' } } as never)?.kind).toBe('estimated');
+  });
+  it('a pipeline above ground gets no depth', () => expect(depthOf({ layer: 'pipeline', reference: { noun: 'Aboveground pipeline' } } as never)).toBeNull());
   it('aerial or overhead assets get no depth; overhead-capable types need a stated underground placement', () => {
     expect(depthOf(f({ layer: 'fiber_route', details: { Placement: 'Aerial' } }))).toBeNull();
     expect(depthOf(f({ layer: 'electric' }))).toBeNull();

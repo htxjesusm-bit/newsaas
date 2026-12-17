@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { TabBar } from '@/components/ui/TabBar';
 import { formatNumber, timeAgo } from '@/core/format';
+import { Connections, Land } from './LandCoverage';
 
 type Dict = Record<string, number>;
 interface Summary {
@@ -47,12 +48,14 @@ export default function DataOps() {
   return (
     <div className="stack">
       <header><h1>Data operations</h1><p className="sub">Nationwide public infrastructure sources: discovery, review, collection, matching and coverage. Published records are reference data, never field verification.</p></header>
-      <TabBar label="Data operations" active={tab} onSelect={setTab} items={[{ id: 'overview', label: 'Overview' }, { id: 'sources', label: 'Sources' }, { id: 'jobs', label: 'Processing' }, { id: 'matches', label: 'Matches' }, { id: 'coverage', label: 'Coverage gaps' }]} />
+      <TabBar label="Data operations" active={tab} onSelect={setTab} items={[{ id: 'overview', label: 'Overview' }, { id: 'sources', label: 'Sources' }, { id: 'jobs', label: 'Processing' }, { id: 'matches', label: 'Matches' }, { id: 'coverage', label: 'Coverage gaps' }, { id: 'land', label: 'Land' }, { id: 'connections', label: 'Connections' }]} />
       {tab === 'overview' && <Overview />}
       {tab === 'sources' && <Sources />}
       {tab === 'jobs' && <Jobs />}
       {tab === 'matches' && <Matches />}
       {tab === 'coverage' && <Coverage />}
+      {tab === 'land' && <Land />}
+      {tab === 'connections' && <Connections />}
     </div>
   );
 }
@@ -332,13 +335,16 @@ function Matches() {
 }
 
 interface Brief { total: number; all: number; some: number; none: number; allPop: number; nonePop: number; depth: number }
-interface CoverArea { id: string; name: string; population: number; level: 'all' | 'some' | 'none'; records: number[]; missing: string[]; layers: number; depth: boolean; lastEdit: string | null; sources: string[] }
+interface CoverArea { vsHouston: number | null; in2d: boolean; in3d: boolean; id: string; name: string; population: number; level: 'all' | 'some' | 'none'; records: number[]; missing: string[]; layers: number; depth: boolean; lastEdit: string | null; sources: string[] }
 interface CoverReport {
-  countedOn: string; kinds: string[]; nation?: { counties: Brief; places: Brief }; states?: { state: string; name: string; counties: Brief; places: Brief; missing: string[] }[];
+  before?: { on: string; places: number[]; counties: number[]; kinds: number[] } | null; now?: { places: number[]; counties: number[]; kinds: number[] };
+  countedOn: string; kinds: string[]; nation?: { counties: Brief; places: Brief }; states?: { state: string; name: string; vsHouston: number; records: number[]; in3d: number; counties: Brief; places: Brief; missing: string[] }[];
+  benchmark: { name: string; population: number; records: number[]; standard: string[] }; vsHouston?: number;
   state?: string; counties?: CoverArea[]; places?: CoverArea[];
 }
 const LEVEL: Record<CoverArea['level'], [string, Tone]> = { all: ['Water, sewer and storm mains', 'success'], some: ['Some records', 'warning'], none: ['No public records found', 'neutral'] };
 const AREAS_SHOWN = 100;
+const pct = (x: number | null) => (x === null ? 'No residents' : `${Math.round(x * 100)}%`);
 
 /** Public records found by state, county and city, counted inside the Census boundary of each. */
 function Coverage() {
@@ -355,8 +361,18 @@ function Coverage() {
   if (!res) return <p className="empty" role="status">Loading…</p>;
   return (
     <div className="stack">
-      <p className="sub">Water, sewer and storm records that public agencies publish, counted inside each Census boundary on {res.countedOn}. “No public records found” does not mean nothing is buried there: ask the city or utility for its GIS data under the state’s public records law, and always call 811. No source states how much of its network is mapped, so a count is not a percentage of completeness. Counts too small for the number of residents (a neighbor’s pipe crossing the city limit, for example) are listed as missing.</p>
+      <p className="sub">Utility records that public agencies and utility companies publish, counted inside each Census boundary on {res.countedOn}. “No public records found” does not mean nothing is buried there: ask the city or utility for its GIS data under the state’s public records law, and always call 811. No source states how much of its network is mapped, so a count is not a percentage of completeness. Counts too small for the number of residents (a neighbor’s pipe crossing the city limit, for example) are listed as missing.</p>
       {res.nation && <p>{n(res.nation.places.all)} of {n(res.nation.places.total)} places ({res.nation.places.allPop}% of their residents) have water, sewer and storm mains. {n(res.nation.places.none)} places ({res.nation.places.nonePop}% of their residents) have no public record. Of {n(res.nation.counties.total)} counties, {n(res.nation.counties.none)} have none.</p>}
+      <Card title={`Benchmark: ${res.benchmark.name}`}>
+        <p>Houston publishes {res.benchmark.standard.join(', ').toLowerCase()} as full networks ({n(res.benchmark.records[0])} water main records for {n(res.benchmark.population)} residents). Its electric, gas, fiber and telecom companies publish no lines, so Houston itself has none of those on the map. Every area below is compared with Houston kind by kind, in its own records per resident (100% means as dense as Houston or denser); Houston's records are never copied anywhere.</p>
+        {res.vsHouston !== undefined && <p>All cities, towns and CDPs together, weighted by residents: <strong>{pct(res.vsHouston)}</strong> of Houston's standard.</p>}
+        <p className="sub">2D: the area has any record, which the map draws flat. 3D: it has underground water, sewer, storm, gas, fiber or conduit lines, which the 3D view draws as pipes at their recorded or estimated depth. Electric and telecom lines appear in 3D only where a record says underground.</p>
+      </Card>
+      {res.now && <Card flush title={res.before ? `Cities and towns with each kind of record, and the change since ${res.before.on}` : 'Cities and towns with each kind of record'}>
+        <div className="table-wrap"><table className="table"><thead><tr><th>Kind</th><th>Places</th>{res.before && <th>Change</th>}</tr></thead>
+          <tbody>{[...res.kinds.map((k, i) => [k, res.now!.kinds[i], res.before?.kinds[i]] as const), ['Places with no public record', res.now.places[2], res.before?.places[2]] as const].map(([k, v, was]) => <tr key={k}>
+            <td>{k}</td><td>{n(v)}</td>{res.before && <td>{was === undefined ? 'Not counted before' : v === was ? 'No change' : `${v > was ? '+' : '−'}${n(Math.abs(v - was))}`}</td>}</tr>)}</tbody></table></div>
+      </Card>}
       <div className="toolbar">
         <input className="input toolbar__search" placeholder={state ? 'Filter by name' : 'Filter states'} aria-label={state ? 'Filter by name' : 'Filter states'} value={q} onChange={(e) => setQ(e.target.value)} />
         {state && <>
@@ -367,17 +383,17 @@ function Coverage() {
       </div>
       {res.states && <Card flush title="States, most city residents without records first">
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>State</th><th>Cities with all mains</th><th>Cities with some</th><th>Cities with none</th><th>Counties with none</th><th>Counties with depth fields</th><th>Missing in the whole state</th></tr></thead>
+          <thead><tr><th>State</th><th>Compared with Houston</th><th>Records (largest layer per kind, all counties)</th><th>Counties drawn in 3D</th><th>Cities with all mains</th><th>Cities with some</th><th>Cities with none</th><th>Counties with none</th><th>Counties with depth fields</th><th>Missing in the whole state</th></tr></thead>
           <tbody>{res.states.filter((s) => hit(`${s.state} ${s.name}`)).map((s) => <tr key={s.state}>
-            <td><Button size="sm" onClick={() => { setState(s.state); setQ(''); }}>{s.name}</Button></td><td>{n(s.places.all)}</td><td>{n(s.places.some)}</td><td>{n(s.places.none)} ({s.places.nonePop}% of residents)</td>
+            <td><Button size="sm" onClick={() => { setState(s.state); setQ(''); }}>{s.name}</Button></td><td>{pct(s.vsHouston)}</td><td>{n(s.records.reduce((a, b) => a + b, 0))}</td><td>{n(s.in3d)} of {n(s.counties.total)}</td><td>{n(s.places.all)}</td><td>{n(s.places.some)}</td><td>{n(s.places.none)} ({s.places.nonePop}% of residents)</td>
             <td>{n(s.counties.none)} of {n(s.counties.total)}</td><td>{n(s.counties.depth)}</td><td>{s.missing.join(', ') || 'Nothing'}</td></tr>)}</tbody>
         </table></div>
       </Card>}
       {state && <Card flush title={`${n(areas.length)} ${by === 'counties' ? 'counties' : 'cities and towns'} in ${state}, largest first`}>
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Name</th><th>Residents</th><th>Coverage</th>{res.kinds.map((k) => <th key={k}>{k}</th>)}<th>Depth fields</th><th>Newest edit</th>{by === 'counties' && <th>Publishers</th>}</tr></thead>
+          <thead><tr><th>Name</th><th>Residents</th><th>Coverage</th><th>Compared with Houston</th><th>2D</th><th>3D</th>{res.kinds.map((k) => <th key={k}>{k}</th>)}<th>Depth fields</th><th>Newest edit</th>{by === 'counties' && <th>Publishers</th>}</tr></thead>
           <tbody>{areas.slice(0, AREAS_SHOWN).map((a) => <tr key={a.id}>
-            <td>{a.name}</td><td>{n(a.population)}</td><td><Badge tone={LEVEL[a.level][1]}>{LEVEL[a.level][0]}</Badge></td>{a.records.map((r, i) => <td key={res.kinds[i]}>{r ? n(r) : 'None found'}</td>)}
+            <td>{a.name}</td><td>{n(a.population)}</td><td><Badge tone={LEVEL[a.level][1]}>{LEVEL[a.level][0]}</Badge></td><td>{pct(a.vsHouston)}</td><td>{a.in2d ? 'Yes' : 'No records'}</td><td>{a.in3d ? 'Yes' : a.in2d ? '2D only' : 'No records'}</td>{a.records.map((r, i) => <td key={res.kinds[i]}>{r ? n(r) : 'None found'}</td>)}
             <td>{a.depth ? 'Yes' : 'No'}</td><td>{a.lastEdit ?? (a.layers ? 'Not stated' : '')}</td>{by === 'counties' && <td>{a.sources.join(', ')}</td>}</tr>)}</tbody>
         </table></div>
         {areas.length > AREAS_SHOWN && <p className="sub" style={{ padding: '0.75rem' }}>The {AREAS_SHOWN} largest are shown. Filter by name to find others.</p>}

@@ -43,6 +43,8 @@ test('a house shows its nearest utilities, and who to ask where nothing is publi
   await expect(panel.locator('[data-service=water]')).toContainText('ft away');
   await expect(panel.locator('[data-service=electric]')).toHaveAttribute('data-state', 'none');
   await expect(panel.locator('[data-service=electric]')).toContainText('Test Electric');
+  await expect(panel.locator('[data-service]')).toHaveCount(13);
+  for (const id of ['fiber', 'conduit', 'pole', 'handhole', 'vault', 'cabinet', 'splice']) await expect(panel.locator(`[data-service=${id}]`)).toContainText('No published record');
   await expect(panel).toContainText('811');
   expect((await drawnTypes(page)).sort()).toEqual(['LineString', 'Polygon']);
   await panel.getByRole('button', { name: 'Water main 1' }).click();

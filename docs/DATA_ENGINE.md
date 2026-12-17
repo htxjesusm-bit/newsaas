@@ -166,6 +166,18 @@ How to extend it, each step resumable, with `W` a work folder outside the repo:
 - **Customer privacy:** account, billing, reading, name and contact columns are never passed on; a water meter shows only what describes the device.
 - **Zoom:** water and storm mains from 15.5, their public structures from 17 (`src/config/mapVisibility.ts`).
 
+## Land, categories and the Houston benchmark (2026-12-17, second round)
+- **Catalog:** 13,674 live layers (`usCatalog.data.ts`), plus hand-connected federal sources (`federalLand.ts`: Forest Service and BLM range pipelines, BLM Oregon power lines and culverts, offshore gas and oil pipelines from the NOAA copy of BOEM) and NCDOT road-plan utilities (`dotDesigns.ts`, existing records only).
+- **Land** (`usGrid.ts`, `/data-ops` → Land): every 0.1° square of land in the 50 states, DC and Puerto Rico (118,889), counted per category among 13 plus Other. A square counts for one category per record type found; one record never makes a square "covered". Category score = categories found ÷ 13, averaged over squares.
+- **Houston benchmark** (`vsBenchmark` in `usCoverage.ts`, `/data-ops` → Coverage gaps): each area's records per resident against Houston's, kind by kind, only for the kinds Houston publishes as networks (water, sewer, storm mains and structures). Houston's electric, gas, fiber and telecom companies publish nothing, so those are not part of its standard. 2D = any record; 3D = underground water, sewer, storm, gas, fiber or conduit lines.
+- **Only a city's own hand-connected source hides that city's catalog layers** (`officialOwns`). State and federal agencies never do: a rule matching any shared word once let "Bureau of Land Management, Oregon and Washington" hide Everett, Salem, Bend and 200 more layers.
+- **Resume after an interruption.** Work folder `W` (copy kept in `.coverage-work/`, not committed). Each step appends to a `.jsonl` and skips what is done:
+  1. Find services: `find-*-candidates.mts`, `find-energy-candidates.mts`, `find-gov-servers.mts`. Scan: `scan-us-utilities.mts <cands.json> <res.json>`.
+  2. Build: `build-us-catalog.mts --defs=W/defs.jsonl [--dead=W/dead.json --not=W/noresale.json --pairs=W/pairs.json --apart=W/copies.jsonl] <results.jsonl…>`. Then `check-us-copies.mts W/pairs.json W/copies.jsonl` compares 6 real points per suspected copy; repeat build and check until it reports 0 apart.
+  3. Fields for new layers: `audit-us-catalog.mts W/defs.jsonl <ids.json>`.
+  4. Land: `audit-us-grid.mts W count`, then `build`. Slow publishers connected by hand are asked again in quarters.
+  5. Counties and places: `audit-us-coverage.mts W counties|places --only=<ids.json>`, then `build-us-coverage.mts W W/defs.jsonl --add`. `--add` always builds on the last committed report, so building twice gives the same file and "change since" compares with what was last published.
+
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.
 - **Hosting.** Vercel Hobby allows 12 functions, so all engine actions go through `/api/gis/public` (`ops_*`, `doc_*`, `job=worker`).
