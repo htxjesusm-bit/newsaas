@@ -156,6 +156,7 @@ How to extend it, each step resumable, with `W` a work folder outside the repo:
 5. `scripts/check-us-live.mts W out.json` runs the map's own steps in three cities of every state. `LIVE=1 npx playwright test e2e/live-us.spec.ts` does it in a browser.
 
 - **Coverage report:** `/data-ops` → Coverage gaps, by state, county and city. A city counts as covered only when a network has at least one record per 250 residents (and 10 in all), so a neighbor's pipe crossing the limit is not coverage. It is never a percentage of completeness: no publisher states what it has not mapped.
+- **Large data files** (`usCatalog.data.ts`, `usCoverage.data.ts`) are written as text for `JSON.parse` (`scripts/dataFile.mts`). As plain code they stalled Vercel's build.
 - **Places** are every incorporated place, every census-designated place and, in ten states, the towns and townships that are municipalities. A town and a village inside it both count, so resident shares are best read by county.
 - **Two publishers, one pipe** (`foldCopies` in `src/core/gis/reference.ts`): records of one utility from different owners whose both ends agree within 2.5 m are shown once; the copy with a recorded depth is kept.
 - **Socrata** (`api/_lib/socrata.ts`): New York, Los Angeles, New Orleans, Austin, Prince George's County, Pierce County, Everett and others.
