@@ -5,6 +5,7 @@ import { assertPublicHost, fetchJson, geojsonInBox, overpassQuery, overpassToGeo
 import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gisStore.js';
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
 import { cellOf, discoverCell, tileSources, validTile, type TileResult } from '../_lib/gisFetch.js';
+import { propertyAt } from '../_lib/property.js';
 import { ownersAt } from '../_lib/utilityOwners.js';
 import { tileAction } from '../_lib/tileAction.js';
 import { detectInBox, imageryStatus } from '../_lib/imagery.js';
@@ -20,7 +21,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.
 
 /** The registry as sent to the browser (no functions). */
 const CATALOG = {
-  sources: SOURCES.map(({ layers, ...src }) => ({ ...src, layers: layers.map(({ describe: _d, fields: _f, ...l }) => ({ ...l, overviewZoom: overviewZoomOf(l) })) })),
+  sources: SOURCES.map(({ layers, ...src }) => ({ ...src, layers: layers.map(({ describe: _d, fields: _f, derive: _v, ...l }) => ({ ...l, overviewZoom: overviewZoomOf(l) })) })),
   unconnected: UNCONNECTED,
 };
 
@@ -31,6 +32,7 @@ const CATALOG = {
  *                                                            overview: simplified lines for a zoomed-out view
  *   { action: 'discover', at: [lat, lng] }                  further public layers found for the area
  *   { action: 'owners', at: [lat, lng] }                    water, electric and gas companies serving a point
+ *   { action: 'property', at: [lat, lng], near? }           the building and address there, and who serves it
  *
  * Manual import (map editors only):
  * POST { companyId, source: 'eia_gas' | 'osm' | 'arcgis', bbox: [w,s,e,n], url? }
@@ -61,8 +63,8 @@ export default handler(['POST', 'GET'], async (req, res) => {
   // Data operations center (platform administrators) and drawing extraction (company map editors).
   if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
   if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
-  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; overview?: unknown; stream?: unknown };
-  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'imagery_detect';
+  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; near?: unknown; overview?: unknown; stream?: unknown };
+  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'property' || body.action === 'imagery_detect';
   const t0 = performance.now();
   let m: Awaited<ReturnType<typeof requireViewer>>;
   if (viewing) m = await requireViewer(req, body.companyId);
@@ -123,6 +125,14 @@ export default handler(['POST', 'GET'], async (req, res) => {
     const at = body.at;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
     return { owners: await ownersAt(at[0], at[1]) };
+  }
+  if (body.action === 'property') {
+    rateLimit(`gis-property:${m.userId}`, 600, 3600_000);
+    const at = body.at;
+    if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
+    const near = typeof body.near === 'number' && Number.isFinite(body.near) ? Math.max(0, Math.min(60, body.near)) : 0;
+    const [property, owners] = await Promise.all([propertyAt(at[0], at[1], near), ownersAt(at[0], at[1])]);
+    return { property, owners };
   }
   if (body.action === 'discover') {
     rateLimit(`gis-discover:${m.userId}`, 60, 3600_000);

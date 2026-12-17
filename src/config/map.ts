@@ -128,12 +128,10 @@ export async function resolveSuggestion(s: AddressSuggestion, signal?: AbortSign
 }
 
 /**
- * 3D MAP: elevation and buildings, turned on by the map's 3D button.
+ * 3D MAP: elevation, turned on by the map's 3D button.
  * - Terrain: AWS Terrain Tiles (Mapzen "terrarium" elevation, open data on the AWS Registry of Open Data; free, no key).
  *   Override with VITE_MAP_DEM_URL (a terrarium-encoded PNG tile template).
- * - Buildings: OpenFreeMap vector tiles (OpenMapTiles schema, OpenStreetMap data; free for commercial use, no key).
- *   Override with VITE_MAP_BUILDINGS_URL (a TileJSON URL whose "building" layer has render_height).
- * Both hosts are listed in connect-src in vercel.json.
+ * No building blocks are drawn, so nothing covers the satellite imagery. The host is in connect-src in vercel.json.
  */
 export const TERRAIN = {
   tiles: str(env.VITE_MAP_DEM_URL) || 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
@@ -141,10 +139,6 @@ export const TERRAIN = {
   attribution: 'Elevation: Mapzen Terrain Tiles on AWS (USGS 3DEP, SRTM and others)',
   /** True scale: underground utilities are placed at real depths below this surface, so it is never stretched. */
   exaggeration: 1,
-};
-export const BUILDINGS = {
-  url: str(env.VITE_MAP_BUILDINGS_URL) || 'https://tiles.openfreemap.org/planet',
-  minZoom: 14,
 };
 /** The nationwide view the map opens on: the continental United States as [[west, south], [east, north]]. Alaska,
  *  Hawaii and the rest of the world are a drag or a search away: this is a starting view, not a limit. */

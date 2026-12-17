@@ -12,7 +12,7 @@
  * gives before data arrives) minus its depth. Terrain exaggeration is 1, so depths are never stretched.
  *
  * The ground is in front of everything here, so the pipes are drawn through it, in a picture of their own laid over the
- * ground and under the buildings. In it the pipes are sorted among themselves. First their depths alone, then their colors
+ * ground. In it the pipes are sorted among themselves. First their depths alone, then their colors
  * where they are nearest, so a pipe in front always covers the ones behind it, from any side. Two more cues, both from
  * the camera's position: edges are shaded, so touching pipes stay apart; and when the view is tilted, pipes well
  * beyond the point looked at fade out with distance, so a side view shows what is in front, not every line behind it.
@@ -473,7 +473,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     view.uFocus.value = Math.max(1, view.uEye.value.distanceTo(this.focus.copy(this.local([c.lat, c.lng], this.bodies[0]?.ground ?? this.built[0]?.ground[0] ?? 0))));
     view.uTilt.value = THREE.MathUtils.smoothstep(this.map.getPitch(), 20, 55);
     // The pipes are sorted among themselves in a picture of their own, then laid over the ground. The map's depth values
-    // stay as they were, so the buildings and surface records drawn next are placed on the real ground.
+    // stay as they were, so the surface records drawn next are placed on the real ground.
     const gl = this.renderer.getContext();
     this.picture.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight);
     this.renderer.setRenderTarget(this.picture);

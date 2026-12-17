@@ -15,7 +15,7 @@ import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
 import { drawMinZoom } from '@/config/mapVisibility';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, levelAtLeast } from '@/core/gis/meta';
-import { geometryPoints, geometryProblem, pathLengthM, formatLength } from '@/core/gis/geo';
+import { geometryPoints, geometryProblem, M_TO_FT, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
 import { conflictingIds } from '@/core/gis/verification';
 import { networkImages } from '@/core/gis/networkImages';
@@ -38,7 +38,10 @@ import { imageCorners } from '@/core/gis/georef';
 import type { GisDocument } from '@/core/gis/types';
 import { AiPanel } from './AiPanel';
 import { useReferenceData, type MapView } from './useReferenceData';
+import { api } from '@/features/billing/client';
 import { UtilityOwners } from './UtilityOwners';
+import { PropertyPanel, type PropertyState } from './PropertyPanel';
+import { nearestServices, SERVICES } from '@/core/gis/nearest';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
@@ -151,7 +154,7 @@ export function MappingPage() {
   const [research, setResearch] = useState<{ results: (ResearchResult & { geometry: NonNullable<ResearchResult['geometry']> })[]; focusId?: string } | null>(null);
   const [bearing, setBearing] = useState(0);
   const [pitch, setPitch] = useState(0);
-  /** 3D: terrain, hill shading and buildings (the tilt alone leaves the ground flat). */
+  /** 3D: terrain and hill shading (the tilt alone leaves the ground flat). */
   const [threeD, setThreeD] = useState(false);
   /** 3D cutaway: the ground dimmed, drop lines from the surface to the pipes. */
   const [cutaway, setCutaway] = useState(false);
@@ -252,6 +255,22 @@ export function MappingPage() {
     }
     return out;
   }, [counts, drawn, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status]);
+  // The house, building or land looked at (a click on the map, or an address found), with the nearest records loaded around it.
+  const [property, setProperty] = useState<PropertyState | null>(null);
+  const propertySeq = useRef(0);
+  const closeProperty = useCallback(() => { propertySeq.current++; setProperty(null); }, []);
+  const lookAt = useCallback((at: LatLng, near: number, label?: string) => {
+    const n = ++propertySeq.current;
+    setSel(undefined); setPanel('asset'); setProperty({ at, busy: true, label });
+    api<{ property: NonNullable<PropertyState['property']>; owners: NonNullable<PropertyState['owners']> }>('/api/gis/public', { method: 'POST', body: { action: 'property', companyId: company.id, at, near } })
+      .then((r) => { if (n === propertySeq.current) setProperty({ at, busy: false, label, property: r.property, owners: r.owners }); })
+      .catch((e) => { if (n === propertySeq.current) setProperty({ at, busy: false, label, error: e instanceof Error ? e.message : 'Could not look this up.' }); });
+  }, [company.id]);
+  const propertyRing = property?.property?.building?.ring;
+  const nearest = useMemo(() => (property ? nearestServices(propertyRing ?? [property.at], compareAll.filter((f) => !f.reference?.simplified)) : {}), [property, propertyRing, compareAll]);
+  const propertyDrawn = useMemo(() => property && { at: property.at, ring: propertyRing,
+    links: SERVICES.flatMap((s) => { const x = nearest[s.id]; return x && x.distanceM > 0.3 ? [{ from: x.from, to: x.to, text: `${s.label} ${Math.round(x.distanceM * M_TO_FT)} ft` }] : []; }) }, [property, propertyRing, nearest]);
+  const failedServices = useMemo(() => new Set(ref.status.filter((st) => st.state === 'error').flatMap((st) => { const k = utilityKindOf({ layer: st.layer as LayerId, name: st.title, label: '' }); return SERVICES.filter((s) => (s.kinds as readonly string[]).includes(k ?? '')).map((s) => s.id as string); })), [ref.status]);
   const selectedOwn = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
   const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? refFeatures.find((f) => f.id === sel.id) : undefined;
   // Keep a selected public record while the map moves away from it.
@@ -371,13 +390,16 @@ export function MappingPage() {
       setTool({ ...tool, points: single ? [p] : [...tool.points, p] } as Tool); return;
     }
     if (picking === 'point') { setCapDraft((d) => ({ ...d, position: p, positionSource: 'map_pick' })); setPicking(false); return; }
-    if (picking === 'path') { setCapDraft((d) => ({ ...d, path: [...(d.path ?? []), p], positionSource: d.positionSource ?? 'map_pick' })); }
+    if (picking === 'path') { setCapDraft((d) => ({ ...d, path: [...(d.path ?? []), p], positionSource: d.positionSource ?? 'map_pick' })); return; }
+    // Nothing of the map's own was hit: look at the house, building or land there.
+    if ((map.current?.view().zoom ?? 0) >= 16) lookAt(p, 0); else closeProperty();
   };
 
   const pick = (h: SearchHit) => {
     if (h.kind === 'ai') { setAiPending(h.label.replace(/^Ask AI: “|”$/g, '')); open('ai'); return; }
     if (h.kind === 'suggest') return;
-    if (h.kind === 'address' || h.kind === 'coords' || h.kind === 'capture') { map.current?.flyTo(h.at, 18); if (h.kind !== 'capture') map.current?.placeMarker(h.at, h.label); if (h.kind === 'address') say(`${h.label}: located. Address positions are approximate.`); if (h.kind === 'capture') onPick({ kind: 'capture', id: h.id }); return; }
+    // A search made while drawing or picking only moves the map: the open tool keeps its panel.
+    if (h.kind === 'address' || h.kind === 'coords' || h.kind === 'capture') { map.current?.flyTo(h.at, 18); if (h.kind !== 'capture') { map.current?.placeMarker(h.at, h.label); if (tool.mode === 'none' && !picking && !georefPick.current) lookAt(h.at, h.kind === 'address' ? 40 : 0, h.label); } if (h.kind === 'address') say(`${h.label}: located. Address positions are approximate.`); if (h.kind === 'capture') onPick({ kind: 'capture', id: h.id }); return; }
     if (h.kind === 'project') { setParams({ project: h.id }); return; }
     const f = all.find((x) => x.id === h.id);
     if (f) { if (projectId !== 'all' && f.projectId !== projectId) setParams(f.projectId ? { project: f.projectId } : {}); zoomTo(f); selectFeature(f.id); }
@@ -516,7 +538,7 @@ export function MappingPage() {
 
         {panel && (
           <PanelSheet label={RAIL.find((x) => x.id === panel)?.label} onClose={() => setPanel(null)} aside={onMap}
-            title={panel === 'asset' ? (selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : RAIL.find((x) => x.id === panel)?.label ?? ''}>
+            title={panel === 'asset' ? (property && !selected && !selectedCapture ? 'Property' : selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : RAIL.find((x) => x.id === panel)?.label ?? ''}>
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
@@ -532,6 +554,7 @@ export function MappingPage() {
               {panel === 'layers' && closeUp && <section className="gstack grefsec" aria-label="3D depth view"><h4 className="gh">Underground in 3D</h4><p className="gsub">Underground assets in this view at their recorded depth, or at a typical depth for their type (marked estimated).</p><div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => setDepthBox(map.current?.bounds() ?? null)}><Box size={14} /> Open 3D depth view</button></div></section>}
               {depthBox && <Depth3DView features={[...drawn, ...refShown]} bounds={depthBox} onClose={() => setDepthBox(null)} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.crews.find((c) => c.id === id)?.crew ?? id }))} />}
+              {panel === 'asset' && property && selected && <button className="glink" onClick={() => setSel(undefined)}>← Back to {property.property?.building ? 'the building' : 'this spot'}</button>}
               {panel === 'asset' && (selected?.reference
                 ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit} others={compareAll} onSelect={selectFeature}
                     coverage={ref.catalog?.sources.flatMap((s) => s.layers).find((l) => l.id === selected.reference!.layerId)?.coverage}
@@ -540,7 +563,9 @@ export function MappingPage() {
                 ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} compareWith={compareAll} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
                     onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} onReshape={startReshape} />
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
-                : <div className="gempty-state"><MapPin size={28} /><p>Select a line, structure or field record on the map, or search for an asset ID, to see its details.</p></div>)}
+                : property ? <PropertyPanel p={property} nearest={nearest} loading={refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'))} failed={failedServices} threeD={threeD} can3D={closeUp}
+                    onToggle3D={() => { setThreeD(!threeD); setCutaway(false); leave3D(); }} onSelect={selectFeature} onZoom={() => map.current?.flyTo(property.at, 19)} />
+                : <div className="gempty-state"><MapPin size={28} /><p>Click any house, building or piece of land to see its utilities, or select a line or structure to see its details.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={listedConflicts} area={area ? { total: conflicts.length, clear: clearArea } : undefined} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
               {panel === 'analyze' && <AnalysisPanel areaRun={areaRun} tool={tool} setTool={pickTool} area={areaControl} selected={selected} shown={drawn} loaded={refFeatures.length ? [...scoped, ...refFeatures] : scoped}
                 onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...refFeatures].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
@@ -572,7 +597,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
+          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} property={propertyDrawn} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -651,6 +676,7 @@ export function MappingPage() {
           {menu && (
             <div className="gctx" style={{ left: menu.x, top: menu.y }} role="menu" onMouseLeave={() => setMenu(null)}>
               <p className="gctx__h">{menu.at[0].toFixed(6)}, {menu.at[1].toFixed(6)}</p>
+              <button role="menuitem" onClick={() => { lookAt(menu.at, 12); setMenu(null); }}><Home size={14} /> Utilities at this property</button>
               <button role="menuitem" onClick={() => { void copyCoords(menu.at); setMenu(null); }}><Copy size={14} /> Copy coordinates</button>
               <button role="menuitem" onClick={() => { setCapDraft((d) => ({ ...d, position: menu.at, positionSource: 'map_pick', featureId: undefined })); open('capture'); setMenu(null); }}><Camera size={14} /> Field record here</button>
               <button role="menuitem" onClick={() => { setTool({ mode: 'measure_distance', points: [menu.at] }); open('tools'); setMenu(null); }}><Ruler size={14} /> Measure from here</button>

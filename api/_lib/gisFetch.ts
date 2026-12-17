@@ -113,11 +113,18 @@ function factKeys(a: Record<string, unknown>, noun: string): string[] {
   return keys.filter((k) => keep.has(k));
 }
 
-export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe'>, features: EsriFeature[], info: LayerInfo = {}): RefRecord[] {
+/** A short stable key of a shape. */
+function shapeKey(g: EsriFeature['geometry']): string { let h = 5381; for (const c of JSON.stringify(g ?? null)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; }
+/** Whether a path's own box meets a tile. */
+function touches(p: number[][], [w, s, e, n]: BBox): boolean { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return x0 <= e && x1 >= w && y0 <= n && y1 >= s; }
+
+export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive'>, features: EsriFeature[], info: LayerInfo = {}, within?: BBox): RefRecord[] {
   const out: RefRecord[] = [];
   for (const f of features) {
-    const a = f.attributes ?? {};
-    const oid = a[info.oid ?? ''] ?? a.OBJECTID ?? a.objectid ?? a.FID ?? a.OBJECTID_1 ?? a.OID ?? a.ESRI_OID;
+    const a = layer.derive ? { ...f.attributes, ...layer.derive(f.attributes ?? {}) } : f.attributes ?? {};
+    const given = a[info.oid ?? ''] ?? a.OBJECTID ?? a.objectid ?? a.FID ?? a.OBJECTID_1 ?? a.OID ?? a.ESRI_OID;
+    // Some database views send no usable record number: the shape then identifies the record.
+    const oid = given === undefined || given === null || (typeof given === 'number' && !Number.isInteger(given)) ? shapeKey(f.geometry) : given;
     const attrs: Record<string, string> = {};
     if (layer.fields) for (const [k, label, fm] of layer.fields) { const v = fmtAttr(a[k], fm); if (v) attrs[label] = v; }
     else for (const k of factKeys(a, layer.noun)) { const t = fmtAttr(a[k], info.dates?.has(k) || (!info.dates && /date/i.test(k)) ? 'date' : undefined); if (t) attrs[k] = t; }
@@ -128,7 +135,8 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
     if (!g) continue;
     if (typeof g.x === 'number' && typeof g.y === 'number') out.push({ ...base, id: `${layer.id}:${oid}`, g: { t: 'p', c: pt([g.x, g.y]) } });
     else if (g.points?.length) g.points.forEach((p, i) => out.push({ ...base, id: `${layer.id}:${oid}:${i}`, g: { t: 'p', c: pt(p) } }));
-    else if (g.paths?.length) g.paths.forEach((p, i) => { if (p.length > 1) out.push({ ...base, id: g.paths!.length > 1 ? `${layer.id}:${oid}:${i}` : `${layer.id}:${oid}`, g: { t: 'l', c: p.map(pt) } }); });
+    // A circuit kept as one record spans the whole county: only its pieces near the tile are sent.
+    else if (g.paths?.length) g.paths.forEach((p, i) => { if (p.length > 1 && (!within || g.paths!.length < 2 || touches(p, within))) out.push({ ...base, id: g.paths!.length > 1 ? `${layer.id}:${oid}:${i}` : `${layer.id}:${oid}`, g: { t: 'l', c: p.map(pt) } }); });
   }
   return out;
 }
@@ -137,18 +145,34 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
  * Records of an ArcGIS layer in a box, paged. With `simplify` (degrees), the publisher's server generalizes line
  * geometry to that tolerance before sending it (maxAllowableOffset): for display at a zoomed-out scale only.
  */
-async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number): Promise<{ features: EsriFeature[]; truncated: boolean; info: LayerInfo }> {
+/** Layers whose server refused to page its answers. */
+const unpaged = new Set<string>();
+async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number, ask?: string[], depth = 0): Promise<{ features: EsriFeature[]; truncated: boolean; info: LayerInfo }> {
   const features: EsriFeature[] = [];
   const info: LayerInfo = {};
   let offset = 0; let truncated = false;
   const max = simplify ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE;
   for (let page = 0; page < 12; page++) {
-    const q = new URLSearchParams({ where: whereOf(url), geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', resultOffset: String(offset), resultRecordCount: simplify ? '2000' : '1000' });
+    const q = new URLSearchParams({ where: whereOf(url), geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: ask?.join(',') ?? '*', returnGeometry: 'true', outSR: '4326', f: 'json' });
+    if (!unpaged.has(url)) { q.set('resultOffset', String(offset)); q.set('resultRecordCount', simplify ? '2000' : '1000'); }
     if (simplify) { q.set('maxAllowableOffset', String(simplify)); q.set('geometryPrecision', '6'); }
     const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string }; objectIdFieldName?: string; fields?: { name: string; type: string }[] };
+    // Older servers cannot page: asked again for the whole box, then for its quarters where one answer is not enough.
+    if (r.error && /pagination/i.test(r.error.message ?? '') && !unpaged.has(url)) { unpaged.add(url); page--; continue; }
     if (r.error) throw new HttpError(502, `The service refused the query: ${r.error.message ?? 'error'}.`);
     if (r.fields) { info.oid = r.objectIdFieldName ?? r.fields.find((x) => x.type === 'esriFieldTypeOID')?.name; info.dates = new Set(r.fields.filter((x) => x.type === 'esriFieldTypeDate').map((x) => x.name)); }
     const got = r.features ?? [];
+    if (r.exceededTransferLimit && got.length && unpaged.has(url)) {
+      if (depth >= 2) { features.push(...got); truncated = true; break; }
+      const [w, s, e, n] = bbox, mx = (w + e) / 2, my = (s + n) / 2;
+      const seen = new Set<string>();
+      for (const part of await Promise.all(([[w, s, mx, my], [mx, s, e, my], [w, my, mx, n], [mx, my, e, n]] as BBox[]).map((b) => queryArcGISRaw(url, b, simplify, ask, depth + 1)))) {
+        truncated ||= part.truncated;
+        for (const f of part.features) { const k = JSON.stringify(f.geometry); if (!seen.has(k)) { seen.add(k); features.push(f); } } // a line across two quarters comes back twice
+      }
+      if (features.length > max) truncated = true;
+      break;
+    }
     features.push(...got);
     if (!r.exceededTransferLimit || !got.length) break;
     offset += got.length;
@@ -286,7 +310,7 @@ async function putTile(db: Db | null, key: string, z: number, x: number, y: numb
 }
 
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
-export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
+export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive' | 'ask' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
   if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
   const ov = !!opts.overview && layer.adapter === 'arcgis';
@@ -310,8 +334,8 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       else {
         // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
         const r = isSocrata(layer.url!) ? await querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
-          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined);
-        records = normalizeArcGIS(layer, r.features, r.info); truncated = r.truncated;
+          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask);
+        records = normalizeArcGIS(layer, r.features, r.info, bbox); truncated = r.truncated;
         if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
       }
       const res: TileResult = { records, truncated, fetchedAt: new Date().toISOString() };
@@ -349,7 +373,7 @@ export function overviewRoutes(layer: Pick<RefLayer, 'id' | 'layer' | 'noun'>, r
 
 function metaFor(layerId: string): LayerMeta | undefined {
   const l = LAYER_INDEX.get(layerId);
-  return l && { id: l.id, sourceId: l.source.id, agency: l.source.provider, url: l.url, cls: l.source.class, confidence: l.source.confidence, license: l.source.license };
+  return l && !l.noStore ? { id: l.id, sourceId: l.source.id, agency: l.source.provider, url: l.url, cls: l.source.class, confidence: l.source.confidence, license: l.source.license } : undefined;
 }
 function remember(key: string, row: CacheRow) {
   if (memory.size >= MAX_MEMORY) memory.delete(memory.keys().next().value!);

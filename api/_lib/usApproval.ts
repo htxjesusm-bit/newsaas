@@ -11,6 +11,8 @@
 import { REUSE_FORBIDDEN } from './engine/discovery.js';
 
 const GOV_HOST = /(\.gov|\.mil|\.(state|co|ci|city|county|town|village|borough|twp)\.[a-z0-9-]+(\.[a-z]{2})?\.us|\.[a-z]{2}\.us)$/i;
+/** A city, town, village or county's own web address under its own name: gis.cityofwestsacramento.org. */
+const OWN_NAME_HOST = /(^|\.)(cityof|townof|villageof|countyof|boroughof)[a-z-]{3,}\.(org|com|net|info)$/i;
 const GOV_NAME = /\b(city|town|township|village|borough|county|parish|state|commonwealth|municipal(ity)?|metropolitan|consolidated government|metro government|department of|public works|public utilit(y|ies)|utilit(y|ies) (district|authority|commission|department|board)|water (district|authority|department|utility|utilities|works|board|commission|agency|service)|sewer(age)? (district|authority|board)|sanita(ry|tion) district|drainage district|flood control|conservancy district|council of governments|regional planning|reclamation district|development (district|council)|(water|sewer|wastewater|utility|utilities)( (and|&) \w+)* (commission|district|authority|department|board|services?|utility)|city and county|MUD|PUD|WSD|GIS (department|division|office))\b/i;
 /** Servers of cities, counties and utilities on .org, .com and .net addresses, each read and confirmed by hand. */
 const AGENCY_HOSTS = new Set(('services.wvgis.wvu.edu mapservices.pasda.psu.edu maps.lacity.org www.portlandmaps.com geo.sandag.org gis.marionfl.org geomaps.saginaw-mi.com powaygis.poway.org gis.helixwater.org gis.mansfieldcity.com gis.lrwu.com gis.cityoftyler.net gis.cupertino.org '
@@ -24,7 +26,7 @@ const AGENCY_HOSTS = new Set(('services.wvgis.wvu.edu mapservices.pasda.psu.edu 
   + 'gis.arapahoegov.com maps.crgov.com maps.lex-co.com portal.westonfl.org services.deland.org gis.cityofhobart.org maps.arvada.org maps5.vcgov.org gis.cityofshawnee.org gis.cityofdanville.org gis.dupageco.org gismaps.bceo.org '
   + 'maps2.kcmo.org mapd.kcmo.org arcgisserver.cranstonri.org wpbgisportal.wpb.org maps.cityofevanston.org crgis.cedar-rapids.org gis.tpcg.org www.gfgis.com maps.evansvillegis.com arcgis.olatheks.org gis.kalamazoocity.org gis.gocolumbiamo.com gismaps.sheridanwy.net '
   + 'gis.harnett.org maps.lebanontn.org nrhmaps.nrhtx.com lcmaps.lanecounty.org gis.gptx.org maps.mckinneytexas.org maps.planogis.org gis.rockwall.com maps.cityofcarrollton.com gis.westplains.net maps.cityofdenton.com gis.burlesontx.com gis.sumter-sc.com '
-  + 'billingsgis.com cw2.townofclaytonnc.org suffolkgis.suffolk-va.net gis.nhcgov.com gis.cityofwhitehouse.com bcgishub.broward.org maps.coj.net gis.lojic.org gis.dallascityhall.com gis.tamarac.org richfieldmngis.com maps.jocogov.org').split(' '));
+  + 'billingsgis.com cw2.townofclaytonnc.org suffolkgis.suffolk-va.net gis.nhcgov.com gis.cityofwhitehouse.com bcgishub.broward.org maps.coj.net gis.lojic.org gis.dallascityhall.com gis.tamarac.org richfieldmngis.com maps.jocogov.org maps.kcwater.info arcgis-app.gjcity.org').split(' '));
 /** Folders an agency marks as not for the public, even where its server answers without a login. */
 export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\//i;
 
@@ -58,7 +60,7 @@ const NAMED_AGENCIES = new Set(["njdep bureau of gis","michigan dept. of environ
 export function officialPublisher(p: Publisher): { official: boolean; strong: boolean; by: string } {
   const yes = (by: string, strong = true) => ({ official: true, strong, by });
   if (AGENCY_HOSTS.has(p.host.toLowerCase())) return yes(`the agency’s own map server (${p.host})`);
-  if (GOV_HOST.test(p.host)) return yes(`government web address (${p.host})`);
+  if (GOV_HOST.test(p.host) || (OWN_NAME_HOST.test(p.host) && !TEST_HOST.test(p.host))) return yes(`government web address (${p.host})`);
   const org = (p.orgName ?? '').trim(), account = (p.account ?? '').trim();
   if (NAMED_AGENCIES.has(org.toLowerCase().replace(/\s+/g, ' '))) return yes(`ArcGIS organization “${org}”, a public body`);
   if (org && GOV_OF.test(org)) return yes(`ArcGIS organization “${org}”`);

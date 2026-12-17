@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 
 /**
- * 3D map: the 3D button turns on real elevation under the imagery (terrain + hill shading) and 3D buildings, and 2D
- * takes them away again. Elevation and building tiles are served locally (no network in tests): a flat terrarium tile
- * at a known height and an empty building tile.
+ * 3D map: the 3D button turns on real elevation under the imagery (terrain + hill shading), and 2D takes it away
+ * again. No building blocks are ever drawn over the imagery. Elevation tiles are served locally (no network in tests):
+ * a flat terrarium tile at a known height.
  */
 test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
 
@@ -32,12 +32,11 @@ async function mockTiles(page: Page) {
   const dem = terrariumTile(100);
   const hits = { dem: 0, buildings: 0 };
   await page.route('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**', (r) => { hits.dem++; return r.fulfill({ body: dem, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
-  await page.route('https://tiles.openfreemap.org/planet', (r) => { hits.buildings++; return r.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, vector_layers: [{ id: 'building', fields: {} }] }, headers: { 'access-control-allow-origin': '*' } }); });
-  await page.route('https://tiles.openfreemap.org/test/**', (r) => r.fulfill({ body: Buffer.alloc(0), contentType: 'application/x-protobuf', headers: { 'access-control-allow-origin': '*' } }));
+  await page.route('https://tiles.openfreemap.org/**', (r) => { hits.buildings++; return r.abort(); });
   return hits;
 }
 
-test('3D shows the imagery on real terrain with buildings, and 2D flattens it again', async ({ page }) => {
+test('3D shows the imagery on real terrain without building blocks, and 2D flattens it again', async ({ page }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -48,20 +47,20 @@ test('3D shows the imagery on real terrain with buildings, and 2D flattens it ag
   await page.waitForFunction(() => !!window.__ractifyMap?.getLayer('poly-fill'), undefined, { timeout: 30_000 });
   const mapState = () => page.evaluate(() => {
     const m = window.__ractifyMap!;
-    return { terrain: m.getTerrain(), hill: !!m.getLayer('dem-hill'), bld: !!m.getLayer('bld-3d'), dem: !!m.getSource('dem'), pitch: m.getPitch() };
+    return { terrain: m.getTerrain(), hill: !!m.getLayer('dem-hill'), bld: (m as unknown as { getStyle: () => { layers: { type: string }[] } }).getStyle().layers.some((l) => l.type === 'fill-extrusion'), dem: !!m.getSource('dem'), pitch: m.getPitch() };
   });
   expect(await mapState()).toMatchObject({ terrain: null, hill: false, bld: false, dem: false });
 
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.6 })); // offered close up only
   await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('button', { name: '2D', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(mapState).toMatchObject({ terrain: { source: 'dem' }, hill: true, bld: true, dem: true });
+  await expect.poll(mapState).toMatchObject({ terrain: { source: 'dem' }, hill: true, bld: false, dem: true });
   await expect.poll(async () => (await mapState()).pitch).toBeGreaterThan(50);
   // Ground height comes from the elevation tiles (100 m, true scale).
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.8 }));
   await expect.poll(() => page.evaluate(() => window.__ractifyMap!.queryTerrainElevation([-95.37, 29.76])), { timeout: 60_000 }).toBeCloseTo(100, 0);
   expect(hits.dem).toBeGreaterThan(0);
-  expect(hits.buildings).toBeGreaterThan(0);
+  expect(hits.buildings).toBe(0);
 
   // The basemap can change while 3D is on: the hill shading stays above the new imagery.
   await page.getByRole('button', { name: 'Expand panel' }).evaluate((b: HTMLButtonElement) => b.click());

@@ -1,14 +1,16 @@
 /**
- * Who serves a place: the water system, electric company and gas company whose published service area contains a point.
+ * Who serves a place: the water system, sewer system, electric company and gas company whose published service area contains a point.
  * Covers the United States, including cities that do not publish their pipes. Names and contacts only: a service area is
  * not a pipe, so nothing here is ever drawn on the map as one.
  */
 import { fetchJson } from './publicGis.js';
 
-export interface Owner { name: string; id?: string; phone?: string; website?: string; report?: string }
-export interface OwnerGroup { kind: 'water' | 'electric' | 'gas'; owners: Owner[]; source: string; asOf: string; error?: string }
+export interface Owner { name: string; id?: string; phone?: string; website?: string; report?: string; note?: string }
+export interface OwnerGroup { kind: 'water' | 'sewer' | 'electric' | 'gas'; owners: Owner[]; source: string; asOf: string; error?: string }
 
 const WATER = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0';
+// Public EPA item c7a7430d778449479fc3556b2052ad82, the dataset behind epa.gov/cwns/sewersheds.
+const SEWER = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/National_Sewershed_Web_Map_Internal_WFL1/FeatureServer/0';
 const ELECTRIC = 'https://services3.arcgis.com/OYP7N6mAJJCyH6hd/arcgis/rest/services/Electric_Retail_Service_Territories_HIFLD/FeatureServer/0';
 const GAS = 'https://services5.arcgis.com/HDRa0B57OVrv2E1q/arcgis/rest/services/Natural_Gas_Local_Distribution_Company_Service_Territories/FeatureServer/0';
 
@@ -39,6 +41,12 @@ export function territories(rows: Attrs[]): Owner[] {
 export function waterSystems(rows: Attrs[]): Owner[] {
   return rows.flatMap((a) => { const name = known(a.PWS_Name); return name ? [{ name, id: known(a.PWSID), report: webLink(a.Detailed_Facility_Report) }] : []; }).slice(0, 6);
 }
+/** Treatment plants whose service area holds the point. EPA modeled many of the areas: those are marked as estimates. */
+export function sewerSystems(rows: Attrs[]): Owner[] {
+  const out = new Map<string, Owner>();
+  for (const a of rows) { const name = known(a.FACILITY_NAME); if (name && !out.has(name)) out.set(name, { name, id: known(a.NPDES_ID), report: webLink(a.ECHO_URL), note: /^sourced$/i.test(String(a.Method ?? '')) ? undefined : 'area estimated by EPA' }); }
+  return [...out.values()].slice(0, 6);
+}
 
 const memory = new Map<string, { at: number; groups: OwnerGroup[] }>();
 export async function ownersAt(lat: number, lng: number): Promise<OwnerGroup[]> {
@@ -50,6 +58,7 @@ export async function ownersAt(lat: number, lng: number): Promise<OwnerGroup[]> 
   };
   const groups = await Promise.all([
     group({ kind: 'water', source: 'US EPA community water system service areas', asOf: '2025' }, async () => waterSystems(await at(WATER, lat, lng, 'PWS_Name,PWSID,Detailed_Facility_Report'))),
+    group({ kind: 'sewer', source: 'US EPA sewersheds of public treatment works', asOf: '2025' }, async () => sewerSystems(await at(SEWER, lat, lng, 'FACILITY_NAME,NPDES_ID,ECHO_URL,Method'))),
     group({ kind: 'electric', source: 'Electric retail service territories (HIFLD, U.S. Department of Energy)', asOf: '2023' }, async () => territories(await at(ELECTRIC, lat, lng, 'NAME,TELEPHONE,WEBSITE,RETAIL_MWH'))),
     group({ kind: 'gas', source: 'Natural gas distribution company territories (HIFLD, archived copy)', asOf: '2017' }, async () => territories(await at(GAS, lat, lng, 'NAME,TELEPHONE,WEBSITE'))),
   ]);

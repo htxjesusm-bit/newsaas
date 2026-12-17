@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { utilityColor } from '@/core/gis/utilityKind';
 import { labelAnchor } from '@/core/gis/labels';
-import { BASEMAPS, BUILDINGS, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
+import { BASEMAPS, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
 import proj4 from 'proj4';
 import { geometryProblem, pathLengthM, polygonAreaM2 } from '@/core/gis/geo';
 import { thinLabels, type LabelSpot } from './labelThinning';
@@ -82,9 +82,11 @@ interface Props {
   research?: { results: { id: string; title: string; geometry: Geometry }[]; focusId?: string } | null;
   /** A research result was clicked on the map. */
   onResearchPick?: (id: string) => void;
+  /** The house, building or land looked at: its outline, and the measured distance to the nearest record of each utility. */
+  property?: { at: LatLng; ring?: LatLng[]; links: { from: LatLng; to: LatLng; text: string }[] } | null;
   /** Draw order of layer groups: higher rank is drawn on top. */
   groupRank?: Record<string, number>;
-  /** 3D: real ground elevation under the imagery and records, hill shading, and extruded buildings. */
+  /** 3D: real ground elevation under the imagery and records, and hill shading. Buildings are never drawn: the imagery stays clear. */
   threeD?: boolean;
   /** 3D cutaway: the ground dimmed and drop lines from the surface, to inspect the pipes beneath it. */
   cutaway?: boolean;
@@ -243,7 +245,7 @@ const W_CASE = widthExpr(1.4);
 const MARK_MAX_ZOOM = 13;
 
 /** 3D source and layer ids. */
-const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill', BLD_SRC = 'bld', BLD = 'bld-3d';
+const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill';
 
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
@@ -380,6 +382,13 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'rs-line', type: 'line', source: 'research', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c084fc', 'line-width': ['case', rsFocus, 6, 3.5], 'line-opacity': 0.9 } });
       m.addLayer({ id: 'rs-pt', type: 'circle', source: 'research', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#a855f7', 'circle-radius': ['case', rsFocus, 11, 8], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
       m.addLayer({ id: 'rs-num', type: 'symbol', source: 'research', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+      // The property looked at: outline, and dashed white distance lines (measurements, never drawn like a pipe).
+      m.addSource('prop', { type: 'geojson', data: EMPTY });
+      m.addLayer({ id: 'prop-fill', type: 'fill', source: 'prop', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#22d3ee', 'fill-opacity': 0.22 } });
+      m.addLayer({ id: 'prop-line', type: 'line', source: 'prop', filter: ['==', ['geometry-type'], 'Polygon'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#22d3ee', 'line-width': 3 } });
+      m.addLayer({ id: 'prop-link', type: 'line', source: 'prop', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#ffffff', 'line-width': 1.6, 'line-dasharray': [1.5, 2] } });
+      m.addLayer({ id: 'prop-pt', type: 'circle', source: 'prop', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#22d3ee', 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'prop-text', type: 'symbol', source: 'prop', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'text'], 'text-size': 11, 'text-offset': [0, -0.8] }, paint: { 'text-color': '#fff', 'text-halo-color': '#111827', 'text-halo-width': 1.6 } });
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2f6fd0', 'fill-opacity': 0.15 } });
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
@@ -564,35 +573,23 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.getCanvas().style.cursor = props.dragArea ? 'crosshair' : '';
   }, [ready, props.area, props.dragArea]);
 
-  // 3D: elevation the whole map is drawn on (records and labels follow the ground), hill shading, buildings.
+  // 3D: elevation the whole map is drawn on (records and labels follow the ground), hill shading.
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
     const remove = () => {
       if (m.getTerrain()) m.setTerrain(null);
-      for (const id of [BLD, HILL]) if (m.getLayer(id)) m.removeLayer(id);
-      for (const id of [DEM, DEM_HILL, BLD_SRC]) if (m.getSource(id)) m.removeSource(id);
+      if (m.getLayer(HILL)) m.removeLayer(HILL);
+      for (const id of [DEM, DEM_HILL]) if (m.getSource(id)) m.removeSource(id);
     };
     if (!props.threeD) { remove(); return; }
     const dem = { type: 'raster-dem' as const, tiles: [TERRAIN.tiles], tileSize: TERRAIN.tileSize, maxzoom: TERRAIN.maxZoom, encoding: TERRAIN.encoding, attribution: TERRAIN.attribution };
     if (!m.getSource(DEM)) m.addSource(DEM, dem);
     // A second source for shading, as MapLibre recommends (terrain and hillshade read tiles at different zooms).
     if (!m.getSource(DEM_HILL)) { const { attribution: _a, ...hill } = dem; m.addSource(DEM_HILL, hill); }
-    if (!m.getSource(BLD_SRC)) m.addSource(BLD_SRC, { type: 'vector', url: BUILDINGS.url });
     // Shading directly over the basemap (below map services, drawings and records).
     const firstAboveBase = m.getStyle().layers.find((l) => !(l.id === 'bg' || l.id === 'base' || l.id.startsWith('base-ov')))?.id;
     if (!m.getLayer(HILL)) m.addLayer({ id: HILL, type: 'hillshade', source: DEM_HILL, paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#1f2937', 'hillshade-highlight-color': '#ffffff' } }, firstAboveBase);
-    if (!m.getLayer(BLD)) m.addLayer({
-      id: BLD, type: 'fill-extrusion', source: BLD_SRC, 'source-layer': 'building', minzoom: BUILDINGS.minZoom,
-      filter: ['!=', ['get', 'hide_3d'], true],
-      paint: {
-        'fill-extrusion-color': '#d6d3d1',
-        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6],
-        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-        // Fade in from street level so buildings never hide a whole city view.
-        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], BUILDINGS.minZoom, 0, BUILDINGS.minZoom + 1, 0.75],
-      },
-    }, 'poly-fill');
     m.setTerrain({ source: DEM, exaggeration: TERRAIN.exaggeration });
   }, [props.threeD, ready]);
 
@@ -606,8 +603,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const layer = new mod.UndergroundLayer({ colorOf: (f) => utilityColor(f) ?? LAYER_BY_ID[f.layer]?.color ?? '#a1a1aa' });
       layer.onChange = (st) => cb.current.onUnderground?.({ ...st });
       ug.current = layer;
-      // Over the ground picture, under buildings and surface records, so nothing underground covers what stands above it.
-      m.addLayer(layer, m.getLayer(BLD) ? BLD : 'poly-fill');
+      // Over the ground picture, under surface records, so nothing underground covers what stands above it.
+      m.addLayer(layer, 'poly-fill');
       setUgReady((n) => n + 1);
     });
     return () => {
@@ -620,7 +617,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   useEffect(() => { ug.current?.setData(drawn(props.features)!, drawn(props.structures)); }, [props.features, props.structures, ugReady, drawn]);
   useEffect(() => { ug.current?.setSelected(props.selectedId); }, [props.selectedId, ugReady]);
 
-  // 3D dims the surface a little, so pipes read as lying beneath it; the cutaway dims it (imagery, shading, buildings)
+  // 3D dims the surface a little, so pipes read as lying beneath it; the cutaway dims it (imagery, shading)
   // much further to inspect them.
   useEffect(() => {
     const m = map.current;
@@ -631,7 +628,6 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (l.id === 'base' || l.id.startsWith('base-ov')) m.setPaintProperty(l.id, 'raster-opacity', on ? 0.38 : props.threeD ? 0.78 : 1);
     }
     if (m.getLayer('bg')) m.setPaintProperty('bg', 'background-color', props.threeD ? '#0b0b0d' : '#e8e6e1');
-    if (m.getLayer(BLD)) m.setPaintProperty(BLD, 'fill-extrusion-opacity', on ? 0.18 : ['interpolate', ['linear'], ['zoom'], BUILDINGS.minZoom, 0, BUILDINGS.minZoom + 1, 0.75]);
     if (m.getLayer(HILL)) m.setPaintProperty(HILL, 'hillshade-exaggeration', on ? 0.15 : 0.35);
   }, [props.cutaway, props.threeD, props.base, ready, ugReady]);
 
@@ -780,6 +776,18 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
     (m.getSource('research') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
   }, [ready, props.research]);
+
+  // The property looked at: a flat outline on the imagery, in 2D and 3D alike.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const x = props.property;
+    const fs: GeoJSON.Feature[] = [];
+    if (x?.ring) fs.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...x.ring, x.ring[0]].map(lngLat)] } });
+    else if (x) fs.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: lngLat(x.at) } });
+    for (const l of x?.links ?? []) fs.push({ type: 'Feature', properties: { text: l.text }, geometry: { type: 'LineString', coordinates: [lngLat(l.from), lngLat(l.to)] } });
+    (m.getSource('prop') as GeoJSONSource).setData({ type: 'FeatureCollection', features: fs });
+  }, [ready, props.property]);
 
   // Drawing / measuring draft.
   useEffect(() => {

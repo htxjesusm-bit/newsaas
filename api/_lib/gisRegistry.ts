@@ -6,6 +6,7 @@
  * Records from these sources are shared reference data (the same for every company); they are never copied into a
  * company's own records unless a user saves one deliberately.
  */
+import { ELECTRIC_SOURCES } from './electricSources.js';
 import { FIBER_SOURCES, UNCONNECTED_FIBER } from './fiberSources.js';
 export type RefLayerId =
   | 'water' | 'sewer' | 'storm' | 'gas' | 'pipeline' | 'electric' | 'telecom' | 'utility'
@@ -28,6 +29,12 @@ export interface RefLayer {
   where?: string;
   /** Attributes kept, in display order: [source field, label, format]. */
   fields?: [string, string, ('date' | 'inch' | 'ft' | 'text')?][];
+  /** Columns worked out from the record's own ones, available to `fields` and `describe`. */
+  derive?: (a: Record<string, unknown>) => Record<string, unknown>;
+  /** Ask only for these columns (some servers answer nothing when a broken column is included). */
+  ask?: string[];
+  /** Too large to keep copies of: always read from the publisher's tiles. */
+  noStore?: true;
   /** Builds the record's name and short label from its attributes. */
   describe?: (a: Record<string, unknown>) => { name: string; label?: string };
   /** Records are requested in tiles of this slippy-map zoom and shown from minZoom. */
@@ -170,9 +177,9 @@ export const SOURCES: RefSource[] = [
     ],
   },
   {
-    id: 'eia-pipelines', provider: 'U.S. Energy Information Administration (hosted by U.S. DOT)', name: 'Major U.S. pipelines (natural gas, crude oil, HGL)', homepage: 'https://atlas.eia.gov/',
+    id: 'eia-pipelines', provider: 'U.S. Energy Information Administration (hosted by U.S. DOT)', name: 'Major U.S. pipelines (natural gas, crude oil, refined fuel, HGL)', homepage: 'https://atlas.eia.gov/',
     class: 'regional_dataset', confidence: 'estimated',
-    contents: 'Interstate and major intrastate natural gas, crude oil and hydrocarbon gas liquid pipelines.',
+    contents: 'Interstate and major intrastate natural gas, crude oil, refined fuel and hydrocarbon gas liquid pipelines.',
     coverageLabel: 'United States', geometry: 'Lines',
     license: 'U.S. government public data.', attribution: 'U.S. Energy Information Administration', updated: 'Periodically (EIA)', crs: 'Served in WGS 84',
     accuracy: 'Small-scale national map; positions can be off by hundreds of feet or more.',
@@ -185,7 +192,18 @@ export const SOURCES: RefSource[] = [
         fields: [['opername', 'Operator'], ['pipename', 'Pipeline']], describe: (a) => ({ name: s(a.pipename) ?? s(a.opername) ?? 'Crude oil pipeline', label: 'Crude oil pipeline' }) },
       { id: 'eia-hgl', title: 'HGL pipelines (EIA)', layer: 'pipeline', noun: 'Hydrocarbon gas liquids pipeline', geometry: 'line', adapter: 'arcgis', url: 'https://geo.dot.gov/server/rest/services/hosted/HGL_Pipelines_US_EIA/FeatureServer/0', tileZoom: 10, minZoom: 9.5, coverage: US,
         fields: [['opername', 'Operator'], ['pipename', 'Pipeline']], describe: (a) => ({ name: s(a.pipename) ?? s(a.opername) ?? 'HGL pipeline', label: 'Hydrocarbon gas liquids pipeline' }) },
+      { id: 'eia-products', title: 'Refined fuel pipelines (EIA)', layer: 'pipeline', noun: 'Refined fuel pipeline', geometry: 'line', adapter: 'arcgis', url: 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Petroleum_Products_Pipelines_1/FeatureServer/0', tileZoom: 10, minZoom: 9.5, coverage: US,
+        fields: [['Opername', 'Operator'], ['Pipename', 'Pipeline']], describe: (a) => ({ name: s(a.Pipename) ?? s(a.Opername) ?? 'Refined fuel pipeline', label: 'Refined fuel pipeline' }) },
     ],
+  },
+  {
+    id: 'usbr-conveyance', provider: 'U.S. Bureau of Reclamation', name: 'Reclamation water supply pipes', homepage: 'https://www.usbr.gov/gis/',
+    class: 'regional_dataset', confidence: 'recorded',
+    contents: 'About 11,400 pipes that carry irrigation and supply water across the western states, with project and operator.', coverageLabel: 'Western United States, including deserts and open range', geometry: 'Lines',
+    license: 'U.S. government public data, provided as is without warranty.', attribution: 'U.S. Bureau of Reclamation', updated: 'As posted by Reclamation', crs: 'Served in WGS 84',
+    accuracy: 'Not stated by the publisher.', limitations: 'Open canals and tunnels in the same dataset are not drawn. No diameters or depths.', access: 'Public ArcGIS feature service; no key.',
+    layers: [{ id: 'usbr-pipe', title: 'Reclamation water supply pipes', layer: 'water', noun: 'Water supply pipe (Reclamation)', geometry: 'line', adapter: 'arcgis', url: 'https://services1.arcgis.com/ixD30sld6F8MQ7V5/arcgis/rest/services/ReclamationConveyanceLines/FeatureServer/0', tileZoom: 16, minZoom: 15.5, coverage: [-124.8, 25.8, -93.5, 49.1],
+      fields: [['operatingentity1', 'Operator'], ['usbrproject', 'Reclamation project number'], ['areaoffice', 'Area office']], describe: (a) => ({ name: s(a.assetname) ?? 'Reclamation water pipe', label: 'Water supply pipe' }) }],
   },
   {
     id: 'hifld-transmission', provider: 'Homeland Infrastructure Foundation-Level Data (HIFLD)', name: 'Electric power transmission lines', homepage: 'https://hifld-geoplatform.hub.arcgis.com/',
@@ -220,6 +238,8 @@ export const SOURCES: RefSource[] = [
       })),
     ],
   },
+  // Power companies' own distribution lines (electricSources.ts).
+  ...ELECTRIC_SOURCES,
   {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',
