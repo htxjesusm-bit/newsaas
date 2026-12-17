@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { connections, gridReport } from '../api/_lib/usGrid';
+import { cycleOf, gapCounties } from '../api/_lib/engine/gaps';
+import { GRID } from '../api/_lib/usGrid.data';
 
 /** Land and connection reports on the admin page, answered by the same code and counts as in production. */
 test('land by state, county, square and category; publishers and what is not connected', async ({ page }) => {
@@ -9,6 +11,8 @@ test('land by state, county, square and category; publishers and what is not con
     if (b.action === 'ops_me') return r.fulfill({ json: { admin: true } });
     if (b.action === 'ops_land') return r.fulfill({ json: await gridReport(b.state || undefined) });
     if (b.action === 'ops_connections') return r.fulfill({ json: await connections() });
+    // A sweep that has not started yet: no county searched.
+    if (b.action === 'ops_gaps') return r.fulfill({ json: { cycle: cycleOf(), counties: gapCounties(GRID as never).length, searched: 0, servicesFound: 0, queued: 0, lastAt: null, inspections: {}, layers: {}, recent: [] } });
     return r.fulfill({ status: 503, json: { error: 'Not set up in this test.' } });
   });
   await page.goto('/data-ops');
@@ -25,4 +29,6 @@ test('land by state, county, square and category; publishers and what is not con
   await page.getByLabel('Category on the map').selectOption({ label: 'Water' });
   await page.getByRole('tab', { name: 'Connections' }).click();
   await expect(page.getByText('Not connected, and why')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^0 of 2,5\d\d$/)).toBeVisible();
+  await expect(page.getByText('starts at the next worker run')).toBeVisible();
 });

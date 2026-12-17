@@ -89,6 +89,26 @@ function LandMap({ runs, kinds, names }: { runs: Run[]; kinds: string[]; names: 
 }
 
 const WHY: Record<string, string> = { restricted: 'Restricted', not_physical: 'Not line locations', not_utility: 'Not utilities', download_only: 'Download only', requires_agreement: 'Needs an agreement' };
+interface GapReport { cycle: string; counties: number; searched: number; servicesFound: number; queued: number; lastAt: string | null; inspections: Record<string, number>; layers: Record<string, number>; recent: { county: string; found: number; queued: number; at: string }[] }
+/** This month's background search of land without records: it runs in the database scheduler, not in a browser. */
+function GapSweep() {
+  const { res, err } = useOps<GapReport>({ action: 'ops_gaps' });
+  if (err) return <p className="notice notice--warn">Background search: {err}</p>;
+  if (!res) return null;
+  const k = (o: Record<string, number>, ...keys: string[]) => keys.reduce((s, x) => s + (o[x] ?? 0), 0);
+  return (
+    <Card title={`Background search of land without records, ${res.cycle}`}>
+      <p className="sub">Every month the worker names each county that has squares with no record, or no water, sewer or storm record, worst first, and asks ArcGIS Online for its utility services. New services are inspected; what passes waits for review here like any other find. Progress is saved after every county, so the search carries on after any interruption.</p>
+      <section className="kpis" aria-label="Background search">
+        <div className="kpi"><span className="kpi__label">Counties searched</span><span className="kpi__value">{n(res.searched)} of {n(res.counties)}</span><span className="kpi__note">{res.lastAt ? `last ${res.lastAt.slice(0, 16).replace('T', ' ')} UTC` : 'starts at the next worker run'}</span></div>
+        <div className="kpi"><span className="kpi__label">New services found</span><span className="kpi__value">{n(res.servicesFound)}</span><span className="kpi__note">{n(res.queued)} sent to inspection</span></div>
+        <div className="kpi"><span className="kpi__label">Inspections</span><span className="kpi__value">{n(k(res.inspections, 'done'))} done</span><span className="kpi__note">{n(k(res.inspections, 'queued', 'running'))} waiting · {n(k(res.inspections, 'failed'))} failed</span></div>
+        <div className="kpi"><span className="kpi__label">Utility layers it added</span><span className="kpi__value">{n(k(res.layers, 'pending', 'approved'))}</span><span className="kpi__note">{n(k(res.layers, 'approved'))} approved · {n(k(res.layers, 'pending'))} to review · {n(k(res.layers, 'rejected'))} rejected</span></div>
+      </section>
+    </Card>
+  );
+}
+
 export function Connections() {
   const { res, err } = useOps<ConnReport>({ action: 'ops_connections' }); const [q, setQ] = useState('');
   if (err) return <p className="notice notice--warn">{err}</p>;
@@ -96,6 +116,7 @@ export function Connections() {
   const list = res.providers.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="stack">
+      <GapSweep />
       <section className="kpis" aria-label="Connection totals">
         <div className="kpi"><span className="kpi__label">Connected layers</span><span className="kpi__value">{n(res.layers)}</span><span className="kpi__note">{n(res.providers.length)} publishers</span></div>
         <div className="kpi"><span className="kpi__label">Not answering</span><span className="kpi__value">{n(res.failed.length)}</span><span className="kpi__note">asked on {res.checkedOn}</span></div>

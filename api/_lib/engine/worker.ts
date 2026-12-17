@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { checkSources, type Db } from '../gisStore.js';
 import { conflateJob } from './conflate.js';
 import { discoverDataGov, discoverState, inspectJob, queueDiscovery } from './discovery.js';
+import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
 import { enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
 import { US_STATES } from './states.js';
@@ -65,12 +66,15 @@ const probe: Handler = async (_job, { db }) => {
 
 export const HANDLERS: Partial<Record<JobKind, Handler>> = {
   schedule_refresh: scheduleRefresh, discover_state: discoverState, discover_datagov: discoverDataGov, inspect_layer: inspectJob,
-  harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe,
+  harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe, sweep_land_gaps: sweepLandGaps,
 };
 
 /** One worker run: queue this hour's scheduling job, then work the queue. */
 export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
   const hour = new Date().toISOString().slice(0, 13);
   await enqueueOnce(db, 'schedule_refresh', `schedule:${hour}`, {}, { priority: 1, by: 'schedule' });
+  // A new search of land without records every month; an unfinished cycle carries on from its last county.
+  const cycle = cycleOf();
+  await enqueueOnce(db, 'sweep_land_gaps', `gaps:${cycle}`, { cycle }, { priority: 7, by: 'schedule' });
   return runWorker(db, HANDLERS, budgetMs);
 }
