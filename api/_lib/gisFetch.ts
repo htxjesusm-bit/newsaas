@@ -602,14 +602,15 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
   return layers;
 }
 
+/** Kinds a listed or discovered layer may have: every kind the nationwide catalog holds (usCatalog.test.ts). */
+export const DISCOVERED_KINDS: ReadonlySet<string> = new Set<RefLayerId>(['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'utility', 'pole', 'handhole', 'vault', 'cabinet', 'splice_closure']);
 /** Re-validates a discovered layer sent back by the browser before fetching from it. */
 export async function checkDiscovered(d: unknown): Promise<DiscoveredLayer> {
   const x = d as DiscoveredLayer;
   if (!x || typeof x !== 'object') throw new HttpError(400, 'Bad discovered layer.');
   const u = parsePublicLayer(x.url);
   await assertPublicHost(u.hostname);
-  const okLayer = ['water', 'sewer', 'storm', 'gas', 'electric', 'telecom', 'utility', 'pole', 'handhole'].includes(x.layer);
-  if (!okLayer || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');
+  if (!DISCOVERED_KINDS.has(x.layer) || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');
   const id = `d-${createHash('sha1').update(u.toString().toLowerCase()).digest('hex').slice(0, 12)}`;
   return { id, url: u.toString(), title: String(x.title ?? '').slice(0, 120), service: String(x.service ?? '').slice(0, 120), owner: String(x.owner ?? '').slice(0, 80), layer: x.layer, noun: String(x.noun ?? 'Utility').slice(0, 60), geometry: x.geometry, countInCell: 0 };
 }

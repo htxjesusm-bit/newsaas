@@ -1,6 +1,6 @@
 import { notAsset } from './usApproval';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { classifyLayer } from './gisFetch';
+import { classifyLayer, DISCOVERED_KINDS } from './gisFetch';
 import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
@@ -192,4 +192,8 @@ describe('lead and copper service line inventories', () => {
     expect(decide({ ...base, title: 'ServiceLine_old', service: 'LCRR_gdb' }).review).toBeNull();
     expect(decide({ ...base, title: 'WaterMain_20240101', service: 'Water' }).review).toBeNull();
   });
+});
+
+it('the tile code accepts every kind of layer the catalog offers', () => {
+  expect([...new Set(US_ROWS.map((r) => r[5]))].filter((k) => !DISCOVERED_KINDS.has(k))).toEqual([]);
 });
