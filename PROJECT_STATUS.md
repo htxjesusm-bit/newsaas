@@ -109,6 +109,7 @@
   - Road points in all 50 states, DC and PR (`scripts/audit-us-roads.mts`): 58% of town street points and 25% of rural road points have an official or utility record within 100 m. No confirmed point yet in AK, AL, IL, MS, PR, SD.
   - Lead and copper service line inventories: 153 layers, about 4.3 million service connection records in about 29 states (Denver Water, Sacramento, Minneapolis, St. Louis, Norfolk, Brownsville and others). Account numbers and household flags are never shown.
   - City search: the 1,423 cities under half of Houston's standard searched by name; 21 new layers (Worcester MA, Stow OH, Rochester MN and others).
+  - Searched by name for the largest utilities in AK, AL, IL, MS, PR, SD: Joliet, Naperville, Sioux Falls and Tuscaloosa were already connected (the road sample missed them); new: Hattiesburg water and sewer lines, Anchorage hydrants. Puerto Rico (PRASA) publishes no public network found.
   - Visibility: 174 of 175 sampled real records shown at their spot; dense tiles now ask for every layer (at most 40 per request).
   - Every catalog layer's columns read; 14 layers that were rivers or flood lines removed. Catalog: 13,908 layers.
 - **Nationwide water, storm and sewer** (2026-12-16). 9,950 public layers from about 1,640 cities, counties and utilities load live on the map, from a 2.4 MB list of links (no pipes stored in the project). Places that publish nothing stay empty. See `docs/DATA_ENGINE.md` § Nationwide.
