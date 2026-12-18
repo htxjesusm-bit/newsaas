@@ -42,7 +42,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
   const hosted = /^services[\w-]*\.arcgis\.com$/i.test(host) ? new URL(c.url).pathname.split('/')[1] : null;
   const rule = (org: J | null) => {
     if (org?.region && org.region !== 'US' && org.region !== 'WO') return 'outside the US';
-    return officialPublisher({ host, orgName: org?.name ?? null, account: c.owner }).official ? null : 'publisher not shown to be official';
+    return officialPublisher({ host, orgName: org?.name ?? null, account: c.owner, orgId: hosted }).official ? null : 'publisher not shown to be official';
   };
   let orgId = hosted ?? c.orgId;
   let org = orgId ? await orgOf(orgId) : null;
@@ -50,7 +50,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
   let item: J = c.id === '0' ? {} : await get(`https://www.arcgis.com/sharing/rest/content/items/${c.id.split('_')[0]}?f=json`).catch(() => ({}) as J);
   if (!orgId && item.orgId) { orgId = item.orgId as string; org = await orgOf(orgId); }
   const no = rule(org); if (no) return { why: no, layers: [] };
-  const publisher = { host, orgName: org?.name ?? null, account: c.owner };
+  const publisher = { host, orgName: org?.name ?? null, account: c.owner, orgId: hosted };
   await assertPublicHost(host);
   return onHost(host, async () => {
     const svc = await get(`${c.url}?f=json`);

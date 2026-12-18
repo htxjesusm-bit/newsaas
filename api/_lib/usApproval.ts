@@ -50,7 +50,17 @@ const GOV_OF = /^(the )?(city|town|village|borough|county|township)( and (county
 /** A utility by its own name (Denver Water, Daphne Utilities, Kit Carson Electric): it owns the lines it publishes. */
 const UTILITY_NAME = /^(?!.*\b(esri|demo|test\w*|solutions?|university|college|school|research|institute|foundation|council|museum|keeper|headwaters|innovation|consult\w*|engineer\w*|projects?|clean energy|users|uganda|lanka|liberia|ikeja|tata|jos)\b).*\b(water|water (systems?|gis|service|reclamation)|utilities|utilities gis|electric|electric,? gas (&|and) water systems?|gas (&|and) (water|electric)|electric co-?op(erative)?(, inc\.?)?|water,? sewer( (&|and) gas)?|power administration|lighting authority( of [a-z]+)?|sanitation)$/i;
 
-export interface Publisher { host: string; orgName?: string | null; account?: string | null }
+export interface Publisher { host: string; orgName?: string | null; account?: string | null; orgId?: string | null }
+/**
+ * ArcGIS organizations that hide their name, confirmed by hand from their own items (owner accounts and the agency
+ * named in each item's credits), 2026-12-18.
+ */
+export const AGENCY_ORGS: Record<string, string> = {
+  NNPaUnXVoJt8FVVE: 'City of Corvallis, Oregon (account CityOfCorvallis; items credited to the City of Corvallis GIS)',
+  Oi9vFzXc8ZcONgM6: 'City of Nome, Alaska (account Nome_GIS; items credited to the City of Nome)',
+  KL1aiRJt0tw3BM7h: 'City of Princeton, Texas (city plans, districts and ETJ)',
+  hE9igMm8RoNeQRbh: 'City of Smyrna, Georgia (account Smyrna_GA)',
+};
 /**
  * Whether the publisher is shown to be a government body or public utility, and by what. `strong` (web address,
  * organization name or government email) can be approved; an account name alone can only be listed as not reviewed.
@@ -60,6 +70,7 @@ const NAMED_AGENCIES = new Set(["njdep bureau of gis","michigan dept. of environ
 
 export function officialPublisher(p: Publisher): { official: boolean; strong: boolean; by: string } {
   const yes = (by: string, strong = true) => ({ official: true, strong, by });
+  if (p.orgId && AGENCY_ORGS[p.orgId]) return yes(AGENCY_ORGS[p.orgId]);
   if (AGENCY_HOSTS.has(p.host.toLowerCase())) return yes(`the agency’s own map server (${p.host})`);
   if (GOV_HOST.test(p.host) || (OWN_NAME_HOST.test(p.host) && !TEST_HOST.test(p.host))) return yes(`government web address (${p.host})`);
   const org = (p.orgName ?? '').trim(), account = (p.account ?? '').trim();

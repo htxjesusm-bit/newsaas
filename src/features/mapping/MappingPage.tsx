@@ -18,7 +18,8 @@ import { LAYERS, LAYER_BY_ID, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, M_TO_FT, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
 import { conflictingIds } from '@/core/gis/verification';
-import { networkImages } from '@/core/gis/networkImages';
+import { catalogImages, networkImages, type UsImageRow } from '@/core/gis/networkImages';
+import type { BBox } from '@/core/gis/reference';
 import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
 import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
@@ -201,7 +202,15 @@ export function MappingPage() {
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
   // Zoomed-out network images from public map services (pictures; records load when zoomed in).
-  const netImages = useMemo(() => networkImages(ref.catalog, { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' }).filter((im) => drawMinZoom(im.layer) < im.maxZoom), [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode]);
+  // Nationwide layers get the same images where their publisher's map service can draw them (loaded only when needed).
+  const [usImages, setUsImages] = useState<UsImageRow[] | null>(null);
+  const wantImages = refPrefs.auto && (view?.zoom ?? 0) >= 9.5;
+  useEffect(() => { if (wantImages && !usImages) void import('@/core/gis/usImages.data').then((m) => setUsImages(m.US_IMAGES)).catch(() => undefined); }, [wantImages, usImages]);
+  const imageView = useMemo(() => (view ? { bounds: view.bounds.map((v) => Math.round(v * 50) / 50) as BBox, zoom: Math.floor(view.zoom * 2) / 2 } : null), [view]);
+  const netImages = useMemo(() => {
+    const o = { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' };
+    return [...networkImages(ref.catalog, o), ...catalogImages(usImages, imageView, { ...o, drawFrom: drawMinZoom })].filter((im) => drawMinZoom(im.layer) < im.maxZoom);
+  }, [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode, usImages, imageView]);
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   // 3D only: utilities turned off above the map, or everything but one record.

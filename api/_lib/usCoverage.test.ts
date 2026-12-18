@@ -67,3 +67,16 @@ describe('Houston benchmark', () => {
     expect(rendersIn(undefined)).toEqual({ in2d: false, in3d: false });
   });
 });
+
+describe('Houston compared with the country', () => {
+  it('puts Houston beside the largest cities and lists every city of 25,000+ under half its standard', async () => {
+    const r = await coverageReport() as unknown as { comparison: { houston: { name: string; vsHouston: number }; largest: { population: number }[]; below: [string, string, number, number, number, number][]; checked: number } };
+    const c = r.comparison;
+    expect(c.houston).toMatchObject({ name: 'Houston city', vsHouston: 1 });
+    expect(c.largest).toHaveLength(50);
+    expect(c.largest.every((a, i) => i === 0 || a.population <= c.largest[i - 1].population)).toBe(true);
+    expect(c.below.length).toBeGreaterThan(0);
+    expect(c.below.length).toBeLessThanOrEqual(c.checked);
+    expect(c.below.every(([name, , pop, vs]) => name !== 'Houston city' && pop >= 25_000 && vs < 0.5)).toBe(true);
+  });
+});

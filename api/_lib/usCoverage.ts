@@ -76,6 +76,12 @@ export async function coverageReport(state?: string) {
   const benchmark = { name: 'Houston, Texas', population: bench[2], records: COVERAGE_KINDS.map((_, i) => bench[3]?.[i] ?? 0), standard: COVERAGE_KINDS.filter((_, i) => (bench[3]?.[i] ?? 0) >= networkFloor(bench[2])) };
   if (fips) return { countedOn: COUNTED_ON, kinds: COVERAGE_KINDS, benchmark, state, counties: COUNTIES.filter((r) => r[0].startsWith(fips)).sort(biggest).map(line), places: PLACES.filter((r) => r[0].startsWith(fips)).sort(biggest).map(line) };
   const name = new Map(US_STATES.map((s) => [s.abbr, s.name]));
-  return { countedOn: COUNTED_ON, kinds: COVERAGE_KINDS, benchmark, vsHouston: score(PLACES), before: BEFORE, now: snapshot(COUNTIES, PLACES), nation: { counties: brief(COUNTIES), places: brief(PLACES) },
+  // Houston beside the country: the 50 largest places, and every place of 25,000+ residents under half of Houston's standard.
+  const withState = (r: AreaRow) => ({ ...line(r), state: FIPS[r[0].slice(0, 2)] ?? '' });
+  const bigPlaces = PLACES.filter((r) => r[2] >= 25_000).sort(biggest);
+  const below = bigPlaces.filter((r) => r[0] !== BENCHMARK_ID && (vsBenchmark(r[3], r[2], bench) ?? 0) < 0.5);
+  const comparison = { houston: withState(bench), largest: bigPlaces.slice(0, 50).map(withState), // [name, state, residents, share of Houston's standard, layers, kinds with no record among Houston's standard]
+    below: below.map((r) => [r[1], FIPS[r[0].slice(0, 2)] ?? '', r[2], Math.floor((vsBenchmark(r[3], r[2], bench) ?? 0) * 100) / 100, r[4] ?? 0, missing(r[3], r[2]).length] as const), checked: bigPlaces.length - 1 };
+  return { countedOn: COUNTED_ON, kinds: COVERAGE_KINDS, benchmark, comparison, vsHouston: score(PLACES), before: BEFORE, now: snapshot(COUNTIES, PLACES), nation: { counties: brief(COUNTIES), places: brief(PLACES) },
     states: Object.entries(FIPS).map(([f, abbr]) => { const c = COUNTIES.filter((r) => r[0].startsWith(f)); const p = PLACES.filter((r) => r[0].startsWith(f)); return { state: abbr, name: name.get(abbr) ?? abbr, vsHouston: score(p), records: COVERAGE_KINDS.map((_, i) => c.reduce((s, r) => s + (r[3]?.[i] ?? 0), 0)), in3d: c.filter((r) => rendersIn(r[3]).in3d).length, counties: brief(c), places: brief(PLACES.filter((r) => r[0].startsWith(f))), missing: COVERAGE_KINDS.filter((_, i) => !c.some((r) => (r[3]?.[i] ?? 0) >= networkFloor(r[2]))) }; }).sort((a, b) => b.places.nonePop - a.places.nonePop) };
 }

@@ -9,7 +9,7 @@ import { isSocrata, parsePublicLayer } from '../api/_lib/socrata.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { asText } from './dataFile.mjs';
-import { dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
+import { AGENCY_ORGS, dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
@@ -91,6 +91,8 @@ const name = (r: Row) => {
   const o = r.owner.replace(/\s+/g, ' ').trim(), host = new URL(r.url).hostname;
   if (/^KyGovMaps$/i.test(o) || /ghsX9CKghMvyYjBU/.test(r.url)) return 'Commonwealth of Kentucky (KyGovMaps)';
   if (/gcww$/i.test(o)) return 'Greater Cincinnati Water Works';
+  const org = /arcgis\.com\/(\w{16})\//.exec(r.url)?.[1];
+  if (org && AGENCY_ORGS[org]) return AGENCY_ORGS[org].replace(/ \(.*$/, ''); // organizations that hide their name
   if (/ /.test(o) && !/@|universit|college/i.test(o) && o.length <= 60 && !/^(this|these|the) (data|layer|map)/i.test(o)) return o;
   const named = AGENCY.exec(o)?.[0] ?? AGENCY.exec(r.copyright ?? '')?.[0] ?? AGENCY.exec(r.service)?.[0];
   if (named) return named;

@@ -340,7 +340,30 @@ interface CoverReport {
   before?: { on: string; places: number[]; counties: number[]; kinds: number[] } | null; now?: { places: number[]; counties: number[]; kinds: number[] };
   countedOn: string; kinds: string[]; nation?: { counties: Brief; places: Brief }; states?: { state: string; name: string; vsHouston: number; records: number[]; in3d: number; counties: Brief; places: Brief; missing: string[] }[];
   benchmark: { name: string; population: number; records: number[]; standard: string[] }; vsHouston?: number;
+  comparison?: { houston: CoverArea & { state: string }; largest: (CoverArea & { state: string })[]; below: [string, string, number, number, number, number][]; checked: number };
   state?: string; counties?: CoverArea[]; places?: CoverArea[];
+}
+/** Houston beside the 50 largest places, and every place of 25,000+ residents under half of Houston's standard. */
+function HoustonComparison({ c, kinds }: { c: NonNullable<CoverReport['comparison']>; kinds: string[] }) {
+  const [all, setAll] = useState(false);
+  const rows = [c.houston, ...c.largest.filter((a) => a.id !== c.houston.id)];
+  const below = all ? c.below : c.below.slice(0, 100);
+  return <>
+    <Card title="Why Houston showed more, and what changed">
+      <p>Houston's water, sewer and storm networks were connected by hand, with the City's map service drawing each whole network as an image from metro scale (zoom 9), so the city looked full from far out. Elsewhere, the nationwide catalog's records appeared only from zoom 14 (a few blocks).</p>
+      <p>Since 2026-12-18 every nationwide line layer whose publisher's map service can redraw it in Ractify's colors is drawn the same way from city scale (zoom 10), with the same outline and the same layer switches. Layers whose publisher limits drawing to street level, and hosted feature services (which cannot draw images), still appear from zoom 14. Records, details panels, filters, search and 3D are the same code for every place; only what each publisher has published differs.</p>
+    </Card>
+    <Card flush title={`Houston beside the ${c.largest.length} largest cities`}>
+      <div className="table-wrap"><table className="table"><thead><tr><th>City</th><th>State</th><th>Residents</th><th>Compared with Houston</th><th>Kinds with records</th><th>Datasets</th><th>Records</th><th>2D</th><th>3D</th><th>Depth fields</th><th>Newest edit</th></tr></thead>
+        <tbody>{rows.map((a) => <tr key={a.id}><td>{a.id === c.houston.id ? <strong>{a.name} (benchmark)</strong> : a.name}</td><td>{a.state}</td><td>{n(a.population)}</td><td>{pct(a.vsHouston)}</td><td>{a.records.filter((v) => v > 0).length} of {kinds.length}</td><td>{n(a.layers)}</td><td>{n(a.records.reduce((s, v) => s + v, 0))}</td><td>{a.in2d ? 'Yes' : 'No records'}</td><td>{a.in3d ? 'Yes' : a.in2d ? '2D only' : 'No records'}</td><td>{a.depth ? 'Yes' : 'No'}</td><td>{a.lastEdit ?? 'Not stated'}</td></tr>)}</tbody></table></div>
+      <p className="sub">Records: the largest layer of each kind inside the city boundary. Compared with Houston: water, sewer and storm mains and structures per resident, against Houston's, capped at Houston's level. No record means none published or found, not that nothing is buried there.</p>
+    </Card>
+    <Card flush title={`Cities of 25,000+ residents under half of Houston's standard: ${n(c.below.length)} of ${n(c.checked)}`}>
+      <div className="table-wrap"><table className="table"><thead><tr><th>City</th><th>State</th><th>Residents</th><th>Compared with Houston</th><th>Datasets</th><th>Standard kinds missing</th></tr></thead>
+        <tbody>{below.map(([name, st, pop, vs, layers, miss]) => <tr key={`${st}:${name}`}><td>{name}</td><td>{st}</td><td>{n(pop)}</td><td>{pct(vs)}</td><td>{n(layers)}</td><td>{miss}</td></tr>)}</tbody></table></div>
+      {c.below.length > 100 && <Button size="sm" onClick={() => setAll(!all)}>{all ? 'Show the 100 largest' : `Show all ${n(c.below.length)}`}</Button>}
+    </Card>
+  </>;
 }
 const LEVEL: Record<CoverArea['level'], [string, Tone]> = { all: ['Water, sewer and storm mains', 'success'], some: ['Some records', 'warning'], none: ['No public records found', 'neutral'] };
 const AREAS_SHOWN = 100;
@@ -368,6 +391,7 @@ function Coverage() {
         {res.vsHouston !== undefined && <p>All cities, towns and CDPs together, weighted by residents: <strong>{pct(res.vsHouston)}</strong> of Houston's standard.</p>}
         <p className="sub">2D: the area has any record, which the map draws flat. 3D: it has underground water, sewer, storm, gas, fiber or conduit lines, which the 3D view draws as pipes at their recorded or estimated depth. Electric and telecom lines appear in 3D only where a record says underground.</p>
       </Card>
+      {res.comparison && <HoustonComparison c={res.comparison} kinds={res.kinds} />}
       {res.now && <Card flush title={res.before ? `Cities and towns with each kind of record, and the change since ${res.before.on}` : 'Cities and towns with each kind of record'}>
         <div className="table-wrap"><table className="table"><thead><tr><th>Kind</th><th>Places</th>{res.before && <th>Change</th>}</tr></thead>
           <tbody>{[...res.kinds.map((k, i) => [k, res.now!.kinds[i], res.before?.kinds[i]] as const), ['Places with no public record', res.now.places[2], res.before?.places[2]] as const].map(([k, v, was]) => <tr key={k}>

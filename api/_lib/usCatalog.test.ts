@@ -23,6 +23,8 @@ describe('who may be listed', () => {
     expect(officialPublisher({ host: h, account: 'jtallant@wheatridge.gov_wheatridge' })).toMatchObject({ official: true, strong: true });
     expect(officialPublisher({ host: h, orgName: 'Boston Water and Sewer Commission' })).toMatchObject({ official: true, strong: true });
     expect(officialPublisher({ host: h, orgName: 'Corydon, Iowa' }).strong).toBe(true);
+    expect(officialPublisher({ host: h, orgId: 'Oi9vFzXc8ZcONgM6' })).toMatchObject({ official: true, strong: true }); // City of Nome, name hidden
+    expect(officialPublisher({ host: h, orgId: 'aaaaaaaaaaaaaaaa' }).official).toBe(false);
     expect(officialPublisher({ host: h, account: 'CityofKalona' })).toMatchObject({ official: true, strong: false });
     expect(decide({ publisher: { host: h, account: 'CityofKalona' }, terms: 'allowed', title: 'Water Main', service: 'x', hasAssetFields: true, records: 5 }).review).toBe('pending');
     for (const account of ['mbhood_IU', 'zce4207@rit.edu_RITArcGIS', 'dhoff_colliersgis', 'griechers1']) expect(officialPublisher({ host: h, account }).official).toBe(false);
