@@ -11,6 +11,7 @@ import { discoverDataGov, discoverState, inspectJob, queueDiscovery } from './di
 import { quarterOf, sweepHomes } from './homes.js';
 import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
+import { sweepWaterSystems } from './systems.js';
 import { enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
 import { US_STATES } from './states.js';
 
@@ -68,6 +69,7 @@ const probe: Handler = async (_job, { db }) => {
 export const HANDLERS: Partial<Record<JobKind, Handler>> = {
   schedule_refresh: scheduleRefresh, discover_state: discoverState, discover_datagov: discoverDataGov, inspect_layer: inspectJob,
   harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe, sweep_land_gaps: sweepLandGaps, sweep_homes: sweepHomes,
+  sweep_water_systems: sweepWaterSystems,
 };
 
 /** One worker run: queue this hour's scheduling job, then work the queue. */
@@ -79,5 +81,7 @@ export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
   await enqueueOnce(db, 'sweep_land_gaps', `gaps:${cycle}`, { cycle }, { priority: 7, by: 'schedule' });
   // Every home, every quarter: residential buildings square by square, against the records the map shows around them.
   await enqueueOnce(db, 'sweep_homes', `homes:${quarterOf()}`, { cycle: quarterOf() }, { priority: 8, by: 'schedule' });
+  // Utility by utility, every quarter: each water system without mapped mains is searched for under its own name.
+  await enqueueOnce(db, 'sweep_water_systems', `ws:${quarterOf()}`, { cycle: quarterOf() }, { priority: 7, by: 'schedule' });
   return runWorker(db, HANDLERS, budgetMs);
 }

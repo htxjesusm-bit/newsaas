@@ -65,6 +65,9 @@
 .gisx__chip[role='button'], button.gisx__chip { cursor: pointer; }
 .gisx__chip.is-red { border-color: rgba(229, 38, 42, .6); color: #fecaca; background: rgba(60, 12, 14, .88); }
 .gisx__chip.is-blue { border-color: rgba(47, 111, 208, .55); color: #bfdbfe; }
+/* No blur behind: blurring over a map that redraws every frame (3D) costs a full re-blur per frame. */
+.gisx__chip--solid { backdrop-filter: none; background: rgb(20, 20, 23); }
+.gisx__chip.is-green { border-color: rgba(22, 163, 74, .6); color: #bbf7d0; }
 .gisx__chip.is-amber { border-color: rgba(245, 158, 11, .6); color: #fde68a; background: rgba(50, 34, 6, .9); }
 .gisx__kind i, .gisx__stack li i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .gisx__kind.is-off { opacity: .6; text-decoration: line-through; }

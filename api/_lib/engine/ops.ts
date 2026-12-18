@@ -5,6 +5,7 @@
  *   ops_land { state? }                      squares of land with a public record, by state or drawn for one state
  *   ops_connections                          connected publishers, layers that did not answer, sources not connected
  *   ops_gaps                                 this month's background search of land without records
+ *   ops_systems                              water systems: mains found per EPA service area, and the utility-by-utility search
  *   ops_coverage { state? }                  public records found by state, or by county and city of one state
  *   ops_sources { filter, page }             catalog with review / license / health
  *   ops_source { layerId }                   one source: inspection, records stored, versions, its jobs
@@ -18,6 +19,7 @@
  */
 import { gapProgress } from './gaps.js';
 import { homesProgress } from './homes.js';
+import { systemsProgress } from './systems.js';
 import Anthropic from '@anthropic-ai/sdk';
 import type { VercelRequest } from '@vercel/node';
 import { authUser, db, rateLimit } from '../db.js';
@@ -76,6 +78,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
   if (action === 'ops_connections') return connections();
   if (action === 'ops_gaps') return gapProgress(d);
   if (action === 'ops_homes') return homesProgress(d);
+  if (action === 'ops_systems') return systemsProgress(d);
   if (action === 'ops_coverage') return coverageReport(str(body.state, 2) || undefined);
 
   if (action === 'ops_sources') {

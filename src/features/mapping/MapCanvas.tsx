@@ -14,6 +14,7 @@ import { thinLabels, type LabelSpot } from './labelThinning';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
 import { drawsAsPipe } from '@/core/gis/vertical';
+import { pipeWidth, publicDash } from '@/core/gis/lineStyle';
 import { signedUrl } from '@/core/files/storage';
 import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
@@ -653,7 +654,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: fiberDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: fiberDash(f) ?? publicDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f) * pipeWidth(f), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
