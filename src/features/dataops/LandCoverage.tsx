@@ -48,6 +48,7 @@ export function Land() {
       <p className="sub">One record never makes a square fully covered: it counts for its own category only, and even then says nothing about how much of that category is mapped there.{!!(res.silent || res.partly) && ` ${n(res.silent ?? 0)} layers did not answer and ${n(res.partly ?? 0)} answered only in part, so real coverage may be higher.`}</p>
       <Card flush title="Each category, measured on its own"><div className="table-wrap"><table className="table"><thead><tr><th>Category</th><th>Squares with a record</th><th>Share of land</th><th>Squares without</th></tr></thead>
         <tbody>{res.kinds.map((k, i) => <tr key={k}><td>{k}</td><td>{n(t.kinds[i])}</td><td>{pct(t.kinds[i], t.squares)}</td><td>{n(t.squares - t.kinds[i])}</td></tr>)}</tbody></table></div></Card>
+      {!state && <Homes />}
       {res.runs && <Card title={`Land in ${state}`}><LandMap runs={res.runs} kinds={res.kinds} names={new Map(res.counties?.map((c) => [c.id, c.name]))} /></Card>}
       <div className="toolbar">
         {state && <Button size="sm" onClick={() => { setState(''); setQ(''); }}>All states</Button>}
@@ -89,6 +90,44 @@ function LandMap({ runs, kinds, names }: { runs: Run[]; kinds: string[]; names: 
 }
 
 const WHY: Record<string, string> = { restricted: 'Restricted', not_physical: 'Not line locations', not_utility: 'Not utilities', download_only: 'Download only', requires_agreement: 'Needs an agreement' };
+interface HomeTotals { homes: number; anyRecord: number; none: number; communityOnly: number; core: number; service: number; confirmed: number; nearby: Record<string, number> }
+interface HomeRun { squares: number; withHomes: number; all: HomeTotals; states: Record<string, HomeTotals> }
+interface HomesReport extends HomeRun { cycle: string; kinds: string[]; near: number; service: number; scanned: number; lastAt: string | null; sample: (HomeRun & { on: string; of: number }) | null; recent: { county: string; state: string; homes: number; anyRecord: number; at: string }[] }
+const HOME_NAMES: Record<string, string> = { water: 'Water', sewer: 'Sewer', storm: 'Storm', electric: 'Electric (distribution)', gas: 'Gas (distribution)', fiber: 'Fiber', telecom: 'Telecom', conduit: 'Conduits and duct banks', pole: 'Poles', handhole: 'Handholes', vault: 'Vaults', cabinet: 'Cabinets', transmission: 'Transmission lines and pipelines (not counted as the home\'s)', other: 'Other' };
+/**
+ * Every home: residential buildings (FEMA USA Structures), each measured against the records the map shows around it.
+ * A record nearby is not a connection: the rows keep nearby, service records and address matches apart.
+ */
+export function Homes() {
+  const { res, err } = useOps<HomesReport>({ action: 'ops_homes' });
+  if (err) return <p className="notice notice--warn">Every home: {err}</p>;
+  if (!res) return null;
+  const runs = [...(res.sample ? [{ label: `Nationwide measurement, ${res.sample.on}`, ...res.sample }] : []), ...(res.scanned ? [{ label: `Worker, ${res.cycle}`, ...res }] : [])];
+  const big = runs.reduce<(typeof runs)[number] | null>((a, r) => (!a || r.all.homes > a.all.homes ? r : a), null);
+  const rows: [string, (t: HomeTotals) => number][] = [
+    [`An official or utility record within ${res.near} m`, (t) => t.anyRecord], ['Only community (OpenStreetMap) records', (t) => t.communityOnly], ['No record found', (t) => t.none],
+    ['Water, sewer, electric and gas each on its own record', (t) => t.core], [`A service, lateral or meter record within ${res.service} m`, (t) => t.service], ['A service record naming this address', (t) => t.confirmed],
+  ];
+  return (
+    <Card title="Every home">
+      <p className="sub">Every residential building in FEMA's USA Structures (public domain, FEMA and Oak Ridge National Laboratory), outbuildings left out, is measured against the records the map itself shows around it, street tile by street tile. A main or pole within {res.near} m is <em>nearby</em>, never a connection; a service record within {res.service} m is counted apart, and only a service record naming the home's own address counts as confirmed. "No record found" means none is published, not that nothing is buried. The worker walks all {n(res.squares)} land squares every quarter, most populous counties first, and resumes where it stopped.</p>
+      <section className="kpis" aria-label="Every home">
+        <div className="kpi"><span className="kpi__label">Worker, {res.cycle}</span><span className="kpi__value">{n(res.scanned)} of {n(res.squares)}</span><span className="kpi__note">{res.scanned ? `squares; ${n(res.all.homes)} homes evaluated` : 'squares; starts at the next worker run'}</span></div>
+        {res.sample && <div className="kpi"><span className="kpi__label">Nationwide measurement</span><span className="kpi__value">{n(res.sample.all.homes)} homes</span><span className="kpi__note">{n(res.sample.squares)} squares spread over the country, {res.sample.on}</span></div>}
+        {big && <div className="kpi"><span className="kpi__label">With an official record within {res.near} m</span><span className="kpi__value">{pct(big.all.anyRecord, big.all.homes)}</span><span className="kpi__note">{pct(big.all.none, big.all.homes)} with no record found</span></div>}
+        {big && <div className="kpi"><span className="kpi__label">All four core utilities on record</span><span className="kpi__value">{pct(big.all.core, big.all.homes)}</span><span className="kpi__note">water, sewer, electric and gas</span></div>}
+      </section>
+      {!!runs.length && <div className="table-wrap"><table className="table"><thead><tr><th>Homes</th>{runs.map((r) => <th key={r.label}>{r.label}</th>)}</tr></thead>
+        <tbody><tr><td>Evaluated</td>{runs.map((r) => <td key={r.label}>{n(r.all.homes)}</td>)}</tr>
+          {rows.map(([k, f]) => <tr key={k}><td>{k}</td>{runs.map((r) => <td key={r.label}>{n(f(r.all))} ({pct(f(r.all), r.all.homes)})</td>)}</tr>)}
+          {res.kinds.map((k) => <tr key={k}><td>{HOME_NAMES[k] ?? k} within {res.near} m</td>{runs.map((r) => <td key={r.label}>{pct(r.all.nearby[k] ?? 0, r.all.homes)}</td>)}</tr>)}</tbody></table></div>}
+      {big && <div className="table-wrap"><table className="table" aria-label="Homes by state"><thead><tr><th>State</th><th>Homes evaluated</th><th>Any official record</th><th>No record found</th><th>Water</th><th>Sewer</th><th>Storm</th><th>Electric</th><th>Gas</th><th>Fiber or telecom</th></tr></thead>
+        <tbody>{Object.entries(big.states).sort((a, b) => a[1].anyRecord / (a[1].homes || 1) - b[1].anyRecord / (b[1].homes || 1)).map(([s, t]) => <tr key={s}><td>{s}</td><td>{n(t.homes)}</td><td>{pct(t.anyRecord, t.homes)}</td><td>{pct(t.none, t.homes)}</td>
+          {['water', 'sewer', 'storm', 'electric', 'gas'].map((k) => <td key={k}>{pct(t.nearby[k] ?? 0, t.homes)}</td>)}<td>{pct(Math.max(t.nearby.fiber ?? 0, t.nearby.telecom ?? 0), t.homes)}</td></tr>)}</tbody></table></div>}
+    </Card>
+  );
+}
+
 interface GapReport { cycle: string; counties: number; searched: number; servicesFound: number; queued: number; lastAt: string | null; inspections: Record<string, number>; layers: Record<string, number>; recent: { county: string; found: number; queued: number; at: string }[] }
 /** This month's background search of land without records: it runs in the database scheduler, not in a browser. */
 function GapSweep() {

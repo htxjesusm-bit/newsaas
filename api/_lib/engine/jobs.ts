@@ -11,7 +11,8 @@ import type { Db } from '../gisStore.js';
 
 export type JobKind =
   | 'discover_state' | 'discover_datagov' | 'inspect_layer' | 'harvest_layer' | 'probe_sources'
-  | 'conflate_area' | 'schedule_refresh' | 'admin_action' | 'sweep_land_gaps' | 'gap_county';
+  | 'conflate_area' | 'schedule_refresh' | 'admin_action' | 'sweep_land_gaps' | 'gap_county'
+  | 'sweep_homes' | 'homes_square' | 'homes_total';
 export interface Job { id: number; kind: JobKind; payload: Record<string, unknown>; attempts: number; max_attempts: number; dedupe_key?: string | null }
 export type JobOutcome =
   | { status: 'done'; result?: Record<string, unknown> }

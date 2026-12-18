@@ -60,6 +60,7 @@ export const AGENCY_ORGS: Record<string, string> = {
   Oi9vFzXc8ZcONgM6: 'City of Nome, Alaska (account Nome_GIS; items credited to the City of Nome)',
   KL1aiRJt0tw3BM7h: 'City of Princeton, Texas (city plans, districts and ETJ)',
   hE9igMm8RoNeQRbh: 'City of Smyrna, Georgia (account Smyrna_GA)',
+  RCeKzom3YjVSzLle: 'Brownsville Public Utilities Board, Texas (organization BrownsvillePUB, "BPUB Maps and Apps"; its profile states the city charter of 1904)',
 };
 /**
  * Whether the publisher is shown to be a government body or public utility, and by what. `strong` (web address,
@@ -111,7 +112,11 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   if (p.terms === 'restricted') return { review: null, reason: 'terms forbid or limit use' };
   const o = officialPublisher(p.publisher);
   if (!o.official) return { review: null, reason: 'publisher not shown to be official' };
-  if (STALE_COPY.test(p.title) || STALE_COPY.test(p.service)) return { review: null, reason: 'old, test or derived copy' };
+  // Service line inventories are republished under dated names ("ServiceLine_Update_112525") and stay the current
+  // inventory: for them only the date suffix is not read as a snapshot; every other mark of a copy still is.
+  const inventory = /service[ _-]?lines?|lcrr|lsli?\b/i.test(`${p.title} ${p.service}`);
+  const undated = (s: string) => (inventory ? s.replace(/_\d{6,8}\b/g, '') : s);
+  if (STALE_COPY.test(undated(p.title)) || STALE_COPY.test(undated(p.service))) return { review: null, reason: 'old, test or derived copy' };
   if (NOT_A_PIPE.test(p.title.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/street ?(light|inlet)/gi, '$1'))) return { review: null, reason: 'open channel or drawing aid, not a utility pipe' };
   if (!p.records) return { review: null, reason: 'no record count' };
   if (!o.strong) return { review: 'pending', reason: 'publisher known by account name only' };
@@ -193,6 +198,12 @@ export const CONFIRMED: Record<string, { layer: string; noun: string; why: strin
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point'; url?: string }): { layer: string; noun: string } | null {
   const sure = l.url ? CONFIRMED[l.url] : undefined;
   if (sure) return { layer: sure.layer, noun: sure.noun };
+  // Lead and copper service line inventories name the rule, not the water ("LSLI", "LCRR Statusv2"): the class found
+  // from the rule's columns stands, except for work logs, replacement lists, sampling, surveys and time sliders.
+  if (l.noun === 'Water service line (inventory record)') {
+    const both = `${l.title} ${l.service}`.replace(/_/g, ' ');
+    return /service ?lines?|service connections?|laterals?|lcrr|lsli?\b|lead/i.test(both) && !/work|replace|request|sampl|survey|time ?slider|outreach|notif|letter/i.test(both) ? { layer: 'water', noun: l.noun } : null;
+  }
   const t = words(l.title), s = words(l.service);
   const kinds = (x: string) => [STORM.test(x) && 'storm', SEWER.test(x) && 'sewer', WATER.test(x) && !/ (ground|surface|rain) water /.test(x) && 'water'].filter(Boolean) as string[];
   // Inside a maintenance or inspection service, only layers named as the asset itself count ("Storm Manholes").

@@ -175,3 +175,21 @@ it('streams, highway bridges and model results are not utilities, but places nam
   for (const n of ['Hydrographic Line Feature Periodicity BLM OR Water', 'National Wetlands Inventory Lines', 'Water Quality Classifications (Line)', 'Structure Type Bridges and Culverts', 'Model Pipe Results', 'Storm Drain Trace CP']) expect([n, notAsset(n)]).toEqual([n, true]);
   for (const n of ['Cambridge Water Mains', 'Bainbridge Island Storm Pipes', 'Bridge City Sewer Lines', 'Designed Storm Sewer', 'Water Main Design Bridge Street']) expect([n, notAsset(n)]).toEqual([n, false]);
 });
+
+describe('lead and copper service line inventories', () => {
+  const fields = ['OBJECTID', 'accountid', 'address', 'utilmaterial', 'everlead', 'custmaterial', 'leadconnector'];
+  it('are water service records, known by name, service title or the rule\'s own columns', () => {
+    const inv = { layer: 'water', noun: 'Water service line (inventory record)' };
+    expect(classifyLayer('ServiceLine_Update_112525', 'x', 'point', fields)).toEqual(inv);
+    expect(classifyLayer('Layer 0', 'LCRR_gdb', 'point')).toEqual(inv);
+    expect(classifyLayer('Lead Service Line Inventory', 'x', 'point')).toEqual(inv);
+    // A bare "service line" is not enough: electric and gas have service lines too.
+    expect(classifyLayer('Service Lines', 'Electric', 'line', ['OBJECTID', 'VOLTAGE'])?.layer).toBe('electric');
+  });
+  it('keep their dated names as the current inventory; every other mark of a copy still drops a layer', () => {
+    const base = { publisher: { host: 'services1.arcgis.com', orgId: 'RCeKzom3YjVSzLle' }, terms: 'not_stated' as const, hasAssetFields: true, records: 59855 };
+    expect(decide({ ...base, title: 'ServiceLine_Update_112525', service: 'LCRR_gdb' }).review).toBe('pending');
+    expect(decide({ ...base, title: 'ServiceLine_old', service: 'LCRR_gdb' }).review).toBeNull();
+    expect(decide({ ...base, title: 'WaterMain_20240101', service: 'Water' }).review).toBeNull();
+  });
+});

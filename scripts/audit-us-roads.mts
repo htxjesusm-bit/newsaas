@@ -7,6 +7,7 @@
  *   confirmed        official or utility records (agency, utility or connected official source)
  *   community only   only OpenStreetMap features
  *   none found       no record within RADIUS (not proof that nothing is buried there)
+ * Transmission lines and pipelines are kept apart (`passing`) and never make a road "confirmed".
  *
  *   npx tsx scripts/audit-us-roads.mts <work dir> [points per state per kind]    resumable: <work dir>/roads.jsonl
  *   npx tsx scripts/audit-us-roads.mts <work dir> report
@@ -18,6 +19,7 @@ import { tileAction } from '../api/_lib/tileAction.js';
 import { PLACES } from '../api/_lib/usCoverage.data.js';
 import { FIPS } from '../api/_lib/usCoverage.js';
 import { US_STATES } from '../api/_lib/engine/states.js';
+import { homeKindOf } from '../api/_lib/engine/homes.js';
 
 const [dir, arg] = process.argv.slice(2);
 if (!dir) throw new Error('usage: audit-us-roads.mts <work dir> [n | report]');
@@ -89,7 +91,7 @@ const REGISTRY = SOURCES.flatMap((s) => s.layers.map((l) => ({ id: l.id, z: l.ti
 
 async function measure(lat: number, lng: number) {
   const offered = await discoverCell(cellOf(lat, lng), null);
-  const utilities: Record<string, number> = {}, community: Record<string, number> = {};
+  const utilities: Record<string, number> = {}, community: Record<string, number> = {}, passing: Record<string, number> = {};
   const add = (bag: Record<string, number>, layer: string) => { bag[layer] = (bag[layer] ?? 0) + 1; };
   // Registry layers at their own street-level zoom; nationwide layers at zoom 16, 40 per request (as the browser).
   for (const z of [...new Set(REGISTRY.map((l) => l.z))]) {
@@ -100,11 +102,13 @@ async function measure(lat: number, lng: number) {
       const t = await tileAction({ z, x, y, layers: i === 0 ? reg.map((l) => l.id) : [], discovered: disc.slice(i * 40, i * 40 + 40) } as never, null);
       for (const [id, r] of Object.entries(t.results)) for (const rec of r.records ?? []) {
         if (distance(rec.g, lat, lng) > RADIUS) continue;
-        add(REGISTRY.find((l) => l.id === id)?.community ? community : utilities, rec.layer);
+        // Same rules as every home: transmission lines and pipelines pass by, they are not the street's network.
+        const kind = homeKindOf(rec.layer, rec.noun);
+        if (REGISTRY.find((l) => l.id === id)?.community) add(community, kind); else add(kind === 'transmission' ? passing : utilities, kind);
       }
     }
   }
-  return { utilities, community, layers: offered.length };
+  return { utilities, community, passing, layers: offered.length };
 }
 
 // Towns: weighted by residents, so the sample looks like where people live.

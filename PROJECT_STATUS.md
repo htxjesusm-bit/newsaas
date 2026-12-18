@@ -103,6 +103,14 @@
   - Fixed: other cities inside Houston's box were hidden; metro areas were cut at 40 layers; depth and invert columns dropped; wrong record numbers; a pipe could be drawn above the ground; `/data-ops` answered 404; the tab crashed in the densest cities (names of 22,000 lines at once, now limited in `labelThinning.ts`); Snohomish County's distances below the rim were read as elevations (110 ft deep instead of 7.5 ft); King County's 1.45 million wastewater side sewers were also drawn as storm pipes (`layerFilter.ts`).
   - Database load: a dense city's tiles coincided with Supabase answering in up to 40 s, which held up opening the app. Now one read per tile instead of up to 80, no second copy of every browsed record, writes two at a time.
   - Checked against the real publishers in a browser, 2D and 3D: Seattle, Tampa, Los Angeles, Wichita, Everett, Meadows Place.
+- **Homes, streets and service lines** (2026-12-18).
+  - Every home: the worker job `sweep_homes` measures every residential building in FEMA's USA Structures against the records the map shows around it, square by square, every quarter, and resumes where it stopped. Dashboard: Data operations, Land, "Every home". A main nearby is never a connection.
+  - First measurement (42 land squares, 125,442 homes, taken before the service line inventories were added): 16% have an official or utility record within 30 m, 83% none found, 0% have water, sewer, electric and gas all on record.
+  - Road points in all 50 states, DC and PR (`scripts/audit-us-roads.mts`): 58% of town street points and 25% of rural road points have an official or utility record within 100 m. No confirmed point yet in AK, AL, IL, MS, PR, SD.
+  - Lead and copper service line inventories: 153 layers, about 4.3 million service connection records in about 29 states (Denver Water, Sacramento, Minneapolis, St. Louis, Norfolk, Brownsville and others). Account numbers and household flags are never shown.
+  - City search: the 1,423 cities under half of Houston's standard searched by name; 21 new layers (Worcester MA, Stow OH, Rochester MN and others).
+  - Visibility: 174 of 175 sampled real records shown at their spot; dense tiles now ask for every layer (at most 40 per request).
+  - Every catalog layer's columns read; 14 layers that were rivers or flood lines removed. Catalog: 13,908 layers.
 - **Nationwide water, storm and sewer** (2026-12-16). 9,950 public layers from about 1,640 cities, counties and utilities load live on the map, from a 2.4 MB list of links (no pipes stored in the project). Places that publish nothing stay empty. See `docs/DATA_ENGINE.md` § Nationwide.
 - **Fiber data** (2026-12-14). Government-published fiber from 11 publishers now loads automatically, in UT, VT, WA, IA, CO, OH, CA and FL. Lines are styled by stated placement, status and tier. Discovered telecom layers need admin approval before they are shown. See `docs/DATA_ENGINE.md` § Fiber.
 

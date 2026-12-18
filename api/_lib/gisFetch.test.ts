@@ -19,6 +19,12 @@ describe('public GIS retrieval', () => {
     expect(Object.values(recs[0].a).join(' ')).not.toMatch(/\?|1970/);
   });
 
+  it('a service line inventory shows the pipe, never the household: no account, sensitive population or income flags', () => {
+    const layer = { id: 'd-x', layer: 'water', noun: 'Water service line', symbol: undefined } as never;
+    const recs = normalizeArcGIS(layer, [{ attributes: { OBJECTID: 1, accountid: '0042-77', address: '12 Elm St', sensitivepop: 'Y', disadvantaged: 'N', low_income: 'Y', utilmaterial: 'Copper', utildiameter: 1, custmaterial: 'Galvanized' }, geometry: { x: -97.5, y: 25.9 } }]);
+    expect(Object.keys(recs[0].a).sort()).toEqual(['address', 'custmaterial', 'utildiameter', 'utilmaterial']);
+  });
+
   it('classifies OpenStreetMap features without guessing what is underground', () => {
     expect(classifyOsm({ power: 'line' }, true)?.noun).toBe('Overhead power line');
     expect(classifyOsm({ man_made: 'pipeline', substance: 'gas' }, true)?.layer).toBe('gas');

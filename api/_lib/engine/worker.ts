@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { checkSources, type Db } from '../gisStore.js';
 import { conflateJob } from './conflate.js';
 import { discoverDataGov, discoverState, inspectJob, queueDiscovery } from './discovery.js';
+import { quarterOf, sweepHomes } from './homes.js';
 import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
 import { enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
@@ -66,7 +67,7 @@ const probe: Handler = async (_job, { db }) => {
 
 export const HANDLERS: Partial<Record<JobKind, Handler>> = {
   schedule_refresh: scheduleRefresh, discover_state: discoverState, discover_datagov: discoverDataGov, inspect_layer: inspectJob,
-  harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe, sweep_land_gaps: sweepLandGaps,
+  harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe, sweep_land_gaps: sweepLandGaps, sweep_homes: sweepHomes,
 };
 
 /** One worker run: queue this hour's scheduling job, then work the queue. */
@@ -76,5 +77,7 @@ export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
   // A new search of land without records every month; an unfinished cycle carries on from its last county.
   const cycle = cycleOf();
   await enqueueOnce(db, 'sweep_land_gaps', `gaps:${cycle}`, { cycle }, { priority: 7, by: 'schedule' });
+  // Every home, every quarter: residential buildings square by square, against the records the map shows around them.
+  await enqueueOnce(db, 'sweep_homes', `homes:${quarterOf()}`, { cycle: quarterOf() }, { priority: 8, by: 'schedule' });
   return runWorker(db, HANDLERS, budgetMs);
 }

@@ -17,6 +17,7 @@
  *   ops_match_ai { id }                      AI written assessment of a match (advice only; status unchanged)
  */
 import { gapProgress } from './gaps.js';
+import { homesProgress } from './homes.js';
 import Anthropic from '@anthropic-ai/sdk';
 import type { VercelRequest } from '@vercel/node';
 import { authUser, db, rateLimit } from '../db.js';
@@ -74,6 +75,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
   if (action === 'ops_land') return gridReport(str(body.state, 2) || undefined);
   if (action === 'ops_connections') return connections();
   if (action === 'ops_gaps') return gapProgress(d);
+  if (action === 'ops_homes') return homesProgress(d);
   if (action === 'ops_coverage') return coverageReport(str(body.state, 2) || undefined);
 
   if (action === 'ops_sources') {
