@@ -66,7 +66,7 @@ const fields = new Map<string, string[]>(defsFile ? fs.readFileSync(defsFile, 'u
 for (const [id, l] of all) if (l.layer === 'storm' && l.geometry === 'line' && l.noun === 'Storm sewer' && !isSocrata(l.url) && !stormPipes(l.title, l.service, fields.get(id))) { all.delete(id); drop('streams, ditches or weather, not pipes'); if (args.includes('--list')) console.log('out:', l.n, l.title, '|', l.service, '|', l.owner); }
 // "Water lines" that are really rivers, shores, flood-map or census water, lot lines or power lines: told by the columns
 // those datasets carry, by the layer's own name, or (RIVERS) by reading the records one layer at a time.
-const RIVER_FIELD = /reach_?code|gnis_?(id|name)|nhdplus|nhdperm|permanent_?identifier|^dfirm_id$|^wtr_nm$|river_sys|stream_?(order|type)|^strm_|^wtrtype$|hydro_edges|^kv$/i; // census columns count only beside no pipe fact
+const RIVER_FIELD = /reach_?code|gnis_?(id|name)|nhdplus|nhdperm|permanent_?identifier|^dfirm_id$|^wtr_nm$|river_sys|stream_?(order|type)|^strm_|^wtrtype$|hydro_edges|^kv$|^railroads?(_name)?$/i; // census columns count only beside no pipe fact
 const CENSUS = /mtfcc|^linearid$|^tlid$/i;
 const PIPE_FACT = /diam|mater|matl|mtrl|pipe_?(size|type|class)|^size|invert|install|slope|manhole|joint/i;
 const NOT_PIPE_NAME = /lot lines?|water features?|high ?water|water ?mark|easement|line errors|no build|salt ?water|water change|water use auth|water bod|to address line|sev_water|wtr_ln|outstanding resource/i;

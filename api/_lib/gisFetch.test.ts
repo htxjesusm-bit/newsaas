@@ -39,6 +39,12 @@ describe('public GIS retrieval', () => {
     expect(classifyLayer('ssManhole', 'NorthWilkesboro_TownWebMap', 'point')?.layer).toBe('sewer');
     expect(classifyLayer('wsHydrant', 'NorthWilkesboro_TownWebMap', 'point')?.layer).toBe('water');
     expect(classifyLayer('Pipes', 'NorthWilkesboro_TownWebMap', 'line')).toBeNull(); // nothing says which network
+    // A place name is not a code, and "primary" alone is a road or a dune line.
+    expect(classifyLayer('San Francisco Bay Shoreline Type', 'Shoreline', 'line')).toBeNull();
+    expect(classifyLayer('SS_Main', 'Utilities', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Primary Freeway', 'Roads', 'line')).toBeNull();
+    expect(classifyLayer('Primary Frontal Dunes', 'Coastal', 'line')).toBeNull();
+    expect(classifyLayer('Primary_OH', 'Electric', 'line')?.layer).toBe('electric');
     expect(classifyLayer('Storm Main', 'Storm & Sewer System Data', 'line')?.layer).toBe('storm');
     expect(classifyLayer('Hydrant', 'Water System', 'point')?.layer).toBe('water');
     // Abbreviated names: Denver publishes sanitary mains as UTIL_SANMAIN_L, with storm-like field names (sewershed, drain).

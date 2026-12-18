@@ -399,7 +399,11 @@ const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|dist
 /** A layer name as words: "wsWater_Main" is "water water main", "ssManhole" is "sanitary sewer manhole". The short
  * prefixes are the usual GIS codes for each network (ss and san sanitary, ws and wtr water, sd and stm storm). */
 const CODES: Record<string, string> = { ss: 'sanitary sewer', san: 'sanitary sewer', sswr: 'sanitary sewer', ws: 'water', wtr: 'water', sd: 'storm', stm: 'storm' };
-export const spelled = (name: string) => name.replace(/^([a-z]{2,4})(?=[A-Z])/, '$1 ').replace(/[_-]+/g, ' ').toLowerCase().replace(/^([a-z]{2,4}) (?=\S)/, (m, c: string) => (CODES[c] ? `${CODES[c]} ` : m)).trim();
+export const spelled = (name: string) => {
+  const code = /^([a-z]{2,4})[A-Z]|^([A-Za-z]{2,4})_/.exec(name), c = (code?.[1] ?? code?.[2] ?? '').toLowerCase();
+  const words = name.replace(/^([a-z]{2,4})(?=[A-Z])/, '$1 ').replace(/[_-]+/g, ' ').toLowerCase().trim();
+  return CODES[c] ? words.replace(/^\S+/, CODES[c]) : words;
+};
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
@@ -456,7 +460,8 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   if (/fiber|fibre|telecom|communication/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
   // "Conduit" alone may be a storm pipe, an electric duct or a fiber duct: the fields or the service title decide.
   if (/conduit/.test(t)) return { layer: 'utility', noun: 'Conduit (use not stated)' };
-  if (/electric|power line|transmission line|primary|overhead/.test(t)) return { layer: 'electric', noun: 'Electric line' };
+  // "Primary" alone is also a road or a dune line ("Primary Freeway", "Primary Frontal Dunes").
+  if (/electric|power line|transmission line|primar(y|ies)[ _]?(line|conductor|oh|ug|overhead|underground|cable)|primaries|overhead/.test(t)) return { layer: 'electric', noun: 'Electric line' };
   return null;
 }
 

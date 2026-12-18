@@ -152,7 +152,7 @@ function refineOther(t: string, s: string, geometry: 'line' | 'point', layer: st
   if (/ steam /.test(t) && / (mains?|lines?|pipes?|distribution|tunnels?) /.test(t)) return { layer: 'utility', noun: 'Steam line' };
   const run = / (mains?|lines?|pipes?|pipelines?|conductors?|primary|secondary|services?|distribution|transmission|circuits?|feeders?|cables?|spans?|conduits?|duct ?banks?|under ?ground|overhead|ug|oh) /;
   // "Transmission" alone can be a water main: without the word electric, only a power company's own terms count.
-  if (ELECTRIC.test(t) || (layer === 'electric' && / (conductors?|primary|secondary) /.test(t) && !WATER.test(s)) || (ELECTRIC.test(s) && !GAS.test(t) && run.test(t))) {
+  if (ELECTRIC.test(t) || (layer === 'electric' && / (conductors?|primar(y|ies) (lines?|conductors?|oh|ug|overhead|under ?ground|cables?)|primaries|secondary (lines?|conductors?)) /.test(t) && !WATER.test(s)) || (ELECTRIC.test(s) && !GAS.test(t) && run.test(t))) {
     if (!run.test(t) || / (service (area|territor\w*)|vehicles?|charg\w*|fences?|meters?) /.test(t)) return null;
     // Overhead and underground are kept apart: only lines stated to be underground are drawn below the ground in 3D.
     return { layer: 'electric', noun: / (under ?ground|ug|buried|conduits?|duct ?banks?) /.test(t) ? 'Underground electric line' : / (overhead|oh|aerial) /.test(t) ? 'Overhead electric line' : 'Electric line' };
