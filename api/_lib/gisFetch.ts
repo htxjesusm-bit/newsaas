@@ -397,10 +397,20 @@ export { overviewZoomOf };
 export const DISCOVERY_TERMS = ['water main', 'sewer main', 'gravity main', 'force main', 'storm sewer', 'storm drain', 'hydrant', 'manhole', 'gas main', 'fiber', 'electric line', 'water line', 'sanitary sewer', 'storm inlet', 'conduit', 'telecommunication'];
 const EXCLUDE = /\b(prop_|projected|annotation|label|anno|boundar|area|zone|district|basin|parcel|easement|project|break|leak|odor|survey|report|request|complaint|inspection|test|training|demo|copy|sample|abandon|proposed|future|planned|plan\b|dashboard|tweet|damage|flood|retention|service area|coverage|availability|ccn|buffer|heat ?map|density|grid|index|cip)\w*/i;
 
+/** Words that say who or where a service is about. In a title they block only layers that do not name a pipe or structure
+ * themselves: "Sewer District" holding "Gravity Sewer Pipe" is a utility district's network, not its boundary. */
+const PLACE_WORDS = /\b(boundar|areas?\b|zones?\b|districts?\b|basins?\b|parcel|easement)\w*/gi;
+/** A utility district named in front of its own pipes: "Harris County MUD District Water Mains". Whatever is left must
+ * still name a pipe, so "Water District" alone stays a boundary. */
+const OWNER_DISTRICT = /^.*?\bdistrict'?s?\b(?!.*\b(boundar|limit|area|zone)\w*)/i;
+
 /** A layer name as words: "wsWater_Main" is "water water main", "ssManhole" is "sanitary sewer manhole". The short
  * prefixes are the usual GIS codes for each network (ss and san sanitary, ws and wtr water, sd and stm storm). */
 const CODES: Record<string, string> = { ss: 'sanitary sewer', san: 'sanitary sewer', sswr: 'sanitary sewer', ws: 'water', wtr: 'water', sd: 'storm', stm: 'storm' };
 export const spelled = (name: string) => {
+  // Esri's own water utility template: wMain, wPressurizedMain, wLateralLine; swMain, swGravityMain, swCulvert.
+  const esri = /^(?:.*\.)?(w|sw)(?=[A-Z][a-z])/.exec(name);
+  if (esri) return `${esri[1] === 'w' ? 'water' : 'storm'} ${name.slice(esri[0].length).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase()}`.trim();
   const code = /^([a-z]{2,4})[A-Z]|^([A-Za-z]{2,4})_/.exec(name), c = (code?.[1] ?? code?.[2] ?? '').toLowerCase();
   const words = name.replace(/^([a-z]{2,4})(?=[A-Z])/, '$1 ').replace(/[_-]+/g, ' ').toLowerCase().trim();
   return CODES[c] ? words.replace(/^\S+/, CODES[c]) : words;
@@ -409,7 +419,17 @@ export const spelled = (name: string) => {
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
   const plain = (t: string) => t.replace(/catch[ _-]?basins?/gi, 'inlet');
-  if (EXCLUDE.test(plain(name)) || EXCLUDE.test(plain(service))) return null;
+  const about = plain(service).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(PLACE_WORDS, ' ');
+  const bare = plain(name).replace(/_/g, ' ').replace(/^.*\bdbo\./i, ''), afterDistrict = bare.replace(OWNER_DISTRICT, ' ').trim();
+  if (EXCLUDE.test(plain(name)) || afterDistrict !== bare) {
+    const c = afterDistrict !== bare && !EXCLUDE.test(afterDistrict) && !EXCLUDE.test(about) ? classifyText(spelled(afterDistrict), geometry) : null;
+    return c && c.layer !== 'utility' ? c : null;
+  }
+  if (EXCLUDE.test(plain(service))) {
+    if (EXCLUDE.test(about)) return null;
+    const c = classifyText(spelled(name), geometry);
+    return c && c.layer !== 'utility' ? c : null;
+  }
   // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), and only then the service title,
   // without catalog category words such as "Utilities & Communication" that say nothing about the network.
   // Lead and Copper Rule service line inventories (required of every community water system): water service lines,
@@ -458,11 +478,13 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   if (/lateral|service ?lines?/.test(t) && /sewer|sanitary|waste/.test(t)) return { layer: 'sewer', noun: 'Sewer service lateral' };
   if (/culvert/.test(t) && !/storm|drain/.test(t)) return { layer: 'storm', noun: 'Culvert' };
   if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
-  if (/sewer|sanitary|wastewater|gravity main|force main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
+  if (/sewer|sanitary|wastewater|gravity ?main|force ?main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
   if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
   // Names written the other way round ("County Main Line, Water", "Mains - Water"); never surface water features.
   if (/\bwater\b/.test(t) && /\b(mains?|lines?|pipes?|pipelines?)\b/.test(t) && !/watershed|waterway|water ?body|surface water|shoreline|coast/.test(t)) return { layer: 'water', noun: 'Water main' };
   if (/\bgas\b/.test(t)) return { layer: 'gas', noun: 'Gas line' };
+  if (/\b(tele)?phone ?(lines?|cables?|conduits?|ug|underground)|\btelephone\b/.test(t)) return { layer: 'telecom', noun: 'Telephone line' };
+  if (/\bcatv\b|cable ?(tv|television)/.test(t)) return { layer: 'telecom', noun: 'Cable television line' };
   if (/fiber|fibre|telecom|communication/.test(t)) return { layer: 'telecom', noun: /fiber|fibre/.test(t) ? 'Fiber route' : 'Telecom line' };
   // "Conduit" alone may be a storm pipe, an electric duct or a fiber duct: the fields or the service title decide.
   if (/conduit/.test(t)) return { layer: 'utility', noun: 'Conduit (use not stated)' };

@@ -3,7 +3,7 @@
  * For each candidate: confirm the publisher is a public agency, read its terms, inspect every utility layer, measure
  * its real area, and load one real map tile through the same code the map uses. Saves links and facts only: no pipes.
  *
- *   npx tsx scripts/scan-us-utilities.mts <candidates.json> <results.json>
+ *   npx tsx scripts/scan-us-utilities.mts <candidates.json> <results.json> [0/4]
  *
  * Results are appended to <results.json>.jsonl, so an interrupted scan resumes where it stopped.
  */
@@ -16,9 +16,14 @@ import { statesIn } from '../api/_lib/engine/states.js';
 import { decide, officialPublisher, termsOf } from '../api/_lib/usApproval.js';
 
 interface Cand { url: string; id: string; title: string; owner: string; orgId: string | null; source: string; licenseInfo: string; snippet: string }
-const [inFile, outFile] = process.argv.slice(2);
-const cands = JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[];
-const log = `${outFile}.jsonl`;
+const [inFile, outFile, shard] = process.argv.slice(2);
+// Optional third argument "0/4": this run takes one quarter of the publishers, so four runs work side by side while each
+// publisher is still asked by one run only.
+const [part, parts] = (shard ?? '0/1').split('/').map(Number);
+const hash = (t: string) => [...t].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
+const mine = (u: string) => { try { const x = new URL(u); return hash(/^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? x.pathname.split('/')[1] : x.hostname) % parts === part; } catch { return false; } };
+const cands = (JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[]).filter((c) => mine(c.url));
+const log = `${outFile}${parts > 1 ? `.${part}` : ''}.jsonl`;
 const seen = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { svc: string }).svc) : []);
 const curated = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
 type J = Record<string, any>; // publisher JSON, checked field by field
@@ -89,7 +94,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
         const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);
         if (tile.error || !tile.records.length) { layers.push({ url: l.url, drop: `map tile did not load: ${tile.error ?? 'empty'}` }); continue; }
         layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: c.title, owner: org?.name || item.accessInformation || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
-          extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, ms: Date.now() - t0, tileRecords: tile.records.length });
+          extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, pipes: i.pipes, ms: Date.now() - t0, tileRecords: tile.records.length });
       } catch (err) { layers.push({ url: l.url, drop: `error: ${String(err instanceof Error ? err.message : err).slice(0, 100)}` }); }
     }
     return { why: 'inspected', layers };

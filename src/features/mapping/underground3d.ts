@@ -19,17 +19,18 @@
  * Turning or moving the map brings the others forward. The selected pipe never fades. Thin drop lines tie pipe ends to
  * the surface above them; the Underground (cutaway) view dims the ground and adds more of them.
  *
- * Structures (vaults, handholes, manholes, valves) are drawn only at a depth their own record states, as a body of
- * display size with a line up to the surface; without one they stay pins on the surface and no depth is suggested.
+ * Every other utility line is here too (stand3d.ts): those their record calls overhead at a typical wire height, and
+ * those whose record does not say where they are, just under the surface. Structures are bodies of display size at the depth their own record
+ * states; without one, of a typical size for their kind, in a lighter color and said to be estimated.
  *
  * Performance: only lines in (and near) the view are built; segments are GPU-instanced cylinders (and joints at
  * street level); geometry is cached per record; zoomed out, routes are split less and cylinders are coarser.
  */
 import * as THREE from 'three';
 import * as maplibregl from 'maplibre-gl';
-import { pipeVertical, heldUnderGround, drawsAsPipe, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
-import { FT_PER_M, statedPlacement } from '@/core/gis/depth';
-import { structureDepth, type StructureDepth } from '@/core/gis/recordDepth';
+import { heldUnderGround, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
+import { drawsIn3d, lineVertical, structure3d, type Structure3d } from '@/core/gis/stand3d';
+import { FT_PER_M } from '@/core/gis/depth';
 import type { GisFeature, LatLng } from '@/core/gis/types';
 
 export const UNDERGROUND_LAYER = 'underground-3d';
@@ -64,11 +65,10 @@ interface Built {
 export interface UndergroundHit { id: string; name: string; color: string; text: string }
 
 /** Structures drawn as boxes; every other one is round. */
-const BOXES = new Set(['handhole', 'vault']);
-const SURFACE_ONLY = new Set(['pole', 'cabinet', 'captures']);
+const BOXES = new Set(['handhole', 'vault', 'cabinet', 'fdp']);
 /** `height`: a manhole, inlet or other shaft runs from the surface to its recorded bottom; other structures are a body
  * whose top is at the recorded depth. */
-interface Body { f: GisFeature; at: THREE.Vector3; ground: number; size: number; height: number; depth: StructureDepth }
+interface Body { f: GisFeature; at: THREE.Vector3; ground: number; size: number; height: number; depth: Structure3d }
 const SHAFT = /manhole|inlet|catch ?basin|structure|clean ?out|lift station|junction/i;
 /** Most structures drawn at once (nearest the center first). */
 const MAX_BODIES = 1500;
@@ -142,7 +142,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   /** Densified route and vertical placement per record and spacing (cleared when the records change). */
   private cache = new Map<string, { dense: LatLng[]; v: PipeVertical }>();
   private built: Built[] = [];
-  private structures: { f: GisFeature; depth: StructureDepth }[] = [];
+  private structures: { f: GisFeature; depth: Structure3d }[] = [];
   private bodies: Body[] = [];
   private eye = new THREE.Vector4();
   private focus = new THREE.Vector3();
@@ -157,7 +157,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   private radial = 8;
   private mpp = 1;
   /** What is drawn now, for tests and the status line. */
-  stats = { pipes: 0, segments: 0, estimated: 0, recorded: 0, waitingForTerrain: 0, structures: 0 };
+  stats = { pipes: 0, segments: 0, estimated: 0, recorded: 0, overhead: 0, unplaced: 0, waitingForTerrain: 0, structures: 0 };
   onChange?: (stats: UndergroundLayer['stats']) => void;
 
   constructor(private opts: UndergroundOptions) {}
@@ -201,11 +201,10 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
 
   /** Lines to draw, and every loaded record (structures at pipe ends may lie just outside the view). */
   setData(features: GisFeature[], context: GisFeature[] = features) {
-    this.features = features.filter(drawsAsPipe);
+    this.features = features.filter(drawsIn3d);
     this.points = context.filter((f) => f.geometry.kind === 'point');
     this.structures = features.flatMap((f) => {
-      if (f.geometry.kind !== 'point' || SURFACE_ONLY.has(f.layer) || statedPlacement(f) === 'aerial') return [];
-      const depth = structureDepth(f);
+      const depth = structure3d(f);
       return depth ? [{ f, depth }] : [];
     });
     this.cache.clear();
@@ -253,15 +252,16 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
       for (const p of path) { w = Math.min(w, p[1]); e = Math.max(e, p[1]); so = Math.min(so, p[0]); n = Math.max(n, p[0]); }
       if (e < box[0] || w > box[2] || n < box[1] || so > box[3]) continue;
-      const v0 = pipeVertical(f, this.points);
+      const v0 = lineVertical(f, this.points);
       if (!v0) continue;
-      const estimated = v0.basis === 'estimated';
+      const above = v0.basis === 'overhead' || v0.basis === 'surface'; // the record itself says it is not underground
+      const estimated = above || v0.basis === 'estimated' || v0.basis === 'unplaced';
       const spacing = estimated ? Math.min(step, band) : step;
       const ck = `${f.id}|${spacing.toFixed(2)}`;
       let c = this.cache.get(ck);
       if (!c) {
         const dense = densify(path, spacing);
-        c = { dense, v: pipeVertical({ ...f, geometry: { kind: 'line', path: dense } }, this.points)! };
+        c = { dense, v: lineVertical({ ...f, geometry: { kind: 'line', path: dense } }, this.points)! };
         this.cache.set(ck, c);
       }
       const { dense, v } = c;
@@ -274,7 +274,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       const ground = dense.map((p, i) => (keep[i] ? this.groundAt(p) : i === 0 || i === dense.length - 1 ? this.groundAt(p) ?? NaN : NaN));
       if (ground.some((x) => x === null)) { waiting++; continue; }
       const g = ground as number[];
-      const { z, heldM } = heldUnderGround(v.centerZ(g), g, v.diameterM);
+      const { z, heldM } = above ? { z: v.centerZ(g), heldM: 0 } : heldUnderGround(v.centerZ(g), g, v.diameterM);
       const shown = heldM > 0.01 ? { ...v, note: `${v.note}. The recorded height reaches the ground surface of the terrain model on part of this pipe, so that part is drawn up to ${(heldM * FT_PER_M).toFixed(1)} ft lower, just under the ground` } : v;
       const color = new THREE.Color(this.opts.colorOf(f));
       let run: number[] = [];
@@ -283,10 +283,10 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
           if (run.every((i) => Number.isFinite(z[i]))) {
             // Drawn size: the stated one, or a display size when it would be too thin to see; never so large that
             // the pipe would reach the ground surface.
-            const clearance = Math.min(...run.map((i) => g[i] - z[i]));
+            const clearance = above ? Infinity : Math.min(...run.map((i) => g[i] - z[i]));
             const radius = Math.max(0.01, Math.min(Math.max(minR, v.diameterM / 2), clearance * 0.85));
             out.push({
-              key: ck, estimated, color, radius, ground: run.map((i) => g[i]), at: run.map((i) => dense[i]), pts: run.map((i) => this.local(dense[i], z[i])),
+              key: ck, estimated, color, radius, ground: run.map((i) => g[i]), at: run.map((i) => dense[i]), pts: run.map((i) => this.local(dense[i], v.basis === 'surface' ? g[i] + radius : z[i])),
               info: { id: f.id, name: f.name, vertical: shown, drawnRadiusM: radius, coverFt: v.coverM ? [v.coverM[0] * FT_PER_M, v.coverM[1] * FT_PER_M] : undefined },
             });
             segs += run.length - 1;
@@ -307,17 +307,18 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       if (f.geometry.kind !== 'point') continue;
       const g = this.groundAt(f.geometry.at);
       if (g === null) { waiting++; continue; }
-      const shaft = depth.basis !== 'measured' && SHAFT.test(f.reference?.noun ?? f.name);
-      const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, depth.m * 0.8));
+      const shaft = depth.estimated || (depth.basis !== 'measured' && SHAFT.test(f.reference?.noun ?? f.name));
+      const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, depth.m * (depth.up && depth.m > 3 ? 0.06 : 0.8)));
       const height = shaft ? depth.m : size;
-      this.bodies.push({ f, depth, ground: g, size, height, at: this.local(f.geometry.at, shaft ? g - height / 2 : g - depth.m - size / 2) });
+      this.bodies.push({ f, depth, ground: g, size, height, at: this.local(f.geometry.at, depth.up ? g + height / 2 : shaft ? g - height / 2 : g - depth.m - size / 2) });
     }
     // Geometry is rebuilt only when what is drawn changed (records, ground, zoom or the view's origin).
     const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}|${this.bodies.map((x) => `${x.f.id}:${x.size.toFixed(2)}:${x.ground.toFixed(2)}`).join(';')}`;
     this.built = out;
     if (sig !== this.sig) { this.sig = sig; this.rebuildMeshes(); }
     const ids = new Set(out.map((x) => x.info.id));
-    const stats = { pipes: ids.size, segments: segs, estimated: new Set(out.filter((x) => x.estimated).map((x) => x.info.id)).size, recorded: new Set(out.filter((x) => !x.estimated).map((x) => x.info.id)).size, waitingForTerrain: waiting, structures: this.bodies.length };
+    const on = (basis: PipeVertical['basis']) => new Set(out.filter((x) => x.info.vertical.basis === basis).map((x) => x.info.id)).size;
+    const stats = { pipes: ids.size, segments: segs, estimated: on('estimated'), overhead: on('overhead'), unplaced: on('unplaced'), recorded: new Set(out.filter((x) => !x.estimated).map((x) => x.info.id)).size, waitingForTerrain: waiting, structures: this.bodies.length };
     if (JSON.stringify(stats) !== JSON.stringify(this.stats)) { this.stats = stats; this.onChange?.(stats); }
     // Elevation still loading for some lines: try again, less and less often (new tiles also trigger a rebuild).
     if (waiting && this.retries < 8) { this.retries++; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.rebuild(), 400 * 2 ** Math.min(this.retries, 4)); }
@@ -427,7 +428,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         const mtx = new THREE.Matrix4(), tone = new THREE.Color();
         items.forEach((b, i) => {
           mesh.setMatrixAt(i, mtx.makeScale(b.size, b.size, b.height).setPosition(b.at));
-          mesh.setColorAt(i, b.f.id === this.selectedId ? tone.set(0xffffff) : tone.set(this.opts.colorOf(b.f)));
+          mesh.setColorAt(i, b.f.id === this.selectedId ? tone.set(0xffffff) : b.depth.estimated ? tone.set(this.opts.colorOf(b.f)).lerp(new THREE.Color(0xffffff), 0.45) : tone.set(this.opts.colorOf(b.f)));
         });
         mesh.frustumCulled = false;
         mesh.renderOrder = depthOnly ? 1 : 2;
@@ -440,6 +441,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
   private addDropLines() {
     const pos: number[] = [];
     for (const b of this.built) {
+      if (b.info.vertical.basis === 'surface') continue;
       let last = -Infinity, run = 0;
       b.pts.forEach((p, i) => {
         if (i) run += p.distanceTo(b.pts[i - 1]);
@@ -448,7 +450,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         pos.push(p.x, p.y, b.ground[i], p.x, p.y, p.z + b.radius);
       });
     }
-    for (const b of this.bodies) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.height / 2);
+    for (const b of this.bodies) if (!b.depth.up) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.height / 2);
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -519,7 +521,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       if (A) consider(body.f.id, body.at, Math.max(body.size, body.height) / 2, (A.x - pt.x) ** 2 + (A.y - pt.y) ** 2, A.d, { body });
     }
     return [...found.values()].sort((a, c) => (better(a, c) ? -1 : better(c, a) ? 1 : 0)).map(({ b, body }) => (body
-      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: `${(body.depth.m * FT_PER_M).toFixed(1)} ft deep · depth on record${body.depth.assumedUnit ? ' (read as feet)' : ''}` }
+      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: body.depth.estimated ? `Estimated: ${body.depth.note}` : `${(body.depth.m * FT_PER_M).toFixed(1)} ft deep · depth on record${body.depth.assumedUnit ? ' (read as feet)' : ''}` }
       : { id: b!.info.id, name: b!.info.name, color: `#${b!.color.getHexString()}`, text: describeVertical(b!.info) }));
   }
 

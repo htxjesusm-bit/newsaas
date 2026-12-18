@@ -197,6 +197,21 @@ How to extend it, each step resumable, with `W` a work folder outside the repo:
 - **Map:** at neighborhood zoom and closer (15.5+) two chips state what is known in view: *Water mains: N mapped*, *Water: served, pipes not published* (EPA names the utility at the view's centre, none of its main records found) or *unknown*; *Storm drains: N pipes, M structures* or *unknown* (`src/core/gis/areaStatus.ts`). A service area is never drawn: it is not a pipe.
 - **Line style:** a record an agency or utility publishes is drawn as a solid line whatever its stated confidence; only OpenStreetMap (community) and proposed records are dashed. Width follows the record's own diameter where stated (`src/core/gis/lineStyle.ts`). Before this, every public record inherited the dotted style of "unknown" confidence, so mains and pipeline corridors read as dotted lot lines on imagery.
 
+## Pipe records, proven by geometry (2026-12-18)
+- **Rule.** A water, sewer or storm line layer is listed only if its records are mapped pipes. `api/_lib/pipeGeometry.ts` reads real records in WGS 84 and requires polylines with length and vertices; it refuses polygons, outlines drawn as lines (over 30% close on themselves) and kilometre-long lines with no size or material. `inspectLayer` applies it to everything new. A served area, CCN, district or availability map is never a main (Texas PUC's "CCN Facility Lines" are certificate geometry and are left out).
+- **Evidence.** `docs/pipe-datasets.csv`: one row per line dataset with publisher, records, lines sampled, vertices, median length, a sample coordinate, the date checked and the address. Remake it with `scripts/verify-us-pipes.mts W/pipes.jsonl 60 [retry]`, then `... report`.
+- **Found wrong and removed:** Erie County's `MS_BorderLine`, Grand Chute's `wtr_boundary`, Donaldsonville's `SewerSubnetLine`, the State Lands "Low Water Line" and others. Figures they had added to the coverage report are taken back out with `build-us-coverage.mts --wrong=`.
+- **"Waterlines" without a size column** are decided by evidence: sampled lines against USGS streams and Census roads. Eleven were real pipes under odd column names (`PIPES_BY_VALUE`); the rest follow creeks and stay out. Drawings that mix pipes with other linework are filtered (`layerFilter.ts`).
+- **Why districts were missing.** "District", "area" and "zone" in a service's title used to drop the whole service, so utility districts' own pipes were skipped. These words now block only a layer that does not itself name a pipe (`PLACE_WORDS`, `OWNER_DISTRICT` in `gisFetch.ts`). Esri's template names `wMain` and `swGravityMain` were not recognized either.
+- **Search.** ArcGIS Online by pipe layer names, nationwide, not by place: 25,489 and then 14,325 services never examined before.
+
+## Every utility in 3D (2026-12-18)
+- `src/core/gis/stand3d.ts` adds to the same engine (`underground3d.ts`) what it used to leave out. `vertical.ts` still places everything a record places.
+- **Lines.** Depth on record: solid, at that depth. No depth on record: banded, at a typical depth, labeled "Depth not on record". Placement not on record (many electric, telephone and cable lines): just under the surface, labeled "Placement and depth not on record". Overhead on record: at a typical wire height. Exposed on record: on the ground.
+- **Structures.** At the depth their record states; otherwise a typical size for their kind, paler, labeled estimated. Hydrants, cabinets and poles stand on the ground.
+- **Same in 2D and 3D.** The category chips hide a category in both views, zoomed-out pictures included.
+- **Test:** `e2e/utilities-3d.spec.ts` takes 30 categories one by one through 2D, 3D, position, terrain, selection, source and unknown depth.
+
 ## Limits
 - **Coverage.** It is what publishers share publicly. Most gas distribution, electric distribution, telecom and fiber networks are not published. The coverage tab shows the gaps; nothing claims national completeness.
 - **Hosting.** Vercel Hobby allows 12 functions, so all engine actions go through `/api/gis/public` (`ops_*`, `doc_*`, `job=worker`).

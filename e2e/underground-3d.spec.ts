@@ -219,7 +219,7 @@ test('real records: every underground category is a 3D pipe below the real groun
   expect(errors).toEqual([]);
 });
 
-test('company line types: underground ones become pipes in 3D, overhead and unplaced ones stay lines (fictional sample)', async ({ page }) => {
+test('company line types: every utility is in 3D, overhead ones above the ground, unplaced ones just under it; work areas stay flat (fictional sample)', async ({ page }) => {
   test.setTimeout(300_000);
   await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
   await openMap(page);
@@ -230,12 +230,16 @@ test('company line types: underground ones become pipes in 3D, overhead and unpl
   const layersOfPipes = async () => [...new Set(((await ug(page))?.pipes ?? []).map((p) => p.layer))].sort();
   await expect.poll(layersOfPipes, { timeout: 200_000 }).toEqual(expect.arrayContaining(['bore_path', 'conduit', 'duct_bank', 'fiber_route', 'gas', 'sewer', 'water']));
   const pipes = await layersOfPipes();
-  // Overhead and placement-unknown lines are not underground: never drawn as pipes.
-  for (const l of ['aerial', 'electric', 'telecom', 'utility', 'trench']) expect(pipes).not.toContain(l);
+  // Overhead utilities are drawn above the ground and placement-unknown ones just under it; a trench is not a utility.
+  expect(pipes).toContain('aerial');
+  expect(pipes).not.toContain('trench');
   // Every pipe record has no flat line; the rest keep theirs.
   const snap = (await ug(page))!;
   const flat = new Set(await flatLineIds(page));
   for (const p of snap.pipes) expect(flat.has(p.id)).toBe(false);
-  expect(flat.size).toBeGreaterThan(0);
-  for (const p of snap.pipes) p.center.forEach((z, i) => expect(z + p.radius).toBeLessThan(p.ground[i]));
+  for (const p of snap.pipes) p.center.forEach((z, i) => {
+    if (p.basis === 'overhead') expect(z).toBeGreaterThan(p.ground[i] + 5);
+    else expect(z + p.radius).toBeLessThan(p.ground[i]);
+  });
+  expect(snap.pipes.some((p) => p.basis === 'overhead')).toBe(true);
 });

@@ -14,6 +14,8 @@
 import { createHash } from 'node:crypto';
 import { assertPublicHost, fetchJson } from '../publicGis.js';
 import { classifyLayer, DISCOVERY_TERMS } from '../gisFetch.js';
+import { whereOf } from '../layerFilter.js';
+import { checkPipes, type PipeCheck, type PipeSample } from '../pipeGeometry.js';
 
 /** State sweeps search these: the map's own area terms plus fiber terms that found most of the published networks
  * in the 2026-12-14 nationwide search (cities often name layers "Fiber Optic Line", "Fiber Cable" or "Conduit"). */
@@ -155,6 +157,8 @@ export interface Inspection {
   decision: 'catalogued' | 'not_utility' | 'rejected';
   reason: string; category?: string; noun?: string; count?: number | null; fields?: string[]; fieldEvidence?: string[];
   extent?: [number, number, number, number] | null; crs?: string; lastEdit?: string; copyright?: string; sample?: Record<string, number>;
+  /** Water, sewer and storm lines: proof that the records are mapped pipes. */
+  pipes?: PipeCheck;
 }
 
 export const REUSE_FORBIDDEN = /(reuse|redistribution|reproduction|use) of (this|these|the) (data|information|layer)[^.]{0,40}(is|are) (not permitted|prohibited|forbidden)[^.]*|not for (public )?(distribution|redistribution|release)|proprietary and confidential|for internal use only|do not (distribute|redistribute|share)/i;
@@ -192,12 +196,22 @@ export async function inspectLayer(url: string, serviceTitle: string): Promise<I
   if (count === 0) return { ...out, decision: 'rejected', reason: 'The layer has no records.' };
   // Sample: share of records with key attributes filled in (completeness indicator), and that geometry comes back.
   try {
-    const s = await fetchJson(`${url}/query?${new URLSearchParams({ where: '1=1', outFields: '*', returnGeometry: 'true', outSR: '4326', resultRecordCount: '25', f: 'json' })}`, {}, 3_000_000, 20_000, 0) as { features?: { attributes?: Record<string, unknown>; geometry?: unknown }[] };
-    const feats = s.features ?? [];
+    const sample = (near: Record<string, string> = {}) => fetchJson(`${url}/query?${new URLSearchParams({ where: whereOf(url), outFields: '*', returnGeometry: 'true', outSR: '4326', resultRecordCount: '25', ...near, f: 'json' })}`, {}, 3_000_000, 20_000, 0) as Promise<{ features?: { attributes?: Record<string, unknown>; geometry?: unknown }[] }>;
+    let feats = (await sample()).features ?? [];
+    // Tables often start with rows never mapped: look inside the layer's own area before judging it.
+    if (geometry === 'line' && extent && feats.filter((f) => (f.geometry as { paths?: unknown[] } | undefined)?.paths?.length).length < feats.length / 2) {
+      const inside = (await sample({ geometry: extent.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' }).catch(() => null))?.features;
+      if (inside?.length) feats = inside;
+    }
     if (feats.length) {
       const share = (re: RegExp) => { const k = fields.find((f) => re.test(f)); return k ? Math.round((feats.filter((f) => { const v = f.attributes?.[k]; return v !== null && v !== undefined && v !== '' && v !== 0; }).length / feats.length) * 100) : -1; };
       out.sample = { records: feats.length, withGeometry: feats.filter((f) => f.geometry).length, diameterPct: share(/diam|size/i), materialPct: share(/material|matl/i), installPct: share(/install|year|date/i), ownerPct: share(/owner|operator/i) };
       if (!out.sample.withGeometry) return { ...out, decision: 'rejected', reason: 'Records come back without geometry.' };
+      // Mains and drains must be mapped pipes: lines with length and coordinates, never an outline of a served area.
+      if (geometry === 'line' && ['water', 'sewer', 'storm'].includes(c.layer)) {
+        out.pipes = checkPipes(info.geometryType, feats as PipeSample[]);
+        if (!out.pipes.ok) return { ...out, decision: 'rejected', reason: `Not pipe geometry: ${out.pipes.reason}.` };
+      }
     }
   } catch { /* sample is extra */ }
   return out;

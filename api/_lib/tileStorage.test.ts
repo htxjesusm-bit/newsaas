@@ -11,7 +11,7 @@ it('layers that share one table ask only for their own records', () => {
   expect(whereOf(kc(6))).toBe("NMNL_PRBL_FLOW_CODE='D'");
   expect(whereOf(kc(7))).toContain("'S'");
   expect(whereOf('https://gis.example.gov/arcgis/rest/services/Water/MapServer/1')).toBe('1=1');
-  expect(US_ROWS.filter((r) => whereOf(r[1]) !== '1=1')).toHaveLength(4); // every condition belongs to a listed layer
+  expect(US_ROWS.filter((r) => whereOf(r[1]) !== '1=1')).toHaveLength(7); // every condition belongs to a listed layer
 });
 
 it('a tile of many layers asks the database once and stores no record twice', async () => {

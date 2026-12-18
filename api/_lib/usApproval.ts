@@ -125,15 +125,17 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   return { review: 'approved', reason: o.by };
 }
 
-const words = (s: string) => ` ${s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `
+const words = (s: string) => ` ${s.replace(/storm/gi, (x) => (/^S/.test(x) ? 'Storm' : 'storm')).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `
   // "Sewerlines", "WATERMAIN", "stmmain": names written as one word say the same thing.
-  .replace(/ (water|sewer|storm|stm|san|gas|fiber)(drains?|lines?|mains?|pipes?|valves?|meters?|man ?holes?|laterals?|hydrants?|inlets?|clean ?outs?)(?= )/g, ' $1 $2');
+  .replace(/ (water|sewer|storm|stm|san|gas|fiber|force|gravity)(drains?|lines?|mains?|pipes?|valves?|meters?|man ?holes?|laterals?|hydrants?|inlets?|clean ?outs?)(?= )/g, ' $1 $2')
+  // Esri's utility template writes the network as one letter: wMain, wPressurizedMain, wLateralLine.
+  .replace(/ w (?=(mains?|pressur\w*|laterals?|service|distribution|transmission|gravity) )/g, ' water ');
 /** Work logs and events recorded at a place, not the asset itself. */
 const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
 /** Service names that mean everything inside is out of use. */
 const OUT_OF_USE = / (history|historical|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
-const NOT_ASSET = / (lidar|mapillary|dump|ditch(es)?|barriers?|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drains?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
+const NOT_ASSET = / (lidar|mapillary|dump|ditch(es)?|barriers?|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drain(s|age)?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
 const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
 
 const ELECTRIC = / (electric\w*|elec|power ?lines?|\w*power lines?|energized|kv) /, GAS = / (gas|natural gas) /;

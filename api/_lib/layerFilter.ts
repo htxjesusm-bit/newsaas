@@ -16,6 +16,11 @@ const ONLY: Record<string, string> = {
   'gismaps.kingcounty.gov/arcgis/rest/services/wastewater/kcwtd_localconveyance/mapserver/7': "NMNL_PRBL_FLOW_CODE IN ('S','C')",
   'services3.arcgis.com/0z17zzwwifqryfyb/arcgis/rest/services/potable_water/featureserver/20': "TYPE='ServiceLine'",
   'services3.arcgis.com/0z17zzwwifqryfyb/arcgis/rest/services/potable_water/featureserver/9': "TYPE IN ('DistributionMain','TransmissionMain')",
+  // Utility drawings that also hold junction marks, text, proposed lines (Pulaski VA) or streams (Martinsville VA).
+  'services2.arcgis.com/kdpbmuh4cgppo6ob/arcgis/rest/services/town_of_pulaski_waterlines/featureserver/0': "Layer='Pipes'",
+  'services8.arcgis.com/qpxjkrccvgurcshx/arcgis/rest/services/waterlines_all/featureserver/0': "Layer LIKE 'm_w_%'",
+  // Warner Robins GA: 9,700 of 24,575 "lines" are millimetre strokes of drawing text beside the real mains.
+  'services1.arcgis.com/ug5xgqbhsd8zuzzm/arcgis/rest/services/centerville_water_distribution_wfl1/featureserver/8': 'Shape__Length>1',
 };
 /** Road project plans also hold proposed work that may never have been built. */
 const NCDOT_PLANS = /^services\.arcgis\.com\/nuwfvhydmvmmxmem\/arcgis\/rest\/services\/design_files_/;

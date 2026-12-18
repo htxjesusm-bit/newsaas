@@ -1,5 +1,5 @@
 import { depthOf, FT_PER_M } from '@/core/gis/depth';
-import { pipeVertical } from '@/core/gis/vertical';
+import { lineVertical } from '@/core/gis/stand3d';
 import { structureDepth } from '@/core/gis/recordDepth';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -30,7 +30,9 @@ function recordedDepth(f: GisFeature, others: GisFeature[]): string {
   const ft = (m: number) => `${(m * FT_PER_M).toFixed(1)} ft`;
   const s = structureDepth(f);
   if (s) return `${ft(s.m)}, from the record: ${s.note}`;
-  const v = f.geometry.kind === 'line' ? pipeVertical(f, others.filter((o) => o.geometry.kind === 'point')) : null;
+  const v = f.geometry.kind === 'line' ? lineVertical(f, others.filter((o) => o.geometry.kind === 'point')) : null;
+  // These notes say what the record leaves out, so they are not "from the record".
+  if (v && (v.basis === 'unplaced' || v.basis === 'overhead' || v.basis === 'surface')) return `${v.note}.`;
   if (v && v.basis !== 'estimated') return `${v.coverM ? `Top of pipe ${ft(v.coverM[0])}${Math.abs(v.coverM[0] - v.coverM[1]) > 0.05 ? ` to ${ft(v.coverM[1])}` : ''} deep. ` : ''}From the record, not measured by you: ${v.note}`;
   const d = depthOf(f);
   return d ? `Not recorded. Estimated ${d.ft} ft (typical for this asset type; enter a real depth to replace it)` : 'Not recorded';

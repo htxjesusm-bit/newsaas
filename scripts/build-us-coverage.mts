@@ -16,7 +16,10 @@ const add = process.argv.includes('--add');
 const DATA = 'api/_lib/usCoverage.data.ts', LAST = 'api/_lib/usCoverage.last.ts';
 fs.writeFileSync(LAST, execFileSync('git', ['show', `HEAD:${DATA}`], { maxBuffer: 64 * 1024 * 1024 }));
 const { COUNTED_ON, COUNTIES, COVER_TEXT, PLACES } = await (import('../api/_lib/usCoverage.last.js' as string) as Promise<{ COUNTED_ON: string; COUNTIES: AreaRow[]; COVER_TEXT: string[]; PLACES: AreaRow[] }>).finally(() => fs.unlinkSync(LAST));
-const [dir, defs] = process.argv.slice(2).filter((a) => a !== '--add');
+// --wrong=<folder with the earlier counts>,<layer ids .json>,<catalog that listed them>: layers since found not to be
+// utility records. Where the last report's figure for a kind was theirs, it is taken back out.
+const wrongArg = process.argv.find((a) => a.startsWith('--wrong='))?.slice(8).split(',');
+const [dir, defs] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const lines = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const layers = new Map<string, { kind: number; owner: string; edit: string; depth: boolean }>();
 // Depth needs a number from the record: a depth or cover column, or a pipe invert.
@@ -25,8 +28,16 @@ const depth = new Set(lines(defs ?? '').filter((d) => (d.f ?? []).some((f: [stri
 for (const r of US_ROWS) layers.set(r[0], { kind: kindOf(r[5], US_TEXT[r[6]], r[7] === 'l'), owner: US_TEXT[r[4]], edit: r[11] || '', depth: depth.has(r[0]) });
 for (const s of SOURCES) for (const l of s.layers) layers.set(l.id, { kind: kindOf(l.layer, l.noun, l.geometry === 'line'), owner: s.provider, edit: '', depth: false });
 
+const wrong = new Map<string, Map<string, number[]>>();
+if (wrongArg) {
+  const [was, idsFile, catalog] = wrongArg, ids = new Set((JSON.parse(fs.readFileSync(idsFile, 'utf8')) as string[]).filter((i) => !layers.has(i)));
+  const old = await import(new URL(catalog, `file://${process.cwd()}/`).href) as { US_ROWS: typeof US_ROWS; US_TEXT: string[] };
+  const kinds = new Map(old.US_ROWS.filter((r) => ids.has(r[0])).map((r) => [r[0], kindOf(r[5], old.US_TEXT[r[6]], r[7] === 'l')]));
+  for (const f of ['counties', 'places']) for (const { k, n } of lines(`${was}/${f}.jsonl`) as { k: string; n: number }[]) { const [id, area] = k.split('|'), kind = kinds.get(id); if (kind === undefined || kind < 0 || !n) continue; const w = wrong.get(`${f}|${area}`) ?? wrong.set(`${f}|${area}`, new Map()).get(`${f}|${area}`)!; w.set(id, [kind, n]); }
+}
 const text: string[] = []; const at = new Map<string, number>();
 const t = (s: string) => { if (!at.has(s)) { at.set(s, text.length); text.push(s); } return at.get(s)!; };
+let taken = 0;
 function rows(kind: 'counties' | 'places'): AreaRow[] {
   const pop = JSON.parse(fs.readFileSync(`${dir}/${kind}-pop.json`, 'utf8')) as Record<string, number>;
   const sum = new Map<string, { n: number[]; owners: Map<string, number>; edit: string; depth: boolean; layers: number }>();
@@ -36,7 +47,10 @@ function rows(kind: 'counties' | 'places'): AreaRow[] {
     // Two publishers often list the same pipes (a city and its county), so the largest single layer counts, not the sum.
     a.n[l.kind] = Math.max(a.n[l.kind], n); a.layers++; a.owners.set(l.owner, (a.owners.get(l.owner) ?? 0) + n); if (l.edit > a.edit) a.edit = l.edit; a.depth ||= l.depth;
   }
-  if (add) return (kind === 'counties' ? COUNTIES : PLACES).map((r) => {
+  if (add) return (kind === 'counties' ? COUNTIES : PLACES).map((was) => {
+    const bad = [...(wrong.get(`${kind}|${was[0]}`)?.values() ?? [])].filter(([i, n]) => was[3]?.[i] === n);
+    const r = !bad.length ? was : [was[0], was[1], was[2], was[3]!.map((v, i) => (bad.some(([k]) => k === i) ? 0 : v)), Math.max(0, (was[4] ?? 0) - bad.length), ...was.slice(5)] as unknown as AreaRow;
+    if (bad.length) taken++;
     const a = sum.get(r[0]), old = (r[7] ?? []).map((i) => COVER_TEXT[i]);
     if (!a && !r[3]) return r;
     const owners = [...old, ...(a ? [...a.owners].sort((x, y) => y[1] - x[1]).map(([o]) => o).filter((o) => !old.includes(o)) : [])].slice(0, 8);
@@ -48,6 +62,7 @@ function rows(kind: 'counties' | 'places'): AreaRow[] {
   });
 }
 const c = rows('counties'), p = rows('places');
+if (wrongArg) console.log('areas with a wrong figure taken out:', taken);
 /** Kinds the last report did not count are left out, so they never look like a rise from zero. */
 const counted = Math.max(...COUNTIES.map((r) => r[3]?.length ?? 0));
 // Always against the last published report (read from HEAD above), so a full rebuild keeps "change since" too.

@@ -19,14 +19,17 @@ import type { GisFeature, LatLng } from './types';
  * Invert is the inside bottom of the pipe, crown the top; depth to top is cover. They are never confused here:
  * everything is converted to the elevation of the pipe's center line.
  */
-export type VerticalBasis = 'measured' | 'rim_invert' | 'record_depth' | 'navd88' | 'estimated';
+export type VerticalBasis = 'measured' | 'rim_invert' | 'record_depth' | 'navd88' | 'estimated' | 'overhead' | 'unplaced' | 'surface';
 
 export const BASIS_LABEL: Record<VerticalBasis, string> = {
   measured: 'Depth on record',
   rim_invert: 'From rim and invert elevations',
   record_depth: 'Depth attribute on record',
   navd88: 'From NAVD 88 elevations',
-  estimated: 'Estimated (typical depth, not from records)',
+  estimated: 'Depth not on record (drawn at a typical depth)',
+  overhead: 'Overhead on record (drawn at a typical height)',
+  unplaced: 'Placement and depth not on record (drawn just under the surface)',
+  surface: 'Above ground on record (drawn on the ground)',
 };
 
 export interface PipeVertical {
@@ -240,7 +243,7 @@ export function pipeVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
 }
 
 /** Least soil kept over a drawn pipe (0.5 ft). */
-const LEAST_COVER_M = 0.15;
+export const LEAST_COVER_M = 0.15;
 /**
  * Heights a pipe may be drawn at: never reaching the ground surface. Recorded elevations can cross the terrain model
  * (a dip between two manholes, an older survey, another datum); there the pipe is held just under the ground, and

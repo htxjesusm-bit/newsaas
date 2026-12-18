@@ -160,11 +160,11 @@ export function MappingPage() {
   const [threeD, setThreeD] = useState(false);
   /** 3D cutaway: the ground dimmed, drop lines from the surface to the pipes. */
   const [cutaway, setCutaway] = useState(false);
-  /** 3D: the records at the last point clicked, kinds of utility turned off, and the one record shown alone. */
+  /** The records at the last point clicked in 3D, kinds of utility turned off (in 2D and 3D alike), and the one record shown alone. */
   const [stack, setStack] = useState<UndergroundHit[]>([]);
   const [hiddenKinds, setHiddenKinds] = useState<Set<UtilityKind>>(new Set());
   const [alone, setAlone] = useState<string | null>(null);
-  const leave3D = useCallback(() => { setStack([]); setHiddenKinds(new Set()); setAlone(null); }, []);
+  const leave3D = useCallback(() => { setStack([]); setAlone(null); }, []);
   const [ugStats, setUgStats] = useState<UndergroundStats | null>(null);
   /** Close enough to the ground for 3D (config/mapScale.ts). */
   const [closeUp, setCloseUp] = useState(false);
@@ -228,16 +228,16 @@ export function MappingPage() {
   const imageView = useMemo(() => (view ? { bounds: view.bounds.map((v) => Math.round(v * 50) / 50) as BBox, zoom: Math.floor(view.zoom * 2) / 2 } : null), [view]);
   const netImages = useMemo(() => {
     const o = { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' };
-    return [...networkImages(ref.catalog, o), ...catalogImages(usImages, imageView, { ...o, drawFrom: drawMinZoom })].filter((im) => drawMinZoom(im.layer) < im.maxZoom);
-  }, [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode, usImages, imageView]);
+    return [...networkImages(ref.catalog, o), ...catalogImages(usImages, imageView, { ...o, drawFrom: drawMinZoom })].filter((im) => { const k = utilityKindOf({ layer: im.layer, name: '', label: '' }); return drawMinZoom(im.layer) < im.maxZoom && !(k && hiddenKinds.has(k)); });
+  }, [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode, usImages, imageView, hiddenKinds]);
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const refLoading = refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'));
   const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading]);
   const hereText = here ? areaStatusText(here) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
-  const kinds3D = useMemo(() => new Set(threeD ? drawn.map(utilityKindOf) : []), [drawn, threeD]);
-  const onCanvas = useMemo(() => (!threeD || (!alone && !hiddenKinds.size) ? drawn : drawn.filter((f) => { if (alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
+  const kinds3D = useMemo(() => new Set(threeD || hiddenKinds.size ? drawn.map(utilityKindOf) : []), [drawn, threeD, hiddenKinds]);
+  const onCanvas = useMemo(() => (!(threeD && alone) && !hiddenKinds.size ? drawn : drawn.filter((f) => { if (threeD && alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
   const captures = useMemo(() => data.gis.captures.filter((c) => (projectId === 'all' || !c.projectId || c.projectId === projectId)), [data.gis.captures, projectId]);
@@ -637,10 +637,10 @@ export function MappingPage() {
             <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
             {research && <button className="gisx__chip is-violet" onClick={() => setResearch(null)} title="Remove the research results from the map">{research.results.length} research result{research.results.length === 1 ? '' : 's'} on map <X size={12} /></button>}
-            {threeD && <span className="gisx__chip is-blue" role="status" title="Underground lines are drawn only as 3D pipes in 3D. Pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher; a depth without a unit is read as feet, and its details say so). Manholes and inlets with a depth on record are drawn down to it. Banded pipes have no depth on record and are drawn at a typical depth for their type. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
+            {threeD && <span className="gisx__chip is-blue" role="status" title="Every utility is drawn in 3D. Underground pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher; a depth without a unit is read as feet, and its details say so). Manholes and inlets with a depth on record are drawn down to it. Banded pipes have no depth on record and are drawn at a typical depth for their type; overhead lines at a typical height; lines whose record does not say whether they are underground are drawn just under the surface. Pale structures have a typical size, not a recorded one. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
               <Box size={12} /> {!ugStats ? 'Loading 3D pipes…'
-                : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No underground lines in view')
-                : `${ugStats.pipes} underground pipe${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} at depths on record, ${ugStats.estimated} estimated (banded)`}
+                : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No utility lines in view')
+                : `${ugStats.pipes} utility line${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} at depths on record, ${ugStats.estimated} with no depth on record (banded, typical depth)${ugStats.overhead ? `, ${ugStats.overhead} overhead` : ''}${ugStats.unplaced ? `, ${ugStats.unplaced} with no placement on record` : ''}`}
             </span>}
             {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
             {coverageNote && <button className="gisx__chip" onClick={() => open('layers')} title={coverageNote.text} aria-label={coverageNote.text}><Info size={13} /> {coverageNote.tone === 'warn' ? (ref.discovering ? 'Searching for utilities here…' : 'Regional records only') : 'Zoom in for detailed records'}</button>}
@@ -654,9 +654,9 @@ export function MappingPage() {
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
             {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
           </div>
-          {threeD && (kinds3D.size > 0 || alone) && <div className="gisx__chips" role="group" aria-label="Utilities shown in 3D">
-            {alone ? <button className="gisx__chip is-amber" onClick={() => setAlone(null)}>Showing one record alone · show all</button>
-              : UTILITY_KIND_ORDER.filter((k) => k !== 'unknown' || kinds3D.has(k)).map((k) => { if (!kinds3D.has(k)) return <span key={k} className="gisx__chip gisx__kind is-none" title={`No ${UTILITY_KINDS[k].plural.toLowerCase()} loaded in this view. That does not mean none are there.`}><i aria-hidden /> {UTILITY_KINDS[k].plural}: none loaded</span>; const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 3D`}
+          {(threeD ? kinds3D.size > 0 || alone : hiddenKinds.size > 0) && <div className="gisx__chips" role="group" aria-label={threeD ? 'Utilities shown in 3D' : 'Utilities shown'}>
+            {threeD && alone ? <button className="gisx__chip is-amber" onClick={() => setAlone(null)}>Showing one record alone · show all</button>
+              : UTILITY_KIND_ORDER.filter((k) => k !== 'unknown' || kinds3D.has(k)).map((k) => { if (!kinds3D.has(k)) return <span key={k} className="gisx__chip gisx__kind is-none" title={`No ${UTILITY_KINDS[k].plural.toLowerCase()} loaded in this view. That does not mean none are there.`}><i aria-hidden /> {UTILITY_KINDS[k].plural}: none loaded</span>; const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 2D and 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 2D and 3D`}
                 onClick={() => setHiddenKinds((s) => { const n = new Set(s); if (shown) n.add(k); else n.delete(k); return n; })}><i style={{ background: UTILITY_KINDS[k].color }} aria-hidden /> {UTILITY_KINDS[k].plural}</button>; })}
           </div>}
           </div>

@@ -13,7 +13,7 @@ import { geometryProblem, pathLengthM, polygonAreaM2 } from '@/core/gis/geo';
 import { thinLabels, type LabelSpot } from './labelThinning';
 import { CRS_PRESETS } from '@/core/gis/importPlan';
 import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
-import { drawsAsPipe } from '@/core/gis/vertical';
+import { drawsIn3d } from '@/core/gis/stand3d';
 import { pipeWidth, publicDash } from '@/core/gis/lineStyle';
 import { signedUrl } from '@/core/files/storage';
 import type { NetworkImage } from '@/core/gis/networkImages';
@@ -106,7 +106,7 @@ interface Props {
   onUnderground?: (s: UndergroundStats | null) => void;
 }
 export interface UndergroundHit { id: string; name: string; color: string; text: string }
-export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; waitingForTerrain: number; structures: number }
+export interface UndergroundStats { pipes: number; segments: number; estimated: number; recorded: number; overhead: number; unplaced: number; waitingForTerrain: number; structures: number }
 
 /** Coordinate readouts: decimal degrees, degrees-minutes-seconds, and the projected systems offered on import. */
 const COORD_FORMATS = [{ id: 'dd', label: 'WGS 84' }, { id: 'dms', label: 'WGS 84 DMS' }, ...CRS_PRESETS.filter((p) => p.id !== 'EPSG:4326').map((p) => ({ id: p.id, label: p.label.replace(/\s*\(EPSG:\d+\)/, '') }))];
@@ -644,9 +644,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
-      // 3D: underground lines are drawn as pipes beneath the ground (underground3d.ts), so none of their flat
+      // 3D: every utility line is drawn by underground3d.ts (below, over or on the ground), so none of their flat
       // shapes (line, outline, label, midpoint mark, as-built path) are drawn on the surface.
-      if (props.threeD && drawsAsPipe(f)) continue;
+      if (props.threeD && drawsIn3d(f)) continue;
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
       if (f.reference) refById.current.set(f.id, f);
