@@ -77,7 +77,11 @@ for (const [id, l] of all) if (l.geometry === 'line' && (RIVERS.has(id) || (/^(w
 const apartFile = args.find((a) => a.startsWith('--apart='))?.slice(8), pairsFile = args.find((a) => a.startsWith('--pairs='))?.slice(8), pairs: unknown[] = [];
 const apart = new Set(apartFile && fs.existsSync(apartFile) ? fs.readFileSync(apartFile, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x) as { k: string; found: number; answered: number }).filter((p) => p.found < p.answered / 2).map((p) => p.k) : []);
 // "Waterlines" in one word is as often a shoreline as a main: it stays only with a pipe fact among its columns.
-for (const [id, l] of all) if (l.noun === 'Water main' && /waterlines?/i.test(l.title) && fields.has(id) && !fields.get(id)!.some((f) => PIPE_FACT.test(f))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.title, '|', l.service, '|', l.owner); }
+// Water lines whose columns hold no pipe fact but whose values do, read by hand (2026-12-18): drawing layers or labels
+// naming pipe sizes ("12 in. Pipe", "W-MAINS-6", "12-WATER", sizes 1.5 to 14), pipe numbers, a public transmission layer,
+// and a village's own water utility service (New Bremen, OH).
+const PIPES_BY_VALUE = new Set(['d-4f6c4e1e29e1', 'd-74a33c1e3726', 'd-b5d704632032', 'd-07c7e0f8c1a6', 'd-68b3a278ce7a', 'd-380e29f618df', 'd-05166b1b1197', 'd-f0b693140f55', 'd-28eb39d88cf7']);
+for (const [id, l] of all) if (l.noun === 'Water main' && /waterlines?/i.test(l.title) && fields.has(id) && !PIPES_BY_VALUE.has(id) && !fields.get(id)!.some((f) => PIPE_FACT.test(f))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.title, '|', l.service, '|', l.owner); }
 const rows = dropCopies([...all.values()], apart, (x, y) => pairs.push({ k: `${x.id}|${y.id}`, from: x.url, to: y.url, n: x.n, m: y.n, line: x.geometry === 'line', title: x.title, by: y.title })).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
 drop('copies'); tally.copies = all.size - rows.length;
 

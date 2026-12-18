@@ -38,6 +38,8 @@ export function originOfCloud(l: CloudLayerInfo): RefOrigin {
 type Tile = { bbox: BBox; r: TileResult; ov: boolean; n: number };
 /** Records kept in memory across all layers (oldest tiles out of view are dropped first). */
 const MAX_RECORDS = 160_000;
+/** Layers per tile request (the server reads at most 80 discovered layers per request). */
+export const LAYERS_PER_REQUEST = 40;
 /** Requests in flight at once (HTTP/2 to the API, so not limited to 6 per host). */
 const PARALLEL = 10;
 /** A tile request still open after this long is given up (its layers are retried on the next view change). */
@@ -176,6 +178,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
     const area = padded(bounds, PAD);
     const cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2;
     const want = new Map<string, { z: number; x: number; y: number; ov: boolean; rank: number; dist: number; layers: LayerReq[] }>();
+    const filled = new Map<string, number>();
     for (const l of layers) {
       if (isHidden(l) || !intersects(area, l.coverage)) continue;
       const tier = tierOf(l, zoom);
@@ -187,7 +190,12 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
         if (tiles.current.has(k) || pending.current.has(k)) continue;
         // Slow sources (OpenStreetMap, discovered layers) go in their own requests so they never hold back official records.
         const rank = CLASS_RANK[l.origin.class] ?? 3;
-        const gk = `${tier.z}/${t.x}/${t.y}|${rank}|${tier.ov ? 'ov' : ''}|${l.cloud ? 'gc' : ''}`;
+        // At most LAYERS_PER_REQUEST layers in one request: the server reads only its first 80 (MAX_DISCOVERED), and a
+        // dense metro tile can be touched by more, which would otherwise never be answered.
+        const base = `${tier.z}/${t.x}/${t.y}|${rank}|${tier.ov ? 'ov' : ''}|${l.cloud ? 'gc' : ''}`;
+        const part = (filled.get(base) ?? 0);
+        const gk = `${base}|${Math.floor(part / LAYERS_PER_REQUEST)}`;
+        filled.set(base, part + 1);
         const g = want.get(gk) ?? { z: tier.z, x: t.x, y: t.y, ov: tier.ov, rank, dist: Math.hypot((bb[0] + bb[2]) / 2 - cx, (bb[1] + bb[3]) / 2 - cy), layers: [] };
         g.layers.push(l); want.set(gk, g);
       }

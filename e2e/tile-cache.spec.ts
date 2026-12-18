@@ -85,3 +85,29 @@ test('records stream in per layer, are kept in the browser, and a repeat visit d
   // Fresh records replace the stale copies; the redraw is asynchronous.
   await expect.poll(async () => (await drawn(page)).sort(), { timeout: 15_000 }).toEqual(before);
 });
+
+test('a tile touched by more nationwide layers than one request carries asks for all of them, in several requests', async ({ page }) => {
+  test.setTimeout(90_000);
+  // 100 fictional public layers covering the same street block: more than the 80 the server reads from one request.
+  const many = Array.from({ length: 100 }, (_, i) => ({ id: `d-test${String(i).padStart(3, '0')}`, url: `https://gis.example.invalid/arcgis/rest/services/L${i}/FeatureServer/0`, title: `Layer ${i}`, service: 'Test', owner: 'Test City (fictional)', layer: 'water', noun: 'Water main', geometry: 'line', extent: [-95.5, 29.6, -95.2, 29.9], countInCell: 10, reviewed: 'approved' }));
+  const asked: string[][] = [];
+  await page.route('**/api/gis/public', (r) => {
+    const b = r.request().postDataJSON();
+    if (b.action === 'catalog') return r.fulfill({ json: { ...catalog, sources: [] } });
+    if (b.action === 'discover') return r.fulfill({ json: { cell: [-95.6, 29.6, -95.4, 29.8], layers: many } });
+    if (b.action === 'cloud_status') return r.fulfill({ json: { connected: false, canManage: false, layers: [] } });
+    if (b.action === 'tile') {
+      const ids = ((b.discovered ?? []) as { id: string }[]).map((d) => d.id);
+      if (ids.length) asked.push(ids);
+      return r.fulfill({ body: `${ids.map((id) => JSON.stringify({ id, r: { truncated: false, fetchedAt: RETRIEVED, records: [] } })).join('\n')}\n{"done":true}\n`, contentType: 'application/x-ndjson; charset=utf-8' });
+    }
+    return r.fulfill({ status: 400, json: {} });
+  });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 16.2, bearing: 0, pitch: 0 }));
+  // Every layer is asked for the tile in the middle of the view, and no request carries more than the server reads.
+  await expect.poll(() => new Set(asked.flat()).size, { timeout: 30_000 }).toBe(100);
+  expect(Math.max(...asked.map((a) => a.length))).toBeLessThanOrEqual(40);
+});
