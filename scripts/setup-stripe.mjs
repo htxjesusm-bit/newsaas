@@ -4,7 +4,7 @@
  *
  *   node scripts/setup-stripe.mjs
  *
- * It reads your Stripe secret key (test, or live with --live) from the file .stripe-key (git-ignored, deleted after reading)
+ * It reads your Stripe secret key (test, or live with --live) from the file .stripe-key (git-ignored, deleted once the key is accepted)
  * or asks for it (input hidden), then:
  *   1. creates (or reuses) the Starter / Professional / Enterprise products with monthly and annual prices,
  *   2. creates (or reuses) the webhook at https://ractify.com/api/stripe/webhook,
@@ -54,14 +54,27 @@ function askHidden(q) {
   });
 }
 
-// Key source, in order: env var, the file .stripe-key in the repo root (deleted after reading), or a hidden prompt.
+// Key source, in order: env var, the file .stripe-key in the repo root (deleted once the key is accepted), or a hidden prompt.
 let key = process.env.STRIPE_SECRET_KEY || '';
-if (!key && existsSync('.stripe-key')) { key = readFileSync('.stripe-key', 'utf8').trim(); unlinkSync('.stripe-key'); console.log('Read the key from .stripe-key and deleted that file.'); }
-if (!key) key = await askHidden(LIVE
+// Tolerates quotes, spaces, line breaks and a leading "NAME=" around the pasted key.
+const clean = (s) => s.replace(/[\s"'`\uFEFF\u200B]/g, '').replace(/^[A-Za-z_]+=/, '');
+key = clean(key);
+let fromFile = false;
+if (!key && existsSync('.stripe-key')) {
+  key = clean(readFileSync('.stripe-key', 'utf8'));
+  fromFile = !!key;
+  console.log(key ? 'Read the key from .stripe-key.' : 'The file .stripe-key is EMPTY on disk. Paste the key into it, save it (Ctrl+S / Cmd+S) and run this again, or paste the key below.');
+}
+if (!key) key = clean(await askHidden(LIVE
   ? 'Paste your Stripe LIVE secret key (sk_live_..., it stays hidden while you paste), then press Enter: '
-  : 'Paste your Stripe TEST secret key (sk_test_..., it stays hidden while you paste), then press Enter: ');
+  : 'Paste your Stripe TEST secret key (sk_test_..., it stays hidden while you paste), then press Enter: '));
 const want = LIVE ? 'sk_live_' : 'sk_test_';
 if (!key.startsWith(want)) {
+  const kind = key.match(/^(sk|rk|pk)_(live|test|org)_/)?.[0];
+  console.error(!key ? 'Received: nothing (the paste did not arrive).'
+    : kind ? `Received: a key starting with ${kind} (${{ sk: 'secret', rk: 'restricted', pk: 'publishable' }[kind.slice(0, 2)]} key).`
+    : `Received: ${key.length} characters that do not start like a Stripe key.`);
+  if (fromFile) console.error('The file .stripe-key was kept so you can correct it.');
   console.error(LIVE ? 'Live mode needs a live secret key (sk_live_...). Nothing was changed.'
     : key.startsWith('sk_live_') ? 'That is a LIVE key. To charge real money, re-run with --live and your prices. Nothing was changed.'
     : 'That is not a secret key (it must start with sk_test_ or, with --live, sk_live_). Nothing was changed.');
@@ -80,6 +93,8 @@ const ask = (q) => new Promise((resolve) => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   rl.question(q, (a) => { rl.close(); resolve(a.trim().toLowerCase()); });
 });
+
+if (fromFile) { unlinkSync('.stripe-key'); console.log('Deleted .stripe-key.'); }
 
 // Show which account the key belongs to and ask, so a key from a previous account cannot be saved by mistake.
 const acct = await stripe('account');
