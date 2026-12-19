@@ -57,7 +57,11 @@ for (const [name, at, want] of CITIES) test(`${name}: real records in 2D and 3D`
   await expect.poll(async () => (await snap())?.pipes.length ?? 0, { timeout: 240_000 }).toBeGreaterThan(0);
   await page.waitForTimeout(15_000);
   const s = (await snap())!;
-  for (const p of s.pipes) p.center.forEach((z, i) => expect(z + p.radius, `${p.id} below ground`).toBeLessThan(p.ground[i]));
+  // Lines their record calls overhead stand above the ground; lines recorded at the surface lie on it; all others are below.
+  for (const p of s.pipes) p.center.forEach((z, i) => {
+    if (p.basis === 'overhead') expect(z, `${p.id} overhead`).toBeGreaterThan(p.ground[i] + 5);
+    else if (p.basis !== 'surface') expect(z + p.radius, `${p.id} below ground`).toBeLessThan(p.ground[i]);
+  });
   for (const b of s.structures) expect(b.bottom).toBeLessThan(b.top + 0.01);
   const basis: Record<string, number> = {}; for (const p of s.pipes) basis[p.basis] = (basis[p.basis] ?? 0) + 1;
   console.log(name, 'pipes', s.pipes.length, JSON.stringify(basis), 'structures', s.structures.length, 'deepest shaft m', Math.max(0, ...s.structures.map((b) => b.depthM)).toFixed(1));
