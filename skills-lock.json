@@ -1,0 +1,110 @@
+{
+  "skills": {
+    "build-with-arcgis-and-cesiumjs": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "47df036047eef7f9b26758fbcbd0365a7e3e5e6ee59e35b97c95243f2e39f894",
+      "skillPath": "skills/build-with-arcgis-and-cesiumjs/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-and-openlayers": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "69c79ac2da0c9cacd78ca56c9854e3eb8cfdbc39f1f7629456052cd8c32de4c4",
+      "skillPath": "skills/build-with-arcgis-and-openlayers/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-api-for-python": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "7f56b1cae3d4f18bdec1de78005713e225c1222cb8c56ffccdeb4f29aeb31ed4",
+      "skillPath": "skills/build-with-arcgis-api-for-python/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maplibre": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "efd474888760b4acf526fc2e356b4f50a75bf87b6cd5a37efd2d47bdd1813b7e",
+      "skillPath": "skills/build-with-arcgis-maplibre/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-dotnet": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "60afc9c3b9d0c5728bafb6bf9331ad0e6d38410a10bc7ba9c2a15b3c10a7e70e",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-dotnet/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-flutter": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "ee33c3e0d1f17522e8c340bd0f751090197a5f7faef3ba072c76abcab3401950",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-flutter/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-javascript": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "6cd46e85be1c7fce22f509dc4dd06e08ef73cf367ab79e72c017bba333e6839f",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-javascript/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-kotlin": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "b833cdc104e2faedce31fecad1ed6431a581235fc7fbe50090d88226e2e5d499",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-kotlin/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-swift": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "f23c0a11428b7a13dcf4e27dea9ad82cbefa108856f6553058c4b611069ffca6",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-swift/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-unity": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "5e33c989ac6c891322b2e5a3c3a9ea7dfe825777efe16841caadd3a6531a9f6d",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-unity/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-maps-sdk-for-unreal-engine": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "edc02f5abbbd332703143fdbfebdc405c788f11463a4f4515161ac831115f2f9",
+      "skillPath": "skills/build-with-arcgis-maps-sdk-for-unreal-engine/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-arcgis-rest-js": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "5f7f820ee48e7fcffdaf0811f2809e0257c9af86e829cc4fc6bd4fba6b42adfc",
+      "skillPath": "skills/build-with-arcgis-rest-js/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "build-with-calcite-design-system": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "d69d9c3782a8bb731e3ac17203035ecfcb7cf62fb5a0091aa266b3e8bff0c7b0",
+      "skillPath": "skills/build-with-calcite-design-system/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "follow-arcgis-authentication-patterns": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "2946dea579ef1c8655d3b4297f3a00261fee5755aa6234418a39d015d45e5f4e",
+      "skillPath": "skills/follow-arcgis-authentication-patterns/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    },
+    "gather-arcgis-application-requirements": {
+      "commit": "29c924d3daf48292c428b0d4bb1e28a9a073f340",
+      "computedHash": "73986289fce0f0e09af65f08b8a70e87a6a8ed95b57927e264e03b25fd0d11fe",
+      "skillPath": "skills/gather-arcgis-application-requirements/SKILL.md",
+      "source": "Esri/esri-developer-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
