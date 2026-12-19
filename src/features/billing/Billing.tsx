@@ -163,8 +163,8 @@ export function Billing() {
                 <tbody>{status.payments.map((p) => (
                   <tr key={p.id}>
                     <td>{date(p.occurred_at)}</td><td>{p.description ?? 'Subscription'}</td><td>{money(p.amount_cents, p.currency)}</td>
-                    <td><Badge tone={p.status === 'paid' ? 'success' : p.status === 'failed' ? 'danger' : 'neutral'}>{p.status}</Badge></td>
-                    <td>{p.hosted_invoice_url ? <a className="link" href={p.hosted_invoice_url} target="_blank" rel="noreferrer">View</a> : '—'}</td>
+                    <td><Badge tone={p.status === 'paid' ? 'success' : ['failed', 'disputed', 'dispute_lost'].includes(p.status) ? 'danger' : p.status === 'open' ? 'warning' : 'neutral'}>{p.status.replace('_', ' ')}</Badge></td>
+                    <td>{p.hosted_invoice_url ? <a className="link" href={p.hosted_invoice_url} target="_blank" rel="noreferrer">{p.status === 'open' || p.status === 'failed' ? 'Pay' : 'View'}</a> : '—'}</td>
                   </tr>))}</tbody>
               </table></div>
             )}
@@ -175,8 +175,8 @@ export function Billing() {
       {confirm && (
         <Modal title="Change plan?" onClose={() => setConfirm(null)} footer={<>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Keep current plan</Button>
-          <Button variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm)}>{busy === 'change' ? 'Changing…' : 'Confirm change'}</Button></>}>
-          <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). Stripe prorates the difference on your next invoice. Downgrades need your team to fit the new plan’s member limit.</p>
+          <Button variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm, true)}>{busy === 'change' ? 'Changing…' : 'Confirm change'}</Button></>}>
+          <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). An upgrade charges the prorated difference to your saved payment method now. A downgrade leaves a credit toward your next invoices. Downgrades need your team to fit the new plan’s member limit.</p>
         </Modal>
       )}
       {cancelOpen && (

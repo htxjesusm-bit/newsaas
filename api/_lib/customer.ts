@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { db } from './db.js';
 import { getStripe } from './stripe.js';
 
@@ -18,7 +19,9 @@ export async function getOrCreateCustomer(companyId: string, email?: string, nam
     if (await customerExists(saved)) return saved;
     // Saved under another Stripe mode (test vs live) or deleted in Stripe: replace it below.
   }
-  const customer = await getStripe().customers.create({ email, name, metadata: { company_id: companyId } });
+  // Same key for a repeated or simultaneous request, so one company never gets two Stripe customers.
+  const idempotencyKey = `customer:${createHash('sha256').update(JSON.stringify([companyId, data?.stripe_customer_id ?? null, email, name])).digest('hex')}`;
+  const customer = await getStripe().customers.create({ email, name, metadata: { company_id: companyId } }, { idempotencyKey });
   const { error } = await db().from('billing_customers').upsert({ company_id: companyId, stripe_customer_id: customer.id });
   if (error) throw error;
   return customer.id;

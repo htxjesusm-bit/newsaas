@@ -17,9 +17,9 @@ Everything below is manual setup that needs your accounts. Nothing here has been
 
 ## 2. Stripe (subscriptions), test mode until you approve live
 1. Run `node scripts/setup-stripe.mjs` (add `--live` for real charges). It creates the Starter ($150), Professional ($300) and Enterprise ($600; internal key `business`) monthly plans, annual prices at 10× monthly, the webhook and the customer portal, and saves every value to Vercel. `--live` writes Vercel Production only. Test mode writes Preview, and also Production while the site is not live yet.
-2. Put the six `price_...` IDs in the `STRIPE_PRICE_*` variables.
-3. Create a webhook endpoint at `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
-4. Enable the Customer Portal (Settings → Billing → Customer portal) with plan switching and cancellation.
+2. **Switching to another Stripe account:** run the same script with the new account's key. It prints the account name and id and asks before changing anything. Then redeploy. Nothing in the old account is touched. Its customers are replaced at their next checkout; its subscriptions do not move, so paying customers there must keep being billed there until they subscribe again (or Stripe migrates them).
+3. **Negotiated prices:** in Stripe, add a price to the matching Ractify product and create the customer's subscription with it (the customer exists once they have opened checkout), or give them a coupon or promotion code. The plan comes from the product's `plan` metadata (`starter`, `professional`, `business`), so no code changes. Set `plan` on the price to override it.
+4. Plan switching stays off in the Stripe portal, because only the Billing page checks seat limits.
 5. Test with card `4242 4242 4242 4242`. Check that access starts after checkout, and stops after a canceled subscription ends.
 6. Go live only after explicit approval: swap in live keys, live price IDs and the live webhook secret.
 
