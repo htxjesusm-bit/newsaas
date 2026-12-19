@@ -1,4 +1,4 @@
-# PROJECT_STATUS (updated 2026-12-18)
+# PROJECT_STATUS (updated 2026-12-19)
 
 ## 1. Completed work
 - **Map UX, 3D, project form and dark design (2026-12-16).** Where this differs from older notes below, this is current.
@@ -103,7 +103,12 @@
   - Fixed: other cities inside Houston's box were hidden; metro areas were cut at 40 layers; depth and invert columns dropped; wrong record numbers; a pipe could be drawn above the ground; `/data-ops` answered 404; the tab crashed in the densest cities (names of 22,000 lines at once, now limited in `labelThinning.ts`); Snohomish County's distances below the rim were read as elevations (110 ft deep instead of 7.5 ft); King County's 1.45 million wastewater side sewers were also drawn as storm pipes (`layerFilter.ts`).
   - Database load: a dense city's tiles coincided with Supabase answering in up to 40 s, which held up opening the app. Now one read per tile instead of up to 80, no second copy of every browsed record, writes two at a time.
   - Checked against the real publishers in a browser, 2D and 3D: Seattle, Tampa, Los Angeles, Wichita, Everett, Meadows Place.
-- **Pipe records proven by geometry; every utility in 3D** (2026-12-18, latest). Details: `docs/DATA_ENGINE.md` § Pipe records, § Every utility in 3D.
+- **Every neighborhood, one by one** (2026-12-19, latest). Details: `docs/DATA_ENGINE.md` § Every neighborhood.
+  - All 241,692 Census block groups in the 50 states, DC and Puerto Rico are evaluated street by street for water, storm, sewer, gas, electric and telecom. Dashboard: `/data-ops` → Neighborhoods; an area opens on the map.
+  - Evaluated is not covered: no area has all six utilities published along its streets. Sewer 10.9%, water 8.8%, electric 8.0%, storm 2.4%, telecom 0.6%, gas 0.3% of areas reach the standard. 52,951 areas have no published record found.
+  - 5,390 areas in 13 counties are blocked by publishers whose servers were down (The Woodlands TX, Wenatchee WA, Rochester NY, Federal Way WA, Shorewood IL, SW Florida water district). The weekly worker job `sweep_neighborhoods` asks again and looks at areas that new layers reach.
+  - Catalog: 15,538 layers: 8 added (City of Spokane water service lines, hydrants in six places, Loyalsock PA storm manholes), 27 removed (25 withdrawn by their publishers, 2 copies). The coverage figures still hold earlier counts of 21 withdrawn layers until the next full count.
+- **Pipe records proven by geometry; every utility in 3D** (2026-12-18). Details: `docs/DATA_ENGINE.md` § Pipe records, § Every utility in 3D.
   - Nationwide search by pipe layer names, about 39,800 public services not examined before. Catalog: 15,557 layers (was 13,911), 2,280 publishers, 102.7 million records at their publishers.
   - Every water, sewer and storm line dataset is checked on its own geometry: 5,703 of 5,722 verified, 19 whose servers did not answer are marked so in `docs/pipe-datasets.csv`. Boundaries, shorelines and flood lines posing as pipes were removed, and their figures taken out of the coverage report (132 counties and cities, 1 to 9 records each).
   - Water systems with mapped mains: 4,223 (was 3,936); 38,061 of 44,615 still have no published main record found. Most utilities publish none.

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { fetchJson } from '../api/_lib/publicGis.js';
 import { gapCounties, gapQuery, localServices } from '../api/_lib/engine/gaps.js';
+import { shortAreas } from '../api/_lib/neighborhoods.js';
 import { GRID } from '../api/_lib/usGrid.data.js';
 import { US_ROWS } from '../api/_lib/usCatalog.data.js';
 import { COUNTIES } from '../api/_lib/usCoverage.data.js';
@@ -22,7 +23,7 @@ const done = new Set(read().map((r) => r.id));
 const service = (u: string) => u.toLowerCase().replace(/\/$/, '').replace(/\/\d+$/, '');
 const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
 const names = new Map(COUNTIES.map((c) => [c[0], c[1]])), states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
-const list = gapCounties(GRID as never).filter((c) => !done.has(c.id));
+const list = gapCounties(GRID as never, shortAreas()).filter((c) => !done.has(c.id));
 const inside = (e: number[][], b: number[]) => { const x = (e[0][0] + e[1][0]) / 2, y = (e[0][1] + e[1][1]) / 2; return x >= b[0] - 0.2 && x <= b[2] + 0.2 && y >= b[1] - 0.2 && y <= b[3] + 0.2; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 console.log('counties left', list.length);

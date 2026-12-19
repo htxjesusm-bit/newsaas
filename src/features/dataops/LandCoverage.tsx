@@ -3,11 +3,11 @@
  * every square of land, and a square counts as covered only where a publisher has a record in it.
  */
 import { useEffect, useRef, useState } from 'react';
-import { api } from '@/features/billing/client';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { formatNumber as n } from '@/core/format';
+import { pct, useOps } from './useOps';
 
 interface Totals { squares: number; any: number; local: number; none: number; kinds: number[]; byCount: number[]; score: number }
 type Run = [number, number, number, number, string];
@@ -16,12 +16,6 @@ interface ConnReport {
   checkedOn: string; layers: number; failed: { id: string; title: string; provider: string; url: string }[]; updates: { recent: number; older: number; unknown: number };
   providers: { name: string; layers: number; records: number; kinds: string[]; edit: string | null }[]; notConnected: { name: string; status: string; reason: string }[];
 }
-function useOps<T>(body: Record<string, unknown>): { res: T | null; err: string } {
-  const [res, setRes] = useState<T | null>(null), [err, setErr] = useState(''), key = JSON.stringify(body);
-  useEffect(() => { let on = true; setRes(null); setErr(''); api<T>('/api/gis/public', { method: 'POST', body: JSON.parse(key) as Record<string, unknown> }).then((r) => on && setRes(r)).catch((e) => on && setErr((e as Error).message)); return () => { on = false; }; }, [key]);
-  return { res, err };
-}
-const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(a && a / b < 0.1 ? 1 : 0)}%` : '0%');
 /** One hue, dark to light, by how many of the 13 categories have a record; neutral where none has. */
 const STEPS = [['#34343c', 'None found'], ['#234a80', '1 category'], ['#3a74c4', '2'], ['#74a9ec', '3 or 4'], ['#c9e0fb', '5 or more']] as const;
 const WANTED = 13;

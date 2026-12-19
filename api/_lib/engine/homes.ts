@@ -124,13 +124,15 @@ export async function homesIn(box: [number, number, number, number], max = 100_0
   return out;
 }
 
-const REGISTRY = SOURCES.flatMap((s) => s.layers.map((l) => ({ id: l.id, z: l.tileZoom, coverage: l.coverage, community: s.class === 'community' })));
+const REGISTRY = SOURCES.flatMap((s) => s.layers.map((l) => ({ id: l.id, layer: l.layer as string, noun: l.noun, z: l.tileZoom, coverage: l.coverage, community: s.class === 'community' })));
 const touches = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const offeredCache = new Map<string, DiscoveredLayer[]>();
 const wideCache = new Map<string, { r: RefRecord; community: boolean }[]>();
 
-/** The records one street tile holds, from the same pipeline as the map (registry and nationwide layers, 40 a request). */
-export async function recordsOfTile(x: number, y: number, db: Db | null = null): Promise<{ r: RefRecord; community: boolean }[]> {
+/** The records one street tile holds, from the same pipeline as the map (registry and nationwide layers, 40 a request).
+ * `missed` hears of each layer that did not answer, so its silence is not read as "no record", and of
+ * each whose tile reached the record limit ("cut"). */
+export async function recordsOfTile(x: number, y: number, db: Db | null = null, missed?: (id: string, layer: string, noun: string, why: 'silent' | 'cut') => void): Promise<{ r: RefRecord; community: boolean }[]> {
   const bb = tileBBox(Z, x, y), lat = (bb[1] + bb[3]) / 2, lng = (bb[0] + bb[2]) / 2;
   const cell = cellOf(lat, lng), key = cell.join(',');
   if (!offeredCache.has(key)) { if (offeredCache.size > 200) offeredCache.clear(); offeredCache.set(key, await discoverCell(cell, db)); }
@@ -149,6 +151,7 @@ export async function recordsOfTile(x: number, y: number, db: Db | null = null):
       let got = wide ? wideCache.get(wide) : undefined;
       if (!got) {
         const t = await tileAction({ z, x: tx, y: ty, layers: ids, discovered: d } as never, db);
+        if (missed) for (const id of [...ids, ...d.map((l) => l.id)]) if (!t.results[id] || t.results[id].error || t.results[id].truncated) { const l = d.find((m) => m.id === id) ?? REGISTRY.find((m) => m.id === id); if (l) missed(id, l.layer, l.noun, t.results[id]?.truncated && !t.results[id].error ? 'cut' : 'silent'); }
         got = Object.entries(t.results).flatMap(([id, res]) => (res.records ?? []).map((r) => ({ r, community: !!REGISTRY.find((l) => l.id === id)?.community })));
         if (wide) { if (wideCache.size > 400) wideCache.clear(); wideCache.set(wide, got); }
       }

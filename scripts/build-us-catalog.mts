@@ -11,7 +11,7 @@ import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { asText } from './dataFile.mjs';
 import { AGENCY_ORGS, dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
-type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string };
+type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string; /** Already listed: its publisher was named when it was added. */ named?: true };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
 const byHand = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
 // NCDOT's project plans are connected by hand beside its statewide pipe inventory, which stays in the catalog.
@@ -32,7 +32,7 @@ for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, l
   if (dead.has(id)) { drop('no longer answers'); continue; }
   if (byHand.has(url.toLowerCase())) { drop('already connected by hand'); continue; }
   if (noResale.has(url.toLowerCase().replace(/\/\d+$/, ''))) { drop('terms forbid resale'); continue; }
-  const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n, extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms] };
+  const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n, extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms], named: true };
   if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   all.set(id, { ...l, ...(isSocrata(url) ? {} : refineClass(l) ?? {}), host: key(url) });
 }
@@ -99,6 +99,7 @@ const name = (r: Row) => {
   if (/gcww$/i.test(o)) return 'Greater Cincinnati Water Works';
   const org = /arcgis\.com\/(\w{16})\//.exec(r.url)?.[1];
   if (org && AGENCY_ORGS[org]) return AGENCY_ORGS[org].replace(/ \(.*$/, ''); // organizations that hide their name
+  if (r.named && o) return o;
   if (/ /.test(o) && !/@|universit|college/i.test(o) && o.length <= 60 && !/^(this|these|the) (data|layer|map)/i.test(o)) return o;
   const named = AGENCY.exec(o)?.[0] ?? AGENCY.exec(r.copyright ?? '')?.[0] ?? AGENCY.exec(r.service)?.[0];
   if (named) return named;

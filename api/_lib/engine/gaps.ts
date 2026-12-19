@@ -11,7 +11,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { US_STATES } from './states.js';
 import { FIPS } from '../usCoverage.js';
@@ -32,14 +32,16 @@ type Run = [number, number, number, string, number];
 export interface GapCounty { id: string; bbox: [number, number, number, number]; empty: number; noPipes: number; squares: number }
 
 /** Counties with land lacking records, worst first, each with the box around its squares (from the land audit). */
-export function gapCounties(grid: Run[]): GapCounty[] {
+export function gapCounties(grid: Run[], short: Map<string, number> = new Map()): GapCounty[] {
   const by = new Map<string, GapCounty>();
   for (const [x, y, n, id, m] of grid) {
     const c = by.get(id) ?? by.set(id, { id, bbox: [Infinity, Infinity, -Infinity, -Infinity], empty: 0, noPipes: 0, squares: 0 }).get(id)!;
     c.squares += n; if (!m) c.empty += n; else if (!(m & 7)) c.noPipes += n;
     c.bbox = [Math.min(c.bbox[0], x / 10), Math.min(c.bbox[1], y / 10), Math.max(c.bbox[2], (x + n) / 10), Math.max(c.bbox[3], (y + 1) / 10)];
   }
-  return [...by.values()].filter((c) => c.empty + c.noPipes > 0).sort((a, b) => b.empty + b.noPipes - (a.empty + a.noPipes) || a.id.localeCompare(b.id))
+  // `short`: neighborhoods still lacking a utility along their streets. Counties with the most of them go first.
+  const need = (c: GapCounty) => short.get(c.id) ?? 0;
+  return [...by.values()].filter((c) => c.empty + c.noPipes > 0 || need(c) > 0).sort((a, b) => need(b) - need(a) || b.empty + b.noPipes - (a.empty + a.noPipes) || a.id.localeCompare(b.id))
     .map((c) => ({ ...c, bbox: c.bbox.map((v) => Math.round(v * 10) / 10) as GapCounty['bbox'] }));
 }
 
@@ -60,9 +62,9 @@ export async function sweepLandGaps(job: Job, { db, deadline }: JobContext): Pro
   const cycle = String(job.payload.cycle ?? cycleOf());
   const [{ GRID }, { US_ROWS }, { COUNTIES }] = await Promise.all([import('../usGrid.data.js'), import('../usCatalog.data.js'), import('../usCoverage.data.js')]);
   const names = new Map(COUNTIES.map((c) => [c[0], c[1]])), states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
-  const list = gapCounties(GRID as Run[]);
-  const { data: rows } = await db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `gap:${cycle}:%`).limit(10_000);
-  const done = new Set((rows ?? []).map((r: { dedupe_key: string }) => r.dedupe_key));
+  const { shortAreas } = await import('../neighborhoods.js');
+  const list = gapCounties(GRID as Run[], shortAreas());
+  const done = new Set((await allRows<{ dedupe_key: string }>((a, b) => db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `gap:${cycle}:%`).order('id').range(a, b))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
   for (const c of list) {
@@ -96,18 +98,19 @@ export async function sweepLandGaps(job: Job, { db, deadline }: JobContext): Pro
 export async function gapProgress(db: Db) {
   const cycle = cycleOf();
   const { GRID } = await import('../usGrid.data.js');
-  const list = gapCounties(GRID as Run[]);
-  const [{ data: rows }, { data: srcs }, { data: insp }] = await Promise.all([
-    db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'gap_county').like('dedupe_key', `gap:${cycle}:%`).order('finished_at', { ascending: false }).limit(10_000),
-    db.from('public_gis_sources').select('review_status').eq('discovered_via', 'land_gap').limit(50_000),
-    db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'land_gap').limit(50_000),
-  ]);
-  const count = <T,>(xs: T[] | null, f: (x: T) => string) => (xs ?? []).reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
+  const { shortAreas } = await import('../neighborhoods.js');
+  const list = gapCounties(GRID as Run[], shortAreas());
   type R = { payload: { county: string }; result: { matched: number; local: number; queued: number }; finished_at: string };
-  const r = (rows ?? []) as R[];
+  const [rows, srcs, insp] = await Promise.all([
+    allRows<R>((a, b) => db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'gap_county').like('dedupe_key', `gap:${cycle}:%`).order('id', { ascending: false }).range(a, b)),
+    allRows<{ review_status: string }>((a, b) => db.from('public_gis_sources').select('review_status').eq('discovered_via', 'land_gap').order('layer_id').range(a, b)),
+    allRows<{ status: string }>((a, b) => db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'land_gap').order('id').range(a, b)),
+  ]);
+  const count = <T,>(xs: T[], f: (x: T) => string) => xs.reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
+  const r = rows;
   return {
     cycle, counties: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued: r.reduce((s, x) => s + (x.result?.queued ?? 0), 0),
-    lastAt: r[0]?.finished_at ?? null, inspections: count(insp as { status: string }[] | null, (x) => x.status), layers: count(srcs as { review_status: string }[] | null, (x) => x.review_status),
+    lastAt: r[0]?.finished_at ?? null, inspections: count(insp, (x) => x.status), layers: count(srcs, (x) => x.review_status),
     recent: r.slice(0, 15).map((x) => ({ county: x.payload.county, found: x.result?.local ?? 0, queued: x.result?.queued ?? 0, at: x.finished_at })),
   };
 }

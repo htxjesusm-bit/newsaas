@@ -12,7 +12,8 @@ import type { Db } from '../gisStore.js';
 export type JobKind =
   | 'discover_state' | 'discover_datagov' | 'inspect_layer' | 'harvest_layer' | 'probe_sources'
   | 'conflate_area' | 'schedule_refresh' | 'admin_action' | 'sweep_land_gaps' | 'gap_county'
-  | 'sweep_homes' | 'homes_square' | 'homes_total' | 'sweep_water_systems' | 'ws_system';
+  | 'sweep_homes' | 'homes_square' | 'homes_total' | 'sweep_water_systems' | 'ws_system'
+  | 'sweep_neighborhoods' | 'hood_area';
 export interface Job { id: number; kind: JobKind; payload: Record<string, unknown>; attempts: number; max_attempts: number; dedupe_key?: string | null }
 export type JobOutcome =
   | { status: 'done'; result?: Record<string, unknown> }
@@ -27,6 +28,18 @@ export async function enqueue(db: Db, kind: JobKind, key: string | null, payload
   const { data, error } = await db.rpc!('gis_enqueue', { job_kind: kind, key, job_payload: payload, job_priority: opts.priority ?? 5, after: (opts.after ?? new Date()).toISOString(), by_whom: opts.by ?? null });
   if (error) throw new Error(`Could not queue ${kind}: ${error.message}`);
   return data === null || data === undefined ? null : Number(data);
+}
+
+/** Every row of a query, page by page: the database answers at most 1,000 rows at a time whatever limit is asked. The query must have a fixed order. */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>, max = 200_000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as T[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
 }
 
 /** Queues a job only if no job with this key was ever queued (for once-per-hour / once-per-day work). */

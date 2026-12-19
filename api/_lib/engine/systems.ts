@@ -10,7 +10,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { localServices } from './gaps.js';
 import { quarterOf } from './homes.js';
@@ -30,8 +30,7 @@ export async function sweepWaterSystems(job: Job, { db, deadline }: JobContext):
   const [{ WS_ROWS }, { US_ROWS }] = await Promise.all([import('../waterSystems.data.js'), import('../usCatalog.data.js')]);
   const states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
   const list = systemsToSearch(WS_ROWS);
-  const { data: rows } = await db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `ws:${cycle}:%`).limit(50_000);
-  const done = new Set((rows ?? []).map((r: { dedupe_key: string }) => r.dedupe_key));
+  const done = new Set((await allRows<{ dedupe_key: string }>((a, b) => db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `ws:${cycle}:%`).order('id').range(a, b))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
   for (const s of list) {
@@ -65,20 +64,20 @@ export async function systemsProgress(db: Db) {
   const { WS_ROWS, WS_STATES, WS_AS_OF } = await import('../waterSystems.data.js');
   const cycle = quarterOf();
   const list = systemsToSearch(WS_ROWS);
-  const [{ data: rows }, { data: srcs }, { data: insp }] = await Promise.all([
-    db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'ws_system').like('dedupe_key', `ws:${cycle}:%`).order('finished_at', { ascending: false }).limit(50_000),
-    db.from('public_gis_sources').select('review_status').eq('discovered_via', 'water_system').limit(50_000),
-    db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'water_system').limit(50_000),
-  ]);
-  const count = <T,>(xs: T[] | null, f: (x: T) => string) => (xs ?? []).reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
   type R = { payload: { system: string; name: string; st: string; pop: number }; result: { local: number; queued: number }; finished_at: string };
-  const r = (rows ?? []) as R[];
+  const [rows, srcs, insp] = await Promise.all([
+    allRows<R>((a, b) => db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'ws_system').like('dedupe_key', `ws:${cycle}:%`).order('id', { ascending: false }).range(a, b)),
+    allRows<{ review_status: string }>((a, b) => db.from('public_gis_sources').select('review_status').eq('discovered_via', 'water_system').order('layer_id').range(a, b)),
+    allRows<{ status: string }>((a, b) => db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'water_system').order('id').range(a, b)),
+  ]);
+  const count = <T,>(xs: T[], f: (x: T) => string) => xs.reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
+  const r = rows;
   return {
     asOf: WS_AS_OF, states: WS_STATES, totals: stateTotals(WS_ROWS),
     largestMissing: list.slice(0, 40).map((s) => ({ id: s[0], name: s[1], st: s[2], pop: s[3], mains: s[5], status: statusOf(s[5], s[3]), modeled: !!s[7] })),
     search: {
       cycle, systems: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued: r.reduce((s, x) => s + (x.result?.queued ?? 0), 0),
-      lastAt: r[0]?.finished_at ?? null, inspections: count(insp as { status: string }[] | null, (x) => x.status), layers: count(srcs as { review_status: string }[] | null, (x) => x.review_status),
+      lastAt: r[0]?.finished_at ?? null, inspections: count(insp, (x) => x.status), layers: count(srcs, (x) => x.review_status),
       recent: r.slice(0, 15).map((x) => ({ name: x.payload.name, st: x.payload.st, pop: x.payload.pop, found: x.result?.local ?? 0, queued: x.result?.queued ?? 0, at: x.finished_at })),
     },
   };

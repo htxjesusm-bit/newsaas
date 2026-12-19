@@ -9,10 +9,11 @@ import { checkSources, type Db } from '../gisStore.js';
 import { conflateJob } from './conflate.js';
 import { discoverDataGov, discoverState, inspectJob, queueDiscovery } from './discovery.js';
 import { quarterOf, sweepHomes } from './homes.js';
+import { sweepNeighborhoods } from './hoodSweep.js';
 import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
 import { sweepWaterSystems } from './systems.js';
-import { enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
+import { allRows, enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
 import { US_STATES } from './states.js';
 
 export const WORKER_BUDGET_MS = 240_000;
@@ -37,10 +38,10 @@ export async function scheduleRefresh(_job: Job, { db }: JobContext): Promise<Jo
   const now = Date.now();
   const result: Record<string, unknown> = {};
   // 1. Refresh approved sources that an administrator chose to collect. Others are shown live and never copied.
-  const { data: due } = await db.from('public_gis_sources').select('layer_id, last_harvest_at, refresh_hours, data_format')
-    .eq('review_status', 'approved').eq('kind', 'discovered').neq('license_status', 'restricted').not('last_harvest_at', 'is', null).limit(2000);
+  const due = await allRows<{ layer_id: string; last_harvest_at: string | null; refresh_hours: number | null }>((a, b) => db.from('public_gis_sources').select('layer_id, last_harvest_at, refresh_hours')
+    .eq('review_status', 'approved').eq('kind', 'discovered').neq('license_status', 'restricted').not('last_harvest_at', 'is', null).order('layer_id').range(a, b));
   let harvests = 0;
-  for (const s of due ?? []) {
+  for (const s of due) {
     const last = s.last_harvest_at ? Date.parse(s.last_harvest_at) : 0;
     if (now - last < Math.max(24, s.refresh_hours ?? 168) * 3600_000) continue;
     if (await enqueue(db, 'harvest_layer', `harvest:${s.layer_id}`, { layerId: s.layer_id }, { priority: 5, by: 'schedule' })) harvests++;
@@ -69,7 +70,7 @@ const probe: Handler = async (_job, { db }) => {
 export const HANDLERS: Partial<Record<JobKind, Handler>> = {
   schedule_refresh: scheduleRefresh, discover_state: discoverState, discover_datagov: discoverDataGov, inspect_layer: inspectJob,
   harvest_layer: harvestJob, conflate_area: conflateJob, probe_sources: probe, sweep_land_gaps: sweepLandGaps, sweep_homes: sweepHomes,
-  sweep_water_systems: sweepWaterSystems,
+  sweep_water_systems: sweepWaterSystems, sweep_neighborhoods: sweepNeighborhoods,
 };
 
 /** One worker run: queue this hour's scheduling job, then work the queue. */
@@ -83,5 +84,8 @@ export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
   await enqueueOnce(db, 'sweep_homes', `homes:${quarterOf()}`, { cycle: quarterOf() }, { priority: 8, by: 'schedule' });
   // Utility by utility, every quarter: each water system without mapped mains is searched for under its own name.
   await enqueueOnce(db, 'sweep_water_systems', `ws:${quarterOf()}`, { cycle: quarterOf() }, { priority: 7, by: 'schedule' });
+  // Every neighborhood: areas a publisher did not answer for, and areas that newly approved layers reach, every week.
+  const week = `${cycle}-${Math.floor(new Date().getUTCDate() / 7)}`;
+  await enqueueOnce(db, 'sweep_neighborhoods', `hoods:${week}`, { cycle: week }, { priority: 7, by: 'schedule' });
   return runWorker(db, HANDLERS, budgetMs);
 }

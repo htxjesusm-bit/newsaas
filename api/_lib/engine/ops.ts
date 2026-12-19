@@ -19,6 +19,7 @@
  */
 import { gapProgress } from './gaps.js';
 import { homesProgress } from './homes.js';
+import { neighborhoodReport } from '../neighborhoods.js';
 import { systemsProgress } from './systems.js';
 import Anthropic from '@anthropic-ai/sdk';
 import type { VercelRequest } from '@vercel/node';
@@ -27,13 +28,13 @@ import { HttpError } from '../stripe.js';
 import { ENGINE_TERMS } from './discovery.js';
 import { queueDiscovery } from './discovery.js';
 import { harvestable, type SourceRow } from './harvest.js';
-import { enqueue, logAdminAction, type JobKind } from './jobs.js';
+import { allRows, enqueue, logAdminAction, type JobKind } from './jobs.js';
 import { STATE_INDEX, US_STATES } from './states.js';
 import { workerTick } from './worker.js';
 import { coverageReport } from '../usCoverage.js';
 import { connections, gridReport } from '../usGrid.js';
 
-const CATEGORIES = ['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'pole', 'handhole', 'vault', 'cabinet', 'utility'];
+const CATEGORIES = ['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'pole', 'handhole', 'vault', 'cabinet', 'splice_closure', 'utility'];
 const PRIORITY_CATEGORIES = ['water', 'sewer', 'storm', 'gas', 'electric', 'telecom'];
 const PAGE = 50;
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -58,9 +59,9 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
   const d = db();
 
   if (action === 'ops_summary') {
-    const [{ data: summary, error }, { data: approved }, { data: recent }, { data: failed }] = await Promise.all([
+    const [{ data: summary, error }, approved, { data: recent }, { data: failed }] = await Promise.all([
       d.rpc('gis_ops_summary'),
-      d.from('public_gis_sources').select('states, category').eq('review_status', 'approved').limit(20000),
+      allRows<{ states: string[] | null; category: string }>((a, b) => d.from('public_gis_sources').select('states, category').eq('review_status', 'approved').order('layer_id').range(a, b)),
       d.from('gis_jobs').select('id, kind, status, dedupe_key, payload, attempts, error, result, created_by, created_at, started_at, finished_at').order('id', { ascending: false }).limit(25),
       d.from('gis_jobs').select('id, kind, dedupe_key, attempts, error, finished_at, payload').eq('status', 'failed').order('finished_at', { ascending: false }).limit(25),
     ]);
@@ -68,7 +69,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
     // Coverage gaps: priority utility types with no approved source in a state. National registry sources (EIA,
     // HIFLD) cover transmission only and do not fill these gaps.
     const have = new Set<string>();
-    for (const s of approved ?? []) for (const st of (s.states ?? []) as string[]) have.add(`${st}:${s.category}`);
+    for (const s of approved) for (const st of s.states ?? []) have.add(`${st}:${s.category}`);
     const gaps = US_STATES.map((s) => ({ state: s.abbr, name: s.name, missing: PRIORITY_CATEGORIES.filter((c) => !have.has(`${s.abbr}:${c}`)) })).filter((g) => g.missing.length);
     const { data: swept } = await d.from('public_gis_discovery_cells').select('cell, searched_at').like('cell', 'state:%');
     return { summary, gaps, recent, failed, statesSearched: (swept ?? []).length, statesTotal: US_STATES.length, worker: await workerStatus() };
@@ -78,6 +79,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
   if (action === 'ops_connections') return connections();
   if (action === 'ops_gaps') return gapProgress(d);
   if (action === 'ops_homes') return homesProgress(d);
+  if (action === 'ops_neighborhoods') return neighborhoodReport({ state: str(body.state, 2) || undefined, county: str(body.county, 5) || undefined, status: str(body.status, 12) || undefined, kind: str(body.kind, 10) || undefined, page: Number(body.page) || 0 }, d);
   if (action === 'ops_systems') return systemsProgress(d);
   if (action === 'ops_coverage') return coverageReport(str(body.state, 2) || undefined);
 

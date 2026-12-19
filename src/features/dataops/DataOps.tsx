@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { TabBar } from '@/components/ui/TabBar';
 import { formatNumber, timeAgo } from '@/core/format';
 import { Connections, Land } from './LandCoverage';
+import { Neighborhoods } from './Neighborhoods';
 import { WaterSystems } from './WaterSystems';
 
 type Dict = Record<string, number>;
@@ -49,7 +50,7 @@ export default function DataOps() {
   return (
     <div className="stack">
       <header><h1>Data operations</h1><p className="sub">Nationwide public infrastructure sources: discovery, review, collection, matching and coverage. Published records are reference data, never field verification.</p></header>
-      <TabBar label="Data operations" active={tab} onSelect={setTab} items={[{ id: 'overview', label: 'Overview' }, { id: 'sources', label: 'Sources' }, { id: 'jobs', label: 'Processing' }, { id: 'matches', label: 'Matches' }, { id: 'coverage', label: 'Coverage gaps' }, { id: 'systems', label: 'Water systems' }, { id: 'land', label: 'Land' }, { id: 'connections', label: 'Connections' }]} />
+      <TabBar label="Data operations" active={tab} onSelect={setTab} items={[{ id: 'overview', label: 'Overview' }, { id: 'sources', label: 'Sources' }, { id: 'jobs', label: 'Processing' }, { id: 'matches', label: 'Matches' }, { id: 'coverage', label: 'Coverage gaps' }, { id: 'systems', label: 'Water systems' }, { id: 'land', label: 'Land' }, { id: 'neighborhoods', label: 'Neighborhoods' }, { id: 'connections', label: 'Connections' }]} />
       {tab === 'overview' && <Overview />}
       {tab === 'sources' && <Sources />}
       {tab === 'jobs' && <Jobs />}
@@ -57,6 +58,7 @@ export default function DataOps() {
       {tab === 'coverage' && <Coverage />}
       {tab === 'systems' && <WaterSystems />}
       {tab === 'land' && <Land />}
+      {tab === 'neighborhoods' && <Neighborhoods />}
       {tab === 'connections' && <Connections />}
     </div>
   );

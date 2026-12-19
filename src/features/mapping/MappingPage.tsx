@@ -318,8 +318,11 @@ export function MappingPage() {
   const lastViewKey = `gis.lastView.v2.${company.id}`;
   // Opening view, known before the map exists (undefined: the United States). A project or traced assets still move
   // the map once their records are placed (below).
+  /** ?at=lat,lng opens the map on one place (links from the neighborhood inventory). */
+  const [linked] = useState<{ c: LatLng; z: number } | null>(() => { const p = (params.get('at') ?? '').split(',').map(Number); return p.length === 2 && params.get('at') && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180 ? { c: [p[0], p[1]], z: 17 } : null; });
   const [initialView] = useState<{ c: LatLng; z: number } | undefined>(() => {
     if (projectId !== 'all' || highlightParam) return undefined;
+    if (linked) return linked;
     try { const last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null') as { c: LatLng; z: number } | null; if (last && Array.isArray(last.c) && last.c.length === 2 && last.c.every(Number.isFinite) && Number.isFinite(last.z)) return last; } catch { /* none */ }
     return undefined;
   });
@@ -330,6 +333,7 @@ export function MappingPage() {
     const key = `${company.id}|${projectId}|${highlightParam}`;
     const t = setTimeout(() => {
       if (traced.length || projectId !== 'all') { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 16); placed.current = key; return; }
+      if (linked && !placed.current) { map.current?.setView(linked.c, linked.z); placed.current = key; return; }
       if (placed.current === key) return; // the user is already looking somewhere: never pull the map away
       let last: { c: LatLng; z: number } | null = null;
       try { last = JSON.parse(localStorage.getItem(lastViewKey) ?? 'null'); } catch { /* none */ }

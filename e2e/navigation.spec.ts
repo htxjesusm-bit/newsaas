@@ -163,7 +163,7 @@ test('phone: bottom tab bar and full menu; nothing overflows @mobile', async ({ 
   await expect(tabs.getByRole('link', { name: 'Projects' })).toHaveClass(/is-active/);
   await tabs.getByRole('link', { name: 'Field' }).click();
   await expect(page).toHaveURL('/operations');
-  await expect(page.locator('main h1').first()).toBeVisible(); // page settled: a route change closes the menu
+  await expect(page.getByRole('heading', { name: 'Field Operations', level: 1 })).toBeVisible(); // the new page, not the last one: a route change closes the menu
   await tabs.getByRole('button', { name: 'All sections' }).click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
   await drawer.getByRole('link', { name: 'Materials' }).click();

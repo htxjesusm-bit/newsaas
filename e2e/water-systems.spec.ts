@@ -55,7 +55,7 @@ test('data operations: water systems by state, the largest without mains, and th
   test.setTimeout(90_000);
   const { systemsProgress } = await import('../api/_lib/engine/systems');
   const none = { data: [] };
-  const q = { select: () => q, eq: () => q, like: () => q, order: () => q, limit: async () => none };
+  const q = { select: () => q, eq: () => q, like: () => q, order: () => q, range: async () => none };
   const report = await systemsProgress({ from: () => q } as never);
   await page.route('**/api/gis/public', (r) => {
     const b = r.request().postDataJSON();
