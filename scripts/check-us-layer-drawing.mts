@@ -45,11 +45,11 @@ function draws(r: RefRecord): [flat: boolean, solid: boolean] {
 }
 const grid = new Map<string, string>(); for (const l of fs.readFileSync(`${dir}/grid.jsonl`, 'utf8').split('\n')) if (l) { const d = JSON.parse(l) as { id: string; c: string[] }; if (d.c.length) grid.set(d.id, d.c[d.c.length >> 1]); }
 type G = { x?: number; y?: number; points?: number[][]; paths?: number[][][] };
-async function spot(url: string, sq: string): Promise<number[]> {
+async function spot(url: string, sq: string, id: string): Promise<number[]> {
   const [x, y] = sq.split(',').map(Number), box = [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10]; let gs: G[];
   if (isSocrata(url)) gs = (await querySocrata(url, box as never, 5)).features.map((f) => f.geometry as G);
   else {
-    const r = await fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: whereOf(url), geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '', returnGeometry: 'true', resultRecordCount: '5', f: 'json' }) });
+    const r = await fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: whereOf(url, id), geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '', returnGeometry: 'true', resultRecordCount: '5', f: 'json' }) });
     const d = await r.json() as { features?: { geometry?: G }[]; error?: { message?: string } };
     if (d.error && /pagination/i.test(d.error.message ?? '')) throw new Error('pagination'); if (!d.features) throw new Error(d.error?.message ?? `HTTP ${r.status}`); gs = d.features.map((f) => f.geometry ?? {});
   }
@@ -65,7 +65,7 @@ await Promise.all(Array.from({ length: 14 }, async () => {
     const row: Row = { id: r[0], kind: k, title: String(r[2]), n: 0, flat: 0, solid: 0 };
     try {
       const sq = grid.get(r[0]); if (!sq) throw new Error('not in the land count');
-      const [lng, lat] = await spot(r[1], sq), t = tileOf(lat, lng);
+      const [lng, lat] = await spot(r[1], sq, r[0]), t = tileOf(lat, lng);
       const d = await tileAction({ z: 16, x: t.x, y: t.y, discovered: [{ id: r[0], url: r[1], title: r[2], service: US_TEXT[r[3]], owner: US_TEXT[r[4]], layer: r[5], noun: US_TEXT[r[6]], geometry: r[7] === 'l' ? 'line' : 'point', extent: r[8], countInCell: 1 }] }, null);
       const a = Object.values(d.results)[0]; if (!a || a.error) throw new Error(a?.error ?? 'no answer');
       for (const x of a.records) { const [f, s] = draws(x); row.n++; if (f) row.flat++; if (s) row.solid++; }

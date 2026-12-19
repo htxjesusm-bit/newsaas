@@ -80,13 +80,15 @@ for (const l of layers) {
   }
 }
 const out = fs.createWriteStream(log, { flags: 'a' });
-async function count(url: string, a: Area): Promise<number> {
+/** Layers connected by hand may share one table, each with its own condition. */
+const conditions = new Map(SOURCES.flatMap((x) => x.layers).flatMap((l) => (l.where ? [[l.id, l.where] as const] : [])));
+async function count(url: string, a: Area, id: string): Promise<number> {
   if (isSocrata(url)) {
     const u = new URL(url), g = u.searchParams.get('geom')!;
     const d = await get(`${u.origin}${u.pathname}.json`.concat('?', new URLSearchParams({ $select: 'count(*) as n', $where: `intersects(${g},'POLYGON((${a.b[0]} ${a.b[1]},${a.b[2]} ${a.b[1]},${a.b[2]} ${a.b[3]},${a.b[0]} ${a.b[3]},${a.b[0]} ${a.b[1]}))')` }).toString())) as unknown as { n: string }[];
     return Number(d[0].n);
   }
-  const d = await get(`${url}/query`, new URLSearchParams({ where: whereOf(url), geometry: JSON.stringify({ rings: a.rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
+  const d = await get(`${url}/query`, new URLSearchParams({ where: conditions.get(id) ?? whereOf(url, id), geometry: JSON.stringify({ rings: a.rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
   if (typeof d.count !== 'number') throw new Error(JSON.stringify(d.error ?? d).slice(0, 100));
   return d.count;
 }
@@ -94,12 +96,13 @@ async function count(url: string, a: Area): Promise<number> {
 let n = 0, bad = 0; const t0 = Date.now();
 const queues = [...jobs.values()].flatMap((q) => [q, q]);
 console.log(what, total, 'questions to', jobs.size, 'publishers');
+if (process.env.LEFT) { console.log([...jobs].map(([h, q]) => `${h} ${q.length}`).sort((a, b) => Number(b.split(' ')[1]) - Number(a.split(' ')[1])).slice(0, 40).join(', ')); fs.writeFileSync(`${dir}/${what}.left.json`, JSON.stringify([...jobs.values()].flatMap((q) => q.map((j) => j.k)))); process.exit(0); } // LEFT=1: only says what is left, and lists it for build-us-coverage.mts
 let qi = 0;
 await Promise.all(Array.from({ length: 40 }, async () => {
   while (qi < queues.length) {
     const q = queues[qi++]; let fails = 0;
     for (let j = q.shift(); j; j = q.shift()) {
-      try { out.write(`${JSON.stringify({ k: j.k, n: await count(j.url, j.a) })}\n`); fails = 0; }
+      try { out.write(`${JSON.stringify({ k: j.k, n: await count(j.url, j.a, j.k.split('|')[0]) })}\n`); fails = 0; }
       catch { bad++; if (++fails > 15) { q.length = 0; break; } }
       if (++n % 1000 === 0) console.log(`${n}/${total}, ${bad} unanswered, ${Math.round((Date.now() - t0) / 1000)} s`);
     }

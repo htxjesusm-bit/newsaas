@@ -121,7 +121,7 @@ export default handler(['POST', 'GET'], async (req, res) => {
     return { z: out.z, x: out.x, y: out.y, results: out.results };
   }
   if (body.action === 'owners') {
-    rateLimit(`gis-owners:${m.userId}`, 300, 3600_000);
+    rateLimit(`gis-owners:${m.userId}`, 900, 3600_000);
     const at = body.at;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
     return { owners: await ownersAt(at[0], at[1]) };
@@ -135,7 +135,7 @@ export default handler(['POST', 'GET'], async (req, res) => {
     return { property, owners };
   }
   if (body.action === 'discover') {
-    rateLimit(`gis-discover:${m.userId}`, 60, 3600_000);
+    rateLimit(`gis-discover:${m.userId}`, 240, 3600_000);
     const at = body.at;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
     const cell = cellOf(at[0], at[1]);

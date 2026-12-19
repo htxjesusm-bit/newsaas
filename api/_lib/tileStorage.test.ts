@@ -1,5 +1,7 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { whereOf } from './layerFilter';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { listedId, whereOf } from './layerFilter';
+import { MIXED } from './mixedSystems.data';
+import { SOURCES } from './gisRegistry';
 import { layerIdFor } from './engine/discovery';
 import { tileAction } from './tileAction';
 import { US_ROWS } from './usCatalog.data';
@@ -32,4 +34,25 @@ it('a tile of many layers asks the database once and stores no record twice', as
   expect(saved).toHaveLength(11); expect(most).toBeLessThanOrEqual(2);
   expect(rpc).not.toHaveBeenCalledWith('public_gis_upsert_features', expect.anything());
   expect(layerIdFor(known[1])).toBe(known[0]);
+});
+
+describe('tables that hold storm drains and sewage together', () => {
+  const pairs = Object.entries(MIXED);
+  it('lists each half on its own, with the publisher\'s own column telling them apart', () => {
+    expect(pairs.length).toBeGreaterThan(50);
+    const row = new Map(US_ROWS.map((r) => [r[0], r]));
+    for (const [id, m] of pairs) { const r = row.get(id)!; expect(r, id).toBeTruthy(); expect(r[1]).toBe(m.url); expect(whereOf(r[1], id)).toBe(m.where); }
+    const halves = new Map<string, string[]>(); for (const [id, m] of pairs) halves.set(m.url, [...(halves.get(m.url) ?? []), row.get(id)![5]]);
+    for (const h of halves.values()) expect(new Set(h).size).toBe(h.length); // never the same utility twice
+  });
+  it('takes the second half\'s id only together with its own address', () => {
+    const [id, m] = pairs.find(([i, x]) => i !== layerIdFor(x.url))!;
+    expect(listedId(m.url, id, 'hash')).toBe(id);
+    expect(listedId('https://gis.example.gov/arcgis/rest/services/Water/MapServer/1', id, 'hash')).toBe('hash');
+    expect(listedId(m.url, 'd-000000000000', 'hash')).toBe('hash');
+  });
+});
+it('asks the federal drainage tables only for storm pipes, lined channels and culverts over water', () => {
+  const where = (id: string) => SOURCES.flatMap((s) => s.layers).find((l) => l.id === id)?.where ?? '';
+  expect(where('nhd-storm-pipe')).toMatch(/4282\d/); expect(where('nhd-storm-channel')).toContain('33603'); expect(where('nbi-culvert')).toContain("'19'");
 });

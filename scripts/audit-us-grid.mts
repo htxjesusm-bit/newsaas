@@ -43,30 +43,31 @@ const log = `${dir}/grid.jsonl`;
 if (what === 'count') {
   const seen = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { id: string; f?: number }).filter((d) => !d.f).map((d) => d.id) : []); // layers that failed are asked again
   const layers = [
-    ...US_ROWS.map((r) => ({ id: r[0] as string, url: r[1] as string, kind: gridKindOf(r[5] as string, US_TEXT[r[6]]), b: r[8] as number[] })),
-    ...SOURCES.flatMap((s) => s.layers.filter((l) => l.url && /(Feature|Map)Server\/\d+$/i.test(l.url)).map((l) => ({ id: l.id, url: l.url!, kind: gridKindOf(l.layer, l.noun), b: l.coverage as number[] }))),
+    ...US_ROWS.map((r) => ({ id: r[0] as string, url: r[1] as string, where: whereOf(r[1], r[0]) as string | undefined, kind: gridKindOf(r[5] as string, US_TEXT[r[6]]), b: r[8] as number[] })),
+    ...SOURCES.flatMap((s) => s.layers.filter((l) => l.url && /(Feature|Map)Server\/\d+$/i.test(l.url)).map((l) => ({ id: l.id, url: l.url!, where: l.where, kind: gridKindOf(l.layer, l.noun), b: l.coverage as number[] }))),
   ].filter((l) => l.kind >= 0 && !seen.has(l.id));
   const out = fs.createWriteStream(log, { flags: 'a' });
-  const post = async (url: string, b: number[]) => {
+  const post = async (url: string, b: number[], where = whereOf(url)) => {
     if (isSocrata(url)) {
       const u = new URL(url), g = u.searchParams.get('geom')!;
       const d = await (await fetch(`${u.origin}${u.pathname}.json?${new URLSearchParams({ $select: 'count(*) as n', $where: `within_box(${g},${b[3]},${b[0]},${b[1]},${b[2]})` })}`, { signal: AbortSignal.timeout(40_000) })).json() as { n: string }[];
       return Number(d[0].n);
     }
-    const r = await fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), body: new URLSearchParams({ where: whereOf(url), geometry: b.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' }) });
+    const r = await fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), body: new URLSearchParams({ where, geometry: b.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' }) });
     const d = await r.json() as { count?: number; error?: unknown };
     if (typeof d.count !== 'number') throw new Error(JSON.stringify(d).slice(0, 100));
     return d.count;
   };
   const onLand = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (cells.has(key(x, y))) return true; return false; };
   let asked = 0, bad = 0, n = 0; const t0 = Date.now();
-  /** A nationwide layer: its lines are read once, coarsely, and traced through the squares they cross. */
+  /** A nationwide layer: its records are read once, coarsely, and traced through the squares they cross. */
   async function trace(l: (typeof layers)[number]) {
     const hit = new Set<string>(); let failed = 0; const ids: number[] = [];
-    const ask = async (p: Record<string, string>) => { for (let i = 0; ; i++) try { asked++; const d = await (await fetch(`${l.url}/query`, { method: 'POST', signal: AbortSignal.timeout(90_000), body: new URLSearchParams({ where: whereOf(l.url), f: 'json', ...p }) })).json() as Record<string, any>; if (d.error) throw new Error(JSON.stringify(d.error)); return d; } catch (e) { if (i > 2) throw e; } };
-    try { ids.push(...((await ask({ returnIdsOnly: 'true' })).objectIds as number[])); } catch { failed++; }
-    for (let i = 0; i < ids.length; i += 500) try {
+    const ask = async (p: Record<string, string>) => { for (let i = 0; ; i++) try { asked++; const d = await (await fetch(`${l.url}/query`, { method: 'POST', signal: AbortSignal.timeout(90_000), body: new URLSearchParams({ where: l.where ?? whereOf(l.url), f: 'json', ...p }) })).json() as Record<string, any>; if (d.error) throw new Error(JSON.stringify(d.error)); return d; } catch (e) { if (i > 2) throw e; } };
+    try { for (const id of (await ask({ returnIdsOnly: 'true' })).objectIds as number[]) ids.push(id); } catch { failed++; }
+    for (let i = 0; i < ids.length; i += 500) try { // one page at a time: a nationwide layer is not worth a burst
       const d = await ask({ objectIds: ids.slice(i, i + 500).join(','), outFields: '', returnGeometry: 'true', outSR: '4326', maxAllowableOffset: '0.005', geometryPrecision: '4' });
+      for (const f of d.features ?? []) if (typeof f.geometry?.x === 'number') { const c = key(Math.floor(f.geometry.x * 10), Math.floor(f.geometry.y * 10)); if (cells.has(c)) hit.add(c); }
       for (const f of d.features ?? []) for (const path of f.geometry?.paths ?? []) for (let j = 1; j < path.length; j++) {
         const [ax, ay] = path[j - 1], [bx, by] = path[j], n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) / 0.01));
         for (let k = 0; k <= n; k++) { const c = key(Math.floor((ax + ((bx - ax) * k) / n) * 10), Math.floor((ay + ((by - ay) * k) / n) * 10)); if (cells.has(c)) hit.add(c); }
@@ -85,7 +86,7 @@ if (what === 'count') {
       let c: number;
       if (busy >= 6) await new Promise<void>((ok) => wait.push(ok)); busy++;
       asked++;
-      try { c = await post(l.url, [x0 / 10, y0 / 10, x1 / 10, y1 / 10]); } catch { try { c = await post(l.url, [x0 / 10, y0 / 10, x1 / 10, y1 / 10]); } catch { c = -1; } } finally { busy--; wait.shift()?.(); }
+      try { c = await post(l.url, [x0 / 10, y0 / 10, x1 / 10, y1 / 10], l.where); } catch { try { c = await post(l.url, [x0 / 10, y0 / 10, x1 / 10, y1 / 10], l.where); } catch { c = -1; } } finally { busy--; wait.shift()?.(); }
       // A slow publisher connected by hand may refuse a whole state and still answer for a piece of it.
       if (c < 0 && !(byHand && x1 - x0 > 2 && ++split <= 60)) { failed++; return; }
       if (!c) return;

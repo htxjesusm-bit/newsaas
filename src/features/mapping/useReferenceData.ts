@@ -14,9 +14,11 @@ export interface RefLayerStatus {
   error?: string; truncated?: boolean; retrievedAt?: string; discovered?: DiscoveredLayer;
   /** Some lines shown are simplified overview lines (zoom in for full records). */
   simplified?: boolean;
+  /** Holds lines (pipes, cables), not structures. */
+  line: boolean;
 }
 
-type LayerReq = { mapLayer: string; id: string; tileZoom: number; minZoom: number; overviewZoom?: number; coverage: BBox; origin: RefOrigin; title: string; discovered?: DiscoveredLayer; cloud?: true };
+type LayerReq = { mapLayer: string; id: string; tileZoom: number; minZoom: number; overviewZoom?: number; coverage: BBox; origin: RefOrigin; title: string; line: boolean; discovered?: DiscoveredLayer; cloud?: true };
 
 /** A GIS Cloud layer chosen for the map (from the server; the API key never reaches the browser). */
 export interface CloudLayerInfo { id: string; mapId: string; mapName: string; title: string; layer: string; noun: string; geometry: 'line' | 'point'; enabled: boolean; extent?: BBox }
@@ -59,6 +61,13 @@ export function tierOf(l: Pick<LayerReq, 'minZoom' | 'tileZoom' | 'overviewZoom'
   if (l.overviewZoom !== undefined && zoom >= l.overviewZoom) return { z: l.overviewZoom, ov: true };
   return null;
 }
+/** The 0.2° cells a view shows, the one at its centre first; the point asked about is the cell's own middle or the view's centre. */
+export function cellsIn([w, s, e, n]: BBox): { key: string; at: [number, number] }[] {
+  const lat = (s + n) / 2, lng = (w + e) / 2, out = [{ key: cellKey(lat, lng), at: [lat, lng] as [number, number] }];
+  // A view wider than a cell (zoom 13 on a large screen) keeps to its centre: the rest is asked as the map moves closer.
+  if (e - w < 0.2 && n - s < 0.2) for (const y of [s, n]) for (const x of [w, e]) { const key = cellKey(y, x); if (!out.some((c) => c.key === key)) out.push({ key, at: [y, x] }); }
+  return out;
+}
 const padded = ([w, s, e, n]: BBox, k: number): BBox => { const dx = (e - w) * k, dy = (n - s) * k; return [w - dx, Math.max(-85, s - dy), e + dx, Math.min(85, n + dy)]; };
 
 /**
@@ -83,6 +92,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
   const failed = useRef(new Map<string, string>());
   const pending = useRef(new Set<string>());
   const cellsAsked = useRef(new Set<string>());
+  const searching = useRef(0);
   const latest = useRef<MapView | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debounced, setDebounced] = useState<MapView | null>(null);
@@ -135,30 +145,31 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
   // Every layer that could load here: registry layers plus layers discovered for the areas visited.
   const layers: LayerReq[] = useMemo(() => {
     const out: LayerReq[] = [];
-    for (const s of catalog?.sources ?? []) for (const l of s.layers) out.push({ mapLayer: l.layer, id: l.id, tileZoom: l.tileZoom, minZoom: l.minZoom, overviewZoom: l.overviewZoom, coverage: l.coverage, origin: originOf(s, l.id), title: l.title });
+    for (const s of catalog?.sources ?? []) for (const l of s.layers) out.push({ mapLayer: l.layer, id: l.id, tileZoom: l.tileZoom, minZoom: l.minZoom, overviewZoom: l.overviewZoom, coverage: l.coverage, origin: originOf(s, l.id), title: l.title, line: l.geometry !== 'point' });
     const seen = new Set<string>();
     for (const list of Object.values(discovered)) for (const d of list) {
       if (seen.has(d.id)) continue; seen.add(d.id);
-      out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: d.extent ?? [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, discovered: d });
+      out.push({ mapLayer: d.layer, id: d.id, tileZoom: DISCOVERED_TILE_ZOOM, minZoom: DISCOVERED_MIN_ZOOM, overviewZoom: d.geometry === 'line' ? DISCOVERED_OVERVIEW_ZOOM : undefined, coverage: d.extent ?? [-180, -85, 180, 85], origin: originOfDiscovered(d), title: d.title, line: d.geometry === 'line', discovered: d });
     }
-    for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: l.extent ?? [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, cloud: true });
+    for (const l of cloud?.layers ?? []) if (l.enabled) out.push({ mapLayer: l.layer, id: `gc:${l.id}`, tileZoom: CLOUD_TILE_ZOOM, minZoom: CLOUD_MIN_ZOOM, coverage: l.extent ?? [-180, -85, 180, 85], origin: originOfCloud(l), title: `${l.mapName}: ${l.title}`, line: l.geometry === 'line', cloud: true });
     return out;
   }, [catalog, discovered, cloud]);
 
   const isHidden = (l: LayerReq) => hidden.has(l.origin.sourceId) || hidden.has(l.id);
 
-  // Discovery: once per 0.2° cell, at neighborhood zoom.
+  // Discovery: once per 0.2° cell, at neighborhood zoom. Near a cell's edge the screen shows two cells (four at a
+  // corner): each is asked, so a town's mains never stop at a line that exists only in this program.
   useEffect(() => {
     if (!enabled || !catalog || !debounced || debounced.zoom < DISCOVERY_MIN_ZOOM) return;
-    const [w, s, e, n] = debounced.bounds; const lat = (s + n) / 2, lng = (w + e) / 2;
-    const key = cellKey(lat, lng);
-    if (cellsAsked.current.has(key)) return;
-    cellsAsked.current.add(key);
-    setDiscovering(true);
-    api<{ layers: DiscoveredLayer[] }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'discover', at: [lat, lng] } })
-      .then((r) => setDiscovered((d) => ({ ...d, [key]: Array.isArray(r?.layers) ? r.layers : [] })))
-      .catch(() => { cellsAsked.current.delete(key); })
-      .finally(() => setDiscovering(false));
+    for (const { key, at } of cellsIn(debounced.bounds)) {
+      if (cellsAsked.current.has(key)) continue;
+      cellsAsked.current.add(key); searching.current++;
+      setDiscovering(true);
+      api<{ layers: DiscoveredLayer[] }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'discover', at } })
+        .then((r) => setDiscovered((d) => ({ ...d, [key]: Array.isArray(r?.layers) ? r.layers : [] })))
+        .catch(() => { cellsAsked.current.delete(key); })
+        .finally(() => { if (--searching.current === 0) setDiscovering(false); });
+    }
   }, [enabled, catalog, debounced, companyId]);
 
   // Drops the oldest tiles outside the view once memory holds more than MAX_RECORDS records.
@@ -290,7 +301,7 @@ export function useReferenceData(companyId: string, view: MapView | null, enable
     const byLayer = new Map<string, { k: string; t: Tile }[]>();
     for (const [k, t] of tiles.current) { const id = k.slice(0, k.indexOf('|')); (byLayer.get(id) ?? byLayer.set(id, []).get(id)!).push({ k, t }); }
     for (const l of layers) {
-      const st: RefLayerStatus = { id: l.id, title: l.title, sourceId: l.origin.sourceId, layer: l.mapLayer, state: 'ok', count: 0, minZoom: l.minZoom, discovered: l.discovered };
+      const st: RefLayerStatus = { id: l.id, title: l.title, sourceId: l.origin.sourceId, layer: l.mapLayer, state: 'ok', count: 0, minZoom: l.minZoom, line: l.line, discovered: l.discovered };
       status.push(st);
       if (isHidden(l)) { st.state = 'off'; continue; }
       if (!view || !intersects(view.bounds, l.coverage)) { st.state = 'outside'; continue; }

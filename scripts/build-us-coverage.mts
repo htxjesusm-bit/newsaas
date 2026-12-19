@@ -37,7 +37,7 @@ if (wrongArg) {
 }
 const text: string[] = []; const at = new Map<string, number>();
 const t = (s: string) => { if (!at.has(s)) { at.set(s, text.length); text.push(s); } return at.get(s)!; };
-let taken = 0;
+let taken = 0, kept = 0;
 function rows(kind: 'counties' | 'places'): AreaRow[] {
   const pop = JSON.parse(fs.readFileSync(`${dir}/${kind}-pop.json`, 'utf8')) as Record<string, number>;
   const sum = new Map<string, { n: number[]; owners: Map<string, number>; edit: string; depth: boolean; layers: number }>();
@@ -56,12 +56,22 @@ function rows(kind: 'counties' | 'places'): AreaRow[] {
     const owners = [...old, ...(a ? [...a.owners].sort((x, y) => y[1] - x[1]).map(([o]) => o).filter((o) => !old.includes(o)) : [])].slice(0, 8);
     return [r[0], r[1], r[2], COVERAGE_KINDS.map((_, i) => Math.max(r[3]?.[i] ?? 0, a?.n[i] ?? 0)), (r[4] ?? 0) + (a?.layers ?? 0), r[5] || a?.depth ? 1 : 0, [r[6] || '', a?.edit ?? ''].sort()[1] || 0, kind === 'counties' ? owners.map((o) => t(o)) : []] as unknown as AreaRow;
   });
+  const last = new Map((kind === 'counties' ? COUNTIES : PLACES).map((r) => [r[0], r])), left = new Map<string, Set<number>>();
+  if (fs.existsSync(`${dir}/${kind}.left.json`)) for (const k of JSON.parse(fs.readFileSync(`${dir}/${kind}.left.json`, 'utf8')) as string[]) { const [id, area] = k.split('|'), i = layers.get(id)?.kind ?? -1; if (i >= 0) (left.get(area) ?? left.set(area, new Set()).get(area)!).add(i); }
+  // A layer silent for a county was not even asked for that county's cities.
+  if (kind === 'places' && fs.existsSync(`${dir}/counties.left.json`)) {
+    const mute = new Set((JSON.parse(fs.readFileSync(`${dir}/counties.left.json`, 'utf8')) as string[]).map((k) => k.split('|')[0])), boxes = [...US_ROWS.filter((r) => mute.has(r[0])).map((r) => [r[0], r[8]] as const), ...SOURCES.flatMap((s) => s.layers.filter((l) => mute.has(l.id)).map((l) => [l.id, l.coverage] as const))];
+    for (const a of JSON.parse(fs.readFileSync(`${dir}/places.json`, 'utf8')) as { id: string; b: number[] }[]) for (const [id, b] of boxes) { const i = layers.get(id)?.kind ?? -1; if (i >= 0 && b && a.b[0] <= b[2] && a.b[2] >= b[0] && a.b[1] <= b[3] && a.b[3] >= b[1]) (left.get(a.id) ?? left.set(a.id, new Set()).get(a.id)!).add(i); }
+  }
   return (JSON.parse(fs.readFileSync(`${dir}/${kind}.json`, 'utf8')) as { id: string; name: string }[]).map(({ id, name }) => {
-    const a = sum.get(id);
+    let a = sum.get(id);
+    // A publisher that did not answer today takes nothing away: its kind keeps the last report's figure there if that is higher.
+    for (const i of left.get(id) ?? []) { const was = last.get(id)?.[3]?.[i] ?? 0; if (was > (a?.n[i] ?? 0)) { a ??= { n: COVERAGE_KINDS.map(() => 0), owners: new Map((last.get(id)![7] ?? []).map((o) => [COVER_TEXT[o], 1])), edit: String(last.get(id)![6] || ''), depth: !!last.get(id)![5], layers: last.get(id)![4] ?? 1 }; a.n[i] = was; kept++; } }
     return [id, name, pop[id] ?? 0, ...(a ? [a.n, a.layers, a.depth ? 1 : 0, a.edit || 0, kind === 'counties' ? [...a.owners].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([o]) => t(o)) : []] : [])] as unknown as AreaRow;
   });
 }
 const c = rows('counties'), p = rows('places');
+if (kept) console.log('figures kept from the last report because a publisher was silent:', kept);
 if (wrongArg) console.log('areas with a wrong figure taken out:', taken);
 /** Kinds the last report did not count are left out, so they never look like a rise from zero. */
 const counted = Math.max(...COUNTIES.map((r) => r[3]?.length ?? 0));

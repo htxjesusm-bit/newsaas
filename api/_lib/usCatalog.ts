@@ -38,7 +38,7 @@ export async function usLayersFor(cell: BBox, rows: UsRow[] = US_ROWS): Promise<
     const l = toLayer(r);
     try {
       if (isSocrata(l.url)) { const n = await socrataCount(l.url, cell); return n ? { ...l, countInCell: n } : null; }
-      const q = new URLSearchParams({ where: whereOf(l.url), geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' });
+      const q = new URLSearchParams({ where: whereOf(l.url, l.id), geometry: cell.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' });
       const c = await fetchJson(`${l.url}/query?${q}`, {}, 100_000, 6000, 0) as { count?: number };
       if (typeof c.count === 'number') return c.count ? { ...l, countInCell: c.count } : null;
     } catch { /* counted as unknown below */ }

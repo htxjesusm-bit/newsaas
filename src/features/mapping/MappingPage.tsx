@@ -185,9 +185,10 @@ export function MappingPage() {
   const [depthBox, setDepthBox] = useState<[number, number, number, number] | null>(null);
   const refFeatures = useMemo(() => (detected.length ? [...ref.features, ...detected] : ref.features), [ref.features, detected]);
   // Water and storm status of the area on screen (neighborhood zoom and closer): actual records, a confirmed water
-  // utility whose pipes are not published (EPA service area at the view's centre), or unknown.
+  // utility whose pipes are not published (EPA service area at the view's centre, to about 250 m), a source that
+  // did not load, or unknown.
   const statusOn = !!view && view.zoom >= drawMinZoom('water');
-  const centerKey = statusOn && view ? `${((view.bounds[1] + view.bounds[3]) / 2).toFixed(2)},${((view.bounds[0] + view.bounds[2]) / 2).toFixed(2)}` : '';
+  const centerKey = statusOn && view ? `${Math.round((view.bounds[1] + view.bounds[3]) * 200) / 400},${Math.round((view.bounds[0] + view.bounds[2]) * 200) / 400}` : '';
   const [systemsAt, setSystemsAt] = useState<{ key: string; systems: WaterSystemHere[] | null }>({ key: '', systems: null });
   const systemsCache = useRef(new Map<string, WaterSystemHere[]>());
   useEffect(() => {
@@ -196,8 +197,8 @@ export function MappingPage() {
     if (hit) { setSystemsAt({ key: centerKey, systems: hit }); return; }
     const t = setTimeout(() => {
       const at = centerKey.split(',').map(Number);
-      api<{ owners?: { kind: string; owners: { name: string; id?: string }[]; error?: string }[] }>('/api/gis/public', { method: 'POST', body: { action: 'owners', companyId: company.id, at } })
-        .then((r) => { const g = r.owners?.find((x) => x.kind === 'water'); if (!g || g.error) return; const list = g.owners.map((o) => ({ name: o.name, id: o.id })); systemsCache.current.set(centerKey, list); setSystemsAt({ key: centerKey, systems: list }); })
+      api<{ owners?: { kind: string; owners: WaterSystemHere[]; error?: string }[] }>('/api/gis/public', { method: 'POST', body: { action: 'owners', companyId: company.id, at } })
+        .then((r) => { const g = r.owners?.find((x) => x.kind === 'water'); if (!g || g.error) return; const list = g.owners.map((o) => ({ name: o.name, id: o.id, search: o.search })); systemsCache.current.set(centerKey, list); setSystemsAt({ key: centerKey, systems: list }); })
         .catch(() => { /* status stays "unknown" rather than claiming a service area */ });
     }, 900);
     return () => clearTimeout(t);
@@ -233,7 +234,7 @@ export function MappingPage() {
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const refLoading = refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'));
-  const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading]);
+  const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? ref.status : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status]);
   const hereText = here ? areaStatusText(here) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
   const kinds3D = useMemo(() => new Set(threeD || hiddenKinds.size ? drawn.map(utilityKindOf) : []), [drawn, threeD, hiddenKinds]);
@@ -649,7 +650,7 @@ export function MappingPage() {
             {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
             {coverageNote && <button className="gisx__chip" onClick={() => open('layers')} title={coverageNote.text} aria-label={coverageNote.text}><Info size={13} /> {coverageNote.tone === 'warn' ? (ref.discovering ? 'Searching for utilities here…' : 'Regional records only') : 'Zoom in for detailed records'}</button>}
             {here && hereText && <>
-              <span className={`gisx__chip gisx__chip--solid${here.water.state === 'mapped' ? ' is-blue' : here.water.state === 'territory' ? ' is-amber' : ''}`} role="status" title={hereText.waterTip} aria-label={hereText.waterTip} data-testid="water-status" data-state={here.water.state}>{hereText.water}</span>
+              <span className={`gisx__chip gisx__chip--solid${here.water.state === 'mapped' ? ' is-blue' : here.water.state === 'territory' || here.water.state === 'failed' ? ' is-amber' : ''}`} role="status" title={hereText.waterTip} aria-label={hereText.waterTip} data-testid="water-status" data-state={here.water.state}>{hereText.water}</span>
               <span className={`gisx__chip gisx__chip--solid${here.storm.state === 'mapped' ? ' is-green' : ''}`} role="status" title={hereText.stormTip} aria-label={hereText.stormTip} data-testid="storm-status" data-state={here.storm.state}>{hereText.storm}</span>
             </>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}

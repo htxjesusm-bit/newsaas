@@ -43,7 +43,7 @@ export function statedPlacement(f: GisFeature): 'underground' | 'aerial' | undef
   }
   // The layer the publisher keeps the record in ("Underground electric line") states it when the record itself does not.
   const noun = f.reference?.noun ?? '';
-  if (/\b(overhead|aerial|above.?ground)\b/i.test(noun)) return 'aerial';
+  if (/\b(overhead|aerial|above.?ground|open drainage)\b/i.test(noun)) return 'aerial';
   if (/\b(underground|conduit)\b/i.test(noun)) return 'underground';
   return undefined;
 }

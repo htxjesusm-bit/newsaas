@@ -26,6 +26,36 @@ describe('area status', () => {
     expect(areaStatus([], B, null, true).storm.state).toBe('loading');
     expect(areaStatus([f('water', 'line', 'Reclaimed water main')], B, null, false).water.state).toBe('unknown');
   });
+  it('a main crossing the screen counts even when both its ends are outside', () => {
+    const long: GisFeature = { ...f('water', 'line', 'Water main'), geometry: { kind: 'line', path: [[29.7, -95.5], [29.7, -95.3]] } };
+    const past: GisFeature = { ...f('water', 'line', 'Water main'), geometry: { kind: 'line', path: [[29.72, -95.5], [29.72, -95.3]] } };
+    expect(areaStatus([long], B, [{ name: 'X' }], false).water).toMatchObject({ state: 'mapped', mains: 1 });
+    expect(areaStatus([past], B, [{ name: 'X' }], false).water.state).toBe('territory');
+  });
+  it('a source that failed, waits for zoom or is turned off is never called "not published"', () => {
+    const st = (state: string, title = 'Water Mains', layer = 'water', line = true) => ({ layer, state, title, line });
+    const failed = areaStatus([], B, [{ name: 'CITY OF HAYS' }], false, [st('error')]);
+    expect(failed.water.state).toBe('failed');
+    expect(areaStatusText(failed).water).toMatch(/did not load/);
+    expect(areaStatusText(areaStatus([], B, [{ name: 'X' }], false, [st('zoom')])).water).toMatch(/zoom in/);
+    expect(areaStatusText(areaStatus([], B, [{ name: 'X' }], false, [st('off')])).water).toMatch(/turned off/);
+    // A hydrant layer that failed says nothing about the mains; a layer outside the view was not asked.
+    expect(areaStatus([], B, [{ name: 'X' }], false, [st('error', 'Hydrants', 'water', false), st('outside')]).water.state).toBe('territory');
+    expect(areaStatus([], B, null, false, [st('error', 'Storm Drains', 'storm')]).storm.state).toBe('failed');
+  });
+  it('says what was found and what was checked when the mains are missing', () => {
+    const s = areaStatus([f('water', 'point', 'Hydrant')], B, [{ name: 'CITY OF HAYS', search: { on: '2026-12-18', mains: 0, layers: 0 } }], false, [{ layer: 'water', state: 'ok', title: 'Hydrants', line: false }]);
+    const t = areaStatusText(s);
+    expect(t.water).toBe('Water: 1 structure mapped, mains not published');
+    expect(t.waterTip).toMatch(/Checked: 1 public water layer here.*December 18, 2026/);
+    const elsewhere = areaStatusText(areaStatus([], B, [{ name: 'CITY OF HAYS', search: { on: '2026-12-18', mains: 1200, layers: 1 } }], false));
+    expect(elsewhere.water).toBe('Water: no mains recorded in this view');
+    expect(elsewhere.waterTip).toMatch(/1,200 main records elsewhere/);
+  });
+  it('supply pipes and aqueducts are counted apart from street mains', () => {
+    const s = areaStatus([f('water', 'line', 'Aqueduct or supply pipe')], B, [{ name: 'X' }], false);
+    expect(s.water).toMatchObject({ state: 'territory', mains: 0, supply: 1 });
+  });
   it("writes EPA's capitalized names the way people read them", () => {
     expect(systemName('GILBERT, TOWN OF')).toBe('Town of Gilbert');
     expect(systemName('CITY OF BELLVILLE')).toBe('City of Bellville');

@@ -16,6 +16,12 @@ describe('every utility in 3D', () => {
     const v = lineVertical(line('electric', { Placement: 'Overhead' }))!;
     expect(v.basis).toBe('overhead'); expect(v.centerZ([10])[0]).toBeCloseTo(10 + 30 * 0.3048); expect(v.note).toMatch(/height is not on record/); expect(v.coverM).toBeUndefined();
   });
+  it('an open drainage channel lies on the ground, never buried, whatever depth its banks have', () => {
+    const ditch = { ...line('storm', { 'Depth of cover (ft)': '6', WIDTH: '20' }), reference: { noun: 'Open drainage channel' } } as unknown as GisFeature;
+    const v = lineVertical(ditch)!;
+    expect(v.basis).toBe('surface'); expect(v.centerZ([10])[0]).toBeGreaterThan(10); expect(v.coverM).toBeUndefined(); expect(v.diameterM).toBeLessThan(1);
+    expect(lineVertical({ ...ditch, reference: { noun: 'Culvert' } } as unknown as GisFeature)!.basis).toBe('record_depth');
+  });
   it('a line whose placement no record states is just under the surface and says its depth is unknown', () => {
     const v = lineVertical(line('electric'))!;
     expect(v.basis).toBe('unplaced'); expect(v.centerZ([10])[0]).toBeLessThan(10); expect(v.centerZ([10])[0]).toBeGreaterThan(9.7); expect(v.note).toMatch(/Depth unknown/); expect(v.coverM).toBeUndefined();

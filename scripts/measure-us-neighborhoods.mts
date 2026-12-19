@@ -7,6 +7,9 @@
  * Geometry is used in memory only; what is kept is counts and shares.
  *
  *   npx tsx scripts/measure-us-neighborhoods.mts <work dir> run [k/n] [--state=XX] [--county=FIPS] [--seconds=N] [--retry]
+ *   npx tsx scripts/measure-us-neighborhoods.mts <work dir> add <ids.json> <done file> [k/n]   only these new layers, in the counties
+ *                                                they reach, added to the results already there
+ *   npx tsx scripts/measure-us-neighborhoods.mts <work dir> run [k/n] --counties=<ids.json> --done=<file>   these counties again, whole
  *   npx tsx scripts/measure-us-neighborhoods.mts <work dir> queue        where the inventory stands
  *
  * The queue is <work dir>/hoods/<county>.json, one file per finished county: a run that stops carries on with the first
@@ -14,12 +17,13 @@
  * grid.jsonl in the work dir (audit-us-coverage.mts bounds, audit-us-grid.mts count).
  */
 import fs from 'node:fs';
-import { unzipSync } from 'fflate';
 import { whereOf } from '../api/_lib/layerFilter.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { isSocrata, querySocrata } from '../api/_lib/socrata.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { FIPS } from '../api/_lib/usCoverage.js';
+import { addTo, rank } from '../api/_lib/engine/hoodMerge.js';
+import { blockGroups, columns, shapes, within, zip, type Bg } from './censusAreas.mjs';
 import { ALONG, HOOD_KINDS, hoodKindOf, STEP } from '../api/_lib/engine/neighborhoods.js';
 
 const args = process.argv.slice(2), [dir, what] = args, out = `${dir}/hoods`;
@@ -42,72 +46,27 @@ if (what === 'queue') {
   console.log(lv); process.exit(0);
 }
 
-// ---------------------------------------------------------------- Census files
-const TIGER = 'https://www2.census.gov/geo/tiger/TIGER2025';
-async function zip(path: string): Promise<{ shp: Uint8Array; dbf: Uint8Array }> {
-  for (let i = 0; ; i++) try {
-    const r = await fetch(`${TIGER}/${path}`, { signal: AbortSignal.timeout(180_000) });
-    if (!r.ok) throw new Error(`Census ${r.status} ${path}`);
-    const z = unzipSync(new Uint8Array(await r.arrayBuffer()), { filter: (f) => /\.(shp|dbf)$/.test(f.name) });
-    const get = (e: string) => z[Object.keys(z).find((k) => k.endsWith(e))!];
-    return { shp: get('.shp'), dbf: get('.dbf') };
-  } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 4000 * (i + 1))); }
-}
-function* shapes(shp: Uint8Array): Generator<{ i: number; parts: Float64Array[] }> {
-  const v = new DataView(shp.buffer, shp.byteOffset, shp.byteLength);
-  for (let o = 100, i = 0; o < shp.byteLength; i++) {
-    const len = v.getInt32(o + 4) * 2, s = o + 8; o = s + len;
-    if (v.getInt32(s, true) === 0) { yield { i, parts: [] }; continue; }
-    const np = v.getInt32(s + 36, true), n = v.getInt32(s + 40, true), at = s + 44 + np * 4, parts: Float64Array[] = [];
-    for (let p = 0; p < np; p++) { const a = v.getInt32(s + 44 + p * 4, true), b = p + 1 < np ? v.getInt32(s + 48 + p * 4, true) : n, c = new Float64Array((b - a) * 2); for (let k = 0; k < c.length; k++) c[k] = v.getFloat64(at + a * 16 + k * 8, true); parts.push(c); }
-    yield { i, parts };
-  }
-}
-function columns(dbf: Uint8Array, want: string[]): (i: number) => string[] {
-  const v = new DataView(dbf.buffer, dbf.byteOffset, dbf.byteLength), head = v.getUint16(8, true), size = v.getUint16(10, true), dec = new TextDecoder('utf-8'), cols = new Map<string, [number, number]>();
-  for (let o = 32, at = 1; dbf[o] !== 13 && o < head; o += 32) { const name = dec.decode(dbf.subarray(o, o + 11)).replace(/\0.*$/, ''); cols.set(name, [at, dbf[o + 16]]); at += dbf[o + 16]; }
-  const use = want.map((w) => cols.get(w)!);
-  return (i) => use.map(([a, l]) => dec.decode(dbf.subarray(head + i * size + a, head + i * size + a + l)).trim());
-}
-interface Bg { id: string; at: [number, number]; rings: Float64Array[]; b: [number, number, number, number] }
-const states = new Map<string, Promise<Map<string, Bg[]>>>();
-/** Every block group of a state, by county. BLKGRP 0 is open water. */
-const blockGroups = (st: string) => {
-  if (!states.has(st)) {
-    if (states.size > 2) states.delete(states.keys().next().value!);
-    states.set(st, (async () => {
-      const z = await zip(`BG/tl_2025_${st}_bg.zip`), col = columns(z.dbf, ['GEOID', 'INTPTLAT', 'INTPTLON']), by = new Map<string, Bg[]>();
-      for (const { i, parts } of shapes(z.shp)) {
-        const [id, lat, lng] = col(i); if (id[11] === '0' || !parts.length) continue;
-        const b: Bg['b'] = [180, 90, -180, -90]; for (const r of parts) for (let k = 0; k < r.length; k += 2) { if (r[k] < b[0]) b[0] = r[k]; if (r[k] > b[2]) b[2] = r[k]; if (r[k + 1] < b[1]) b[1] = r[k + 1]; if (r[k + 1] > b[3]) b[3] = r[k + 1]; }
-        const c = id.slice(0, 5); (by.get(c) ?? by.set(c, []).get(c)!).push({ id, at: [Number(lat), Number(lng)], rings: parts, b });
-      }
-      return by;
-    })().catch((e) => { states.delete(st); throw e; })); // a failed download is asked again for the next county
-  }
-  return states.get(st)!;
-};
-const within = (x: number, y: number, g: Bg) => {
-  if (x < g.b[0] || x > g.b[2] || y < g.b[1] || y > g.b[3]) return false;
-  let hit = false;
-  for (const r of g.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const ay = r[i + 1], by = r[j + 1]; if (ay > y !== by > y && x < ((r[j] - r[i]) * (y - ay)) / (by - ay) + r[i]) hit = !hit; }
-  return hit;
-};
 
 // ---------------------------------------------------------------- Layers, and the land squares that hold their records
-interface Layer { id: string; url: string; where: string; kind: number; street: boolean; line: boolean; squares: string[] }
+interface Layer { minus?: boolean; id: string; url: string; where: string; kind: number; street: boolean; line: boolean; squares: string[] }
 const squaresOf = new Map<string, { c: string[]; f?: number }>();
 for (const l of fs.readFileSync(`${dir}/grid.jsonl`, 'utf8').split('\n')) if (l) { const d = JSON.parse(l) as { id: string; c: string[]; f?: number }; squaresOf.set(d.id, d); }
 const all = [
-  ...US_ROWS.map((r) => ({ id: r[0], url: r[1], where: whereOf(r[1]), layer: r[5] as string, noun: US_TEXT[r[6]], line: r[7] === 'l', b: r[8] as number[] })),
+  ...US_ROWS.map((r) => ({ id: r[0], url: r[1], where: whereOf(r[1], r[0]), layer: r[5] as string, noun: US_TEXT[r[6]], line: r[7] === 'l', b: r[8] as number[] })),
   ...SOURCES.filter((s) => s.class !== 'community').flatMap((s) => s.layers.filter((l) => l.adapter === 'arcgis' && l.url).map((l) => ({ id: l.id, url: l.url!, where: l.where ?? whereOf(l.url!), layer: l.layer as string, noun: l.noun, line: l.geometry === 'line', b: l.coverage as number[] }))),
 ];
-const layers: Layer[] = all.flatMap((l) => {
+// --minus=<.json>: entries taken off the list because a fuller copy of the same records replaced them. `add` takes their
+// counts back, so no record is counted twice; the streets stay marked, since the copy holds the same lines.
+const gone = new Set<string>(), minusFile = opt('minus');
+if (minusFile) for (const l of JSON.parse(fs.readFileSync(minusFile, 'utf8')) as (typeof all)[number][]) { gone.add(l.id); all.push(l); }
+// `add`: only the layers listed, each county once; the counties finished are kept in <done file>.
+const adding = what === 'add' ? new Set(JSON.parse(fs.readFileSync(args[2], 'utf8')) as string[]) : null;
+const layers: Layer[] = all.filter((l) => !adding || adding.has(l.id) || gone.has(l.id)).flatMap((l) => {
   const k = hoodKindOf(l.layer, l.noun); if (!k) return [];
   const g = squaresOf.get(l.id); let sq = g?.c ?? [];
   // Where the land audit had no full answer, every square of a local layer's own area is asked.
   if ((!g || g.f) && (l.b[2] - l.b[0]) * (l.b[3] - l.b[1]) < 4) { const s = new Set(sq); for (let x = Math.floor(l.b[0] * 10); x <= Math.floor(l.b[2] * 10); x++) for (let y = Math.floor(l.b[1] * 10); y <= Math.floor(l.b[3] * 10); y++) s.add(`${x},${y}`); sq = [...s]; }
-  return [{ id: l.id, url: l.url, where: l.where, kind: HOOD_KINDS.indexOf(k), line: l.line, street: l.line && !/lateral|service/i.test(l.noun), squares: sq }];
+  return [{ ...(gone.has(l.id) ? { minus: true } : {}), id: l.id, url: l.url, where: l.where, kind: HOOD_KINDS.indexOf(k), line: l.line, street: l.line && !/lateral|service/i.test(l.noun), squares: sq }];
 });
 const bySquare = new Map<string, Layer[]>();
 for (const l of layers) for (const s of l.squares) (bySquare.get(s) ?? bySquare.set(s, []).get(s)!).push(l);
@@ -134,8 +93,12 @@ type Geo = { x?: number; y?: number; points?: number[][]; paths?: number[][][] }
 interface Part { features: { geometry?: Geo; attributes?: Record<string, unknown> }[]; more: boolean; oid?: string }
 const CAPS = new Set([500, 1000, 2000, 3000, 4000, 5000, 10_000]);
 let requests = 0;
+/** A nationwide table of points read once (<work dir>/points-<layer id>.json, [lng, lat] each): asked square by square it would take its publisher 40,000 slow questions. */
+const held = new Map(fs.readdirSync(dir).flatMap((f) => { const id = /^points-(.+)\.json$/.exec(f)?.[1]; return id ? [[id, (JSON.parse(fs.readFileSync(`${dir}/${f}`, 'utf8')) as number[][]).sort((a, b) => a[0] - b[0])] as const] : []; }));
+const inBox = (p: number[][], b: number[]) => { let lo = 0, hi = p.length; while (lo < hi) { const m = (lo + hi) >> 1; if (p[m][0] < b[0]) lo = m + 1; else hi = m; } const out: number[][] = []; for (; lo < p.length && p[lo][0] <= b[2]; lo++) if (p[lo][1] >= b[1] && p[lo][1] <= b[3]) out.push(p[lo]); return out; };
 /** How many records the publisher itself says are in the box. */
 async function countOf(l: Layer, b: number[]): Promise<number> {
+  if (held.has(l.id)) return inBox(held.get(l.id)!, b).length;
   requests++;
   const r = await fetch(`${l.url}/query`, { method: 'POST', signal: AbortSignal.timeout(45_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: l.where, geometry: b.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' }) });
   const d = await r.json() as { count?: number }; if (typeof d.count !== 'number') throw new Error('no count'); return d.count;
@@ -144,6 +107,7 @@ async function countOf(l: Layer, b: number[]): Promise<number> {
 /** Hosted layers give five times their usual page when asked (maxRecordCountFactor); the few that refuse are listed here. */
 const small = new Set<string>();
 async function ask(l: Layer, b: number[], offset = 0, by?: string): Promise<Part> {
+  if (held.has(l.id)) return { features: inBox(held.get(l.id)!, b).map(([x, y]) => ({ geometry: { x, y } })), more: false };
   const big = /\/\/services[\w-]*\.arcgis\.com\//i.test(l.url) && !small.has(l.id);
   requests++;
   if (isSocrata(l.url)) { const d = await querySocrata(l.url, b as never, 50_000); return { features: d.features as Part['features'], more: d.truncated }; }
@@ -207,15 +171,15 @@ async function measure(c: County): Promise<CountyFile> {
   };
   const okay = (p: number[] | undefined) => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
   const take = (l: Layer, part: Part, box: number[]) => {
-    const bit = 1 << l.kind;
+    const bit = 1 << l.kind, one = l.minus ? -1 : 1;
     for (const f of part.features) {
       const g = f.geometry; if (!g) continue;
       // A record is counted once: in the box its middle is in.
-      const count = (x: number, y: number, into: Int32Array) => { if (x < box[0] || x >= box[2] || y < box[1] || y >= box[3]) return; res.records++; const h = hoodAt(x, y); if (h >= 0) into[h * K + l.kind]++; };
+      const count = (x: number, y: number, into: Int32Array) => { if (x < box[0] || x >= box[2] || y < box[1] || y >= box[3]) return; res.records += one; const h = hoodAt(x, y); if (h >= 0) into[h * K + l.kind] += one; };
       if (g.paths) {
         const path = g.paths[0], mid = path?.[path.length >> 1]; if (!okay(mid)) { res.bad++; continue; }
         count(mid[0], mid[1], l.street ? lines : points);
-        if (l.street) for (const p of g.paths) for (let i = 1; i < p.length; i++) if (okay(p[i - 1]) && okay(p[i])) along(p[i - 1][0] * kx, p[i - 1][1] * ky, p[i][0] * kx, p[i][1] * ky, bit);
+        if (l.street && !l.minus) for (const p of g.paths) for (let i = 1; i < p.length; i++) if (okay(p[i - 1]) && okay(p[i])) along(p[i - 1][0] * kx, p[i - 1][1] * ky, p[i][0] * kx, p[i][1] * ky, bit);
       } else { const p = g.points?.[0] ?? (g.x === undefined ? undefined : [g.x, g.y!]); if (okay(p)) count(p![0], p![1], points); else res.bad++; }
     }
   };
@@ -257,10 +221,10 @@ async function measure(c: County): Promise<CountyFile> {
     const r = await Promise.all([[box[0], box[1], mx, my], [mx, box[1], box[2], my], [box[0], my, mx, box[3]], [mx, my, box[2], box[3]]].map((b) => visit(l, b, depth + 1)));
     return r.every(Boolean);
   };
-  const untake = (l: Layer, part: Part, box: number[]) => { const into = l.street ? lines : points; for (const f of part.features) { const g = f.geometry, p = g?.paths ? g.paths[0]?.[g.paths[0].length >> 1] : g?.points?.[0] ?? (g?.x === undefined ? undefined : [g.x, g.y!]); if (!okay(p) || p![0] < box[0] || p![0] >= box[2] || p![1] < box[1] || p![1] >= box[3]) continue; res.records--; const h = hoodAt(p![0], p![1]); if (h >= 0) into[h * K + l.kind]--; } };
+  const untake = (l: Layer, part: Part, box: number[]) => { const into = l.street ? lines : points, one = l.minus ? -1 : 1; for (const f of part.features) { const g = f.geometry, p = g?.paths ? g.paths[0]?.[g.paths[0].length >> 1] : g?.points?.[0] ?? (g?.x === undefined ? undefined : [g.x, g.y!]); if (!okay(p) || p![0] < box[0] || p![0] >= box[2] || p![1] < box[1] || p![1] >= box[3]) continue; res.records -= one; const h = hoodAt(p![0], p![1]); if (h >= 0) into[h * K + l.kind] -= one; } };
   await Promise.all([...squares].flatMap((s) => (bySquare.get(s) ?? []).map(async (l) => {
     const [x, y] = s.split(',').map(Number); used.add(l.id);
-    if (!(await visit(l, [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10], 0))) { silent.add(l.id); (failed.get(s) ?? failed.set(s, new Set()).get(s)!).add(l.kind); }
+    if (!(await visit(l, [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10], 0)) && !l.minus) { silent.add(l.id); (failed.get(s) ?? failed.set(s, new Set()).get(s)!).add(l.kind); }
   })));
 
   // Results.
@@ -276,7 +240,7 @@ async function measure(c: County): Promise<CountyFile> {
     id: g.id, at: g.at, km: Math.round((total[h] * STEP) / 100) / 10, streets: streets[h],
     u: HOOD_KINDS.map((_, k) => {
       const share = total[h] ? hit[h * K + k] / total[h] : 0, l = lines[h * K + k], p = points[h * K + k], shy = !!(sil[h] & (1 << k));
-      const level = share >= 0.8 ? 'N' : share >= 0.2 ? 'P' : l || hit[h * K + k] ? 'S' : p ? 'o' : shy ? '?' : '-';
+      const level = share >= 0.8 ? 'N' : share >= 0.2 ? 'P' : l > 0 || hit[h * K + k] ? 'S' : p > 0 ? 'o' : shy ? '?' : '-';
       return [shy && level !== 'N' && level !== '?' ? `${level}?` : level, Math.round(share * 100), mapped[h * K + k], l, p] as Cell;
     }),
   }));
@@ -284,18 +248,40 @@ async function measure(c: County): Promise<CountyFile> {
   return res;
 }
 
+const listed = (k: string) => (opt(k) ? new Set(JSON.parse(fs.readFileSync(opt(k)!, 'utf8')) as string[]) : null);
+/** --counties=<ids.json> --done=<file>: these counties again, whole, each once. --except=<ids.json>: `add` leaves these to such a run. */
+const doneFile = opt('done'), again = new Set(doneFile && fs.existsSync(doneFile) ? fs.readFileSync(doneFile, 'utf8').split('\n').filter(Boolean) : []);
+const only = listed('counties'), except = listed('except') ?? new Set<string>();
+if (adding) {
+  const log = args[3], [k, of] = (args[4] ?? '0/1').split('/').map(Number), ended = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')[0]) : []);
+  // Counties by the squares their box touches; a square on a border belongs to both.
+  const todo = counties.filter((c, i) => i % of === k && !except.has(c.id) && !ended.has(c.id) && read(c.id) && (() => { for (let x = Math.floor(c.b[0] * 10); x <= Math.floor(c.b[2] * 10); x++) for (let y = Math.floor(c.b[1] * 10); y <= Math.floor(c.b[3] * 10); y++) if (bySquare.has(`${x},${y}`)) return true; return false; })());
+  console.log(`${todo.length} counties reached by ${layers.length} new layers`); let at = 0, n = 0, better = 0; const t0 = Date.now(), until = Date.now() + Number(opt('seconds') ?? 1e7) * 1000;
+  await Promise.all(Array.from({ length: Number(opt('side') ?? 5) }, async () => { while (at < todo.length && Date.now() < until) {
+    const c = todo[at++];
+    try {
+      const now = await measure(c), was = read(c.id)!, r = addTo(was, now);
+      r.hoods.forEach((h, i) => { if (h.u.some((x, j) => rank(x[0]) < rank(was.hoods[i].u[j][0]))) better++; });
+      fs.writeFileSync(`${fileOf(c.id)}.part`, JSON.stringify(r)); fs.renameSync(`${fileOf(c.id)}.part`, fileOf(c.id)); fs.appendFileSync(log, `${c.id} ${now.silent.length} ${now.records}\n`);
+      if (++n % 50 === 0) console.log(`${n}/${todo.length} counties, ${better} neighborhoods better, ${requests} requests, ${Math.round((Date.now() - t0) / 1000)} s`);
+    } catch (e) { console.log('left for the next run:', c.id, c.name, (e as Error).message.slice(0, 120)); }
+  } }));
+  console.log('stopped:', n, 'counties,', better, 'neighborhoods better,', Math.round((Date.now() - t0) / 1000), 's'); process.exit(0);
+}
 const [k, of] = (args[2]?.match(/^\d+\/\d+$/) ? args[2] : '0/1').split('/').map(Number), end = Date.now() + Number(opt('seconds') ?? 1e7) * 1000;
-const todo = counties.filter((c, i) => (opt('county') ? c.id === opt('county') : (!opt('state') || FIPS[c.id.slice(0, 2)] === opt('state')) && i % of === k) && (opt('county') || (args.includes('--retry') ? !!read(c.id)?.silent.length : !fs.existsSync(fileOf(c.id)))));
+const todo = counties.filter((c, i) => only ? only.has(c.id) && i % of === k && !again.has(c.id) : (opt('county') ? c.id === opt('county') : (!opt('state') || FIPS[c.id.slice(0, 2)] === opt('state')) && i % of === k) && (opt('county') || (args.includes('--retry') ? !!read(c.id)?.silent.length : !fs.existsSync(fileOf(c.id)))));
 if (args.includes('--reverse')) todo.reverse();
 console.log(`${todo.length} counties to evaluate, ${layers.length} layers`);
 let at = 0, done = 0, areas = 0; const t0 = Date.now();
 await Promise.all(Array.from({ length: Number(opt('side') ?? 5) }, async () => {
   while (at < todo.length && Date.now() < end) {
-    const c = todo[at++]; if (!opt('county') && !args.includes('--retry') && fs.existsSync(fileOf(c.id))) continue; // finished by another run meanwhile
+    const c = todo[at++]; if (!only && !opt('county') && !args.includes('--retry') && fs.existsSync(fileOf(c.id))) continue; // finished by another run meanwhile
     try { const r = await measure(c), was = read(c.id);
       // A repeat on a bad day for the publishers never replaces a more complete result of the past week.
-      if (was && was.hoods.length === r.hoods.length && was.silent.length < r.silent.length && Date.now() - Date.parse(was.on) < 7 * 864e5) { console.log(`kept the earlier result: ${c.id} ${c.name}, ${was.silent.length} silent then, ${r.silent.length} now`); continue; }
-      fs.writeFileSync(`${fileOf(c.id)}.part`, JSON.stringify(r)); fs.renameSync(`${fileOf(c.id)}.part`, fileOf(c.id)); done++; areas += r.hoods.length; if (done % 20 === 0 || todo.length < 6) console.log(`${done}/${todo.length} counties, ${areas} neighborhoods, ${requests} requests, ${Math.round((Date.now() - t0) / 1000)} s; last ${c.name} ${c.st}: ${r.hoods.length} neighborhoods, ${r.km} km, ${r.records} records, ${r.silent.length} silent, ${r.seconds} s`); }
+      if (only && was && was.silent.length < r.silent.length) { // a publisher silent today: what it answered before stands beside today's new records
+        const by = new Map(was.hoods.map((h) => [h.id, h])); for (const h of r.hoods) { const o = by.get(h.id); if (o) h.u = h.u.map((x, i) => { const y = o.u[i]; return (rank(y[0]) < rank(x[0]) ? [y[0], Math.max(x[1], y[1]), Math.max(x[2], y[2]), Math.max(x[3], y[3]), Math.max(x[4], y[4])] : x) as Cell; }); }
+      } else if (was && was.hoods.length === r.hoods.length && was.silent.length < r.silent.length && Date.now() - Date.parse(was.on) < 7 * 864e5) { console.log(`kept the earlier result: ${c.id} ${c.name}, ${was.silent.length} silent then, ${r.silent.length} now`); continue; }
+      fs.writeFileSync(`${fileOf(c.id)}.part`, JSON.stringify(r)); fs.renameSync(`${fileOf(c.id)}.part`, fileOf(c.id)); done++; if (doneFile) fs.appendFileSync(doneFile, `${c.id}\n`); areas += r.hoods.length; if (done % 20 === 0 || todo.length < 6) console.log(`${done}/${todo.length} counties, ${areas} neighborhoods, ${requests} requests, ${Math.round((Date.now() - t0) / 1000)} s; last ${c.name} ${c.st}: ${r.hoods.length} neighborhoods, ${r.km} km, ${r.records} records, ${r.silent.length} silent, ${r.seconds} s`); }
     catch (e) { console.log('left for the next run:', c.id, c.name, (e as Error).message.slice(0, 120), String(((e as Error).cause as { code?: string } | undefined)?.code ?? '')); }
   }
 }));

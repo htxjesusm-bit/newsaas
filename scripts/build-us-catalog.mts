@@ -3,15 +3,19 @@
  * New results are added to the catalog already in the repo; a layer found again takes the newer facts.
  *   npx tsx scripts/build-us-catalog.mts [--dead=<ids.json>] [--defs=<layers.jsonl from audit-us-catalog.mts>] <results.jsonl>...
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { layerIdFor } from '../api/_lib/engine/discovery.js';
 import { isSocrata, parsePublicLayer } from '../api/_lib/socrata.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { asText } from './dataFile.mjs';
+import { PLACE_ORGS } from '../api/_lib/placeOrgs.data.js';
+import { MIXED } from '../api/_lib/mixedSystems.data.js';
+import { OPEN_DRAIN } from '../api/_lib/openDrain.js';
 import { AGENCY_ORGS, dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
 
-type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string; /** Already listed: its publisher was named when it was added. */ named?: true };
+type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string; dated?: true; /** Already listed: its publisher was named when it was added. */ named?: true };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
 const byHand = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
 // NCDOT's project plans are connected by hand beside its statewide pipe inventory, which stays in the catalog.
@@ -27,25 +31,33 @@ const notFile = args.find((a) => a.startsWith('--not='))?.slice(6), noResale = n
 // from anrmaps.vermont.gov) and a partial copy of Kentucky's water lines.
 const SAME_TABLE = ['d-e3097e8c49b2', 'd-2a1e926911ef', 'd-4e66fd361cc3', 'd-e053a522a327', 'd-ec688159d483', 'd-2b2a11803ca9'];
 const dead = new Set<string>([...SAME_TABLE, ...(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : [])]);
+// Records of a split table's other half, by the first half's id: the whole table is counted before it is split again.
+const halves = new Map(US_ROWS.filter((r) => MIXED[r[0]] && layerIdFor(r[1]) !== r[0]).map((r) => [layerIdFor(r[1]), r[9]]));
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.
 for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
+  if (MIXED[id] && layerIdFor(url) !== id) continue; // the second half of a split table: split again below
   if (dead.has(id)) { drop('no longer answers'); continue; }
+  if (/abandon|under construction/i.test(`${title} ${US_TEXT[service]}`)) { drop('abandoned or not built yet'); continue; }
   if (byHand.has(url.toLowerCase())) { drop('already connected by hand'); continue; }
   if (noResale.has(url.toLowerCase().replace(/\/\d+$/, ''))) { drop('terms forbid resale'); continue; }
-  const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n, extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms], named: true };
-  if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
+  const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n: n + (halves.get(id) ?? 0), extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms], named: true };
+  if (l.noun !== OPEN_DRAIN && notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   all.set(id, { ...l, ...(isSocrata(url) ? {} : refineClass(l) ?? {}), host: key(url) });
 }
 const before = all.size;
+// Dated copies are listed only where check-us-dated.mts found no current record: --fills=<ids.json>.
+const fillsFile = args.find((a) => a.startsWith('--fills='))?.slice(8), fills = new Set<string>(fillsFile ? JSON.parse(fs.readFileSync(fillsFile, 'utf8')) as string[] : []);
 for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean))) for (const l of (JSON.parse(line) as { layers: Row[] }).layers) {
   if (!l.review) continue;
+  if (l.dated && !fills.has(layerIdFor(l.url))) { drop('dated copy of records already listed'); continue; }
   // The address exactly as the tile endpoint will normalize it, so the ids match.
   try { l.url = parsePublicLayer(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
   if (dead.has(l.id)) { drop('same table under another name'); continue; }
-  if (notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
-  if (NOT_FOR_PUBLIC.test(l.url) || / (internal|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
+  if (l.noun !== OPEN_DRAIN && notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
+  if (NOT_FOR_PUBLIC.test(l.url) || / (internal|interoffice|employees?|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
   if (TEST_HOST.test(new URL(l.url).hostname)) { drop('test server'); continue; }
-  if (/@[\w.-]+\.edu/i.test(l.owner)) { drop('school account'); continue; }
+  // Who saved a link says nothing about an agency's own server: a student's bookmark of the city's map is still the city's map.
+  if (/@[\w.-]+\.edu/i.test(l.owner)) { const host = new URL(l.url).hostname; if (!officialPublisher({ host }).official) { drop('school account'); continue; } l.owner = host; }
   if (l.extent[2] - l.extent[0] > 12 || l.extent[3] - l.extent[1] > 12) { drop('area wider than a state'); continue; }
   if (l.url.length > 400) { drop('address too long'); continue; }
   const c = isSocrata(l.url) ? { layer: l.layer, noun: l.noun } : refineClass(l); // Socrata datasets were each classified and confirmed by hand
@@ -84,8 +96,45 @@ const apart = new Set(apartFile && fs.existsSync(apartFile) ? fs.readFileSync(ap
 // whose sampled lines follow roads and no USGS stream. The layers still left out follow streams or name creeks.
 const PIPES_BY_VALUE = new Set(['d-7ec1e2232e6f', 'd-0b1d7bfd4ac0', 'd-047e7bc571e0', 'd-72033de7543f', 'd-f84dc26c5fb1', 'd-763e53cfae71', 'd-3f9cde446063', 'd-478264fd19da', 'd-c41f2ad5b9eb', 'd-d0c175d64c05', 'd-b52276568fbb', 'd-4f6c4e1e29e1', 'd-74a33c1e3726', 'd-b5d704632032', 'd-07c7e0f8c1a6', 'd-68b3a278ce7a', 'd-380e29f618df', 'd-05166b1b1197', 'd-f0b693140f55', 'd-28eb39d88cf7']);
 for (const [id, l] of all) if (l.noun === 'Water main' && /waterlines?/i.test(l.title) && fields.has(id) && !PIPES_BY_VALUE.has(id) && !fields.get(id)!.some((f) => PIPE_FACT.test(f))) { all.delete(id); drop('rivers or lot lines, not pipes'); if (args.includes('--list')) console.log('river:', l.n, l.title, '|', l.service, '|', l.owner); }
+// Layers with a name of their own that says nothing ("Pipes", "Valve"): the heading above them in the publisher's own map
+// names the utility, read with check-us-groups.mts (2026-12-19). '' = a drawing or planned work, not listed.
+const BY_HEADING: Record<string, string> = {
+  'Water main': 'd-789f6ce5e2d8', 'Water service line (lateral)': 'd-421771e3b3dd d-2a1a2259e18c', 'Water valve': 'd-510ae79975da d-315eae9b421d d-106053209c4f d-26d62b2fc7da d-cf2478c8979a', 'Water pump station': 'd-f1ab4602b51e',
+  'Sewer main': 'd-5cbf9215a3ea d-3efb40048bff d-8204dda88066 d-54a00adec4bb d-cfdacf077099 d-dc8d7c973007', 'Sewer service lateral': 'd-5768f887bb0b', 'Sewer manhole': 'd-40801efddd12', 'Sewer lift station': 'd-8c1aa1c2a3f5 d-90c843316784',
+  'Sewer structure': 'd-cb191299e2fa d-338ef478bc38 d-c42d6818b12c d-77c0517380fd', 'Sewer valve': 'd-a8cba1464132 d-f150b7ff579b d-361aa25c8c36',
+  'Storm sewer': 'd-20a2beac14f9', 'Storm lateral': 'd-78a6427eef7d', 'Storm structure': 'd-c50692681e9d d-ffd9a24cb8cd d-3e43098bab29', '': 'd-e47249baa418 d-c3634995f347',
+};
+for (const [noun, ids] of Object.entries(BY_HEADING)) for (const id of ids.split(' ')) { const l = all.get(id); if (!l) continue; if (!noun) { all.delete(id); drop('a drawing or planned work'); } else { if (l.noun !== noun) drop('filed by its heading'); Object.assign(l, { layer: noun.split(' ')[0].toLowerCase(), noun }); } }
 const rows = dropCopies([...all.values()], apart, (x, y) => pairs.push({ k: `${x.id}|${y.id}`, from: x.url, to: y.url, n: x.n, m: y.n, line: x.geometry === 'line', title: x.title, by: y.title })).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
+// A layer already listed gives way only to a copy with at least as many records: a smaller one never takes its place.
+const wasListed = new Set(US_ROWS.map((r) => r[0] as string)), fuller = new Map<string, (typeof rows)[number]>();
+for (const { k } of pairs as { k: string }[]) { const [x, y] = k.split('|').map((i) => all.get(i)!); if (wasListed.has(x.id) && !wasListed.has(y.id) && x.n > y.n && x.n > (fuller.get(y.id)?.n ?? 0)) fuller.set(y.id, x); }
+for (let i = 0; i < rows.length; i++) { const x = fuller.get(rows[i].id); if (x) { rows[i] = x; drop('smaller copy of a listed layer'); } }
 drop('copies'); tally.copies = all.size - rows.length;
+
+// One table, two systems (--mixed=<.jsonl from check-us-mixed.mts>): the storm records of a sewer table are listed as storm,
+// the sewage records of a storm table as sewer, each half asked for by the publisher's own column. Combined sewers stay sewer.
+const systemOf = (v: string) => (/^(storm( ?water)?( only| runoff| water)?|strom only|sw|stm|drainage)$/i.test(v.trim()) ? 'storm' : /^(sanitary( sewer| only| water)?|sanatary( water)?|sewage|sewer|waste ?water|ss)$/i.test(v.trim()) ? 'sewer' : '');
+const OTHER_SYSTEM: Record<string, string> = { 'Sewer main': 'Storm sewer', 'Sewer service lateral': 'Storm lateral', 'Sewer manhole': 'Storm manhole', 'Sewer structure': 'Storm structure', 'Sewer outfall': 'Storm outfall', 'Sewer cleanout': 'Storm cleanout',
+  'Storm sewer': 'Sewer main', 'Storm lateral': 'Sewer service lateral', 'Storm manhole': 'Sewer manhole', 'Storm structure': 'Sewer structure', 'Storm outfall': 'Sewer outfall', 'Storm cleanout': 'Sewer cleanout' };
+const mixedFile = args.find((a) => a.startsWith('--mixed='))?.slice(8), mixed: Record<string, { url: string; where: string }> = {}, twins: typeof rows = [];
+if (mixedFile) for (const line of fs.readFileSync(mixedFile, 'utf8').split('\n').filter(Boolean)) {
+  const m = JSON.parse(line) as { id: string; col: string; by: [string, number][] }, i = rows.findIndex((r) => r.id === m.id); if (i < 0) continue;
+  const r = rows[i], other = m.by.filter(([v]) => systemOf(v) === (r.layer === 'storm' ? 'sewer' : 'storm')), n = other.reduce((s, [, c]) => s + c, 0), total = m.by.reduce((s, [, c]) => s + c, 0);
+  if (n < 20 || n < total * 0.02) continue;
+  const list = other.map(([v]) => `'${v.replace(/'/g, "''")}'`).join(','), noun = OTHER_SYSTEM[r.noun]; if (!noun) { console.log('mixed, no counterpart:', r.noun, r.title, n); continue; }
+  const twin = { ...r, id: `d-${crypto.createHash('sha1').update(`${r.url}#other`).digest('hex').slice(0, 12)}`, layer: (r.layer === 'storm' ? 'sewer' : 'storm') as Row['layer'], noun, n };
+  if (n >= r.n * 0.995) { Object.assign(r, { layer: twin.layer, noun }); drop('of them: filed under the other system'); continue; }
+  mixed[twin.id] = { url: r.url, where: `${m.col} IN (${list})` }; mixed[r.id] = { url: r.url, where: `(${m.col} NOT IN (${list}) OR ${m.col} IS NULL)` };
+  r.n = Math.max(1, r.n - n); twins.push(twin);
+}
+// The other half is often listed by the publisher under its right name too: then it is only taken out of this one.
+for (const t of twins) {
+  const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 0.03);
+  if (rows.some((r) => r.layer === t.layer && r.geometry === t.geometry && Math.abs(r.n - t.n) <= t.n * 0.05 && near(r.extent, t.extent))) { delete mixed[t.id]; drop('of them: other half already listed'); continue; }
+  rows.splice(rows.findIndex((r) => r.url === t.url) + 1, 0, t); drop('of them: tables split by system');
+}
+if (mixedFile) fs.writeFileSync('api/_lib/mixedSystems.data.ts', `// Generated by scripts/build-us-catalog.mts. Do not edit by hand.\n/** Condition by layer id: which records of a table that holds storm drains and sewage belong to this entry. */\nexport const MIXED: Record<string, { url: string; where: string }> = ${JSON.stringify(mixed, null, 2)};\n`);
 
 if (pairsFile) fs.writeFileSync(pairsFile, JSON.stringify(pairs));
 const text = ['']; const at = new Map([['', 0]]);
@@ -98,7 +147,9 @@ const name = (r: Row) => {
   if (/^KyGovMaps$/i.test(o) || /ghsX9CKghMvyYjBU/.test(r.url)) return 'Commonwealth of Kentucky (KyGovMaps)';
   if (/gcww$/i.test(o)) return 'Greater Cincinnati Water Works';
   const org = /arcgis\.com\/(\w{16})\//.exec(r.url)?.[1];
+  if (org && PLACE_ORGS[org]) return PLACE_ORGS[org];
   if (org && AGENCY_ORGS[org]) return AGENCY_ORGS[org].replace(/ \(.*$/, ''); // organizations that hide their name
+  if (/^(arcgis online( content)?|local government|field apps|operations)$/i.test(o)) return AGENCY.exec(r.copyright ?? '')?.[0] ?? AGENCY.exec(r.service)?.[0] ?? 'Public agency (ArcGIS Online)';
   if (r.named && o) return o;
   if (/ /.test(o) && !/@|universit|college/i.test(o) && o.length <= 60 && !/^(this|these|the) (data|layer|map)/i.test(o)) return o;
   const named = AGENCY.exec(o)?.[0] ?? AGENCY.exec(r.copyright ?? '')?.[0] ?? AGENCY.exec(r.service)?.[0];

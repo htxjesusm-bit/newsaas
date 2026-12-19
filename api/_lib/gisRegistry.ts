@@ -8,6 +8,7 @@
  */
 import { ELECTRIC_SOURCES } from './electricSources.js';
 import { DOT_DESIGN_SOURCES } from './dotDesigns.js';
+import { FEDERAL_DRAINAGE_SOURCES } from './federalDrainage.js';
 import { FEDERAL_LAND_SOURCES } from './federalLand.js';
 import { FIBER_SOURCES, UNCONNECTED_FIBER } from './fiberSources.js';
 export type RefLayerId =
@@ -28,6 +29,7 @@ export interface RefLayer {
   geometry: 'line' | 'point';
   adapter: 'arcgis' | 'osm';
   url?: string;
+  /** Condition every request carries, where one address holds several kinds of record. */
   where?: string;
   /** Attributes kept, in display order: [source field, label, format]. */
   fields?: [string, string, ('date' | 'inch' | 'ft' | 'text')?][];
@@ -250,7 +252,7 @@ export const SOURCES: RefSource[] = [
     ],
   },
   // Power companies' own distribution lines (electricSources.ts).
-  ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...DOT_DESIGN_SOURCES,
+  ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...FEDERAL_DRAINAGE_SOURCES, ...DOT_DESIGN_SOURCES,
   {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',

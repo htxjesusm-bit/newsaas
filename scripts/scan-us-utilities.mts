@@ -26,6 +26,7 @@ const cands = (JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[]).filter((c)
 const log = `${outFile}${parts > 1 ? `.${part}` : ''}.jsonl`;
 const seen = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { svc: string }).svc) : []);
 const curated = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
+const NETWORK = /water ?(main|line|dist|system|util|net)|wtr|storm ?(water)? ?(sys|sewer|drain|net|util|infra)|sewer|sanitary|drainage|culvert|utilit/i;
 type J = Record<string, any>; // publisher JSON, checked field by field
 const get = (u: string, bytes = 4_000_000, ms = 20_000) => fetchJson(u, {}, bytes, ms, 1) as Promise<J>;
 
@@ -65,17 +66,21 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
     if (c.id === '0' && svc.serviceItemId) item = await get(`https://www.arcgis.com/sharing/rest/content/items/${svc.serviceItemId}?f=json`).catch(() => ({ error: true }) as J);
     if (c.id === '0' && hosted && (!item.id || item.access !== 'public')) return { why: 'listing not public', layers: [] };
     const one = /\/\d+$/.test(c.url);
-    const list: { url: string; name: string }[] = one ? [{ url: c.url, name: svc.name ?? c.title }]
-      : (svc.layers ?? []).filter((l: J) => l.geometryType !== 'esriGeometryPolygon' && !l.subLayerIds?.length).map((l: J) => ({ url: `${c.url}/${l.id}`, name: String(l.name) }));
+    // The groups a layer sits in say what it is: "Mains" inside "Water" is a water main.
+    const up = new Map<number, J>((svc.layers ?? []).map((l: J) => [l.id, l]));
+    const groups = (l: J): string => { const p = up.get(l.parentLayerId ?? -1); return p ? `${groups(p)}${p.name} / ` : ''; };
+    const list: { url: string; name: string; about: string }[] = one ? [{ url: c.url, name: svc.name ?? c.title, about: c.title }]
+      : (svc.layers ?? []).filter((l: J) => !/Polygon|MultiPatch/i.test(l.geometryType ?? '') && l.type !== 'Group Layer' && !l.subLayerIds?.length).map((l: J) => ({ url: `${c.url}/${l.id}`, name: String(l.name), about: `${groups(l)}${c.title}` }));
     const itemTerms = [c.licenseInfo, item.licenseInfo, svc.copyrightText, svc.serviceDescription, svc.description];
     const layers: J[] = [];
-    for (const l of list.filter((x) => classifyLayer(x.name, c.title, 'line') || classifyLayer(x.name, c.title, 'point') || one).slice(0, 40)) {
+    // A layer whose name alone explains nothing is still read when its group or service speaks of a network: its columns may.
+    for (const l of list.filter((x) => one || classifyLayer(x.name, x.about, 'line') || classifyLayer(x.name, x.about, 'point') || NETWORK.test(`${x.about} ${x.name}`)).slice(0, 120)) {
       if (curated.has(l.url.toLowerCase())) continue;
       try {
-        const i = await inspectLayer(l.url, c.title);
+        const i = await inspectLayer(l.url, l.about);
         if (i.decision !== 'catalogued') { layers.push({ url: l.url, drop: i.reason.slice(0, 120) }); continue; }
         const t = termsOf(...itemTerms, i.copyright);
-        const d = decide({ publisher, terms: t.state, title: i.title, service: c.title, hasAssetFields: !!i.fieldEvidence?.length, records: i.count ?? null });
+        const d = decide({ publisher, terms: t.state, title: i.title, service: l.about, hasAssetFields: !!i.fieldEvidence?.length, records: i.count ?? null, noun: i.noun });
         if (!d.review) { layers.push({ url: l.url, drop: d.reason, quote: t.quote }); continue; }
         // The stated area is often the whole world: ask the server for the records' real area when it looks wrong.
         let e = i.extent ?? null;
@@ -93,7 +98,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
         const t0 = Date.now();
         const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);
         if (tile.error || !tile.records.length) { layers.push({ url: l.url, drop: `map tile did not load: ${tile.error ?? 'empty'}` }); continue; }
-        layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: c.title, owner: org?.name || item.accessInformation || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
+        layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: l.about, ...(d.dated ? { dated: true } : {}), owner: org?.name || item.accessInformation || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
           extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, pipes: i.pipes, ms: Date.now() - t0, tileRecords: tile.records.length });
       } catch (err) { layers.push({ url: l.url, drop: `error: ${String(err instanceof Error ? err.message : err).slice(0, 100)}` }); }
     }

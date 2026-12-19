@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { refineClass, stormPipes } from './usApproval';
+import { decide, officialPublisher, refineClass, stormPipes } from './usApproval';
+import { classifyLayer } from './gisFetch';
 import { coverageReport, kindOf, levelOf } from './usCoverage';
 
 describe('coverage report', () => {
@@ -43,7 +44,7 @@ describe('what a line layer is', () => {
     expect(is('Storm Lateral Lines', 'Storm', 'storm')).toBe('Storm lateral');
     expect(is('Water Services', 'SPU', 'water')).toBe('Water service line (lateral)');
     expect(is('Culverts', 'Storm', 'storm')).toBe('Culvert');
-    expect(is('Storm Ditches', 'Storm', 'storm')).toBeUndefined();
+    expect(is('Storm Ditches', 'Storm', 'storm')).toBe('Open drainage channel'); // kept under its own name, never as a pipe
   });
   it('does not take streams, ditches, flow paths or weather for storm pipes', () => {
     const out: [string, string, string[]?][] = [['Drainage', 'LiDAR Drainage Paths', ['arcid', 'grid_code']], ['Kauai_Hurricane_Storm_Track', 'Kauai Hurricane Storm Track'], ['Anadromous Fish Distribution (DFW)', 'Stormwater Utility Assets prod'], ['M3 HCFCD Drainage Network', 'M3 HCFCD Drainage Network'],
@@ -79,4 +80,71 @@ describe('Houston compared with the country', () => {
     expect(c.below.length).toBeLessThanOrEqual(c.checked);
     expect(c.below.every(([name, , pop, vs]) => name !== 'Houston city' && pop >= 25_000 && vs < 0.5)).toBe(true);
   });
+});
+
+describe('what a layer name says it holds', () => {
+  const cls = (title: string, service: string, layer: string, noun: string, geometry: 'line' | 'point') => refineClass({ title, service, layer, noun, geometry });
+  it('does not take transit, flow arrows, guesses or impact studies for pipes', () => {
+    expect(cls('Subway Lines', 'MBTA / Water Basemap', 'water', 'Water main', 'line')).toBeNull();
+    expect(cls('Water Flow', 'Stormwater Infrastructure / Water Flow', 'water', 'Water main', 'line')).toBeNull();
+    expect(cls('Possible Local Road Culvert Locations', 'Possible Local Road Culvert Locations', 'storm', 'Culvert', 'point')).toBeNull();
+  });
+  it('tells hydrant valves from hydrants, and taps from mains', () => {
+    expect(cls('Hydrant Valves', 'Water System Valves', 'water', 'Fire hydrant', 'point')?.noun).toBe('Water valve');
+    expect(cls('Water Valves and Hydrants', 'Utilities / Water', 'water', 'Fire hydrant', 'point')?.noun).toBe('Fire hydrant');
+    expect(cls('Sewer Taps', 'Sewer2', 'sewer', 'Sewer main', 'line')?.noun).toBe('Sewer service lateral');
+  });
+  it('leaves out what is abandoned, not built yet or a trial table', () => {
+    for (const [t, sv] of [['wAbandonedWaterMain', 'Water / GPSWater'], ['Construction Pipe', 'Water / Utilities'], ['Storm_Lines', 'Sewer / Under Construction - Sewer Points'], ['FireHydrantTEST', 'Inspected in Last 3 Years'], ['SW_Pipe_and_Channel', 'Secondary Water System']]) expect(cls(t, sv, 'water', 'Water main', 'line'), t).toBeNull();
+    expect(cls('Water Mains', 'Utilities / Water', 'water', 'Water main', 'line')?.noun).toBe('Water main');
+  });
+  it("keeps San Diego's water mains water: SD is also a city", () => {
+    expect(cls('Water_Main_SD', 'Water Main SD', 'storm', 'Storm sewer', 'line')).toEqual({ layer: 'water', noun: 'Water main' });
+    expect(cls('SD_Pipe', 'SD Pipes', 'storm', 'Storm sewer', 'line')?.layer).toBe('storm');
+  });
+  it('reads MS4 as stormwater and the usual short names of manholes', () => {
+    expect(cls('Outfalls', 'MS4 2020_WFL1', 'storm', 'Storm outfall', 'point')?.noun).toBe('Storm outfall');
+    expect(cls('SMH', 'Sewer / Sewer Manholes', 'sewer', 'Sewer manhole', 'point')?.noun).toBe('Sewer manhole');
+    expect(cls('Manholes', 'Manholes', 'utility', 'Manhole', 'point')?.noun).toBe('Manhole (utility not stated)');
+  });
+  it('lists a town known only by its account as not reviewed, never approved', () => {
+    const o = officialPublisher({ host: 'services.arcgis.com', orgId: 'WAqWnERqM2ce1oen', account: 'grovecityboro' });
+    expect(o).toMatchObject({ official: true, strong: false });
+  });
+});
+
+describe('records earlier rules threw away', () => {
+  const ok = { publisher: { host: 'gis.somecity.gov' }, terms: 'allowed' as const, hasAssetFields: true, records: 50 };
+  const d = (title: string, service: string, noun?: string) => decide({ ...ok, title, service, noun });
+  it('a public "view only" service is the live layer, not a copy', () => expect(d('Water Mains', 'Water_View_Only')).toMatchObject({ review: 'approved' }));
+  it('a dated snapshot may only fill a gap; trial copies stay out', () => {
+    expect(d('VOB Storm Pipes', 'VOB_08212020')).toMatchObject({ review: 'pending', dated: true });
+    expect(d('Water Mains', 'Utilities 2019')).toMatchObject({ review: 'pending', dated: true });
+    expect(d('Water Mains', 'Utilities test').review).toBeNull();
+    expect(d('Old Valves', 'Water').review).toBeNull();
+  });
+  it('a creek or street in a place name does not make a hydrant a stream', () => {
+    expect(d('Bear Creek Fire Hydrant', 'Water').review).toBe('approved');
+    expect(d('Walnut Creek', 'Storm').review).toBeNull();
+    expect(d('Storm Drain Flow Direction', 'Storm').review).toBeNull();
+  });
+  it('open drainage is kept under its own name, never as a pipe, and natural or irrigation water is not', () => {
+    const c = (t: string, s = 'Stormwater Network') => classifyLayer(t, s, 'line');
+    for (const t of ['Open Channel', 'Storm Open Drains', 'Stormwater Ditch', 'Drainage Channel', 'SWALES']) expect(c(t), t).toMatchObject({ layer: 'storm', noun: 'Open drainage channel' });
+    expect(refineClass({ title: 'Storm Open Drains', service: 'Stormwater', layer: 'storm', noun: 'Open drainage channel', geometry: 'line' })).toMatchObject({ noun: 'Open drainage channel' });
+    expect(d('Storm Open Channel', 'Stormwater', 'Open drainage channel').review).toBe('approved');
+    for (const t of ['Irrigation Ditch', 'Natural Stream Channel', 'Ditch Gap', 'Creek Channel', 'Proposed Ditches']) expect(c(t)?.noun, t).not.toBe('Open drainage channel');
+    expect(c('Open Channel', 'Wastewater')?.noun).not.toBe('Open drainage channel');
+  });
+  it('the group a layer sits in names its network', () => {
+    expect(classifyLayer('Mains', 'Water / City Utilities', 'line')).toMatchObject({ layer: 'water', noun: 'Water main' });
+    expect(refineClass({ title: 'Mains', service: 'Water / City Utilities', layer: 'water', noun: 'Water main', geometry: 'line' })?.layer).toBe('water');
+    expect(refineClass({ title: 'Gravity Mains', service: 'Storm / City Utilities', layer: 'sewer', noun: 'Sewer main', geometry: 'line' })?.layer).toBe('storm');
+  });
+});
+
+it('publisher list is read host by host, not letter by letter', () => {
+  expect(officialPublisher({ host: 'geo.sandag.org' }).official).toBe(true);
+  expect(officialPublisher({ host: 'arcgis.waxahachie.com' }).official).toBe(true);
+  expect(officialPublisher({ host: 'a' }).official).toBe(false);
 });

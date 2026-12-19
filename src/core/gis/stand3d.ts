@@ -24,6 +24,9 @@ export const drawsIn3d = (f: GisFeature): boolean => drawsAsPipe(f) || (f.geomet
 
 /** Vertical placement of any utility line: below the ground where vertical.ts places it, else overhead or on the ground. */
 export function lineVertical(f: GisFeature, points: GisFeature[] = []): PipeVertical | null {
+  // A ditch, swale or lined channel is open to the sky: it lies on the ground, whatever its "depth" column says of its banks.
+  if (f.layer === 'storm' && f.geometry.kind === 'line' && /^open drainage channel/i.test(f.reference?.noun ?? ''))
+    return { basis: 'surface', diameterM: 0.3, diameterStated: false, diameterNote: 'Drawn as a thin line; its width is in the record where stated', note: 'Open channel on record; drawn lying on the ground, not as a buried pipe', centerZ: (g) => g.map((z) => z + 0.15) };
   const under = pipeVertical(f, points);
   if (under || !drawsIn3d(f)) return under;
   const d = pipeDiameter(f), base = { diameterM: d.m, diameterStated: d.stated, diameterNote: d.note };

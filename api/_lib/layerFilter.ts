@@ -1,3 +1,5 @@
+import { MIXED } from './mixedSystems.data.js';
+
 /**
  * Layers of one publisher that hold the same table, told apart only by how its own map draws them. Asked without a
  * condition, each returns every record, so one pipe would show as two utilities. Conditions are the publisher's own
@@ -22,9 +24,16 @@ const ONLY: Record<string, string> = {
   // Warner Robins GA: 9,700 of 24,575 "lines" are millimetre strokes of drawing text beside the real mains.
   'services1.arcgis.com/ug5xgqbhsd8zuzzm/arcgis/rest/services/centerville_water_distribution_wfl1/featureserver/8': 'Shape__Length>1',
 };
+// MIXED: one table, two systems. The publisher's own column tells storm records from sewage, and each half is listed on
+// its own (found by scripts/check-us-mixed.mts, written by scripts/build-us-catalog.mts).
 /** Road project plans also hold proposed work that may never have been built. */
 const NCDOT_PLANS = /^services\.arcgis\.com\/nuwfvhydmvmmxmem\/arcgis\/rest\/services\/design_files_/;
 const keyOf = (url: string) => url.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-export const hasFilter = (url: string | undefined): boolean => !!url && (keyOf(url) in ONLY || NCDOT_PLANS.test(keyOf(url)));
+/**
+ * The id of a listed layer: a hash of its address, except for the second half of a split table, which shares its address
+ * with the first. A browser can name such an entry only together with the address it belongs to.
+ */
+export const listedId = (url: string, asked: unknown, hash: string): string => (typeof asked === 'string' && MIXED[asked]?.url === url ? asked : hash);
+export const hasFilter = (url: string | undefined, id = ''): boolean => !!url && (id in MIXED || keyOf(url) in ONLY || NCDOT_PLANS.test(keyOf(url)));
 /** The condition every request for this layer's records carries. */
-export const whereOf = (url: string): string => ONLY[keyOf(url)] ?? (NCDOT_PLANS.test(keyOf(url)) ? "DesignFileStatus='Existing'" : '1=1');
+export const whereOf = (url: string, id = ''): string => MIXED[id]?.where ?? ONLY[keyOf(url)] ?? (NCDOT_PLANS.test(keyOf(url)) ? "DesignFileStatus='Existing'" : '1=1');

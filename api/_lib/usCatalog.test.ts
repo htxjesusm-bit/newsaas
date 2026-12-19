@@ -7,6 +7,7 @@ import { US_ROWS, US_TEXT } from './usCatalog.data';
 import { officialOwns } from './gisFetch';
 import { parsePublicLayer } from './socrata';
 import { layerIdFor } from './engine/discovery';
+import { listedId } from './layerFilter';
 import { statesIn } from './engine/states';
 import type { DiscoveredLayer } from './gisFetch';
 
@@ -135,7 +136,7 @@ describe('nationwide list', () => {
     expect(new Set(US_ROWS.map((r) => r[0])).size).toBe(US_ROWS.length);
     for (const r of US_ROWS) {
       const u = parsePublicLayer(r[1]).toString();
-      expect(r[0]).toBe(layerIdFor(u)); // the id the tile endpoint computes
+      expect(r[0]).toBe(listedId(u, r[0], layerIdFor(u))); // the id the tile endpoint computes
       expect(statesIn(r[8]).length).toBeGreaterThan(0);
       for (const i of [r[3], r[4], r[6], r[12], r[13]]) expect(US_TEXT[i]).toBeTypeOf('string');
       expect(NOT_FOR_PUBLIC.test(r[1])).toBe(false);
@@ -190,7 +191,7 @@ describe('lead and copper service line inventories', () => {
     const base = { publisher: { host: 'services1.arcgis.com', orgId: 'RCeKzom3YjVSzLle' }, terms: 'not_stated' as const, hasAssetFields: true, records: 59855 };
     expect(decide({ ...base, title: 'ServiceLine_Update_112525', service: 'LCRR_gdb' }).review).toBe('pending');
     expect(decide({ ...base, title: 'ServiceLine_old', service: 'LCRR_gdb' }).review).toBeNull();
-    expect(decide({ ...base, title: 'WaterMain_20240101', service: 'Water' }).review).toBeNull();
+    expect(decide({ ...base, title: 'WaterMain_20240101', service: 'Water' })).toMatchObject({ review: 'pending', dated: true });
   });
 });
 

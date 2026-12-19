@@ -99,13 +99,13 @@ for (const l of layers) {
   }
 }
 const out = fs.createWriteStream(log, { flags: 'a' });
-async function count(url: string, s: Sys): Promise<number> {
+async function count(url: string, s: Sys, id: string): Promise<number> {
   if (isSocrata(url)) {
     const u = new URL(url), g = u.searchParams.get('geom')!;
     const d = await get(`${u.origin}${u.pathname}.json?${new URLSearchParams({ $select: 'count(*) as n', $where: `intersects(${g},'POLYGON((${s.b[0]} ${s.b[1]},${s.b[2]} ${s.b[1]},${s.b[2]} ${s.b[3]},${s.b[0]} ${s.b[3]},${s.b[0]} ${s.b[1]}))')` })}`) as unknown as { n: string }[];
     return Number(d[0].n);
   }
-  const ask = async (rings: Ring[]) => get(`${url}/query`, new URLSearchParams({ where: whereOf(url), geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
+  const ask = async (rings: Ring[]) => get(`${url}/query`, new URLSearchParams({ where: whereOf(url, id), geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
   let d = await ask(s.rings);
   // Some servers refuse EPA's generalized outline (hundreds of parcel rings); its convex hull is asked instead, which can
   // count a few records just outside the area.
@@ -134,7 +134,7 @@ await Promise.all(Array.from({ length: 40 }, async () => {
   while (qi < queues.length) {
     const q = queues[qi++]; let fails = 0;
     for (let j = q.shift(); j; j = q.shift()) {
-      try { out.write(`${JSON.stringify({ k: j.k, n: await count(j.url, j.s) })}\n`); fails = 0; }
+      try { out.write(`${JSON.stringify({ k: j.k, n: await count(j.url, j.s, j.k.split('|')[0]) })}\n`); fails = 0; }
       catch { bad++; if (++fails > 15) { q.length = 0; break; } }
       if (++n % 1000 === 0) console.log(`${n}/${total}, ${bad} unanswered, ${Math.round((Date.now() - t0) / 1000)} s`);
     }

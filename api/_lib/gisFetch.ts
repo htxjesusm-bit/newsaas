@@ -9,12 +9,13 @@ import { assertPublicHost, fetchJson } from './publicGis.js';
 import { isSocrata, parsePublicLayer, querySocrata } from './socrata.js';
 import { fiberFacts, type FiberFacts } from './fiber.js';
 import { inBackground } from './background.js';
-import { hasFilter, whereOf } from './layerFilter.js';
+import { hasFilter, listedId, whereOf } from './layerFilter.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { osp } from './ospAssets.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
 import { balanced, usLayersFor } from './usCatalog.js';
+import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
 
 /** One public record as sent to the browser. Coordinates are [lng, lat] (GeoJSON order), 6 decimals (about 0.1 m). */
@@ -149,13 +150,13 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
  */
 /** Layers whose server refused to page its answers. */
 const unpaged = new Set<string>();
-async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number, ask?: string[], depth = 0): Promise<{ features: EsriFeature[]; truncated: boolean; info: LayerInfo }> {
+async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number, ask?: string[], where = whereOf(url), depth = 0): Promise<{ features: EsriFeature[]; truncated: boolean; info: LayerInfo }> {
   const features: EsriFeature[] = [];
   const info: LayerInfo = {};
   let offset = 0; let truncated = false;
   const max = simplify ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE;
   for (let page = 0; page < 12; page++) {
-    const q = new URLSearchParams({ where: whereOf(url), geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: ask?.join(',') ?? '*', returnGeometry: 'true', outSR: '4326', f: 'json' });
+    const q = new URLSearchParams({ where, geometry: bbox.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: ask?.join(',') ?? '*', returnGeometry: 'true', outSR: '4326', f: 'json' });
     if (!unpaged.has(url)) { q.set('resultOffset', String(offset)); q.set('resultRecordCount', simplify ? '2000' : '1000'); }
     if (simplify) { q.set('maxAllowableOffset', String(simplify)); q.set('geometryPrecision', '6'); }
     const r = await fetchJson(`${url}/query?${q}`) as { features?: EsriFeature[]; exceededTransferLimit?: boolean; error?: { message?: string }; objectIdFieldName?: string; fields?: { name: string; type: string }[] };
@@ -168,7 +169,7 @@ async function queryArcGISRaw(url: string, bbox: BBox, simplify?: number, ask?: 
       if (depth >= 2) { features.push(...got); truncated = true; break; }
       const [w, s, e, n] = bbox, mx = (w + e) / 2, my = (s + n) / 2;
       const seen = new Set<string>();
-      for (const part of await Promise.all(([[w, s, mx, my], [mx, s, e, my], [w, my, mx, n], [mx, my, e, n]] as BBox[]).map((b) => queryArcGISRaw(url, b, simplify, ask, depth + 1)))) {
+      for (const part of await Promise.all(([[w, s, mx, my], [mx, s, e, my], [w, my, mx, n], [mx, my, e, n]] as BBox[]).map((b) => queryArcGISRaw(url, b, simplify, ask, where, depth + 1)))) {
         truncated ||= part.truncated;
         for (const f of part.features) { const k = JSON.stringify(f.geometry); if (!seen.has(k)) { seen.add(k); features.push(f); } } // a line across two quarters comes back twice
       }
@@ -266,7 +267,7 @@ const dbCacheFault = () => { dbCacheOffUntil = Date.now() + 60_000; };
 const DB_READ_LIMIT = 2500;
 
 /** The key a layer's tiles are stored under. Layers read with a condition have their own, so older unfiltered copies are never served. */
-const cacheIdOf = (layer: { id: string; url?: string }, ov: boolean) => `${layer.id}${ov ? '@ov' : ''}${hasFilter(layer.url) ? '@only' : ''}`;
+const cacheIdOf = (layer: { id: string; url?: string }, ov: boolean) => `${layer.id}${ov ? '@ov' : ''}${hasFilter(layer.url, layer.id) ? '@only' : ''}`;
 
 const dbGet = async (db: Db | null, key: string, z: number, x: number, y: number) => (await storedTiles(db, [key], z, x, y)).get(key) ?? null;
 /** Stored copies of many layers in one tile, read together: one question to the database, not one per layer. */
@@ -312,7 +313,7 @@ async function putTile(db: Db | null, key: string, z: number, x: number, y: numb
 }
 
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
-export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive' | 'ask' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
+export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive' | 'ask' | 'where' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
   if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
   const ov = !!opts.overview && layer.adapter === 'arcgis';
@@ -336,7 +337,7 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       else {
         // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
         const r = isSocrata(layer.url!) ? await querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
-          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask);
+          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask, layer.where);
         records = normalizeArcGIS(layer, r.features, r.info, bbox); truncated = r.truncated;
         if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
       }
@@ -417,6 +418,7 @@ export const spelled = (name: string) => {
 };
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
+  if (geometry === 'line' && openDrain(name, service)) return { layer: 'storm', noun: OPEN_DRAIN };
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
   const plain = (t: string) => t.replace(/catch[ _-]?basins?/gi, 'inlet');
   const about = plain(service).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(PLACE_WORDS, ' ');
@@ -611,7 +613,7 @@ export async function checkDiscovered(d: unknown): Promise<DiscoveredLayer> {
   const u = parsePublicLayer(x.url);
   await assertPublicHost(u.hostname);
   if (!DISCOVERED_KINDS.has(x.layer) || !['line', 'point'].includes(x.geometry)) throw new HttpError(400, 'Bad discovered layer.');
-  const id = `d-${createHash('sha1').update(u.toString().toLowerCase()).digest('hex').slice(0, 12)}`;
+  const id = listedId(u.toString(), x.id, `d-${createHash('sha1').update(u.toString().toLowerCase()).digest('hex').slice(0, 12)}`);
   return { id, url: u.toString(), title: String(x.title ?? '').slice(0, 120), service: String(x.service ?? '').slice(0, 120), owner: String(x.owner ?? '').slice(0, 80), layer: x.layer, noun: String(x.noun ?? 'Utility').slice(0, 60), geometry: x.geometry, countInCell: 0 };
 }
 

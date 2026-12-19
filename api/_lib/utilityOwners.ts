@@ -5,7 +5,9 @@
  */
 import { fetchJson } from './publicGis.js';
 
-export interface Owner { name: string; id?: string; phone?: string; website?: string; report?: string; note?: string }
+export interface Owner { name: string; id?: string; phone?: string; website?: string; report?: string; note?: string;
+  /** Water systems: main records found inside the service area, the layers holding them, and the day of that search. */
+  search?: { on: string; mains: number; layers: number } }
 export interface OwnerGroup { kind: 'water' | 'sewer' | 'electric' | 'gas'; owners: Owner[]; source: string; asOf: string; error?: string }
 
 const WATER = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0';
@@ -48,6 +50,10 @@ export function sewerSystems(rows: Attrs[]): Owner[] {
   return [...out.values()].slice(0, 6);
 }
 
+let audited: Promise<(id: string) => Owner['search']> | null = null;
+/** What the nationwide water system audit found for a system (those serving 1,000 or more people are kept one by one). */
+const auditOf = () => (audited ??= import('./waterSystems.data.js').then(({ WS_ROWS, WS_AS_OF }) => { const by = new Map(WS_ROWS.map((r) => [r[0], r])); return (id: string) => { const r = by.get(id); return r ? { on: WS_AS_OF, mains: r[5], layers: r[6] } : undefined; }; }));
+
 const memory = new Map<string, { at: number; groups: OwnerGroup[] }>();
 export async function ownersAt(lat: number, lng: number): Promise<OwnerGroup[]> {
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
@@ -57,7 +63,7 @@ export async function ownersAt(lat: number, lng: number): Promise<OwnerGroup[]> 
     try { return { ...g, owners: await get() }; } catch { return { ...g, owners: [], error: 'This source did not answer. Try again later.' }; }
   };
   const groups = await Promise.all([
-    group({ kind: 'water', source: 'US EPA community water system service areas', asOf: '2025' }, async () => waterSystems(await at(WATER, lat, lng, 'PWS_Name,PWSID,Detailed_Facility_Report'))),
+    group({ kind: 'water', source: 'US EPA community water system service areas', asOf: '2025' }, async () => { const [rows, audit] = await Promise.all([at(WATER, lat, lng, 'PWS_Name,PWSID,Detailed_Facility_Report'), auditOf()]); return waterSystems(rows).map((o) => ({ ...o, ...(o.id && audit(o.id) ? { search: audit(o.id) } : {}) })); }),
     group({ kind: 'sewer', source: 'US EPA sewersheds of public treatment works', asOf: '2025' }, async () => sewerSystems(await at(SEWER, lat, lng, 'FACILITY_NAME,NPDES_ID,ECHO_URL,Method'))),
     group({ kind: 'electric', source: 'Electric retail service territories (HIFLD, U.S. Department of Energy)', asOf: '2023' }, async () => territories(await at(ELECTRIC, lat, lng, 'NAME,TELEPHONE,WEBSITE,RETAIL_MWH'))),
     group({ kind: 'gas', source: 'Natural gas distribution company territories (HIFLD, archived copy)', asOf: '2017' }, async () => territories(await at(GAS, lat, lng, 'NAME,TELEPHONE,WEBSITE'))),

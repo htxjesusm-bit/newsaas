@@ -39,6 +39,6 @@ test('land by state, county, square and category; publishers and what is not con
   await page.getByLabel('Category on the map').selectOption({ label: 'Water' });
   await page.getByRole('tab', { name: 'Connections' }).click();
   await expect(page.getByText('Not connected, and why')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/^0 of 2,5\d\d$/)).toBeVisible();
+  await expect(page.getByText(`0 of ${gapCounties(GRID as never).length.toLocaleString('en-US')}`, { exact: true })).toBeVisible();
   await expect(page.getByText('starts at the next worker run')).toBeVisible();
 });
