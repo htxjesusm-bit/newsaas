@@ -4,7 +4,7 @@
  *
  *   node scripts/setup-stripe.mjs
  *
- * It reads your Stripe secret key (test, or live with --live) from the file .stripe-key (git-ignored, deleted once the key is accepted)
+ * It reads your Stripe key (restricted rk_ or secret sk_; test, or live with --live) from the file .stripe-key (git-ignored, deleted once the key is accepted)
  * or asks for it (input hidden), then:
  *   1. creates (or reuses) the Starter / Professional / Enterprise products with monthly and annual prices,
  *   2. creates (or reuses) the webhook at https://ractify.com/api/stripe/webhook,
@@ -15,7 +15,7 @@
  * Secrets are never printed. Safe to re-run: existing prices are found by lookup key and reused.
  * Prices default to the official list prices in src/config/plans.ts (USD per month; annual = 10 x monthly):
  *   --starter 150 --professional 300 --business 600
- * LIVE mode (real charges): add --live and use an sk_live_ key; you are asked to type "yes" before anything is created.
+ * LIVE mode (real charges): add --live and use an rk_live_ or sk_live_ key; you are asked to type "yes" before anything is created.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
@@ -66,18 +66,18 @@ if (!key && existsSync('.stripe-key')) {
   console.log(key ? 'Read the key from .stripe-key.' : 'The file .stripe-key is EMPTY on disk. Paste the key into it, save it (Ctrl+S / Cmd+S) and run this again, or paste the key below.');
 }
 if (!key) key = clean(await askHidden(LIVE
-  ? 'Paste your Stripe LIVE secret key (sk_live_..., it stays hidden while you paste), then press Enter: '
-  : 'Paste your Stripe TEST secret key (sk_test_..., it stays hidden while you paste), then press Enter: '));
-const want = LIVE ? 'sk_live_' : 'sk_test_';
-if (!key.startsWith(want)) {
+  ? 'Paste your Stripe LIVE key (rk_live_... or sk_live_..., it stays hidden while you paste), then press Enter: '
+  : 'Paste your Stripe TEST key (rk_test_... or sk_test_..., it stays hidden while you paste), then press Enter: '));
+const RESTRICTED = key.startsWith('rk_');
+if (!new RegExp(`^(sk|rk)_${LIVE ? 'live' : 'test'}_`).test(key)) {
   const kind = key.match(/^(sk|rk|pk)_(live|test|org)_/)?.[0];
   console.error(!key ? 'Received: nothing (the paste did not arrive).'
     : kind ? `Received: a key starting with ${kind} (${{ sk: 'secret', rk: 'restricted', pk: 'publishable' }[kind.slice(0, 2)]} key).`
     : `Received: ${key.length} characters that do not start like a Stripe key.`);
   if (fromFile) console.error('The file .stripe-key was kept so you can correct it.');
-  console.error(LIVE ? 'Live mode needs a live secret key (sk_live_...). Nothing was changed.'
-    : key.startsWith('sk_live_') ? 'That is a LIVE key. To charge real money, re-run with --live and your prices. Nothing was changed.'
-    : 'That is not a secret key (it must start with sk_test_ or, with --live, sk_live_). Nothing was changed.');
+  console.error(LIVE ? 'Live mode needs a live key (rk_live_... or sk_live_...). Nothing was changed.'
+    : /^(sk|rk)_live_/.test(key) ? 'That is a LIVE key. To charge real money, re-run with --live and your prices. Nothing was changed.'
+    : 'That is not a usable key (it must start with rk_test_ or sk_test_ or, with --live, rk_live_ or sk_live_). Nothing was changed.');
   process.exit(1);
 }
 
@@ -94,13 +94,52 @@ const ask = (q) => new Promise((resolve) => {
   rl.question(q, (a) => { rl.close(); resolve(a.trim().toLowerCase()); });
 });
 
+// Restricted keys: check every permission the setup and the website need before creating anything. The write checks
+// address objects that do not exist, so they can never change anything: 403 means the permission is missing.
+if (RESTRICTED) {
+  const none = 'ractify_permission_check';
+  const checks = [
+    ['Products: Write', 'GET', 'products?limit=1'], ['Products: Write', 'POST', `products/${none}`, 'name=x'],
+    ['Prices: Write', 'GET', 'prices?limit=1'], ['Prices: Write', 'POST', `prices/${none}`, 'nickname=x'],
+    ['Webhook Endpoints: Write', 'GET', 'webhook_endpoints?limit=1'], ['Webhook Endpoints: Write', 'POST', `webhook_endpoints/${none}`, 'description=x'],
+    ['Customer portal: Write', 'GET', 'billing_portal/configurations?limit=1'], ['Customer portal: Write', 'POST', `billing_portal/configurations/${none}`, 'metadata[x]=x'],
+    ['Customer portal: Write', 'POST', 'billing_portal/sessions', `customer=${none}`],
+    ['Customers: Write', 'GET', 'customers?limit=1'], ['Customers: Write', 'POST', `customers/${none}`, 'description=x'],
+    ['Checkout Sessions: Write', 'GET', 'checkout/sessions?limit=1'], ['Checkout Sessions: Write', 'POST', `checkout/sessions/${none}/expire`, ''],
+    ['Subscriptions: Write', 'GET', 'subscriptions?limit=1'], ['Subscriptions: Write', 'POST', `subscriptions/${none}`, 'metadata[x]=x'],
+    ['Invoices: Read', 'GET', 'invoices?limit=1'], ['Invoice payments: Read (may be part of Invoices)', 'GET', 'invoice_payments?limit=1'],
+    ['Charges: Read', 'GET', 'charges?limit=1'], ['Disputes: Read', 'GET', 'disputes?limit=1'],
+  ];
+  const missing = new Set();
+  for (const [label, method, path, body] of checks) {
+    const res = await fetch(`https://api.stripe.com/v1/${path}`, { method, body: body === undefined ? undefined : new URLSearchParams(body), headers: { Authorization: `Bearer ${key}` } });
+    if (res.status === 401) { console.error(`Stripe does not accept this key: ${(await res.json()).error?.message ?? 'invalid or expired'}. Nothing was changed.`); process.exit(1); }
+    if (res.status === 429 || res.status >= 500) { console.error('Stripe is not answering properly right now. Nothing was changed; try again in a minute.'); process.exit(1); }
+    if (res.status === 403) missing.add(label);
+  }
+  if (missing.size) {
+    console.error(`\nThe key works, but it is missing these permissions:\n${[...missing].map((m) => `  - ${m}`).join('\n')}`);
+    console.error('In Stripe: Developers > API keys > the "..." next to this key > Edit key. Add them, save, and run this again. Nothing was changed.');
+    if (fromFile) console.error('The file .stripe-key was kept, so you do not need to paste the key again.');
+    process.exit(1);
+  }
+  console.log('The key has every permission that could be checked.');
+}
 if (fromFile) { unlinkSync('.stripe-key'); console.log('Deleted .stripe-key.'); }
 
 // Show which account the key belongs to and ask, so a key from a previous account cannot be saved by mistake.
-const acct = await stripe('account');
+// A restricted key may not be allowed to read the account; its ID is then taken from the key itself.
+const acct = await stripe('account').catch((e) => {
+  if (!RESTRICTED) throw e;
+  const id = key.match(/^rk_(?:live|test)_5(1[A-Za-z0-9]{15})/)?.[1];
+  return { id: id ? `acct_${id}` : '(ID unknown)', unreadable: true };
+});
 console.log(`\nStripe account: ${acct.settings?.dashboard?.display_name || '(no name)'}  ${acct.id}  (${LIVE ? 'LIVE: real charges' : 'test mode'})`);
 if (await ask('Is this the Stripe account Ractify should use? Type "yes" to continue: ') !== 'yes') { console.log('Nothing was changed.'); process.exit(0); }
-if (LIVE && !acct.charges_enabled) {
+if (LIVE && acct.unreadable) {
+  console.log('This key cannot read whether Stripe has approved live payments. Check the Stripe dashboard: Home must not ask you to verify or finish your account.');
+  if (await ask('Does Stripe show that this account can accept live payments? Type "yes" to continue: ') !== 'yes') { console.log('Nothing was changed.'); process.exit(0); }
+} else if (LIVE && !acct.charges_enabled) {
   console.error(`Stripe has not enabled live charges on this account yet, so nothing was changed. Still needed: ${(acct.requirements?.currently_due ?? []).join(', ') || 'see the Stripe dashboard'}.`);
   process.exit(1);
 }
@@ -141,9 +180,9 @@ for (const [k, name, monthly] of PLANS) {
 }
 
 // The site can run on a key with fewer permissions than the one that did this setup.
-console.log(`\nRecommended: give the website its own limited key (rk_${LIVE ? 'live' : 'test'}_...). Write access: Customers, Checkout Sessions, Subscriptions,
+if (!RESTRICTED) console.log(`\nRecommended: give the website its own limited key (rk_${LIVE ? 'live' : 'test'}_...). Write access: Customers, Checkout Sessions, Subscriptions,
 Customer portal. Read access: Products, Prices, Invoices, Invoice payments, Charges, Disputes.`);
-const siteKey = await askHidden('Paste the limited key, or press Enter to use the same key as above: ') || key;
+const siteKey = RESTRICTED ? key : await askHidden('Paste the limited key, or press Enter to use the same key as above: ') || key;
 if (siteKey !== key) {
   const bad = !siteKey.startsWith(LIVE ? 'rk_live_' : 'rk_test_') ? 'it is not a limited key for this mode'
     : await fetch(`https://api.stripe.com/v1/prices/${env.STRIPE_PRICE_STARTER_MONTHLY}`, { headers: { Authorization: `Bearer ${siteKey}` } }).then((r) => (r.ok ? '' : 'it cannot read the prices just created (wrong account, or missing permission)'));
