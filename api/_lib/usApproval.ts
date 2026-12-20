@@ -40,7 +40,19 @@ const AGENCY_HOSTS = new Set(('services.wvgis.wvu.edu mapservices.pasda.psu.edu 
   + 'maps.boonecountyil.org maps.canton-mi.org maps.cob.org maps.delco-gis.org maps.epwu.org maps.falmouthme.org maps.highlandvillage.org maps.largo.com maps.lexsc.com maps.loganutah.org maps.midwestcityok.org '
   + 'maps.newnanutilities.org maps.nwwsd.org maps.orcity.org maps.semswa.org maps.shawneeok.org maps.sjcpw.us maps.vbartlett.org maps.wbtownship.org maps.wingis.org maps.yakimacounty.us maps1.coj.net mcsefv.medinaco.org '
   + 'montgomeryplans.org ocgis4.ocfl.net parcels.downers.us pascogis.pascocountyfl.net portal.newarkohio.net sws.stcloudcity.com tiogagis.tiogacountypa.us water.cookeville-tn.org www.laytoncity.org www.monroegis.org '
-  + 'www.mymanatee.org').split(' '));
+  + 'www.mymanatee.org '
+  // Third list, 2026-12-20: turned away before because the address does not say whose it is. Each confirmed by where its
+  // records lie: Rhode Island DOT, Clark County flood control (Las Vegas), Western Arkansas GIS, Rockwood Water, Sewer and
+  // Gas TN, Olive Branch MS, Boulder County, Derry NH, Twin Falls ID, Jefferson County KS, Muscatine IA, Douglas County NE,
+  // and regional councils that keep their member cities' maps (Burlington NC, Piedmont Triad, southern Georgia, east Texas,
+  // southeast Missouri, Connecticut metro, Georgetown-Scott County KY, Valdosta GA).
+  + 'dotgis.risegis.us breccia.ccrfcd.org portal2.wagis.org geocortex.rwsg.org gis.obms.us amsagsprod1-bouldercounty.msappproxy.net extranet2.derrynh.org tfportal.tfid.org www.jfksgis.us magic-gis.com dcgis.org '
+  + 'maps.regisnc.org maps.ptrc.org www.sgrcmaps.com maps.etcog.org maps.semogis.com maps.ctmetro.org gis.gscplanning.com www.valorgis.com apps.alamance-nc.com '
+  + 'gis.greatfallsmt.net gis.lawrenceks.org gis2.lawrenceks.org arcserver.irwd.com arcserver.rockfalls61071.com gis.georgetown.org honolulugis.org webserverholis.honolulugis.org').split(' '));
+/** Agencies whose ArcGIS organization hides its name, by the account that owns their public items (2026-12-20). */
+const AGENCY_ACCOUNTS: Record<string, string> = {
+  AGO_SkagitPUD: 'Skagit Public Utility District, Washington', tragisorg: 'Trinity River Authority of Texas', LosAltosGIS: 'City of Los Altos, California', maringis_admin: 'County of Marin, California',
+};
 /** Folders an agency marks as not for the public, even where its server answers without a login. */
 export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\//i;
 
@@ -73,6 +85,95 @@ export const AGENCY_ORGS: Record<string, string> = {
   Oi9vFzXc8ZcONgM6: 'City of Nome, Alaska (account Nome_GIS; items credited to the City of Nome)',
   KL1aiRJt0tw3BM7h: 'City of Princeton, Texas (city plans, districts and ETJ)',
   hE9igMm8RoNeQRbh: 'City of Smyrna, Georgia (account Smyrna_GA)',
+  // 2026-12-20: each publishes a service it names a public view, in its own account, with records in its own area.
+  IUhP9plEzDTayUVC: 'City of Zanesville, Ohio',
+  F9m2yTRr21g2P6AX: 'Cumming Utilities, Georgia',
+  jU4YVDLdY8n9WFKw: 'City of Arcata, California',
+  EUsFlZg59mW48NAh: 'Village of Tijeras, New Mexico',
+  hV86T7YzQOwBJqd5: 'City of Homer, Alaska',
+  IEr9uyRAjD3Fozqy: 'Downers Grove Township, Illinois',
+  T28A90X1qY5tyQ6Y: 'Jefferson County, Colorado',
+  Px5eQbrWmkruSQbQ: 'Town of Thompson, New York',
+  iB3ZHBCWimNx8yOT: 'Silverdale Water District, Washington',
+  '5sQwwHAsvUXv8Xfe': 'Monette Utilities, Arkansas',
+  whIrgO50Zo8ls2B1: 'Lower Paxton Township Authority, Pennsylvania',
+  RiVVnEDEEi8bVsaP: 'Red Rock Rural Water System, Minnesota',
+  qnunbWxvlJsj1oVm: 'College Township, Pennsylvania',
+  JZ5LHCN4D97kzDpK: 'Washington Township Municipal Authority, Pennsylvania',
+  PyQXVJ3wiDmV8alx: 'Englewood Water District, Florida',
+  '5YIL0D0DoO2NdL2t': 'Franklin Township Sewerage Authority, New Jersey',
+  IRmbH2Cd8d7phPxp: 'City of Conover, North Carolina',
+  HLLHUzx8yBgga6a7: 'City of Tulare, California',
+  hFdp4RjrJtZQ05QD: 'Town of Dove Creek, Colorado',
+  AjzBkj53xt1X32u5: 'Lemont Fire Protection District, Illinois',
+  '9Ryy1DsyVOP8MR2j': 'Town of Goffstown, New Hampshire',
+  LWxoaLEzJX3150Xk: 'City of Caldwell, Idaho',
+  '5khIcA4I6VWVaIie': 'City of Buckhannon, West Virginia',
+  Xc1KFl9BeYEpT7c7: 'Duluth North Shore Sanitary District, Minnesota',
+  '5oxq0LCboAIVgdgN': 'Town of Weymouth, Massachusetts',
+  PG8D0r0xIaxNdVuO: 'Hidden Valley Lake Community Services District, California',
+  '9RL0UDVaNxg1PvwI': 'City of Great Falls, Montana',
+  VEJ4fCWwtmlbV2HU: 'Hayden Lake Irrigation District, Idaho',
+  a0HR33xuh1KoWKl7: 'Mineral County, Montana',
+  '6BblYbYmAKnKlWCh': 'Yarmouth Water District, Maine',
+  K2lG4DOeDaa3nZkf: 'City of Tupelo, Mississippi',
+  ScA2Liqz4XcDow5L: 'Boone County, Iowa',
+  FULpfKXdE8WhHh1Y: 'Warwick Sewer Authority, Rhode Island',
+  URKkSE6MsjA926qB: 'City of Red Oak, Texas',
+  Q162lMMZLeb8KwDU: 'City of Tomball, Texas',
+  jpKdciMH2jgINVlm: 'Georgetown Divide Public Utility District, California',
+  WSZL7KCp5ZvBFw3M: 'City of Fernley, Nevada',
+  RyyV7Z7NMMqumDww: 'South Suburban Sanitary District, Oregon',
+  jHc613OISYG2d76b: 'Town of McCandless, Pennsylvania',
+  eYH3NsaQKd0zpREV: 'Elizabeth Township, Pennsylvania',
+  UNiCFwE9vkk1uXPe: 'Borough of Emsworth, Pennsylvania',
+  DyU79jXQ194OJSDo: 'Town of Fairfield, Connecticut',
+  iYUISrooqghsj9nd: 'Town of Orange, Massachusetts',
+  '9I3laSzg5kOww620': 'City of Waverly, Nebraska',
+  s3ZVfsWPHgxFM2HE: 'Town of Wakefield, Massachusetts',
+  '8BGCtpzXj7oGtc44': 'City of Magnolia, Texas',
+  PdgWN6s7RG2B8bes: 'City of Waupun, Wisconsin',
+  wtqvuAomubgNu4Q2: 'City of Lebanon, Missouri',
+  '4bmWQuRPclVb1wMz': 'McCandless Township Sanitary Authority, Pennsylvania',
+  t0hwnqTVUqkznPcF: 'City of Port Richey, Florida',
+  H3hjZHi3Y8GoV1cO: 'Town of Hideout, Utah',
+  // 2026-12-20: the login that publishes these services names the agency, and the records lie in its own area.
+  BrJrVYDObuVeZdbH: 'City of Mapleton, Utah',
+  '1wJDvJrOmH0GVxt1': 'City of Bartow, Florida',
+  HRPzojnqx690rKLQ: 'Meridian Township, Michigan',
+  g2qMSCNar9dcOtYq: 'City Corporation, Russellville, Arkansas',
+  zefgdCfHrcjFIHNk: 'Lake Stevens Sewer District, Washington',
+  z8Duli34FfmN3nn5: 'City of Victoria, Texas',
+  LGtdbtCuwE7XPoK8: 'Coal Creek Utility District, Washington',
+  EHJIZRZ77WzgIElO: 'City of Port Orange, Florida',
+  Dd9GPUeSdPGK109w: 'City of Duvall, Washington',
+  S9P7ekrLYcX5SF2z: 'City of Alton, Texas',
+  '9yzEIJbAp0HzkDjg': 'City of Weslaco, Texas',
+  yQnVgFvwEiAtmsAU: 'City of San Juan, Texas',
+  hxtt7K3MNs4rxxlr: 'City of Willcox, Arizona',
+  Ogm3aSGq7D42VQZE: 'Town of Smithtown, New York',
+  pi8Rll0S1Iwgkq8o: 'City of Pendleton, Oregon',
+  DAf01WuIltSLujAv: 'City of Portland, Texas',
+  CMorYfgNoMMl9pPf: 'Allen County Sanitary Engineer, Ohio',
+  ZU4taaeNyNZKxK57: 'Town of Somerville, Tennessee',
+  iVgAL45PIFPKIKKT: 'City of Franklin, Wisconsin',
+  HqkR3CySve4NGHdL: 'Town of Pecos City, Texas',
+  PF9MJiaP5KT319Md: 'City of Turlock, California',
+  '955aPCtCNgGL6h93': 'City of Defiance, Ohio',
+  cnJiyVVCFyUslPPa: 'Pulaski County, Virginia',
+  gP4crPvPyCTHFhOo: 'Atchison County, Kansas',
+  bKH10VzEOD8mwk0Y: 'Running Springs Water District, California',
+  zIgg9HOZ3VUb7POG: 'City of Rock Falls, Illinois',
+  nKIiH0x3pbgsCWiA: 'Elsinore Valley Municipal Water District, California',
+  VsJGTl1jmCYBc0EX: 'Asotin County, Washington',
+  '39hUH1azcffaIaZy': 'Coral Springs Improvement District, Florida',
+  qs5kEhxSKBN0sc7U: 'Reading Area Water Authority, Pennsylvania',
+  hSKL9bYjhP4rHxSD: 'Flagler County, Florida',
+  il6vO1TutlF580Ku: 'City of Richmond, California',
+  SX2VPDGXjzwxnRCU: 'City of Fairbanks, Alaska',
+  HNMIfnmUIg26wHJa: 'City of El Campo, Texas',
+  tQaXW7Zb1Vphzvgd: 'City of Charleston, South Carolina',
+  jRMliNMLfjZe4wXV: 'South Orange County Wastewater Authority, California',
   RCeKzom3YjVSzLle: 'Brownsville Public Utilities Board, Texas (organization BrownsvillePUB, "BPUB Maps and Apps"; its profile states the city charter of 1904)',
 };
 /**
@@ -91,6 +192,7 @@ export function officialPublisher(p: Publisher): { official: boolean; strong: bo
   if (GOV_HOST.test(p.host) || (OWN_NAME_HOST.test(p.host) && !TEST_HOST.test(p.host))) return yes(`government web address (${p.host})`);
   if (p.orgId && PLACE_ORGS[p.orgId]) return yes(`an account named for the place its records lie in (${PLACE_ORGS[p.orgId]})`, false);
   const org = (p.orgName ?? '').trim(), account = (p.account ?? '').trim();
+  if (Object.hasOwn(AGENCY_ACCOUNTS, account)) return yes(`the agency’s own account (${AGENCY_ACCOUNTS[account]})`);
   if (NAMED_AGENCIES.has(org.toLowerCase().replace(/\s+/g, ' '))) return yes(`ArcGIS organization “${org}”, a public body`);
   if (org && GOV_OF.test(org)) return yes(`ArcGIS organization “${org}”`);
   if (org && UTILITY_NAME.test(org)) return yes(`the utility itself, “${org}”`);
@@ -156,7 +258,7 @@ const words = (s: string) => ` ${s.replace(/storm/gi, (x) => (/^S/.test(x) ? 'St
   .replace(/ s ?mh(?=s? )/g, ' sewer manhole').replace(/ st ?m(?:h|an ?holes?)(?=s? )/g, ' storm manhole').replace(/ ms4(?=[a-z])/g, ' ms4 ')
   .replace(/ w (?=(mains?|pressur\w*|laterals?|service|distribution|transmission|gravity) )/g, ' water ');
 /** Work logs and events recorded at a place, not the asset itself. */
-const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|out of service|inactive|retired|removed) /;
+const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|part(y|ies)|out of service|inactive|retired|removed) /;
 /** Service names that mean everything inside is out of use. */
 const OUT_OF_USE = / (history|historical|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */

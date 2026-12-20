@@ -1,11 +1,20 @@
-# PROJECT_STATUS (updated 2026-12-19)
+# PROJECT_STATUS (updated 2026-12-20)
+
+## More real pipes, and how fresh they are (2026-12-20). Latest; details: `docs/DATA_ENGINE.md` § Every neighborhood.
+- **Catalog:** 21,951 layers (was 21,215), 133.4 million records (was 130.4). Net 1.71 million more lines and 1.35 million more structures, from publishers that were offline or not recognized at the first scan: Baltimore, Grand Junction, Wellington FL, LA County sewers, Port Orange, Elsinore Valley, Charleston and about 150 others. An account that hides its organization's name is accepted only when its own login, public view or description names the agency; those proofs are read by hand, not confirmed with the agency.
+- **Neighborhoods with a main along at least 80% of the streets:** water 27,830 of 241,692 (was 26,623), sewer 31,000 (29,947), storm 6,617 (6,476). Baltimore city: water 458 of 618 (was 0). No record of any utility: 28,395 (was 29,095).
+- **Power lines added from the companies' own maps:** LUMA (all of Puerto Rico, 1,170 circuits), Naperville IL, Unitil (NH, MA), Vermont Electric Co-op. These are newer than the neighborhood figures here. ComEd (Chicago) refuses public access; Ameren, DTE, BGE and PECO publish shaded areas, not lines.
+- **Still missing:** about half of all areas have no public water main or structure record (118,629). This is data utilities do not publish; the map says so and draws nothing.
+- **Blocked:** 5,418 areas in 23 counties (was 6,886 in 31) where a publisher's server does not answer; 3,639 of them in Los Angeles County.
+- **Freshness:** `/data-ops` → Neighborhoods shows the oldest check per nation, state and county ("Oldest check").
+- **Checks:** every sampled record of the new layers draws in 2D and every line in 3D (21 layers could not be sampled). Street check with live publishers: 258 places in all states, DC and Puerto Rico: 253 pass, 0 fail, 5 with a silent publisher.
 
 ## Map: street-level utilities and honest availability (2026-12-19). Where older notes below differ, this is current.
 - **Utilities appear only at the 100 ft scale**, 2D and 3D alike, company records and pins included. Nothing is requested or drawn farther out. Zoomed-out overview lines and publisher network images are no longer used.
 - **Status wording:** never "not published". A view says: mapped; nearest main N ft away; records not available from the named utility; no public records found here; or a source could not be loaded. Loading or failed sources are never read as missing. All 44,614 EPA water systems now carry their search result.
 - **Reliability:** a silent publisher holds a tile at most 22 s and is then skipped for a minute; failures retry by themselves; repeated rows and zero-length lines are removed; USGS and FHWA layers use larger tiles.
 - **Street check** (`scripts/check-us-matrix.mts`): 260 places, 255 counties, 50 states, DC and Puerto Rico, live publishers: 248 pass, 0 fail, 12 with a publisher that did not answer. This is a sample of places, not every neighborhood; where nothing is published, nothing can be shown.
-- **Open:** `undici` advisory (2 high) comes in through `@vercel/node` 40 (build types; fix needs the major upgrade to 42). The unused network-image files (`networkImages.ts`, `usImages.data.ts`, `check-us-images.mts`) are still in the repository. 31 counties still have a publisher that did not answer.
+- **Open:** `undici` advisory (2 high) comes in through `@vercel/node` 40 (build types; fix needs the major upgrade to 42). The unused network-image files (`networkImages.ts`, `usImages.data.ts`, `check-us-images.mts`) are still in the repository.
 
 ## 1. Completed work
 - **Map UX, 3D, project form and dark design (2026-12-16).** Where this differs from older notes below, this is current.

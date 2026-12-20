@@ -10,6 +10,13 @@ describe('power company lines', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const l of layers) { expect(ids).toContain(l.id); expect(l.url).toMatch(/^https:/); expect(l.layer).toBe('electric'); }
   });
+  it('cover Puerto Rico, Naperville, northern Vermont and Unitil\'s towns', () => {
+    const covers = (id: string, lng: number, lat: number) => ELECTRIC_SOURCES.find((x) => x.id === id)?.layers.some((l) => l.coverage![0] <= lng && l.coverage![2] >= lng && l.coverage![1] <= lat && l.coverage![3] >= lat);
+    expect(covers('luma', -66.07, 18.4)).toBe(true); expect(covers('luma', -67.14, 18.2)).toBe(true); // San Juan, Mayagüez
+    expect(covers('naperville-electric', -88.15, 41.77)).toBe(true);
+    expect(covers('vec', -72.6, 44.8)).toBe(true);
+    expect(covers('unitil', -71.54, 43.2)).toBe(true); expect(covers('unitil', -71.8, 42.58)).toBe(true); // Concord NH, Fitchburg MA
+  });
   it('state overhead or underground only where the record does', () => {
     const cmp = layers.find((l) => l.id === 'cmp-3ph')!, path = [[-70, 44], [-70.001, 44]];
     const [a, b, c] = normalizeArcGIS(cmp, [{ attributes: { OBJECTID: 1, FolderPath: 'x/Overhead Line' }, geometry: { paths: [path] } }, { attributes: { OBJECTID: 2, FolderPath: 'x/Cable' }, geometry: { paths: [path] } }, { attributes: { OBJECTID: 3, FolderPath: 'x' }, geometry: { paths: [path] } }]);

@@ -55,11 +55,12 @@ export async function areasOf(state: string, county?: string): Promise<Area[]> {
 
 /** County rows: id, state, name, areas, km, per status, then per utility how many areas have a network / some / structures / none. */
 type CountyRow = (typeof COUNTY_ROWS)[number];
-const blank = () => ({ areas: 0, km: 0, status: Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>, kinds: KINDS.map(() => [0, 0, 0, 0]), nothing: 0, gaps: 0, twice: 0, why: KINDS.map(() => WHY.map(() => 0)) });
+const blank = () => ({ areas: 0, km: 0, status: Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>, kinds: KINDS.map(() => [0, 0, 0, 0]), nothing: 0, gaps: 0, twice: 0, why: KINDS.map(() => WHY.map(() => 0)), oldest: '' });
 type Sum = ReturnType<typeof blank>;
 function add(t: Sum, r: CountyRow) {
   t.areas += r[3]; t.km += r[4]; t.nothing += r[8]; t.gaps += r[9]; t.twice += r[10]; r[11].forEach((k, i) => k.forEach((v, j) => { t.why[i][j] += v; })); STATUSES.forEach((s, i) => { t.status[s] += r[5][i]; });
   r[6].forEach((k, i) => k.forEach((v, j) => { t.kinds[i][j] += v; }));
+  if (r[12] && (!t.oldest || r[12] < t.oldest)) t.oldest = r[12];
 }
 
 /** Newer results of the worker for areas of one county or state (`prefix`), by area. */

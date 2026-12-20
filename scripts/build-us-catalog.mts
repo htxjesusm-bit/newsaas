@@ -30,7 +30,9 @@ const notFile = args.find((a) => a.startsWith('--not='))?.slice(6), noResale = n
 // water valves as sewer valves, Georgetown SC sewer valves as water valves; Vermont's statewide lines (listed by type
 // from anrmaps.vermont.gov) and a partial copy of Kentucky's water lines.
 const SAME_TABLE = ['d-e3097e8c49b2', 'd-2a1e926911ef', 'd-4e66fd361cc3', 'd-e053a522a327', 'd-ec688159d483', 'd-2b2a11803ca9'];
-const dead = new Set<string>([...SAME_TABLE, ...(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : [])]);
+// Omaha's summer schedule of hydrants opened for children, listed before its name was refused.
+const EVENTS = ['d-3e8b399bac94'];
+const dead = new Set<string>([...SAME_TABLE, ...EVENTS, ...(deadFile ? JSON.parse(fs.readFileSync(deadFile, 'utf8')) as string[] : [])]);
 // Records of a split table's other half, by the first half's id: the whole table is counted before it is split again.
 const halves = new Map(US_ROWS.filter((r) => MIXED[r[0]] && layerIdFor(r[1]) !== r[0]).map((r) => [layerIdFor(r[1]), r[9]]));
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.

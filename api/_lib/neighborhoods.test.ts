@@ -36,6 +36,16 @@ describe('neighborhood inventory', () => {
   });
 });
 
+describe('freshness', () => {
+  it('says when each county was measured, and the oldest date for a state', async () => {
+    const c = COUNTY_ROWS.find((r) => r[3] > 0)!;
+    const st = await neighborhoodReport({ state: c[1] }, null) as { counties: { id: string; oldest: string }[] };
+    for (const x of st.counties) expect(x.oldest).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const nation = await neighborhoodReport({}, null) as { states: { state: string; oldest: string }[] };
+    expect(nation.states.find((x) => x.state === c[1])!.oldest).toBe(st.counties.map((x) => x.oldest).sort()[0]);
+  });
+});
+
 /** The few database calls the sweep makes, over plain arrays. */
 function fakeDb(sources: { extent: number[]; created_at: string }[], failInsert = false) {
   const jobs: Record<string, unknown>[] = [];

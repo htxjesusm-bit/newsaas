@@ -14,6 +14,25 @@ import type { DiscoveredLayer } from './gisFetch';
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.215.14', family: 4 }] }));
 afterEach(() => vi.unstubAllGlobals());
 
+describe('publishers the first scan turned away (2026-12-20)', () => {
+  it('accepts agencies confirmed by where their records lie', () => {
+    for (const host of ['dotgis.risegis.us', 'breccia.ccrfcd.org', 'portal2.wagis.org', 'geocortex.rwsg.org', 'gis.obms.us', 'maps.regisnc.org', 'gis.greatfallsmt.net']) expect(officialPublisher({ host })).toMatchObject({ official: true, strong: true });
+    for (const account of ['AGO_SkagitPUD', 'tragisorg', 'LosAltosGIS', 'maringis_admin']) expect(officialPublisher({ host: 'utility.arcgis.com', account })).toMatchObject({ official: true, strong: true });
+  });
+  it('accepts agencies that hide their account name but publish their own public view', () => {
+    for (const orgId of ['IUhP9plEzDTayUVC', 'jU4YVDLdY8n9WFKw', 'hV86T7YzQOwBJqd5']) expect(officialPublisher({ host: 'services.arcgis.com', orgId })).toMatchObject({ official: true, strong: true });
+  });
+  it('accepts agencies whose own login names them', () => {
+    for (const orgId of ['9yzEIJbAp0HzkDjg', 'PF9MJiaP5KT319Md', 'EHJIZRZ77WzgIElO']) expect(officialPublisher({ host: 'services.arcgis.com', orgId })).toMatchObject({ official: true, strong: true });
+  });
+  it('lists no event schedule as a utility record', () => {
+    expect(US_ROWS.filter((r) => /hydrant.part(y|ies)/i.test(`${r[1]} ${r[2]}`)).map((r) => r[2])).toEqual([]);
+  });
+  it('still refuses consultants, and an account name that only resembles one', () => {
+    for (const host of ['hostingdata2.tighebond.com', 'gis.services.eadsgroup.com', 'webgis.jub.com', 'gis.owwb.com']) expect(officialPublisher({ host, account: 'x' }).official).toBe(false);
+    expect(officialPublisher({ host: 'utility.arcgis.com', account: 'tragisorg2' }).official).toBe(false);
+  });
+});
 describe('who may be listed', () => {
   it('accepts public agencies and refuses firms, schools and unknown accounts', () => {
     for (const p of [{ host: 'maps.roundrocktexas.gov' }, { host: 'mapping.dublin.oh.us' }, { host: 'services.arcgis.com', orgName: 'City of Seattle ArcGIS Online' }, { host: 'x.arcgis.com', orgName: 'Tualatin Valley Water District' }]) expect(officialPublisher(p).official).toBe(true);
