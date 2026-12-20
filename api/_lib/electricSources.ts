@@ -97,4 +97,9 @@ export const ELECTRIC_SOURCES: RefSource[] = [
       { id: 'unitil-ma', title: 'Unitil lines (Massachusetts)', url: agol('7', 'TlTHaqj12dc3XKZt', 'MA_HostingCapacity', 0), box: [-71.91, 42.51, -71.63, 42.73], circuit: 'Circuit', volt: 'VoltageAtSubstation', substation: 'Substation' }] },
   { id: 'vec', provider: 'Vermont Electric Cooperative', homepage: 'https://vermontelectric.coop/', area: 'Northern Vermont', updated: 'As posted by the cooperative',
     lines: [{ id: 'vec-span', title: 'Vermont Electric Co-op lines', url: agol('6', 'xcyrEMQ4nxKC9P7Y', 'DG_Hosting_Capacity', 10), box: [-73.4, 44.1, -71.45, 45.03], circuit: 'gs_feeder_number', substation: 'gs_substation', more: [['gs_phase', 'Phases']] }] },
+  { id: 'gmp', provider: 'Green Mountain Power', homepage: 'https://greenmountainpower.com/maps/', area: 'Most of Vermont', updated: 'As posted by the company',
+    lines: [{ id: 'gmp-circuit', title: 'Green Mountain Power circuits', url: 'https://maps.gmpvt.com/arcgis/rest/services/CapacityPlanningMap/MapServer/2', box: [-73.43, 42.72, -71.59, 44.95], circuit: 'FEEDER_ID', substation: 'LOCATION' }] },
+  { id: 'ui', provider: 'United Illuminating', homepage: 'https://www.uinet.com/', area: 'New Haven and Bridgeport, Connecticut', updated: 'As posted by the company',
+    lines: [{ id: 'ui-3ph', title: 'United Illuminating lines (3-phase)', url: agol('1', 'KUQsV0ju95o9UMmS', 'UI_DG_HC', 0), box: [-73.35, 41.11, -72.74, 41.46], circuit: 'Circuit', volt: 'Operating_Voltage', substation: 'Substation', more: [['Phase', 'Phases']], place: ohug('SegementID') },
+      { id: 'ui-1ph', title: 'United Illuminating lines (1 and 2-phase)', url: agol('1', 'KUQsV0ju95o9UMmS', 'UI_DG_HC', 1), box: [-73.35, 41.11, -72.74, 41.46], circuit: 'Circuit', volt: 'Operating_Voltage', substation: 'Substation', more: [['Phase', 'Phases']], place: ohug('SegementID') }] },
 ].map((c) => source(c as Company));

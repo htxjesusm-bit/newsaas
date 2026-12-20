@@ -39,6 +39,8 @@ describe('public GIS retrieval', () => {
 
   it('classifies discovered layers by their own name and rejects non-network layers', () => {
     expect(classifyLayer('Gravity Main', 'Sewer System', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Waste Water Pipe', 'SEWER / WR_Public_Map_Viewer', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Pump Station', 'SEWER / WR_Public_Map_Viewer', 'point')?.layer).toBe('sewer');
     // Puerto Rico publishes in Spanish (PRASA network on the Planning Board's public map).
     expect(classifyLayer('Línea Matriz', 'Agua Potable / AAA_v10', 'line')).toEqual({ layer: 'water', noun: 'Water main' });
     expect(classifyLayer('Línea de Gravedad', 'Alcantarillado / AAA_v10', 'line')?.layer).toBe('sewer');

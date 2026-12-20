@@ -14,7 +14,7 @@ type Pick = [id: string, layer: string, noun: string, geometry: 'line' | 'point'
 const PORTALS: Record<string, { owner: string; sets: Pick[] }> = {
   'data.cityofnewyork.us': { owner: 'New York City DEP', sets: [['2w2g-fk3i', 'storm', 'Storm inlet', 'point'], ['5bgh-vtsn', 'water', 'Fire hydrant', 'point'], ['8rjn-kpsh', 'storm', 'Storm outfall', 'point']] },
   'data.lacity.org': { owner: 'City of Los Angeles, Bureau of Engineering', sets: [['5sak-hbiy', 'storm', 'Storm sewer', 'line'], ['4iim-t2y2', 'storm', 'Storm inlet', 'point']] },
-  'data.sfgov.org': { owner: 'City and County of San Francisco', sets: [['jtgq-b7c5', 'storm', 'Storm inlet', 'point', 'location']] },
+  'data.sf.gov': { owner: 'City and County of San Francisco', sets: [['jtgq-b7c5', 'storm', 'Storm inlet', 'point', 'location']] },
   'datahub.austintexas.gov': { owner: 'City of Austin, Watershed Protection', sets: [['d5s6-axa4', 'storm', 'Storm sewer', 'line'], ['upk9-5is6', 'storm', 'Storm inlet', 'point'], ['u6xi-timm', 'storm', 'Storm inlet', 'point'], ['gzzc-wbkt', 'storm', 'Storm inlet', 'point'], ['k9pe-uwsu', 'storm', 'Storm manhole', 'point']] },
   'data.nola.gov': { owner: 'City of New Orleans, Public Works', sets: [['se4p-ierc', 'storm', 'Storm inlet', 'point']] },
   'data.princegeorgescountymd.gov': { owner: 'Prince George’s County (WSSC Water lines)', sets: [['a2sr-p67w', 'water', 'Water main', 'line'], ['sttf-x9h4', 'sewer', 'Sewer main', 'line']] },
@@ -39,7 +39,10 @@ for (const [host, p] of Object.entries(PORTALS)) for (const [id, layer, noun, ge
     if (terms.state === 'restricted') { console.log('terms forbid use', host, id); continue; }
     const [n, ex, one] = await Promise.all([
       socrataCount(url, undefined, 60_000),
-      fetchJson(`https://${host}/resource/${id}.json?$select=extent(${geom}) as e`, {}, 100_000, 60_000) as Promise<{ e: { coordinates: number[][][][] } }[]>,
+      // An older `location` column has no extent(): its area is read from the records.
+      geom === 'location' ? (fetchJson(`https://${host}/resource/${id}.geojson?$select=${geom}&$where=${geom} IS NOT NULL&$limit=50000`, {}, 20_000_000, 60_000) as Promise<{ features: { geometry: { coordinates: number[] } }[] }>).then((r) => [{ e: { coordinates: [[r.features.map((f) => f.geometry.coordinates).filter((c) => c[0] && c[1])]] } }])
+        : fetchJson(`https://${host}/resource/${id}.json?$select=extent(${geom}) as e`, {}, 100_000, 60_000) as Promise<{ e: { coordinates: number[][][][] } }[]>,
+
       fetchJson(`https://${host}/resource/${id}.geojson?$select=${geom}&$where=${geom} IS NOT NULL&$limit=40`) as Promise<{ features: { geometry: { coordinates: unknown } }[] }>,
     ]);
     const pts = ex[0].e.coordinates.flat(2), lng = pts.map((q) => q[0]), lat = pts.map((q) => q[1]);

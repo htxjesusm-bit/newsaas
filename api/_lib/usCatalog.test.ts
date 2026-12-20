@@ -1,7 +1,7 @@
 import { notAsset } from './usApproval';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyLayer, DISCOVERED_KINDS } from './gisFetch';
-import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST, termsOf, type Dup } from './usApproval';
+import { decide, dropCopies, NOT_FOR_PUBLIC, officialPublisher, refineClass, SENSITIVE, TEST_HOST, termsOf, type Dup } from './usApproval';
 import { balanced, usLayersFor, type UsRow } from './usCatalog';
 import { US_ROWS, US_TEXT } from './usCatalog.data';
 import { officialOwns } from './gisFetch';
@@ -63,6 +63,12 @@ describe('who may be listed', () => {
   it('leaves out folders an agency marks as not for the public', () => {
     for (const u of ['Private/Hydrants', 'ClosedData/DrainageLine', 'Engineering/Stormwater_Internal', 'Secure/Utilities', 'Consultant_Services/Sewer']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(true);
     for (const u of ['Public/Sewer', 'Fire/Private_Hydrants', 'OpenData/Water']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`)).toBe(false);
+  });
+  it('never lists who a utility\'s critical customers are, or the inside of a treatment plant', () => {
+    for (const t of ['Critical Customers / Hospitals and Renal Disease Centers / Critical Service Lines', 'DEP Lead and Copper Customer Data', 'Critical Meters-GIS', 'Treatment Plant / Electrical Conduit']) expect(SENSITIVE.test(t), t).toBe(true);
+    for (const t of ['Storm Detention Structure', 'Sewer Treatment Plant Outfalls', 'Critical Culverts', 'Meter / Shutoff', 'Customer Side Service Line', 'Hospital District Water Main']) expect(SENSITIVE.test(t), t).toBe(false);
+    for (const u of ['AGO/AustinWaterNetwork', 'SpanishFork/SewerTreatmentPlantWebLayerViewer']) expect(NOT_FOR_PUBLIC.test(`https://x.org/arcgis/rest/services/${u}/MapServer/0`), u).toBe(true);
+    for (const r of US_ROWS) { expect(NOT_FOR_PUBLIC.test(r[1]), r[1]).toBe(false); expect(SENSITIVE.test(r[2]), `${r[1]} ${r[2]}`).toBe(false); }
   });
   it('labels electric, gas, steam and lighting layers, keeping overhead apart from underground', () => {
     const r = (title: string, service: string, geometry: 'line' | 'point' = 'line', layer = 'electric') => refineClass({ title, service, layer, noun: 'x', geometry })?.noun ?? null;

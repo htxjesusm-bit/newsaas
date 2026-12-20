@@ -16,6 +16,7 @@ describe('power company lines', () => {
     expect(covers('naperville-electric', -88.15, 41.77)).toBe(true);
     expect(covers('vec', -72.6, 44.8)).toBe(true);
     expect(covers('unitil', -71.54, 43.2)).toBe(true); expect(covers('unitil', -71.8, 42.58)).toBe(true); // Concord NH, Fitchburg MA
+    expect(covers('gmp', -72.58, 44.26)).toBe(true); expect(covers('ui', -72.93, 41.31)).toBe(true); // Montpelier VT, New Haven CT
   });
   it('state overhead or underground only where the record does', () => {
     const cmp = layers.find((l) => l.id === 'cmp-3ph')!, path = [[-70, 44], [-70.001, 44]];

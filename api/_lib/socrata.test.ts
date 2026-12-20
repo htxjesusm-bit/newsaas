@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeArcGIS } from './gisFetch';
-import { isSocrata, parsePublicLayer } from './socrata';
+import { inside, isSocrata, parsePublicLayer } from './socrata';
 
 describe('Socrata portals', () => {
   it('accepts a dataset address, and refuses anything else', () => {
@@ -10,6 +10,13 @@ describe('Socrata portals', () => {
       expect(isSocrata(bad) && new URL(bad).hostname === 'data.lacity.org' && !new URL(bad).username, bad).toBe(false);
       expect(() => parsePublicLayer(bad), bad).toThrow();
     }
+  });
+});
+
+describe('area queries', () => {
+  it('asks older "location" columns in the only form they answer', () => {
+    expect(inside('the_geom', [-72, 41, -71, 42])).toMatch(/^intersects\(the_geom,'POLYGON/);
+    expect(inside('location', [-72, 41, -71, 42])).toBe('within_box(location,42,-72,41,-71)');
   });
 });
 

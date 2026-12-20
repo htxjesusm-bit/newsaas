@@ -13,7 +13,7 @@ import { classifyLayer, layerTile } from '../api/_lib/gisFetch.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { inspectLayer, layerIdFor } from '../api/_lib/engine/discovery.js';
 import { statesIn } from '../api/_lib/engine/states.js';
-import { decide, officialPublisher, termsOf } from '../api/_lib/usApproval.js';
+import { decide, officialPublisher, termsOf, SENSITIVE } from '../api/_lib/usApproval.js';
 
 interface Cand { url: string; id: string; title: string; owner: string; orgId: string | null; source: string; licenseInfo: string; snippet: string }
 const [inFile, outFile, shard] = process.argv.slice(2);
@@ -74,8 +74,9 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
     const itemTerms = [c.licenseInfo, item.licenseInfo, svc.copyrightText, svc.serviceDescription, svc.description];
     const layers: J[] = [];
     // A layer whose name alone explains nothing is still read when its group or service speaks of a network: its columns may.
-    for (const l of list.filter((x) => one || classifyLayer(x.name, x.about, 'line') || classifyLayer(x.name, x.about, 'point') || NETWORK.test(`${x.about} ${x.name}`)).slice(0, 120)) {
+    for (const l of list.filter((x) => one || classifyLayer(x.name, x.about, 'line') || classifyLayer(x.name, x.about, 'point') || NETWORK.test(`${x.about} ${x.name}`)).slice(0, 400)) {
       if (curated.has(l.url.toLowerCase())) continue;
+      if (SENSITIVE.test(`${l.about.split(' / ').slice(0, -1).map((g) => `${g} / `).join('')}${l.name}`)) { layers.push({ url: l.url, drop: 'names sensitive customers or a plant interior' }); continue; }
       try {
         const i = await inspectLayer(l.url, l.about);
         if (i.decision !== 'catalogued') { layers.push({ url: l.url, drop: i.reason.slice(0, 120) }); continue; }

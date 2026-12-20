@@ -13,7 +13,7 @@ import { asText } from './dataFile.mjs';
 import { PLACE_ORGS } from '../api/_lib/placeOrgs.data.js';
 import { MIXED } from '../api/_lib/mixedSystems.data.js';
 import { OPEN_DRAIN } from '../api/_lib/openDrain.js';
-import { AGENCY_ORGS, dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, TEST_HOST } from '../api/_lib/usApproval.js';
+import { AGENCY_ORGS, dropCopies, notAsset, stormPipes, NOT_FOR_PUBLIC, officialPublisher, refineClass, SENSITIVE, TEST_HOST } from '../api/_lib/usApproval.js';
 
 type Row = { id: string; url: string; title: string; service: string; owner: string; layer: string; noun: string; geometry: 'line' | 'point'; n: number; lastEdit?: string; copyright?: string; terms?: string; extent: [number, number, number, number]; review: 'approved' | 'pending'; drop?: string; dated?: true; /** Already listed: its publisher was named when it was added. */ named?: true };
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
@@ -43,6 +43,7 @@ for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, l
   if (byHand.has(url.toLowerCase())) { drop('already connected by hand'); continue; }
   if (noResale.has(url.toLowerCase().replace(/\/\d+$/, ''))) { drop('terms forbid resale'); continue; }
   const l: Row = { id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n: n + (halves.get(id) ?? 0), extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined, copyright: US_TEXT[credit], terms: US_TEXT[terms], named: true };
+  if (NOT_FOR_PUBLIC.test(url) || SENSITIVE.test(title)) { drop('not for the public'); continue; }
   if (l.noun !== OPEN_DRAIN && notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   all.set(id, { ...l, ...(isSocrata(url) ? {} : refineClass(l) ?? {}), host: key(url) });
 }
@@ -56,7 +57,7 @@ for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.rea
   try { l.url = parsePublicLayer(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
   if (dead.has(l.id)) { drop('same table under another name'); continue; }
   if (l.noun !== OPEN_DRAIN && notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
-  if (NOT_FOR_PUBLIC.test(l.url) || / (internal|interoffice|employees?|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
+  if (NOT_FOR_PUBLIC.test(l.url) || SENSITIVE.test(l.title) || / (internal|interoffice|employees?|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
   if (TEST_HOST.test(new URL(l.url).hostname)) { drop('test server'); continue; }
   // Who saved a link says nothing about an agency's own server: a student's bookmark of the city's map is still the city's map.
   if (/@[\w.-]+\.edu/i.test(l.owner)) { const host = new URL(l.url).hostname; if (!officialPublisher({ host }).official) { drop('school account'); continue; } l.owner = host; }

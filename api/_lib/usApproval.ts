@@ -50,13 +50,18 @@ const AGENCY_HOSTS = new Set(('gis.washingtoncity.org maps.shawneeok.org gis.mio
   // southeast Missouri, Connecticut metro, Georgetown-Scott County KY, Valdosta GA).
   + 'dotgis.risegis.us breccia.ccrfcd.org portal2.wagis.org geocortex.rwsg.org gis.obms.us amsagsprod1-bouldercounty.msappproxy.net extranet2.derrynh.org tfportal.tfid.org www.jfksgis.us magic-gis.com dcgis.org '
   + 'maps.regisnc.org maps.ptrc.org www.sgrcmaps.com maps.etcog.org maps.semogis.com maps.ctmetro.org gis.gscplanning.com www.valorgis.com apps.alamance-nc.com '
-  + 'gis.greatfallsmt.net gis.lawrenceks.org gis2.lawrenceks.org arcserver.irwd.com arcserver.rockfalls61071.com gis.georgetown.org honolulugis.org webserverholis.honolulugis.org').split(' '));
+  + 'arcgis.bcnv.org arcgisweb.grovecityohio.gov:6443 gisservices.oakgov.com jccgis.jccal.org map11.incog.org gis.montcopa.org gis.salina.org gis.garrettcounty.org gisinfo.lawrencevillega.org gis.siouxfalls.org suvgis.spanishfork.org eweb.jeffparish.net arcgis.ogdencity.com external-gis.gjcity.org g.naplesgov.com gis.adamscounty.org www.gis.hctx.net www3.rigov.org gisservices.dorchestercounty.net gismaps.nbtexas.org maps.grcity.us arcgis.olatheks.org giswww.westchestergov.com gis.greatfallsmt.net gis.lawrenceks.org gis2.lawrenceks.org arcserver.irwd.com arcserver.rockfalls61071.com gis.georgetown.org honolulugis.org webserverholis.honolulugis.org').split(' '));
 /** Agencies whose ArcGIS organization hides its name, by the account that owns their public items (2026-12-20). */
 const AGENCY_ACCOUNTS: Record<string, string> = {
   AGO_SkagitPUD: 'Skagit Public Utility District, Washington', tragisorg: 'Trinity River Authority of Texas', LosAltosGIS: 'City of Los Altos, California', maringis_admin: 'County of Marin, California',
 };
+/**
+ * Layer names and group headings that must never reach the map, even from an open server: who a utility's critical
+ * customers are (hospitals, dialysis centers), customer lists, and the inside of a treatment plant.
+ */
+export const SENSITIVE = /critical (customers?|needs?|users?|care|meters?|service lines?|accounts?)\b|\b(renal|dialysis|life.?support)\b|customer (data|list|info)|priority customer|treatment plant \/ |school and child ?care/i;
 /** Folders an agency marks as not for the public, even where its server answers without a login. */
-export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\//i;
+export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\/|\/(AustinWaterNetwork|SewerTreatmentPlantWebLayerViewer|WWTP_September_2023)\//i;
 
 /** A publisher's trial server: its records may be stale or made up for testing. */
 export const TEST_HOST = /^[\w-]*(test|staging|stage|uat|gisdev|devgis)\d*\.|^dev\d*\./i;

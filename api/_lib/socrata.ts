@@ -19,7 +19,8 @@ export function parsePublicLayer(raw: unknown): URL {
 }
 
 const parts = (url: string) => { const u = new URL(url); return { base: `${u.origin}${u.pathname}`, geom: u.searchParams.get('geom')! }; };
-const inside = (geom: string, [w, s, e, n]: BBox) => `intersects(${geom},'POLYGON((${w} ${s},${e} ${s},${e} ${n},${w} ${n},${w} ${s}))')`;
+/** Portals' older `location` columns refuse intersects(); within_box(north, west, south, east) works on those and on points. */
+export const inside = (geom: string, [w, s, e, n]: BBox) => geom === 'location' ? `within_box(location,${n},${w},${s},${e})` : `intersects(${geom},'POLYGON((${w} ${s},${e} ${s},${e} ${n},${w} ${n},${w} ${s}))')`;
 
 export async function socrataCount(url: string, bbox?: BBox, timeoutMs = 6000): Promise<number> {
   const { base, geom } = parts(url);

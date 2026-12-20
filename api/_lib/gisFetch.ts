@@ -534,6 +534,7 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
   if (/culvert/.test(t) && !/storm|drain/.test(t)) return { layer: 'storm', noun: 'Culvert' };
   if (/storm|drain|culvert/.test(t)) return { layer: 'storm', noun: 'Storm sewer' };
   if (/sewer|sanitary|wastewater|gravity ?main|force ?main/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
+  if (/\bwaste ?water ?(gravity |force |collection )?(mains?|lines?|pipes?)\b/.test(t)) return { layer: 'sewer', noun: 'Sewer main' };
   if (/water ?(main|line|pipe|distribution|transmission)|watermain|potable/.test(t)) return { layer: 'water', noun: 'Water main' };
   // Names written the other way round ("County Main Line, Water", "Mains - Water"); never surface water features.
   if (/\bwater\b/.test(t) && /\b(mains?|lines?|pipes?|pipelines?)\b/.test(t) && !/watershed|waterway|water ?body|surface water|shoreline|coast/.test(t)) return { layer: 'water', noun: 'Water main' };
