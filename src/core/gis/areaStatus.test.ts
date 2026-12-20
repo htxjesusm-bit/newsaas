@@ -77,4 +77,14 @@ describe('area status', () => {
     expect(systemName('CINCO MUD 12')).toBe('Cinco MUD 12');
     expect(systemName('Aqua Texas')).toBe('Aqua Texas');
   });
+  it('names the real utilities serving a spot where nothing is mapped, and claims no pipe', () => {
+    const served = [{ kind: 'sewer' as const, name: 'RIO GRANDE WWTP' }, { kind: 'electric' as const, name: 'EL PASO ELECTRIC CO' }];
+    const t = areaStatusText(areaStatus([], B, [], false), served);
+    expect(t.water).toBe('Water: no community system here, may use wells');
+    expect(t.storm).toBe('Storm drains: locations not available here');
+    expect(t.waterTip).toMatch(/Also serving this spot: Rio Grande WWTP \(sewer\), El Paso Electric Co \(electric\)\./);
+    expect(t.stormTip).toMatch(/does not mean there are no drains.*Ask the city, county or road agency.*call 811/);
+    expect(areaStatusText(areaStatus([], B, null, false)).water).toBe('Water mains: locations not available here');
+    for (const x of [t, areaStatusText(areaStatus([], B, null, false))]) expect(Object.values(x).join(' ')).not.toMatch(/no public records found/i);
+  });
 });

@@ -45,7 +45,7 @@ import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePa
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
 import { insideRing, ringBounds, ringCenter } from '@/core/gis/area';
-import { areaStatus, areaStatusText, type WaterSystemHere } from '@/core/gis/areaStatus';
+import { areaStatus, areaStatusText, type ServedBy, type WaterSystemHere } from '@/core/gis/areaStatus';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { GisCloudPanel } from './GisCloudPanel';
 import { copyForCompany } from '@/core/gis/reference';
@@ -185,16 +185,22 @@ export function MappingPage() {
   // whose main records are not available (EPA service area at the view's centre), a source that did not load, or none found.
   const statusOn = closeUp && !!view?.street;
   const centerKey = statusOn && view ? `${((view.bounds[1] + view.bounds[3]) / 2).toFixed(3)},${((view.bounds[0] + view.bounds[2]) / 2).toFixed(3)}` : '';
-  const [systemsAt, setSystemsAt] = useState<{ key: string; systems: WaterSystemHere[] | null }>({ key: '', systems: null });
-  const systemsCache = useRef(new Map<string, WaterSystemHere[]>());
+  const [systemsAt, setSystemsAt] = useState<{ key: string; systems: WaterSystemHere[] | null; served: ServedBy[] }>({ key: '', systems: null, served: [] });
+  const systemsCache = useRef(new Map<string, { systems: WaterSystemHere[] | null; served: ServedBy[] }>());
   useEffect(() => {
     if (!centerKey) return;
     const hit = systemsCache.current.get(centerKey);
-    if (hit) { setSystemsAt({ key: centerKey, systems: hit }); return; }
+    if (hit) { setSystemsAt({ key: centerKey, ...hit }); return; }
     const t = setTimeout(() => {
       const at = centerKey.split(',').map(Number);
       api<{ owners?: { kind: string; owners: WaterSystemHere[]; error?: string }[] }>('/api/gis/public', { method: 'POST', body: { action: 'owners', companyId: company.id, at } })
-        .then((r) => { const g = r.owners?.find((x) => x.kind === 'water'); if (!g || g.error) return; const list = g.owners.map((o) => ({ name: o.name, id: o.id, search: o.search })); systemsCache.current.set(centerKey, list); setSystemsAt({ key: centerKey, systems: list }); })
+        .then((r) => {
+          const g = r.owners?.find((x) => x.kind === 'water');
+          const served = (r.owners ?? []).flatMap((x) => (x.kind === 'water' || x.error ? [] : x.owners.slice(0, 1).map((o) => ({ kind: x.kind as ServedBy['kind'], name: o.name }))));
+          const found = { systems: !g || g.error ? null : g.owners.map((o) => ({ name: o.name, id: o.id, search: o.search })), served };
+          if (found.systems && !r.owners!.some((x) => x.error)) systemsCache.current.set(centerKey, found);
+          setSystemsAt({ key: centerKey, ...found });
+        })
         .catch(() => { /* status stays "unknown" rather than claiming a service area */ });
     }, 900);
     return () => clearTimeout(t);
@@ -221,7 +227,7 @@ export function MappingPage() {
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const refLoading = refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'));
   const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? [...ref.status, ...(ref.searchFailed ? ['water', 'storm'].map((layer) => ({ layer, state: 'error', title: 'Search for public sources', line: true })) : [])] : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status, ref.searchFailed]);
-  const hereText = here ? areaStatusText(here) : null;
+  const hereText = here ? areaStatusText(here, systemsAt.key === centerKey ? systemsAt.served : []) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
   const kinds3D = useMemo(() => new Set(threeD || hiddenKinds.size ? drawn.map(utilityKindOf) : []), [drawn, threeD, hiddenKinds]);
   const onCanvas = useMemo(() => (!(threeD && alone) && !hiddenKinds.size ? drawn : drawn.filter((f) => { if (threeD && alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
@@ -263,7 +269,7 @@ export function MappingPage() {
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'zoom')) out[l.id] = { short: 'Zoom in', long: 'Utilities for this layer load when you zoom in to street level.' };
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading utilities for this area.' };
       else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
-      else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'No public records', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run.' };
+      else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'Routes not available', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run.' };
       else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'The owner does not publish lines of this type here, or no connected source has them. That does not mean there are none underground. See “Who serves this spot” below for whom to ask.' : 'Utility records are turned off. Turn them on below.') : 'Nothing drawn here yet.' };
     }
     return out;

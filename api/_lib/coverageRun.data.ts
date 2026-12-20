@@ -4,42 +4,42 @@ export const COVERAGE_RUN = {
   "land": {
     "squares": 118889,
     "sqmi": 3847787,
-    "none": 53141
+    "none": 53119
   },
   "sources": {
-    "looked": 186682,
-    "used": 10117,
+    "looked": 196492,
+    "used": 10181,
     "why": {
-      "Publisher not shown to be a public agency": 106738,
-      "Outside the United States": 7979,
-      "Login required": 2840,
-      "No usable utility lines or structures, a copy, or restrictive terms": 54957,
-      "Server down or gone": 4051
+      "Publisher not shown to be a public agency": 111213,
+      "Outside the United States": 8308,
+      "Login required": 3301,
+      "No usable utility lines or structures, a copy, or restrictive terms": 58854,
+      "Server down or gone": 4635
     }
   },
   "added": {
-    "from": "December 19, 2026",
-    "layers": 767,
-    "dropped": 31,
-    "lines": 1710388,
-    "points": 1352131
+    "from": "December 20, 2026",
+    "layers": 189,
+    "dropped": 17,
+    "lines": 665023,
+    "points": 615160
   },
   "drawn": {
-    "layers": 21038,
-    "records": 440687,
-    "flat": 440687,
-    "solid": 440687,
-    "silent": 127
+    "layers": 21231,
+    "records": 444600,
+    "flat": 444600,
+    "solid": 444600,
+    "silent": 92
   },
   "street": {
-    "on": "2026-12-19",
+    "on": "2026-12-20",
     "places": 260,
     "states": 52,
     "counties": 255,
-    "records": 54228,
-    "pass": 248,
+    "records": 58494,
+    "pass": 244,
     "fail": 0,
-    "silent": 12,
+    "silent": 16,
     "misplaced": 0,
     "repeated": 0
   }

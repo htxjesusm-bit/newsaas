@@ -25,6 +25,17 @@ describe('publishers the first scan turned away (2026-12-20)', () => {
   it('accepts agencies whose own login names them', () => {
     for (const orgId of ['9yzEIJbAp0HzkDjg', 'PF9MJiaP5KT319Md', 'EHJIZRZ77WzgIElO']) expect(officialPublisher({ host: 'services.arcgis.com', orgId })).toMatchObject({ official: true, strong: true });
   });
+  it('accepts agencies\' own map servers whose records lie where the agency is', () => {
+    for (const host of ['maps.nwwsd.org', 'gis.dickinsongov.com', 'breccia.ccrfcd.org', 'svr.tigardmaps.com', 'gis.nixa.com:6443']) expect(officialPublisher({ host }).official, host).toBe(true);
+    for (const host of ['webgis.jub.com', 'gis.isginc.com', 'hostingdata2.tighebond.com', 'sei.cloudsmartgis.com']) expect(officialPublisher({ host }).official, host).toBe(false);
+  });
+  it('keeps Puerto Rico\'s Spanish-named network', () => {
+    const r = (title: string, service: string, geometry: 'line' | 'point', layer: string) => refineClass({ title, service, layer, noun: 'x', geometry })?.layer;
+    expect(r('Línea Matriz', 'Agua Potable / AAA_v10', 'line', 'water')).toBe('water');
+    expect(r('Línea de Gravedad', 'Alcantarillado / AAA_v10', 'line', 'sewer')).toBe('sewer');
+    expect(r('Tubería de Bombeo', 'Alcantarillado / AAA_v10', 'line', 'sewer')).toBe('sewer');
+    expect(r('Hidrante', 'Agua Potable / AAA_v10', 'point', 'water')).toBe('water');
+  });
   it('lists no event schedule as a utility record', () => {
     expect(US_ROWS.filter((r) => /hydrant.part(y|ies)/i.test(`${r[1]} ${r[2]}`)).map((r) => r[2])).toEqual([]);
   });

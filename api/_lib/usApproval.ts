@@ -9,6 +9,7 @@
  * "Approved" is about the publisher and its terms. It never means a location was verified in the field.
  */
 import { osp } from './ospAssets.js';
+import { english } from './gisFetch.js';
 import { PLACE_ORGS } from './placeOrgs.data.js';
 import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { REUSE_FORBIDDEN } from './engine/discovery.js';
@@ -18,7 +19,8 @@ const GOV_HOST = /(\.gov|\.mil|\.(state|co|ci|city|county|town|village|borough|t
 const OWN_NAME_HOST = /(^|\.)(cityof|townof|villageof|countyof|boroughof)[a-z-]{3,}\.(org|com|net|info)$/i;
 const GOV_NAME = /\b(city|town|township|village|borough|county|parish|state|commonwealth|municipal(ity)?|metropolitan|consolidated government|metro government|department of|public works|public utilit(y|ies)|utilit(y|ies) (district|authority|commission|department|board)|water (district|authority|department|utility|utilities|works|board|commission|agency|service)|sewer(age)? (district|authority|board)|sanita(ry|tion) district|drainage district|flood control|conservancy district|council of governments|regional planning|reclamation district|development (district|council)|(water|sewer|wastewater|utility|utilities)( (and|&) \w+)* (commission|district|authority|department|board|services?|utility)|city and county|MUD|PUD|WSD|GIS (department|division|office))\b/i;
 /** Servers of cities, counties and utilities on .org, .com and .net addresses, each read and confirmed by hand. */
-const AGENCY_HOSTS = new Set(('services.wvgis.wvu.edu mapservices.pasda.psu.edu maps.lacity.org www.portlandmaps.com geo.sandag.org gis.marionfl.org geomaps.saginaw-mi.com powaygis.poway.org gis.helixwater.org gis.mansfieldcity.com gis.lrwu.com gis.cityoftyler.net gis.cupertino.org '
+const AGENCY_HOSTS = new Set(('gis.washingtoncity.org maps.shawneeok.org gis.miottawa.org arcgisnew.tohowater.com mcsefv.medinaco.org gis.windsorgov.com gis.vailgov.com gismap.mcallen.net hallgis.hallcounty.org www.mymanatee.org arcserver.ghid.org gis.sgcity.org gisdextweb1.hillsboroughcounty.org gis.dickinsongov.com gisportal.indepmo.org maps.vbartlett.org maps.canton-mi.org maps.mpsutility.com svr.tigardmaps.com gis2.solonohio.org maps.semswa.org gis.algonquin.org maps.epwu.org breccia.ccrfcd.org tfportal.tfid.org gis.nixa.com:6443 gis.lansdale.org maps.lexsc.com gis.cityofpa.us maps.nwwsd.org '
+  + 'services.wvgis.wvu.edu mapservices.pasda.psu.edu maps.lacity.org www.portlandmaps.com geo.sandag.org gis.marionfl.org geomaps.saginaw-mi.com powaygis.poway.org gis.helixwater.org gis.mansfieldcity.com gis.lrwu.com gis.cityoftyler.net gis.cupertino.org '
   + 'maps.washco-md.net gis.oceansideca.org gis.coawi.org ocgis.com www.ocgis.com external25-gis.gjcity.org gis.titusville.com gis.ocalafl.org gis.greeleygov.com maps.cityofaspen.com geo.forsythco.com gis.cityofames.org gis.aacounty.org '
   + 'maps.bouldercounty.org gis.achdidaho.org gismo.spokanecounty.org pub.sagis.org gisweb.charlottesville.org webgis.bgky.org geo.vbgov.com maps.minotnd.org maps.cityofmadison.com portal.greenvilleillinois.com gis1.fuquay-varina.org '
   + 'gismapserver.leegov.com cloud.cityofkilgore.com hubcitygis.cityofalbany.net gis.cityofchesapeake.net dsssgis01.summitoh.net gismaps.cityofallen.org maps.laramiecounty.com arcgiscoa.cityofanacortes.org arcgis.tampagov.net gismaps.flower-mound.com '
@@ -327,6 +329,7 @@ export const CONFIRMED: Record<string, { layer: string; noun: string; why: strin
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point'; url?: string }): { layer: string; noun: string } | null {
   const sure = l.url ? CONFIRMED[l.url] : undefined;
   if (sure) return { layer: sure.layer, noun: sure.noun };
+  if (english(l.title) !== l.title) l = { ...l, title: english(l.title) };
   // Out of the ground, not in it yet, or a trial table: never drawn as a line in service.
   if (/ (abandon\w*|removed|under construction|delete|demo|copy ?two) /.test(`${words(l.title)}${words(l.service)}`) || /^ ?(construction|rented) /.test(words(l.title)) || / test $|hydrant ?test /.test(words(l.title))) return null;
   // Farm field tiles, sales prospects, and "waterlines" on a map of creeks.

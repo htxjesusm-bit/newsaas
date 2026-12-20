@@ -461,8 +461,16 @@ export const spelled = (name: string) => {
   const words = name.replace(/^([a-z]{2,4})(?=[A-Z])/, '$1 ').replace(/[_-]+/g, ' ').toLowerCase().trim();
   return CODES[c] ? words.replace(/^\S+/, CODES[c]) : words;
 };
+/** Spanish layer names, as Puerto Rico's agencies write them. Only names that state a pipe or structure. */
+const SPANISH: [RegExp, string][] = [
+  [/^(l[ií]neas?|tuber[ií]as?) (matriz|matrices|de agua potable)$/i, 'water main'], [/^hidrantes?$/i, 'fire hydrant'],
+  [/^(l[ií]neas?|tuber[ií]as?) de gravedad$|^alcantarillado sanitario$/i, 'sewer gravity main'], [/^(l[ií]neas?|tuber[ií]as?) de bombeo$/i, 'sewer force main'],
+  [/^alcantarillado pluvial$|^tuber[ií]as? pluvial(es)?$/i, 'storm sewer main'],
+];
+export const english = (name: string) => SPANISH.find(([re]) => re.test(name.normalize('NFC').replace(/_/g, ' ').trim()))?.[1] ?? name;
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
+  name = english(name);
   if (geometry === 'line' && openDrain(name, service)) return { layer: 'storm', noun: OPEN_DRAIN };
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
   const plain = (t: string) => t.replace(/catch[ _-]?basins?/gi, 'inlet');

@@ -39,6 +39,15 @@ describe('public GIS retrieval', () => {
 
   it('classifies discovered layers by their own name and rejects non-network layers', () => {
     expect(classifyLayer('Gravity Main', 'Sewer System', 'line')?.layer).toBe('sewer');
+    // Puerto Rico publishes in Spanish (PRASA network on the Planning Board's public map).
+    expect(classifyLayer('Línea Matriz', 'Agua Potable / AAA_v10', 'line')).toEqual({ layer: 'water', noun: 'Water main' });
+    expect(classifyLayer('Línea de Gravedad', 'Alcantarillado / AAA_v10', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Línea de Gravedad', 'Agua Potable / AAA_v10', 'line')?.layer).toBe('sewer');
+    expect(classifyLayer('Tubería de Bombeo', 'Agua Potable / AAA_v10', 'line', ['WaterType'])?.layer).toBe('sewer');
+    expect(classifyLayer('Hidrante', 'Agua Potable / AAA_v10', 'point')).toEqual({ layer: 'water', noun: 'Fire hydrant' });
+    expect(classifyLayer('Alcantarillado Pluvial', 'Municipio', 'line')?.layer).toBe('storm');
+    expect(classifyLayer('Pozo', 'Agua Potable / AAA_v10', 'point')).toBeNull();
+    expect(classifyLayer('Ríos y quebradas', 'Cuerpos de Agua', 'line')).toBeNull();
     // Names written as GIS codes (North Wilkesboro, NC).
     expect(classifyLayer('wsWater_Main', 'NorthWilkesboro_TownWebMap', 'line')).toEqual({ layer: 'water', noun: 'Water main' });
     expect(classifyLayer('ssForce_Main', 'NorthWilkesboro_TownWebMap', 'line')?.layer).toBe('sewer');

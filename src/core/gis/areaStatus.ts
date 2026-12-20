@@ -98,8 +98,11 @@ const WHY: Record<Why, [chip: string, tip: string]> = {
 
 /** The chip's words, and the longer explanation behind it. */
 const feet = (m: number) => { const ft = m * 3.28084; return ft < 1000 ? `${n(Math.max(10, Math.round(ft / 10) * 10))} ft` : `${(ft / 5280).toFixed(1)} mi`; };
+/** A utility whose service territory holds the spot: named so people know whom to ask, never drawn as a pipe. */
+export interface ServedBy { kind: 'sewer' | 'electric' | 'gas'; name: string }
+const servedText = (served: ServedBy[]) => { const s = served.slice(0, 4).map((x) => `${systemName(x.name).replace(/\bwwtp\b/i, 'WWTP')} (${x.kind})`); return s.length ? ` Also serving this spot: ${s.join(', ')}.` : ''; };
 const ASK = 'Contact the utility for its records, and call 811 before digging.';
-export function areaStatusText(s: AreaStatus): { water: string; waterTip: string; storm: string; stormTip: string } {
+export function areaStatusText(s: AreaStatus, served: ServedBy[] = []): { water: string; waterTip: string; storm: string; stormTip: string } {
   const { water: w, storm: d } = s, named = w.systems?.slice(0, 2) ?? [];
   const sys = named.map((x) => systemName(x.name)).join(' or ');
   const found = [w.structures ? many(w.structures, 'hydrant, valve or fitting', 'hydrants, valves and fittings') : '', w.services ? many(w.services, 'service line') : '', w.supply ? many(w.supply, 'aqueduct or supply pipe') : ''].filter(Boolean).join(', ');
@@ -109,7 +112,7 @@ export function areaStatusText(s: AreaStatus): { water: string; waterTip: string
     : w.state === 'loading' ? 'Water mains: loading…'
     : w.state === 'failed' ? `Water mains: ${WHY[w.why!][0]}`
     : w.state === 'nearby' ? `Water mains: none recorded in view, nearest ${feet(w.nearestM!)} away`
-    : w.state === 'unknown' ? 'Water mains: no public records found here'
+    : w.state === 'unknown' ? w.systems ? 'Water: no community system here, may use wells' : 'Water mains: locations not available here'
     : elsewhere ? 'Water mains: none recorded in this view'
     : w.structures ? `Water: ${many(w.structures, 'structure')} mapped, main records not available` : `Water mains: records not available from ${systemName(named[0].name)}`;
   const waterTip = w.state === 'mapped' ? `${many(w.mains, 'water main record')}${found ? `, ${found}` : ''} in view, from their publishers' own records.${sys ? ` Served by ${sys} (EPA).` : ''}`
@@ -117,12 +120,12 @@ export function areaStatusText(s: AreaStatus): { water: string; waterTip: string
     : w.state === 'failed' ? WHY[w.why!][1]
     : w.state === 'nearby' ? `No water main record crosses this view. The nearest one on record is about ${feet(w.nearestM!)} from its centre. A street without a record here may still have a main.${sys ? ` Served by ${sys} (EPA).` : ''}`
     : w.state === 'territory' ? `EPA's service areas show ${sys} serving this spot. ${elsewhere ? `Its area holds ${many(elsewhere, 'main record')} elsewhere, but none in this view: these streets may be missing from its published map.` : `Water mains are in the ground here, but no public source Ractify can read holds their locations. ${ASK}`}${found ? ` In view: ${found}.` : ''} ${checked} Ractify keeps searching for this utility's records.`
-    : w.systems ? 'No water main record found, and this spot lies outside every community water system on EPA\'s map (buildings may use wells). This does not mean there are no pipes.' : 'No water main record found here. This does not mean there are no pipes.';
-  const storm = d.state === 'mapped' ? `Storm drains: ${many(d.pipes, 'pipe')}, ${many(d.structures, 'structure')}` : d.state === 'loading' ? 'Storm drains: loading…' : d.state === 'failed' ? `Storm drains: ${WHY[d.why!][0]}` : d.state === 'nearby' ? `Storm drains: none recorded in view, nearest ${feet(d.nearestM!)} away` : 'Storm drains: no public records found here';
+    : w.systems ? `No water main record found, and this spot lies outside every community water system on EPA's map (buildings may use wells). This does not mean there are no pipes.${servedText(served)} Call 811 before digging.` : `No water main record found here. This does not mean there are no pipes.${servedText(served)} Call 811 before digging.`;
+  const storm = d.state === 'mapped' ? `Storm drains: ${many(d.pipes, 'pipe')}, ${many(d.structures, 'structure')}` : d.state === 'loading' ? 'Storm drains: loading…' : d.state === 'failed' ? `Storm drains: ${WHY[d.why!][0]}` : d.state === 'nearby' ? `Storm drains: none recorded in view, nearest ${feet(d.nearestM!)} away` : 'Storm drains: locations not available here';
   const stormTip = d.state === 'mapped' ? 'Storm pipes, culverts, inlets, catch basins, manholes and outfalls in view, from their publishers\' own records.'
     : d.state === 'loading' ? 'Records for this area are still loading.'
     : d.state === 'failed' ? WHY[d.why!][1]
     : d.state === 'nearby' ? `No storm drainage record lies in this view. The nearest pipe on record is about ${feet(d.nearestM!)} from its centre.`
-    : `No storm drainage record found here. This does not mean there are no drains: many cities and road agencies do not publish their drainage. Checked: ${many(d.checked, 'public storm layer')} here.`;
+    : `No storm drainage record found here. This does not mean there are no drains: many cities and road agencies do not publish their drainage. Checked: ${many(d.checked, 'public storm layer')} here. Ask the city, county or road agency, and call 811 before digging.`;
   return { water, waterTip, storm, stormTip };
 }
