@@ -30,5 +30,17 @@ export const COVERAGE_RUN = {
     "flat": 429597,
     "solid": 429597,
     "silent": 107
+  },
+  "street": {
+    "on": "2026-12-19",
+    "places": 260,
+    "states": 52,
+    "counties": 255,
+    "records": 54228,
+    "pass": 248,
+    "fail": 0,
+    "silent": 12,
+    "misplaced": 0,
+    "repeated": 0
   }
 };

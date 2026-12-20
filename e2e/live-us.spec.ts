@@ -43,7 +43,7 @@ for (const [name, at, want] of CITIES) test(`${name}: real records in 2D and 3D`
   const m = await win(page);
   const lines = () => m.evaluate(async (x) => (await x.getSource('lines')!.getData!()).features.map((f) => ({ id: String(f.properties.id), layer: String(f.properties.layer) })));
   // Neighborhood: the mains, without the street-level structures.
-  await m.evaluate((x, c) => x.jumpTo({ center: [c[1], c[0]], zoom: 16 }), at);
+  await m.evaluate((x, c) => x.jumpTo({ center: [c[1], c[0]], zoom: 17.2 }), at);
   for (const l of want) await expect.poll(async () => (await lines()).some((x) => x.layer === l), { timeout: 90_000, message: `${l} lines in ${name}` }).toBe(true);
   await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/live-${name.split(',')[0].replace(/ /g, '-')}-2d.png`, timeout: 60_000 }).catch(() => console.log(name, 'no 2D picture: software rendering was too slow'));
   // Whole state: no utility lines are loaded into the browser.

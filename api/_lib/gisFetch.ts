@@ -121,6 +121,24 @@ function shapeKey(g: EsriFeature['geometry']): string { let h = 5381; for (const
 /** Whether a path's own box meets a tile. */
 function touches(p: number[][], [w, s, e, n]: BBox): boolean { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return x0 <= e && x1 >= w && y0 <= n && y1 >= s; }
 
+/**
+ * Each record once, and only lines that have a length. A layer joined to a work-order table sends one row per visit, all
+ * with the same number and shape (Casper, WY: 237 repeats in one tile); rows that share a number but not a shape are
+ * different records and keep both. Lines under about 10 cm collapse to one point and cannot be drawn.
+ */
+function distinct(records: RefRecord[]): RefRecord[] {
+  const shape = new Map<string, string>(), out: RefRecord[] = [];
+  for (const r of records) {
+    if (r.g.t === 'l') { const [x, y] = r.g.c[0]; if (r.g.c.every((p) => p[0] === x && p[1] === y)) continue; }
+    const g = JSON.stringify(r.g.c), had = shape.get(r.id);
+    if (had === g) continue;
+    const id = had === undefined ? r.id : `${r.id}:${shapeKey(r.g.c as never)}`;
+    if (shape.has(id) && id !== r.id) continue;
+    shape.set(id, g); out.push(id === r.id ? r : { ...r, id });
+  }
+  return out;
+}
+
 export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive'>, features: EsriFeature[], info: LayerInfo = {}, within?: BBox): RefRecord[] {
   const out: RefRecord[] = [];
   for (const f of features) {
@@ -141,7 +159,7 @@ export function normalizeArcGIS(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
     // A circuit kept as one record spans the whole county: only its pieces near the tile are sent.
     else if (g.paths?.length) g.paths.forEach((p, i) => { if (p.length > 1 && (!within || g.paths!.length < 2 || touches(p, within))) out.push({ ...base, id: g.paths!.length > 1 ? `${layer.id}:${oid}:${i}` : `${layer.id}:${oid}`, g: { t: 'l', c: p.map(pt) } }); });
   }
-  return out;
+  return distinct(out);
 }
 
 /**
@@ -312,6 +330,33 @@ async function putTile(db: Db | null, key: string, z: number, x: number, y: numb
   } catch { dbCacheFault(); }
 }
 
+/**
+ * Publishers that are not answering. A silent service would otherwise hold every tile of its layers for a minute (three
+ * tries of 20 s), and the area's status with it. One layer waits at most TILE_LIMIT, and a service that failed twice
+ * in a row is left alone for QUIET: its layers say so at once, and the map asks again by itself.
+ */
+export const TILE_LIMIT = 22_000, QUIET = 60_000;
+const trouble = new Map<string, { n: number; until: number }>();
+const serviceOf = (url = '') => url.replace(/\/\d+$/, '');
+async function askPublisher<T>(service: string, ask: () => Promise<T>): Promise<T> {
+  const t = trouble.get(service);
+  if (t && t.until > Date.now()) throw new HttpError(503, 'The data service is not answering. It is asked again in a minute.');
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const r = await Promise.race([ask(), new Promise<never>((_, no) => { limit = setTimeout(() => no(new HttpError(502, 'The data service did not answer in time. Try again or zoom in.')), TILE_LIMIT); })]);
+    trouble.delete(service);
+    return r;
+  } catch (e) {
+    // Only silence counts. A layer that answers with an error of its own says nothing about its neighbors.
+    if (e instanceof HttpError && /did not answer in time|is busy/.test(e.message)) {
+      const n = (trouble.get(service)?.n ?? 0) + 1;
+      if (trouble.size > 500) trouble.clear();
+      trouble.set(service, { n, until: n >= 2 ? Date.now() + QUIET : 0 });
+    }
+    throw e;
+  } finally { clearTimeout(limit); }
+}
+
 /** Records of one layer in one tile, from cache when fresh. Failures are returned, never thrown, so other layers still load. */
 export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive' | 'ask' | 'where' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
@@ -336,8 +381,8 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       if (layer.adapter === 'osm') records = normalizeOsm(await queryOverpass(bbox));
       else {
         // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
-        const r = isSocrata(layer.url!) ? await querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
-          : await queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask, layer.where);
+        const r = await askPublisher(serviceOf(layer.url), () => isSocrata(layer.url!) ? querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
+          : queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask, layer.where));
         records = normalizeArcGIS(layer, r.features, r.info, bbox); truncated = r.truncated;
         if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
       }
@@ -351,7 +396,7 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       if (!inBackground(writes)) await Promise.race([writes, new Promise((r) => setTimeout(r, 4000))]);
       return { ...res, via: 'src' };
     } catch (e) {
-      const stale = m ?? null;
+      const stale = m ?? row; // an older copy, with its date, is better than nothing
       const msg = e instanceof HttpError ? e.message : 'The service did not answer.';
       return stale ? { ...stale, error: `${msg} Showing records retrieved ${stale.fetchedAt.slice(0, 10)}.` } : { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: msg };
     }

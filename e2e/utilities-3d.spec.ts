@@ -134,4 +134,10 @@ test('every utility category: 2D, 3D under the terrain, selectable, source shown
   await expect.poll(async () => { const ids = await flat(page); return [water(ids), ids.includes('ref:t-sewer-main:1')]; }, { timeout: 60_000 }).toEqual([0, true]);
   await press(page, 'Water mains');
   await expect.poll(async () => water(await flat(page)), { timeout: 60_000 }).toBe(5);
+
+  // Same rule in both modes: 3D again, then out past the 100 ft scale. The map is flat and holds no utilities at all.
+  await press(page, '3D');
+  await expect.poll(async () => (await snap(page)).pipes.length, { timeout: 90_000 }).toBeGreaterThan(0);
+  await page.evaluate(() => (window as unknown as W).__ractifyMap!.jumpTo({ zoom: 16 }));
+  await expect.poll(async () => { const x = await snap(page); return x.pipes.length + x.structures.length + (await flat(page)).length; }, { timeout: 60_000 }).toBe(0);
 });

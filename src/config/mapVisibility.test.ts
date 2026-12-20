@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { drawnFeatures, hiddenLayersAt, WATER_STORM_LINE_ZOOM, WATER_STORM_MIN_ZOOM } from './mapVisibility';
+import { US_STATES } from '../../api/_lib/engine/states';
+import { isUtilityStyleLayer, streetZoom, utilitiesVisible } from './mapVisibility';
 
-const f = (id: string, layer: string, kind: string, reference?: object) => ({ id, layer, geometry: { kind }, reference });
-const all = [f('own hydrant', 'water', 'point'), f('own main', 'water', 'line'), f('public hydrant', 'water', 'point', {}), f('own manhole', 'storm', 'point'), f('own pole', 'aerial', 'point')];
-const at = (z: number) => drawnFeatures(all, new Set(hiddenLayersAt(z))).map((x) => x.id);
-
-describe('map pins and zoom', () => {
-  it('keeps company pins at every zoom, and hides only dense lines and public records', () => {
-    for (const z of [3, 9, 14, WATER_STORM_LINE_ZOOM - 0.1]) expect(at(z)).toEqual(['own hydrant', 'own manhole', 'own pole']);
+describe('utilities appear at street level only', () => {
+  it.each(US_STATES.map((s) => [s.abbr, s.bbox] as const))('%s: hidden at every wider zoom, shown at the 100 ft scale, from south to north', (_abbr, [, s, , n]) => {
+    for (const lat of [s, (s + n) / 2, n]) {
+      for (let z = 0; z <= 15; z += 0.5) expect(utilitiesVisible(lat, z)).toBe(false);
+      expect(utilitiesVisible(lat, streetZoom(lat) - 0.6)).toBe(false);
+      expect(utilitiesVisible(lat, streetZoom(lat))).toBe(true);
+      expect(utilitiesVisible(lat, 18)).toBe(true);
+    }
   });
-  it('draws the lines from the neighborhood, and the public structures on them from the street', () => {
-    for (const z of [WATER_STORM_LINE_ZOOM, WATER_STORM_MIN_ZOOM - 0.1]) expect(at(z)).toEqual(['own hydrant', 'own main', 'own manhole', 'own pole']);
-  });
-  it('draws everything again on zooming back in, without changing the records', () => {
-    const before = JSON.stringify(all); at(4);
-    expect(at(WATER_STORM_MIN_ZOOM)).toHaveLength(all.length);
-    expect(JSON.stringify(all)).toBe(before);
+  it('covers every utility layer of the map style, and none of the basemap or the user\'s own drawing tools', () => {
+    for (const id of ['line-solid', 'line-label', 'pins', 'clusters', 'warn', 'actual', 'dwg-1']) expect(isUtilityStyleLayer(id)).toBe(true);
+    for (const id of ['bg', 'base', 'base-ov0', 'draft-line', 'area-line', 'prop-line']) expect(isUtilityStyleLayer(id)).toBe(false);
   });
 });

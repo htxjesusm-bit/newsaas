@@ -89,7 +89,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await expect(panel(page).getByRole('status')).toContainText('Imported 9 records');
 
   // Rendered on the map immediately.
-  await view(page, 29.7520, -95.3600, 17);
+  await view(page, 29.7520, -95.3600, 17.05);
   await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining(['NET-FIBER-1', 'NET-CONDUIT-1', 'NET-BORE-1', 'NET-GAS-1', 'NET-HH-1', 'NET-TRENCH-1']));
   await view(page, 29.7520, -95.3586, 19); // nearby structures cluster at lower zoom
   await expect.poll(() => drawnNames(page)).toEqual(expect.arrayContaining(['NET-VAULT-1', 'NET-SPLICE-1']));
@@ -147,7 +147,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await first.getByRole('button', { name: 'Remove imported records' }).click();
   await first.getByRole('button', { name: /^Remove 9 records/ }).click();
   await expect(first).toContainText('Removed');
-  await view(page, 29.7520, -95.3600, 17);
+  await view(page, 29.7520, -95.3600, 17.05);
   await expect.poll(() => drawnNames(page)).not.toContain('NET-FIBER-1');
   await openPanel(page, 'Layers');
   await expect(panel(page).getByText(/no connected source has them. That does not mean there are none underground/).first()).toBeVisible();
@@ -179,7 +179,7 @@ test('public reference data comes in for review as estimated, unverified, attrib
   await expect(panel(page).getByLabel('Position status').locator('option[value="field_verified"]')).toHaveCount(0);
   await panel(page).getByRole('button', { name: /^Import 1 record/ }).click();
 
-  await view(page, 29.755, -95.375, 14);
+  await view(page, 29.755, -95.375, 17.2);
   const hit = await screenOf(page, -95.375, 29.755);
   await page.mouse.click(hit.x, hit.y);
   const facts = panel(page).locator('.gfacts').first();
@@ -233,7 +233,7 @@ test('public records load automatically for the area on screen, with their sourc
   expect(tileCalls).toHaveLength(atNeighborhood);
 
   // Street level: records arrive with no button, the failing layer is reported, the other still draws.
-  await view(page, 29.76199, -95.36957, 17); // centered on a test line; water is drawn from zoom 17
+  await view(page, 29.76199, -95.36957, 17.2); // centered on a test line; utilities are drawn from the 100 ft scale
   await expect(page.locator('.gisx__chip', { hasText: /utilit(y|ies) in view/ })).toBeVisible({ timeout: 10_000 });
   const src = panel(page).locator('.grefsrc', { hasText: 'Test City water system (fictional)' });
   await expect(src).toContainText('in view');
@@ -242,7 +242,7 @@ test('public records load automatically for the area on screen, with their sourc
 
   // Moving a little re-uses retrieved tiles instead of asking again for them.
   const before = tileCalls.length;
-  await view(page, 29.76209, -95.36967, 17);
+  await view(page, 29.76209, -95.36967, 17.2);
   await page.waitForTimeout(700);
   expect(tileCalls.length).toBe(before);
 

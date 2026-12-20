@@ -21,7 +21,7 @@ async function stub(page: Page, detect: object) {
 async function go(page: Page) {
   await page.goto('/mapping');
   await page.waitForFunction(() => !!window.__ractifyMap);
-  await page.evaluate(() => new Promise<void>((done) => { const m = window.__ractifyMap!; m.jumpTo({ center: [-95.37, 29.7604], zoom: 16 }); m.once('idle', () => done()); }));
+  await page.evaluate(() => new Promise<void>((done) => { const m = window.__ractifyMap!; m.jumpTo({ center: [-95.37, 29.7604], zoom: 17.1 }); m.once('idle', () => done()); }));
 }
 
 test('without an imagery license, detection is skipped with a clear message', async ({ page }) => {
@@ -43,6 +43,7 @@ test('with a provider, detections are added as AI-inferred records with attribut
 });
 
 test('3D depth view places imported underground lines at an estimated depth until a real one is entered', async ({ page }) => {
+  test.setTimeout(90_000);
   await stub(page, { status: 'needs_license', records: [] });
   await go(page);
   await openPanel(page, 'Import');

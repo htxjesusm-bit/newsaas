@@ -61,7 +61,7 @@ test('utilities draw in their own colors with names along the lines, and no lege
   expect(new Set(ls2).size).toBe(ls2.length);
   await expect(page.locator('.glegend')).toHaveCount(0);
   await expect(page.locator('.gisx__chip', { hasText: /utilities in view/ })).toBeVisible();
-  // Zoomed out: no names (no room), lines stay.
+  // Zoomed out: no names and no lines.
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 15.6 }));
   await expect.poll(() => labels(page), { timeout: 10_000 }).toEqual([]);
 });

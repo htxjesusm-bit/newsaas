@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Water mains and storm drains as plain states: actual records, a utility that serves the area but does not publish
- * its pipes, or unknown. And the water systems page of the data operations center.
+ * Water mains and storm drains as plain states: actual records, a utility that serves the area but whose
+ * main records are not available, or none found. And the water systems page of the data operations center.
  */
 test.use({ actionTimeout: 20_000, viewport: { width: 1440, height: 900 } });
 type MapLike = { jumpTo: (o: object) => void; getLayer: (id: string) => unknown; getSource: (id: string) => { getData?: () => Promise<{ features: { properties: Record<string, unknown> }[] }> } | undefined };
@@ -19,7 +19,7 @@ async function mapAt(page: Page, at: [number, number], withMain: boolean) {
   });
   await page.goto('/mapping');
   await page.waitForFunction(() => !!(window as unknown as { __ractifyMap?: MapLike }).__ractifyMap?.getLayer('poly-fill'), undefined, { timeout: 60_000 });
-  await page.evaluate(([c]) => (window as unknown as { __ractifyMap: MapLike }).__ractifyMap.jumpTo({ center: [c[1], c[0]], zoom: 17 }), [at] as const);
+  await page.evaluate(([c]) => (window as unknown as { __ractifyMap: MapLike }).__ractifyMap.jumpTo({ center: [c[1], c[0]], zoom: 17.2 }), [at] as const);
 }
 
 test('mapped mains are drawn as solid pipes and counted; the utility is named', async ({ page }) => {
@@ -34,11 +34,11 @@ test('mapped mains are drawn as solid pipes and counted; the utility is named', 
   expect(line).toMatchObject({ dash: 'solid', wm: 1.15 });
 });
 
-test('a utility that does not publish its pipes is named, never drawn', async ({ page }) => {
+test('a utility whose main records are not available is named, never drawn', async ({ page }) => {
   test.setTimeout(120_000);
   await mapAt(page, [29.75, -95.36], false);
   await expect(page.getByTestId('water-status')).toHaveAttribute('data-state', 'territory', { timeout: 60_000 });
-  await expect(page.getByTestId('water-status')).toHaveText('Water: served, pipes not published');
+  await expect(page.getByTestId('water-status')).toHaveText('Water mains: records not available from City of Bellville');
   const drawn = await page.evaluate(async () => { const m = (window as unknown as { __ractifyMap: MapLike }).__ractifyMap; return [...(await m.getSource('lines')!.getData!()).features, ...(await m.getSource('polys')!.getData!()).features].length; });
   expect(drawn).toBe(0);
 });

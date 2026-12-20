@@ -5,21 +5,19 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Telescope } from 'lucide-react';
 import { resultPoints, takeFromMap, UTILITY_LAYERS, type AgentAction, type ResearchResult } from '@/core/ai/research';
 import { ResearchChat } from '@/features/research/ResearchChat';
-import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, SquareDashedMousePointer, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, SquareDashedMousePointer, X, ZoomIn } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { UTILITY_KIND_ORDER, UTILITY_KINDS, utilityKindOf, type UtilityKind } from '@/core/gis/utilityKind';
 import { defaultLayers } from '@/core/gis/companyType';
 import { accountMapPrefs, flushMapPrefs, localMapPrefs, saveMapPrefs } from './mapPrefs';
 import { BASEMAPS, DEFAULT_BASEMAP, type BaseMapId } from '@/config/map';
-import { drawMinZoom } from '@/config/mapVisibility';
+import { utilitiesVisible } from '@/config/mapVisibility';
 import { localTestMode } from '@/config/runtime';
 import { LAYERS, LAYER_BY_ID, levelAtLeast } from '@/core/gis/meta';
 import { geometryPoints, geometryProblem, M_TO_FT, pathLengthM, formatLength } from '@/core/gis/geo';
 import { analyzeConflicts, DEFAULT_SETTINGS, type Conflict, type ConflictSettings } from '@/core/gis/conflicts';
 import { conflictingIds } from '@/core/gis/verification';
-import { catalogImages, networkImages, type UsImageRow } from '@/core/gis/networkImages';
-import type { BBox } from '@/core/gis/reference';
 import { EMPTY_FILTERS, activeFilterCount, filterChoices, matchCapture, matchConflict, matchFeature, type MapFilters } from '@/core/gis/filters';
 import { approvalEffect } from '@/core/gis/review';
 import type { FieldCapture, GisFeature, LatLng, LayerId, SavedMapView, ViewLevel } from '@/core/gis/types';
@@ -47,7 +45,6 @@ import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePa
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
 import { insideRing, ringBounds, ringCenter } from '@/core/gis/area';
-import { isCloseUp } from '@/config/mapScale';
 import { areaStatus, areaStatusText, type WaterSystemHere } from '@/core/gis/areaStatus';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { GisCloudPanel } from './GisCloudPanel';
@@ -184,11 +181,10 @@ export function MappingPage() {
   const [detected, setDetected] = useState<GisFeature[]>([]);
   const [depthBox, setDepthBox] = useState<[number, number, number, number] | null>(null);
   const refFeatures = useMemo(() => (detected.length ? [...ref.features, ...detected] : ref.features), [ref.features, detected]);
-  // Water and storm status of the area on screen (neighborhood zoom and closer): actual records, a confirmed water
-  // utility whose pipes are not published (EPA service area at the view's centre, to about 250 m), a source that
-  // did not load, or unknown.
-  const statusOn = !!view && view.zoom >= drawMinZoom('water');
-  const centerKey = statusOn && view ? `${Math.round((view.bounds[1] + view.bounds[3]) * 200) / 400},${Math.round((view.bounds[0] + view.bounds[2]) * 200) / 400}` : '';
+  // Water and storm status of the area on screen (street level): records in view or just outside it, the water utility
+  // whose main records are not available (EPA service area at the view's centre), a source that did not load, or none found.
+  const statusOn = closeUp && !!view?.street;
+  const centerKey = statusOn && view ? `${((view.bounds[1] + view.bounds[3]) / 2).toFixed(3)},${((view.bounds[0] + view.bounds[2]) / 2).toFixed(3)}` : '';
   const [systemsAt, setSystemsAt] = useState<{ key: string; systems: WaterSystemHere[] | null }>({ key: '', systems: null });
   const systemsCache = useRef(new Map<string, WaterSystemHere[]>());
   useEffect(() => {
@@ -221,20 +217,10 @@ export function MappingPage() {
   const conflictingSet = useMemo(() => conflictingIds(refFeatures.length ? [...scoped, ...refFeatures] : scoped), [scoped, refFeatures]);
   const visible = useMemo(() => scoped.filter((f) => highlightIds.has(f.id) || (on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet))), [scoped, on, level, filters, highlightIds, conflictingSet]);
   // Public reference records for the area on screen: shown and screened for conflicts, never stored or project-scoped.
-  // Zoomed-out network images from public map services (pictures; records load when zoomed in).
-  // Nationwide layers get the same images where their publisher's map service can draw them (loaded only when needed).
-  const [usImages, setUsImages] = useState<UsImageRow[] | null>(null);
-  const wantImages = refPrefs.auto && (view?.zoom ?? 0) >= 9.5;
-  useEffect(() => { if (wantImages && !usImages) void import('@/core/gis/usImages.data').then((m) => setUsImages(m.US_IMAGES)).catch(() => undefined); }, [wantImages, usImages]);
-  const imageView = useMemo(() => (view ? { bounds: view.bounds.map((v) => Math.round(v * 50) / 50) as BBox, zoom: Math.floor(view.zoom * 2) / 2 } : null), [view]);
-  const netImages = useMemo(() => {
-    const o = { enabled: refPrefs.auto, hiddenSources: refHidden, layersOn: on, filtered: activeFilterCount(filters) > 0, color: colorMode === 'layer' ? undefined : () => '#52525b' };
-    return [...networkImages(ref.catalog, o), ...catalogImages(usImages, imageView, { ...o, drawFrom: drawMinZoom })].filter((im) => { const k = utilityKindOf({ layer: im.layer, name: '', label: '' }); return drawMinZoom(im.layer) < im.maxZoom && !(k && hiddenKinds.has(k)); });
-  }, [ref.catalog, refPrefs.auto, refHidden, on, filters, colorMode, usImages, imageView, hiddenKinds]);
   const refShown = useMemo(() => refFeatures.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field') && matchFeature(f, filters, conflictingSet)), [refFeatures, on, level, filters, conflictingSet]);
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const refLoading = refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'));
-  const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? ref.status : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status]);
+  const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? [...ref.status, ...(ref.searchFailed ? ['water', 'storm'].map((layer) => ({ layer, state: 'error', title: 'Search for public sources', line: true })) : [])] : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status, ref.searchFailed]);
   const hereText = here ? areaStatusText(here) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
   const kinds3D = useMemo(() => new Set(threeD || hiddenKinds.size ? drawn.map(utilityKindOf) : []), [drawn, threeD, hiddenKinds]);
@@ -247,18 +233,12 @@ export function MappingPage() {
   const choices = useMemo(() => filterChoices(refFeatures.length ? [...scoped, ...refFeatures] : scoped), [scoped, refFeatures]);
   // Where street-level public records exist (official or discovered layers covering the view), and where they do not.
   const coverageNote = useMemo(() => {
-    if (!refPrefs.auto || !view || !ref.catalog) return null;
+    if (!refPrefs.auto || !view?.street || !ref.catalog) return null;
     const local = ref.status.filter((st) => st.state !== 'outside' && st.state !== 'off' && (st.discovered || ref.catalog!.sources.find((src) => src.id === st.sourceId)?.class === 'official_record'));
-    const [w, so, e, n] = view.bounds;
-    const pictured = netImages.filter((im) => view.zoom >= im.minZoom && view.zoom < im.maxZoom && im.coverage[0] < e && im.coverage[2] > w && im.coverage[1] < n && im.coverage[3] > so);
-    if (pictured.length) return { tone: 'info', text: `At this distance ${[...new Set(pictured.map((im) => im.provider))].join(', ')} ${pictured.length > 1 ? 'networks are' : 'network is'} drawn as images by the publisher (${pictured.map((im) => im.title.toLowerCase()).join(', ')}). Zoom in to load the records you can click.` };
-    if (view.zoom < 13 && !local.some((st) => st.count)) return { tone: 'info', text: 'Regional pipelines and power lines are shown at this distance. Zoom in to see detailed utility records and infrastructure points.' };
-    // Shown only while what is on screen is the simplified overview: never once detailed records are loaded here.
-    if (local.some((st) => st.simplified) && !local.some((st) => st.state === 'loading' || (st.count && !st.simplified))) return { tone: 'info', text: 'Zoom in to see detailed utility records and infrastructure points.' };
-    if (!local.length) return { tone: 'warn', text: ref.discovering ? 'Searching public GIS catalogs for utilities here…' : 'Showing the utilities available from connected sources for this area: regional pipelines, transmission lines and OpenStreetMap.' };
-    if (local.every((st) => st.state === 'zoom')) return { tone: 'info', text: local.some((st) => st.count) ? 'Zoom in to see detailed utility records and infrastructure points.' : 'Utilities are available here. Zoom in to see detailed utility records and infrastructure points.' };
+    // Nothing to add while the search for local sources runs (the loading chip says so) or when it failed (the status chips do).
+    if (!local.length && !ref.discovering && !ref.searchFailed) return { text: 'Showing the utilities available from connected sources for this area: regional pipelines, transmission lines and OpenStreetMap.' };
     return null;
-  }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering, netImages]);
+  }, [refPrefs.auto, view, ref.catalog, ref.status, ref.discovering, ref.searchFailed]);
   // Why a layer shows nothing, so "empty" is never ambiguous: not connected, nothing added, other projects, bad coordinates, or hidden.
   const layerWhy = useMemo(() => {
     const out: Record<string, { short: string; long: string }> = {};
@@ -272,6 +252,7 @@ export function MappingPage() {
       const n = counts[l.id] ?? 0;
       if (n > 0) {
         if (!on.has(l.id)) out[l.id] = { short: String(n), long: 'Hidden: turned off.' };
+        else if (!closeUp) out[l.id] = { short: String(n), long: 'Drawn at street level. Zoom in, or select a record to go to it.' };
         else if (!shown[l.id]) out[l.id] = { short: String(n), long: 'All hidden by the active filters.' };
         continue;
       }
@@ -282,11 +263,11 @@ export function MappingPage() {
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'zoom')) out[l.id] = { short: 'Zoom in', long: 'Utilities for this layer load when you zoom in to street level.' };
       else if (refPrefs.auto && ref.status.some((st) => st.layer === l.id && st.state === 'loading')) out[l.id] = { short: 'Loading', long: 'Loading utilities for this area.' };
       else if (elsewhere) out[l.id] = { short: 'Other projects', long: `${elsewhere} record${elsewhere === 1 ? ' is' : 's are'} in other projects. Choose “All projects” to see ${elsewhere === 1 ? 'it' : 'them'}.` };
-      else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'None public', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run.' };
+      else if (l.id === 'telecom' && refPrefs.auto) out[l.id] = { short: 'No public records', long: 'No public fiber or telecom route records for this area. Most fiber networks are privately owned and their routes are not published; broadband availability maps show where service is offered, not where cables run.' };
       else out[l.id] = { short: 'Empty', long: l.thirdParty ? (refPrefs.auto ? 'The owner does not publish lines of this type here, or no connected source has them. That does not mean there are none underground. See “Who serves this spot” below for whom to ask.' : 'Utility records are turned off. Turn them on below.') : 'Nothing drawn here yet.' };
     }
     return out;
-  }, [counts, drawn, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status]);
+  }, [counts, drawn, on, notDrawn, all, inScope, sync, refPrefs.auto, ref.status, closeUp]);
   // The house, building or land looked at (a click on the map, or an address found), with the nearest records loaded around it.
   const [property, setProperty] = useState<PropertyState | null>(null);
   const propertySeq = useRef(0);
@@ -333,7 +314,7 @@ export function MappingPage() {
     const proj = data.projects.find((p) => p.id === projectId);
     const key = `${company.id}|${projectId}|${highlightParam}`;
     const t = setTimeout(() => {
-      if (traced.length || projectId !== 'all') { if (pts.length) map.current?.fit(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 16); placed.current = key; return; }
+      if (traced.length || projectId !== 'all') { if (pts.length) map.current?.showRecords(pts); else if (proj?.gps) map.current?.setView([proj.gps.lat, proj.gps.lng], 17.5); placed.current = key; return; }
       if (linked && !placed.current) { map.current?.setView(linked.c, linked.z); placed.current = key; return; }
       if (placed.current === key) return; // the user is already looking somewhere: never pull the map away
       let last: { c: LatLng; z: number } | null = null;
@@ -361,7 +342,7 @@ export function MappingPage() {
   // Each new message restarts the timer, so an older message's timer never clears a newer one.
   const say = (m: string) => { setFlash(m); clearTimeout(flashTimer.current); flashTimer.current = setTimeout(() => setFlash(''), 4500); };
   const open = (p: PanelId) => setPanel(p);
-  const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 19); else map.current?.fit(geometryPoints(g)); };
+  const zoomTo = (f: GisFeature) => { const g = f.geometry; if (g.kind === 'point') map.current?.flyTo(g.at, 19); else map.current?.showRecords(geometryPoints(g)); };
   const selectFeature = useCallback((id: string) => { setSel({ kind: 'feature', id }); setPanel('asset'); }, []);
 
   const navigate = useNavigate();
@@ -428,7 +409,7 @@ export function MappingPage() {
     if (picking === 'point') { setCapDraft((d) => ({ ...d, position: p, positionSource: 'map_pick' })); setPicking(false); return; }
     if (picking === 'path') { setCapDraft((d) => ({ ...d, path: [...(d.path ?? []), p], positionSource: d.positionSource ?? 'map_pick' })); return; }
     // Nothing of the map's own was hit: look at the house, building or land there.
-    if ((map.current?.view().zoom ?? 0) >= 16) lookAt(p, 0); else closeProperty();
+    if (closeUp) lookAt(p, 0); else closeProperty();
   };
 
   const pick = (h: SearchHit) => {
@@ -496,7 +477,7 @@ export function MappingPage() {
     setBase(v.base as BaseMapId); setLevel(v.level); setOn(new Set(v.layers));
     if (v.filters && typeof v.filters === 'object') setFilters({ ...EMPTY_FILTERS, ...(v.filters as MapFilters) });
     setParams(v.projectId ? { project: v.projectId } : {});
-    setTimeout(() => { map.current?.setView(v.center, v.zoom, v.bearing ?? 0, 0); if (v.pitch && isCloseUp(v.center[0], v.zoom)) setThreeD(true); }, 160);
+    setTimeout(() => { map.current?.setView(v.center, v.zoom, v.bearing ?? 0, 0); if (v.pitch && utilitiesVisible(v.center[0], v.zoom)) setThreeD(true); }, 160);
   };
 
   const approve = (c: FieldCapture, note: string) => {
@@ -523,7 +504,7 @@ export function MappingPage() {
       say(failed ? `Field record removed. ${failed} attachment${failed === 1 ? '' : 's'} could not be deleted from storage.` : 'Field record and its attachments removed.');
     } else say('Field record removed.');
   };
-  const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.fit(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
+  const focusCapture = (c: FieldCapture) => { const pts = c.path?.length ? c.path : c.position ? [c.position] : []; if (pts.length > 1) map.current?.showRecords(pts); else if (pts[0]) map.current?.flyTo(pts[0], 19); setSel({ kind: 'capture', id: c.id }); };
 
   const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
   const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: (tool.mode === 'draw' && isClosed(tool.layer)) || (tool.mode === 'reshape' && tool.kind === 'polygon') };
@@ -583,8 +564,8 @@ export function MappingPage() {
                 {(ops || overlays.length > 0) && <OverlaysSection overlays={overlays} setOverlays={setOverlays} canEdit={ops} />}
                 <ExportSection shown={drawn} selected={selected} />
               </LayersPanel>}
-              {panel === 'layers' && <PublicDataSection images={netImages} enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
-                folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} zoom={view?.zoom ?? 0} />}
+              {panel === 'layers' && <PublicDataSection enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
+                folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} />}
               {panel === 'layers' && <UtilityOwners companyId={company.id} center={view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : null} zoom={view?.zoom ?? 0} />}
               {panel === 'layers' && <ImageryDetect companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} onResult={setDetected} />}
               {panel === 'layers' && closeUp && <section className="gstack grefsec" aria-label="3D depth view"><h4 className="gh">Underground in 3D</h4><p className="gsub">Underground assets in this view at their recorded depth, or at a typical depth for their type (marked estimated).</p><div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => setDepthBox(map.current?.bounds() ?? null)}><Box size={14} /> Open 3D depth view</button></div></section>}
@@ -611,7 +592,7 @@ export function MappingPage() {
               {panel === 'review' && <ReviewPanel captures={captures} features={all} canReview={isManager} reviewer={user.name} onApprove={approve} onReject={reject} onFocus={focusCapture} />}
               {ops && panel === 'import' && <ImportPanel projects={activeProjects} existing={all} canImport={canEdit} userName={user.name} defaultProject={projectId === 'all' ? undefined : projectId}
                 incoming={incoming} onIncomingUsed={() => setIncoming(null)} onOpenSources={() => open('sources')}
-                onImported={(batch, fs) => { recordImport(batch, fs); const ls = new Set(fs.map((f) => f.layer)); setOn((s) => new Set([...s, ...ls])); }} onPreview={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
+                onImported={(batch, fs) => { recordImport(batch, fs); const ls = new Set(fs.map((f) => f.layer)); setOn((s) => new Set([...s, ...ls])); }} onPreview={(pts) => { if (pts.length) map.current?.showRecords(pts); }} />}
               {ops && panel === 'sources' && <SourcesPanel companyId={company.id} companyName={company.name} imports={data.gis.imports ?? []} features={all} projects={data.projects} sync={sync} canImport={canEdit}
                 viewBounds={() => map.current?.bounds() ?? null} onOpenImport={() => open('import')} onOpenDraw={() => open('tools')}
                 onShow={(imp, ids) => { const set = new Set(ids); if (imp.projectId && projectId !== 'all' && imp.projectId !== projectId) setParams({ project: imp.projectId }); else if (projectId !== 'all' && all.some((f) => set.has(f.id) && f.projectId !== projectId)) setParams({}); setOn((s) => new Set([...s, ...(Object.keys(imp.layers) as LayerId[])])); const pts = all.filter((f) => set.has(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }}
@@ -633,7 +614,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom) => setView({ bounds, zoom })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} networkImages={netImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} property={propertyDrawn} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
+          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom, street) => setView({ bounds, zoom, street })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} property={propertyDrawn} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -647,10 +628,11 @@ export function MappingPage() {
                 : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No utility lines in view')
                 : `${ugStats.pipes} utility line${ugStats.pipes === 1 ? '' : 's'} in 3D: ${ugStats.recorded} at depths on record, ${ugStats.estimated} with no depth on record (banded, typical depth)${ugStats.overhead ? `, ${ugStats.overhead} overhead` : ''}${ugStats.unplaced ? `, ${ugStats.unplaced} with no placement on record` : ''}`}
             </span>}
-            {refPrefs.auto && (ref.status.some((st) => st.state === 'loading') || ref.discovering) && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
-            {coverageNote && <button className="gisx__chip" onClick={() => open('layers')} title={coverageNote.text} aria-label={coverageNote.text}><Info size={13} /> {coverageNote.tone === 'warn' ? (ref.discovering ? 'Searching for utilities here…' : 'Regional records only') : 'Zoom in for detailed records'}</button>}
+            {closeUp && refLoading && <span className="gisx__chip is-blue gisx__loading" role="status"><i className="gisx__spin" aria-hidden /> Loading utilities for this area…</span>}
+            {!closeUp && <span className="gisx__chip" role="status" data-testid="street-hint" title="Utilities are drawn once the scale bar reads 100 ft."><ZoomIn size={13} /> Zoom in to street level to see utilities</span>}
+            {coverageNote && <button className="gisx__chip" onClick={() => open('layers')} title={coverageNote.text} aria-label={coverageNote.text}><Info size={13} /> Regional records only</button>}
             {here && hereText && <>
-              <span className={`gisx__chip gisx__chip--solid${here.water.state === 'mapped' ? ' is-blue' : here.water.state === 'territory' || here.water.state === 'failed' ? ' is-amber' : ''}`} role="status" title={hereText.waterTip} aria-label={hereText.waterTip} data-testid="water-status" data-state={here.water.state}>{hereText.water}</span>
+              <span className={`gisx__chip gisx__chip--solid${here.water.state === 'mapped' ? ' is-blue' : here.water.state === 'territory' || here.water.state === 'nearby' || here.water.state === 'failed' ? ' is-amber' : ''}`} role="status" title={hereText.waterTip} aria-label={hereText.waterTip} data-testid="water-status" data-state={here.water.state}>{hereText.water}</span>
               <span className={`gisx__chip gisx__chip--solid${here.storm.state === 'mapped' ? ' is-green' : ''}`} role="status" title={hereText.stormTip} aria-label={hereText.stormTip} data-testid="storm-status" data-state={here.storm.state}>{hereText.storm}</span>
             </>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}

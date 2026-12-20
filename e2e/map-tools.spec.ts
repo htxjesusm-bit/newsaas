@@ -14,7 +14,7 @@ async function openMap(page: Page, sample = false) {
   await page.goto('/mapping');
   await page.waitForFunction(() => !!window.__ractifyMap?.getLayer('area-line'), undefined, { timeout: 60_000 });
   if (sample) await page.getByRole('button', { name: /Load development sample/ }).click();
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom: 16 }));
+  await page.evaluate((zoom) => window.__ractifyMap!.jumpTo({ center: [-95.8235, 29.7868], zoom }), sample ? 17.1 : 16); // the sample's records are drawn at street level
   await page.waitForTimeout(800);
 }
 const ring = (page: Page) => page.evaluate(async () => (await window.__ractifyMap!.getSource('area')!.getData!()).geometry?.coordinates[0] ?? null);

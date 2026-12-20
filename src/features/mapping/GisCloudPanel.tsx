@@ -41,7 +41,7 @@ export function GisCloudPanel({ companyId, cloud, onChanged }: { companyId: stri
     const missing = chosen.find((r) => r.on && !r.layer);
     if (missing) { setMsg({ tone: 'err', text: `Choose a utility type for “${missing.title}”.` }); return; }
     const r = await call('save', { action: 'cloud_layers', layers: chosen.filter((x) => x.layer).map((x) => ({ id: x.id, layer: x.layer, noun: x.noun, enabled: x.on })) });
-    if (r) { setRows(null); setMsg({ tone: 'ok', text: 'Layers saved. They load on the map from neighborhood zoom.' }); onChanged(); }
+    if (r) { setRows(null); setMsg({ tone: 'ok', text: 'Layers saved. They load on the map at street level.' }); onChanged(); }
   };
   const runCheck = async () => { const r = await call<{ layers: { title: string; ok: boolean; total?: number; error?: string }[] }>('check', { action: 'cloud_check' }); if (r) { setCheck(r.layers); onChanged(); } };
   const disconnect = async () => {

@@ -15,10 +15,11 @@ describe('area status', () => {
     expect(s.water).toMatchObject({ state: 'mapped', mains: 1, services: 1, structures: 1 });
     expect(s.storm).toMatchObject({ state: 'mapped', pipes: 1, structures: 1 });
   });
-  it('a service area without pipes is "served, pipes not published", never mapped', () => {
+  it('a service area without pipes names the utility whose records are not available, never mapped', () => {
     const s = areaStatus([f('water', 'line', 'Water service line')], B, [{ name: 'City of Bellville' }], false);
     expect(s.water.state).toBe('territory');
-    expect(areaStatusText(s).waterTip).toMatch(/City of Bellville.*not published/);
+    expect(areaStatusText(s).waterTip).toMatch(/City of Bellville.*no public source.*call 811/);
+    expect(areaStatusText(s).water).toBe('Water mains: records not available from City of Bellville');
   });
   it('nothing on record is unknown, and loading is not unknown', () => {
     expect(areaStatus([], B, [], false).water.state).toBe('unknown');
@@ -30,9 +31,9 @@ describe('area status', () => {
     const long: GisFeature = { ...f('water', 'line', 'Water main'), geometry: { kind: 'line', path: [[29.7, -95.5], [29.7, -95.3]] } };
     const past: GisFeature = { ...f('water', 'line', 'Water main'), geometry: { kind: 'line', path: [[29.72, -95.5], [29.72, -95.3]] } };
     expect(areaStatus([long], B, [{ name: 'X' }], false).water).toMatchObject({ state: 'mapped', mains: 1 });
-    expect(areaStatus([past], B, [{ name: 'X' }], false).water.state).toBe('territory');
+    expect(areaStatus([past], B, [{ name: 'X' }], false).water.state).toBe('territory'); // over a mile away: says nothing here
   });
-  it('a source that failed, waits for zoom or is turned off is never called "not published"', () => {
+  it('a source that failed, waits for zoom or is turned off is never reported as missing records', () => {
     const st = (state: string, title = 'Water Mains', layer = 'water', line = true) => ({ layer, state, title, line });
     const failed = areaStatus([], B, [{ name: 'CITY OF HAYS' }], false, [st('error')]);
     expect(failed.water.state).toBe('failed');
@@ -43,13 +44,27 @@ describe('area status', () => {
     expect(areaStatus([], B, [{ name: 'X' }], false, [st('error', 'Hydrants', 'water', false), st('outside')]).water.state).toBe('territory');
     expect(areaStatus([], B, null, false, [st('error', 'Storm Drains', 'storm')]).storm.state).toBe('failed');
   });
+  it('a main just outside a small street-level view is "nearest", never "not available"', () => {
+    const at: [number, number] = [29.7125, -95.4]; // 0.0125 degrees north of the centre: about 0.9 mi
+    const s = areaStatus([f('water', 'line', 'Water main', at), f('storm', 'line', 'Storm pipe', at)], B, [{ name: 'CITY OF HAYS', search: { on: '2026-12-18', mains: 0, layers: 0 } }], false);
+    expect(s).toMatchObject({ water: { state: 'nearby', mains: 0 }, storm: { state: 'nearby' } });
+    expect(areaStatusText(s).water).toBe('Water mains: none recorded in view, nearest 0.9 mi away');
+    expect(areaStatusText(s).storm).toMatch(/nearest 0.9 mi away/);
+    // A service line or an aqueduct outside the view is not a nearby main.
+    expect(areaStatus([f('water', 'line', 'Water service line', at), f('water', 'line', 'Aqueduct', at)], B, [], false).water.state).toBe('unknown');
+    // Still loading, or a failed source: nothing is claimed yet.
+    expect(areaStatus([f('water', 'line', 'Water main', at)], B, null, true).water.state).toBe('loading');
+  });
+  it('no wording says pipes are absent or "not published"', () => {
+    for (const systems of [null, [], [{ name: 'X' }]]) { const t = areaStatusText(areaStatus([], B, systems, false)); expect(Object.values(t).join(' ')).not.toMatch(/not published|unknown|no pipes here/i); expect(`${t.waterTip} ${t.stormTip}`).toMatch(/does not mean|are in the ground/); }
+  });
   it('says what was found and what was checked when the mains are missing', () => {
     const s = areaStatus([f('water', 'point', 'Hydrant')], B, [{ name: 'CITY OF HAYS', search: { on: '2026-12-18', mains: 0, layers: 0 } }], false, [{ layer: 'water', state: 'ok', title: 'Hydrants', line: false }]);
     const t = areaStatusText(s);
-    expect(t.water).toBe('Water: 1 structure mapped, mains not published');
+    expect(t.water).toBe('Water: 1 structure mapped, main records not available');
     expect(t.waterTip).toMatch(/Checked: 1 public water layer here.*December 18, 2026/);
     const elsewhere = areaStatusText(areaStatus([], B, [{ name: 'CITY OF HAYS', search: { on: '2026-12-18', mains: 1200, layers: 1 } }], false));
-    expect(elsewhere.water).toBe('Water: no mains recorded in this view');
+    expect(elsewhere.water).toBe('Water mains: none recorded in this view');
     expect(elsewhere.waterTip).toMatch(/1,200 main records elsewhere/);
   });
   it('supply pipes and aqueducts are counted apart from street mains', () => {

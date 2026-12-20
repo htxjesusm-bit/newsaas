@@ -14,7 +14,7 @@ interface Sum { areas: number; km: number; status: Record<Status, number>; kinds
 interface Cell { level: string; share: number; streets: number; lines: number; points: number; silent: boolean }
 interface Area { id: string; lat: number; lng: number; km: number; streets: number; status: Status; u: Cell[]; rechecked?: string; why: string }
 export interface HoodReport {
-  run: { on: string; land: { squares: number; sqmi: number; none: number }; sources: { looked: number; used: number; why: Record<string, number> }; added: { layers: number; dropped: number; lines: number; points: number; from: string }; drawn: { layers: number; records: number; flat: number; solid: number; silent: number } };
+  run: { on: string; land: { squares: number; sqmi: number; none: number }; sources: { looked: number; used: number; why: Record<string, number> }; added: { layers: number; dropped: number; lines: number; points: number; from: string }; drawn: { layers: number; records: number; flat: number; solid: number; silent: number }; street: { on: string; places: number; states: number; counties: number; records: number; pass: number; fail: number; silent: number; misplaced: number; repeated: number } };
   on: string; kinds: string[]; nation: Sum; records: { kind: string; layers: number; lines: number; points: number }[]; worker: { status: string | null; next: number; of: number | null; rechecked: number; lastArea: string | null; lastAt: string | null } | null;
   states?: ({ state: string } & Sum)[]; state?: string; counties?: ({ id: string; name: string } & Sum)[]; county?: string; total?: number; page?: number; pageSize?: number; areas?: Area[];
 }
@@ -58,6 +58,8 @@ export function Neighborhoods() {
         {Object.entries(res.run.sources.why).map(([k, v]) => <tr key={k}><td>{k}</td><td>{n(v)}</td></tr>)}
         <tr><td>Added since {res.run.added.from}</td><td>{n(res.run.added.layers)} layers added and {n(res.run.added.dropped)} withdrawn or replaced by a fuller copy: {n(res.run.added.lines)} more lines and {n(res.run.added.points)} more structures</td></tr>
         <tr><td>Drawing checked, one tile per layer</td><td>{n(res.run.drawn.layers)} layers, {n(res.run.drawn.records)} records: {n(res.run.drawn.flat)} drawn in 2D, {n(res.run.drawn.solid)} in 3D; {n(res.run.drawn.silent)} layers did not answer</td></tr>
+        <tr><td>Street check with live sources, {res.run.street.on}</td><td>{n(res.run.street.places)} places in {n(res.run.street.counties)} counties of {n(res.run.street.states)} states and territories, {n(res.run.street.records)} records: {n(res.run.street.pass)} passed, {n(res.run.street.fail)} failed, {n(res.run.street.silent)} where a publisher did not answer</td></tr>
+        <tr><td>Records in the wrong place, or repeated</td><td>{n(res.run.street.misplaced)} and {n(res.run.street.repeated)} of those places</td></tr>
       </tbody></table></div><p className="sub">Looking at all of the country is not the same as having its pipes: how much is really recorded is in “Each utility, nationwide”. Last updated {res.run.on}.</p></Card>}
       {!state && <Card flush title="Why records are missing, after the second look"><div className="table-wrap"><table className="table" aria-label="Reasons by utility"><thead><tr><th>Utility</th>{Object.values(WHY).map((w) => <th key={w}>{w}</th>)}</tr></thead>
         <tbody>{res.kinds.map((k, i) => <tr key={k}><td>{NAME[k] ?? k}</td>{t.why[i].map((v, j) => <td key={j}>{n(v)}</td>)}</tr>)}</tbody></table></div></Card>}

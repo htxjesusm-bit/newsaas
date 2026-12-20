@@ -1,6 +1,6 @@
 /// <reference types="geojson" />
 import { VERIFICATION, verificationStatus } from '@/core/gis/verification';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -16,13 +16,12 @@ import { tileTemplate, type MapOverlay } from '@/core/gis/overlays';
 import { drawsIn3d } from '@/core/gis/stand3d';
 import { pipeWidth, publicDash } from '@/core/gis/lineStyle';
 import { signedUrl } from '@/core/files/storage';
-import type { NetworkImage } from '@/core/gis/networkImages';
 import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
-import { drawMinZoom, drawnFeatures, hiddenLayersAt } from '@/config/mapVisibility';
+import { isUtilityStyleLayer, utilitiesVisible } from '@/config/mapVisibility';
 import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
-import { isCloseUp, SCALE_BAR_PX } from '@/config/mapScale';
+import { SCALE_BAR_PX } from '@/config/mapScale';
 import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
 
 // The worker file is served as its own asset so it loads in development and production builds alike.
@@ -31,6 +30,8 @@ maplibregl.setWorkerUrl(workerUrl);
 export interface MapHandle {
   flyTo: (c: LatLng, zoom?: number) => void;
   fit: (pts: LatLng[]) => void;
+  /** Brings records into view where they are drawn: all of them when they fit at street level, else the one nearest their middle. */
+  showRecords: (pts: LatLng[]) => void;
   view: () => { center: LatLng; zoom: number; bearing: number; pitch: number };
   setView: (c: LatLng, zoom: number, bearing?: number, pitch?: number) => void;
   resetNorth: () => void;
@@ -67,7 +68,7 @@ interface Props {
   onContextMenu: (p: LatLng, screen: { x: number; y: number }) => void;
   onRotate?: (bearing: number, pitch: number) => void;
   /** Visible area and zoom, after every move (used to load public records for the area). */
-  onViewChange?: (bounds: [number, number, number, number], zoom: number) => void;
+  onViewChange?: (bounds: [number, number, number, number], zoom: number, street: boolean) => void;
   /** Where the map first opens (read once); without it, the continental United States. Opening there directly, rather
    *  than jumping after load, lets map data start loading while the base map is still loading. */
   initialView?: { c: LatLng; z: number };
@@ -75,8 +76,6 @@ interface Props {
   overlays?: MapOverlay[];
   /** Georeferenced drawings (company files), placed by their control-point fit; drawn under the records. */
   drawingImages?: { id: string; file: string; corners: [[number, number], [number, number], [number, number], [number, number]] }[];
-  /** Zoomed-out pictures of public networks, drawn under the records (see networkImages.ts). */
-  networkImages?: NetworkImage[];
   /** Spatial query on screen: its shape and the buffer distance, drawn at true ground size. */
   analysis?: { geometry: Geometry; meters: number } | null;
   /** Research agent results with geometry (numbered like their result cards); the focused one is emphasized. */
@@ -242,8 +241,6 @@ const widthExpr = (pad = 0, scale = 1): maplibregl.ExpressionSpecification =>
   ['interpolate', ['linear'], ['zoom'], ...STOPS.flatMap(([z, u, o]) => [z, ['+', ['*', ['coalesce', ['get', 'wm'], 1], ['case', ['get', 'util'], u * scale, o * scale]], pad]])] as maplibregl.ExpressionSpecification;
 const W = widthExpr();
 const W_CASE = widthExpr(1.4);
-/** Below this zoom every line and area also gets a dot at its middle, so short routes never vanish. */
-const MARK_MAX_ZOOM = 13;
 
 /** 3D source and layer ids. */
 const DEM = 'dem', DEM_HILL = 'dem-hill-src', HILL = 'dem-hill';
@@ -266,12 +263,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   /** The 3D pipe layer (loaded with three.js only when 3D is turned on). */
   const ug = useRef<InstanceType<typeof import("./underground3d")['UndergroundLayer']> | null>(null);
   const [ugReady, setUgReady] = useState(0);
-  /** Close-zoom layers (water, storm) not drawn at the current zoom, comma-joined; changes only when a threshold is crossed. */
-  const [hiddenKey, setHiddenKey] = useState(() => hiddenLayersAt(cb.current.initialView?.z ?? 9).join(','));
-  const drawn = useMemo(() => {
-    const hide = new Set(hiddenKey.split(',').filter(Boolean));
-    return (fs: GisFeature[] | undefined) => (fs ? drawnFeatures(fs, hide) : fs);
-  }, [hiddenKey]);
+  /** Whether the map is at street level, the only place utilities are drawn (config/mapVisibility.ts). */
+  const [street, setStreet] = useState(() => { const v = cb.current.initialView; return !!v && utilitiesVisible(v.c[0], v.z); });
   /** The tilt the user asked for; the map shows as much of it as fits (cameraLimits.ts), more again on zooming in. */
   const tilt = useRef({ want: 0, seen: 0, shown: 0 });
   /** The most tilt the map may show now: none in 2D. Falls smoothly to 0 when 3D ends (the map may be zooming then). */
@@ -297,6 +290,16 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const b = new maplibregl.LngLatBounds(lngLat(pts[0]), lngLat(pts[0]));
       pts.forEach((p) => b.extend(lngLat(p)));
       map.current.fitBounds(b, { padding: 60, maxZoom: 17.5, duration: 600 });
+    },
+    showRecords: (pts) => {
+      const m = map.current;
+      if (!pts.length || !m) return;
+      const b = new maplibregl.LngLatBounds(lngLat(pts[0]), lngLat(pts[0]));
+      pts.forEach((p) => b.extend(lngLat(p)));
+      const cam = m.cameraForBounds(b, { padding: 60, maxZoom: 17.5 }), c = b.getCenter();
+      if (cam?.zoom !== undefined && utilitiesVisible(c.lat, cam.zoom)) { m.fitBounds(b, { padding: 60, maxZoom: 17.5, duration: 600 }); return; }
+      const k = Math.cos((c.lat * Math.PI) / 180), far = (p: LatLng) => Math.hypot(p[0] - c.lat, (p[1] - c.lng) * k);
+      m.flyTo({ center: lngLat(pts.reduce((a, p) => (far(p) < far(a) ? p : a))), zoom: 17.5, duration: 700 });
     },
     view: () => { const m = map.current!; const c = m.getCenter(); return { center: [c.lat, c.lng], zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }; },
     setView: (c, zoom, bearing = 0, pitch = 0) => { tilt.current.want = pitch; map.current?.jumpTo({ center: lngLat(c), zoom, bearing, pitch }); },
@@ -331,6 +334,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.addControl(new maplibregl.ScaleControl({ unit: 'imperial', maxWidth: SCALE_BAR_PX }), 'bottom-left');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: SCALE_BAR_PX }), 'bottom-left');
     m.setMissingStyleImageResolver((id) => { const img = drawImage(id); if (img && !m.hasImage(id)) m.addImage(id, img, { pixelRatio: 2 }); });
+    // Hidden and shown in the same frame the scale is crossed, so nothing flashes on loading or while zooming.
+    const showUtilities = (on: boolean) => { for (const l of m.getStyle()?.layers ?? []) if (isUtilityStyleLayer(l.id)) m.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none'); };
     m.on('load', () => {
       m.addSource('polys', { type: 'geojson', data: EMPTY });
       m.addSource('lines', { type: 'geojson', data: EMPTY });
@@ -339,7 +344,6 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 16 });
       m.addSource('warn', { type: 'geojson', data: EMPTY });
       m.addSource('draft', { type: 'geojson', data: EMPTY });
-      m.addSource('marks', { type: 'geojson', data: EMPTY });
       m.addSource('area', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'poly-fill', type: 'fill', source: 'polys', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['*', 0.08, ['get', 'op']] } });
       m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 18, 3], 'line-opacity': ['*', 0.4, ['get', 'op']] } });
@@ -356,7 +360,6 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       // Other owners' utilities carry a thin light center stripe so they read apart from the company's own lines.
       m.addLayer({ id: 'line-util', type: 'line', source: 'lines', minzoom: 17, filter: ['all', ['==', ['get', 'util'], true], ['==', ['get', 'dash'], 'solid']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 0.5, 20, 1.2], 'line-opacity': ['*', 0.75, ['get', 'op']] } });
       m.addLayer({ id: 'line-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 } });
-      m.addLayer({ id: 'marks', type: 'circle', source: 'marks', maxzoom: MARK_MAX_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.8, 12, 3], 'circle-stroke-color': ['get', 'casing'], 'circle-stroke-width': 0.8, 'circle-opacity': ['get', 'op'], 'circle-stroke-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 18, 3.4], 'line-opacity': 0.95 } });
       m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.62, 16, 0.75] } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 0.66, 19, 0.85], 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
@@ -397,11 +400,12 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#e5262a', 'fill-opacity': 0.16 } });
       m.addLayer({ id: 'area-edge', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.85 } });
       m.addLayer({ id: 'area-line', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e5262a', 'line-width': 2.6 } });
+      showUtilities(closeUp.current);
       setReady(true);
     });
 
     const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 12 });
-    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'marks', 'rs-pt', 'rs-line', 'rs-fill'];
+    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'rs-pt', 'rs-line', 'rs-fill'];
     // A finger covers more of the map than a mouse pointer does.
     const reach = window.matchMedia?.('(pointer: coarse)').matches ? 16 : 6;
     /** 3D: surface records at the point (manhole, hydrant and valve markers stand over the pipes), then the pipes. */
@@ -456,7 +460,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         m.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: z + 0.5 });
         return;
       }
-      const order = ['rs-pt', 'rs-line', 'warn', 'pins', 'line-hit', 'actual', 'marks', 'rs-fill', 'poly-fill'];
+      const order = ['rs-pt', 'rs-line', 'warn', 'pins', 'line-hit', 'actual', 'rs-fill', 'poly-fill'];
       const h = hits.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id))[0];
       if (h?.layer.id.startsWith('rs-')) cb.current.onResearchPick?.(String(h.properties.rid));
       else if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
@@ -516,15 +520,16 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     m.on('contextmenu', (e) => { e.preventDefault(); cb.current.onContextMenu([e.lngLat.lat, e.lngLat.lng], { x: e.point.x, y: e.point.y }); });
     m.on('rotate', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
     m.on('pitch', () => cb.current.onRotate?.(m.getBearing(), m.getPitch()));
-    const report = () => { const b = m.getBounds(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom()); };
+    // Utilities hide and show the moment the street-level scale is crossed, while zooming (not only when it ends).
+    const gate = () => {
+      const close = utilitiesVisible(m.getCenter().lat, m.getZoom(), closeUp.current);
+      if (close === closeUp.current) return;
+      closeUp.current = close; showUtilities(close); setStreet(close); cb.current.onCloseUp?.(close);
+    };
+    const report = () => { const b = m.getBounds(); gate(); cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], m.getZoom(), closeUp.current); };
     // Reported on every move (the page's first jump to the saved or default view included) and once the map has loaded.
     m.on('moveend', report); m.on('load', report);
-    // Close-zoom layers hide and show the moment their threshold is crossed, while zooming (not only when it ends).
-    const gate = () => { const k = hiddenLayersAt(m.getZoom()).join(','); setHiddenKey((p) => (p === k ? p : k));
-      const close = isCloseUp(m.getCenter().lat, m.getZoom(), closeUp.current);
-      if (close !== closeUp.current) { closeUp.current = close; cb.current.onCloseUp?.(close); }
-    };
-    m.on('zoom', gate); m.on('moveend', gate); gate();
+    m.on('zoom', gate); gate();
     if (cb.current.initialView) setTimeout(report, 0); // the opening view is known now: no need to wait for the base map
     map.current = m;
     if (import.meta.env.DEV) (window as unknown as { __ractifyMap?: maplibregl.Map }).__ractifyMap = m; // for browser tests only
@@ -615,7 +620,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       cb.current.onUnderground?.(null);
     };
   }, [props.threeD, ready]);
-  useEffect(() => { ug.current?.setData(drawn(props.features)!, drawn(props.structures)); }, [props.features, props.structures, ugReady, drawn]);
+  useEffect(() => { ug.current?.setData(street ? props.features : [], street ? props.structures : []); }, [props.features, props.structures, ugReady, street]);
   useEffect(() => { ug.current?.setSelected(props.selectedId); }, [props.selectedId, ugReady]);
 
   // 3D dims the surface a little, so pipes read as lying beneath it; the cutaway dims it (imagery, shading)
@@ -636,11 +641,12 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
-    const { captures, conflicts, colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
-    const features = drawn(props.features)!; // water and storm lines only at close zoom; own pins always (config/mapVisibility.ts)
+    const { colorMode, opacity, selectedId, selectedConflictId, highlightIds, showProgress } = props;
+    // Farther out than street level nothing is handed to the map at all (config/mapVisibility.ts).
+    const features = street ? props.features : [], captures = street ? props.captures : [], conflicts = street ? props.conflicts : [];
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
-    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: (LabelSpot & { make: () => GeoJSON.Feature })[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
+    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: (LabelSpot & { make: () => GeoJSON.Feature })[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [];
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
@@ -660,10 +666,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
         pts.push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${f.symbol ?? def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
       } else if (g.kind === 'polygon') {
-        marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(centroid(g.ring)) } });
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
-        if (!pub) marks.push({ type: 'Feature', properties: props0, geometry: { type: 'Point', coordinates: lngLat(midpoint(g.path)) } });
         const lineOp = showProgress && f.actual ? props0.op * 0.55 : props0.op;
         lines.push({ type: 'Feature', properties: { ...props0, op: lineOp }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
         const lbl = lineName(f);
@@ -688,8 +692,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('actual') as GeoJSONSource).setData({ type: 'FeatureCollection', features: actual });
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
-    (m.getSource('marks') as GeoJSONSource).setData({ type: 'FeatureCollection', features: marks });
-  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD, drawn]);
+  }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD, street]);
 
   // Map service layers: rebuilt in order above the basemap (also after a basemap change, which re-adds the basemap).
   useEffect(() => {
@@ -720,31 +723,12 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         if (!d) continue;
         const id = `dwg-${d.id}`;
         m.addSource(id, { type: 'image', url: d.url, coordinates: d.corners });
-        m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0.7, 'raster-fade-duration': 0 } }, 'poly-fill');
+        m.addLayer({ id, type: 'raster', source: id, layout: { visibility: closeUp.current ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.7, 'raster-fade-duration': 0 } }, 'poly-fill');
       }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, dKey, props.base]);
-
-  // Network images: under all records; shown only between their zoom range, only over the publisher's coverage.
-  const niKey = (props.networkImages ?? []).map((n) => `${n.id}|${n.tiles}|${props.opacity[n.layer] ?? 1}`).join('\n');
-  useEffect(() => {
-    const m = map.current;
-    if (!m || !ready) return;
-    for (const l of m.getStyle().layers.filter((x) => x.id.startsWith('ni-'))) m.removeLayer(l.id);
-    for (const id of Object.keys(m.getStyle().sources).filter((x) => x.startsWith('ni-'))) m.removeSource(id);
-    // 3D: these are flat pictures of utility lines; underground networks are drawn only as pipes in 3D.
-    for (const n of props.threeD ? [] : props.networkImages ?? []) {
-      const id = `ni-${n.id}`;
-      // Close-zoom layers (water, storm): their pictures only from the same zoom as their records, never wider.
-      const minZoom = Math.max(n.minZoom, drawMinZoom(n.layer));
-      if (minZoom >= n.maxZoom) continue;
-      m.addSource(id, { type: 'raster', tiles: [n.tiles], tileSize: 256, bounds: n.coverage, minzoom: Math.floor(n.minZoom), maxzoom: 22, attribution: n.provider });
-      m.addLayer({ id, type: 'raster', source: id, minzoom: minZoom, maxzoom: n.maxZoom, paint: { 'raster-opacity': 0.9 * (props.opacity[n.layer] ?? 1), 'raster-fade-duration': 150 } }, 'poly-fill');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, niKey, props.base, props.threeD]);
 
   // Spatial query buffer: a line/circle as wide as the buffer at every zoom (pixels per meter double per zoom level).
   useEffect(() => {
@@ -821,14 +805,3 @@ function paintArea(m: maplibregl.Map, ring: LatLng[] | null) {
 
 function esc(s: string) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
 
-/** The point halfway along a path (by vertex distance in degrees; fine for placing a marker). */
-function midpoint(path: LatLng[]): LatLng {
-  const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
-  let half = seg.reduce((a, b) => a + b, 0) / 2;
-  for (let i = 0; i < seg.length; i++) {
-    if (half <= seg[i] && seg[i] > 0) { const t = half / seg[i]; return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t]; }
-    half -= seg[i];
-  }
-  return path[0];
-}
-const centroid = (ring: LatLng[]): LatLng => [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];

@@ -219,7 +219,7 @@ test('a saved field record can be removed after confirming which one, and the ma
   await page.waitForTimeout(1500);
   expect(tiles).toEqual([]);
   // Going to a street requests the records there by itself.
-  await page.evaluate(() => (window as unknown as { __ractifyMap: { jumpTo: (o: object) => void } }).__ractifyMap.jumpTo({ center: [-95.3677, 29.7589], zoom: 16.2 }));
+  await page.evaluate(() => (window as unknown as { __ractifyMap: { jumpTo: (o: object) => void } }).__ractifyMap.jumpTo({ center: [-95.3677, 29.7589], zoom: 17.2 }));
   await expect.poll(() => tiles.length, { timeout: 15_000 }).toBeGreaterThan(0);
 
   await rail(page, 'Capture').click();
@@ -246,7 +246,7 @@ test('a saved field record can be removed after confirming which one, and the ma
   await expect(rail(page, 'Review').locator('.gisx__badge')).toHaveText('1');
 });
 
-test('map: placed pins stay when zooming out (grouped), and come back one by one when zooming in', async ({ page }) => {
+test('map: placed pins are drawn at street level only, and come back when zooming in', async ({ page }) => {
   test.setTimeout(120_000);
   await createProject(page, 'Pins Project');
   await openMap(page);
@@ -265,7 +265,6 @@ test('map: placed pins stay when zooming out (grouped), and come back one by one
   const pins = () => page.evaluate(() => { const m = (window as unknown as { __ractifyMap: Q }).__ractifyMap; const seen = new Set<string>(); let n = 0; for (const f of m.queryRenderedFeatures({ layers: ['pins', 'clusters'] })) { const k = String(f.properties.cluster_id ?? f.properties.id); if (!seen.has(k)) { seen.add(k); n += f.properties.point_count ?? 1; } } return { n, marks: seen.size }; });
   const go = (zoom: number) => page.evaluate((zoom) => (window as unknown as { __ractifyMap: Q }).__ractifyMap.jumpTo({ center: [-95.369, 29.7606], zoom }), zoom);
   await go(18); await expect.poll(pins).toEqual({ n: 3, marks: 3 });
-  for (const z of [15, 10, 5]) { await go(z); await expect.poll(async () => (await pins()).n, { message: `zoom ${z}` }).toBe(3); }
-  expect((await pins()).marks).toBe(1); // one counted cluster, not three overlapping pins
+  for (const z of [15, 10, 5]) { await go(z); await expect.poll(async () => (await pins()).n, { message: `zoom ${z}` }).toBe(0); }
   await go(18); await expect.poll(pins).toEqual({ n: 3, marks: 3 });
 });

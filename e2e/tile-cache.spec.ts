@@ -45,7 +45,7 @@ test('records stream in per layer, are kept in the browser, and a repeat visit d
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await page.waitForFunction(() => !!window.__ractifyMap);
   await page.waitForTimeout(400); // past the page's own opening placement
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.36957, 29.76199], zoom: 17 })); // between two test lines; water is drawn from zoom 17
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.36957, 29.76199], zoom: 17.2 })); // between two test lines
   await expect.poll(async () => (await drawn(page)).filter((id) => id.startsWith('ref:tc-main:')).length, { timeout: 30_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await drawn(page)).filter((id) => id.startsWith('ref:tc-slow:')).length, { timeout: 30_000 }).toBeGreaterThan(0);
   expect(tileBodies.length).toBeGreaterThan(0);
@@ -106,7 +106,7 @@ test('a tile touched by more nationwide layers than one request carries asks for
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
-  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 16.2, bearing: 0, pitch: 0 }));
+  await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.2, bearing: 0, pitch: 0 }));
   // Every layer is asked for the tile in the middle of the view, and no request carries more than the server reads.
   await expect.poll(() => new Set(asked.flat()).size, { timeout: 30_000 }).toBe(100);
   expect(Math.max(...asked.map((a) => a.length))).toBeLessThanOrEqual(40);

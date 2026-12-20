@@ -75,7 +75,7 @@ test('an admin connects GIS Cloud, chooses a layer, and its records load on the 
   expect(seen.find((b) => b.action === 'cloud_layers')).toMatchObject({ layers: [{ id: '11', layer: 'water', enabled: true }] });
 
   // Records load on their own for the area on screen.
-  await view(page, 29.76199, -95.36957, 17); // centered on a test line; water is drawn from zoom 17
+  await view(page, 29.76199, -95.36957, 17.2); // centered on a test line; utilities are drawn from the 100 ft scale
   await expect.poll(async () => (await drawnIds(page)).some((id) => id.startsWith('ref:gc-11:')), { timeout: 15_000 }).toBe(true);
   expect(seen.some((b) => b.action === 'cloud_tile' && Array.isArray(b.layers) && (b.layers as string[]).includes('gc:11'))).toBe(true);
 
