@@ -29,6 +29,7 @@ export function friendlyAuthError(message: string, code?: string): string {
   if (m.includes('invalid login') || code === 'invalid_credentials') return 'Incorrect email or password.';
   if (m.includes('rate limit') || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') return 'Too many attempts. Wait a few minutes and try again.';
   if (m.includes('same password')) return 'Choose a password different from your current one.';
+  if (m.includes('timeout') || m.includes('timed out') || m.includes('aborted')) return 'Sign-in timed out. Please try again.';
   if (m.includes('fetch') || m.includes('network')) return 'Could not reach the server. Check your connection and try again.';
   return 'Something went wrong. Please try again.';
 }

@@ -31,9 +31,26 @@ export function SignIn() {
     e.preventDefault();
     if (!isEmail(email)) { setError('Enter a valid email address.'); return; }
     setBusy(true); setError(null);
-    const err = await signIn(email, password, remember);
-    setBusy(false);
-    if (err) setError(err); else { if (planNext) localStorage.setItem('app.next', planNext); navigate(from, { replace: true }); }
+    let timer: number | undefined;
+    try {
+      // The SDK may also be waiting on session storage or another tab before it starts a request.
+      const err = await Promise.race([
+        signIn(email, password, remember),
+        new Promise<string>((resolve) => {
+          timer = window.setTimeout(() => resolve('Sign-in timed out. Refresh this page and try again.'), 25_000);
+        }),
+      ]);
+      if (err) { setError(err); return; }
+      if (planNext) localStorage.setItem('app.next', planNext);
+      navigate(from, { replace: true });
+    } catch (cause) {
+      setError(cause instanceof DOMException && ['QuotaExceededError', 'SecurityError'].includes(cause.name)
+        ? 'Your browser could not save the session. Allow site storage or free up space and try again.'
+        : 'Sign-in was interrupted. Please try again.');
+    } finally {
+      window.clearTimeout(timer);
+      setBusy(false);
+    }
   }
 
   return (

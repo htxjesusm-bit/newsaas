@@ -118,3 +118,28 @@ test('password recovery: request a link, then set a new password', async ({ page
   await expect(page.getByText('Password updated.')).toBeVisible();
   expect(calls.find((c) => c.op === 'update')?.body).toMatchObject({ password: 'Another-Good-99' });
 });
+
+test('sign-in recovers from storage failure and a stalled password request', async ({ page }) => {
+  await fakeSupabase(page);
+  await page.goto('/signin');
+  await page.getByLabel('Work email').fill('pat@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('wrong');
+  const submit = page.getByRole('button', { name: 'Sign in', exact: true });
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'app.remember') {
+        Storage.prototype.setItem = original;
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      original.call(this, key, value);
+    };
+  });
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('could not save the session');
+  await page.route('**/api/auth/session?*', () => {}, { times: 1 });
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('timed out', { timeout: 27_000 });
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.');
+});
