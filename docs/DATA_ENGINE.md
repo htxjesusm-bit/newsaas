@@ -286,4 +286,4 @@ TIGER_CACHE=WORK node --import tsx scripts/check-texas-wells.mts WORK
 python3 scripts/build-texas-wells.py WORK YYYY-MM-DD
 ```
 
-The 13 live public water service inventories in `texasWater.ts` reported 341,342 records. Each request selects only the object ID and geometry. An inventory marker supplies no pipe route or depth. The nine additional El Campo and Roanoke layers reported 14,330 records. Counts may overlap across publishers. Grid squares cover areas of 0.1° by 0.1°, so a record can fall in a square that spans two states.
+The 28 live public water service inventories in `texasWater.ts` reported 713,007 records. Each request selects only the object ID and geometry. An inventory marker supplies no pipe route or depth. The nine additional El Campo and Roanoke layers reported 14,330 records. Counts may overlap across publishers. Grid squares cover areas of 0.1° by 0.1°, so a record can fall in a square that spans two states.
