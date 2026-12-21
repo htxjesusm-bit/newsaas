@@ -164,8 +164,8 @@ const byLookup = Object.fromEntries(existing.data.map((p) => [p.lookup_key, p]))
 const retired = [];
 for (const [k, name, monthly] of PLANS) {
   let productId = byLookup[`ractify_${k}_month`]?.product ?? byLookup[`ractify_${k}_year`]?.product;
-  if (!productId) productId = (await stripe('products', [['name', `Ractify ${name}`], ['metadata[plan]', k]])).id;
-  else await stripe(`products/${productId}`, [['name', `Ractify ${name}`], ['metadata[plan]', k]]);
+  if (!productId) productId = (await stripe('products', [['name', `Ractify ${name}`], ['metadata[plan]', k], ['tax_code', 'txcd_10103001']])).id;
+  else await stripe(`products/${productId}`, [['name', `Ractify ${name}`], ['metadata[plan]', k], ['tax_code', 'txcd_10103001']]);
   for (const [interval, suffix, amount] of [['month', 'MONTHLY', Math.round(monthly * 100)], ['year', 'ANNUAL', Math.round(monthly * 1000)]]) {
     let price = byLookup[`ractify_${k}_${interval}`];
     if (!price || price.unit_amount !== amount) {
