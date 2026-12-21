@@ -229,6 +229,17 @@ describe('checkout', () => {
   });
 });
 
+describe('free trial', () => {
+  it('ends the free trial now when there is no subscription, and refuses without a trial', async () => {
+    expect((await call(cancel, { companyId: 'co_1', endTrial: true })).status).toBe(409);
+    Object.assign(h.tables.companies[0], { trial_started_at: new Date(Date.now() - 86400_000).toISOString(), trial_ends_at: new Date(Date.now() + 5 * 86400_000).toISOString() });
+    expect((await call(status, { companyId: 'co_1' })).body).toMatchObject({ hasAccess: true, access: 'trial' });
+    expect((await call(cancel, { companyId: 'co_1', endTrial: true })).status).toBe(200);
+    expect((await call(status, { companyId: 'co_1' })).body).toMatchObject({ hasAccess: false });
+    expect((await call(cancel, { companyId: 'co_1', endTrial: true }, 'vic')).status).toBe(403);
+  });
+});
+
 describe('change, cancel and portal', () => {
   const to = (plan: string, interval = 'month') => call(change, { companyId: 'co_1', plan, interval });
   beforeEach(async () => { subs.sub_1 = sub('sub_1'); await send('customer.subscription.created', subs.sub_1); });

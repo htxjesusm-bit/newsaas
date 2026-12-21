@@ -22,6 +22,7 @@ export function Billing() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { plan: PlanKey; interval: Interval }>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [endTrialOpen, setEndTrialOpen] = useState(false);
   const checkout = params.get('checkout');
 
   const load = useCallback(async () => {
@@ -55,7 +56,7 @@ export function Billing() {
       if (redirect && out.url) { localStorage.removeItem('app.next'); window.location.assign(out.url); return; }
       await load();
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(null); setConfirm(null); setCancelOpen(false); }
+    finally { setBusy(null); setConfirm(null); setCancelOpen(false); setEndTrialOpen(false); }
   }
 
   const sub = status?.subscription;
@@ -116,7 +117,8 @@ export function Billing() {
             {status.canManage ? (
               <div className="op-actions">
                 {sub && <Button disabled={busy !== null} onClick={() => void act('portal', '/api/billing/portal', {}, true)} icon={<ExternalLink size={16} />}>{busy === 'portal' ? 'Opening…' : 'Manage payment method & invoices'}</Button>}
-                {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>Cancel subscription</Button>}
+                {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>{sub.status === 'trialing' ? 'Cancel trial' : 'Cancel subscription'}</Button>}
+                {!sub && status.trial?.status === 'active' && <Button variant="danger" disabled={busy !== null} onClick={() => setEndTrialOpen(true)}>Cancel free trial</Button>}
                 {sub?.cancelAtPeriodEnd && <Button disabled={busy !== null} onClick={() => void act('resume', '/api/billing/cancel', { resume: true })}>{busy === 'resume' ? 'Resuming…' : 'Resume subscription'}</Button>}
               </div>
             ) : <p className="sub">Only company owners and admins can change billing. Your role: {status.role}.</p>}
@@ -180,10 +182,19 @@ export function Billing() {
         </Modal>
       )}
       {cancelOpen && (
-        <Modal title="Cancel subscription?" onClose={() => setCancelOpen(false)} footer={<>
+        <Modal title={sub?.status === 'trialing' ? 'Cancel trial?' : 'Cancel subscription?'} onClose={() => setCancelOpen(false)} footer={<>
           <Button variant="ghost" onClick={() => setCancelOpen(false)}>Keep subscription</Button>
-          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel at period end'}</Button></>}>
-          <p>You keep full access until {date(sub?.currentPeriodEnd ?? null)}. You can resume any time before then.</p>
+          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : sub?.status === 'trialing' ? 'Cancel before billing starts' : 'Cancel at period end'}</Button></>}>
+          {sub?.status === 'trialing'
+            ? <p>You will not be charged. You keep full access until your trial ends on {date(sub.currentPeriodEnd)}. You can resume any time before then.</p>
+            : <p>You keep full access until {date(sub?.currentPeriodEnd ?? null)}. You can resume any time before then.</p>}
+        </Modal>
+      )}
+      {endTrialOpen && (
+        <Modal title="Cancel free trial?" onClose={() => setEndTrialOpen(false)} footer={<>
+          <Button variant="ghost" onClick={() => setEndTrialOpen(false)}>Keep trial</Button>
+          <Button variant="danger" disabled={busy !== null} onClick={() => void act('endTrial', '/api/billing/cancel', { endTrial: true })}>{busy === 'endTrial' ? 'Cancelling…' : 'End trial now'}</Button></>}>
+          <p>Your free trial ends now and the workspace is locked until you choose a plan. Nothing has been charged, and your data is kept.</p>
         </Modal>
       )}
     </div>
