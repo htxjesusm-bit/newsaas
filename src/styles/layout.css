@@ -9,7 +9,7 @@
 .topbar__brand { display: inline-flex; flex: none; align-items: center; color: #fff; text-decoration: none; }
 .topbar .brand-mark { background: #fff; color: #000; }
 .topbar .brand { flex-direction: row; gap: 8px; }
-.topbar .brand__logo { height: 28px; }
+.topbar .brand__logo { height: 36px; width: auto; filter: drop-shadow(0 0 10px rgba(217, 35, 42, .35)); }
 .topbar .brand-name { color: #fff; font-size: 16px; }
 .topbar__company { flex: none; max-width: 240px; }
 .topbar__spacer { flex: 1; }

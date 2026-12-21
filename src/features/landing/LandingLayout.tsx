@@ -119,9 +119,8 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
       <a className="lp-skip" href="#main">Skip to content</a>
       <header className={`lp-header${scrolled ? ' is-scrolled' : ''}`}>
         <div className="lp-wrap lp-header__in">
-          <Link to={signedIn ? '/home' : '/'} className="lp-brand" aria-label="Ractify home">
-            <span className="lp-tile"><img src="/logo.svg" alt="" width={44} height={44} /></span>
-            <span>Ractify</span>
+          <Link to={signedIn ? '/home' : '/'} className="lp-brand lp-brand--logo" aria-label="Home">
+            <img src="/logo-symbol.svg" alt="" width={442} height={497} />
           </Link>
           <nav className="lp-nav" aria-label="Main">
             {NAV.map((n) => <NavA key={n.id} href={navHref(n)} className={isActive(n) ? 'is-active' : undefined} aria-current={isActive(n) ? (home ? 'true' : 'page') : undefined}>{n.label}</NavA>)}
@@ -151,7 +150,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         <div className="lp-wrap">
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
-              <Link to="/" className="lp-brand"><span className="lp-tile"><img src="/logo.svg" alt="" width={44} height={44} /></span><span>Ractify</span></Link>
+              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><img src="/logo-symbol.svg" alt="" width={442} height={497} /></Link>
               <p className="lp-footer__tag">Underground infrastructure in 3D.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
@@ -160,7 +159,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
             <div><h4>Legal</h4><ul><li><Link to="/privacy">Privacy</Link></li><li><Link to="/terms">Terms</Link></li></ul></div>
           </div>
           <div className="lp-footer__bottom">
-            <span>© 2026 Ractify. All rights reserved.</span>
+            <span>© 2026 All rights reserved.</span>
             <span>Always call 811 before you dig.</span>
           </div>
         </div>

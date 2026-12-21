@@ -13,9 +13,8 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
     <div className="lp lp-auth">
       <a className="lp-skip" href="#main">Skip to content</a>
       <header className="lp-wrap lp-auth__top">
-        <Link to="/home" className="lp-brand" aria-label={`${BRAND.name} home`}>
+        <Link to="/home" className="lp-brand lp-brand--logo" aria-label="Home">
           <img className="lp-auth__mark" src={BRAND.logoUrl === '/logo.svg' ? '/logo-symbol.svg' : BRAND.logoUrl} alt="" width={36} height={40} />
-          <span>{BRAND.name}</span>
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
       </header>
