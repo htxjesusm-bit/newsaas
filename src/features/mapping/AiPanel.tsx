@@ -1,7 +1,8 @@
 import { geometryPoints } from '@/core/gis/geo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ImagePlus, Send, Sparkles, X } from 'lucide-react';
+import { ImagePlus, Send, X } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { askMapAssistant, photoForAi, useAssistantStatus, type Source } from '@/core/ai/assistant';
 import { useSession } from '@/core/company/SessionProvider';
 import type { GisFeature, LatLng } from '@/core/gis/types';
@@ -65,7 +66,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
   return (
     <div className="gai">
       <div className="gai__ctx">
-        <Sparkles size={14} />
+        <AiMark size={14} />
         <span>{selected ? <>Focused on <b>{selected.name}</b></> : focusPoint ? <>Focused on map point {focusPoint[0].toFixed(5)}, {focusPoint[1].toFixed(5)}</> : 'Whole company workspace'}</span>
         <label>within <select className="select" value={radius} onChange={(e) => setRadius(Number(e.target.value))}>{[15, 30, 50, 100, 250, 500].map((r) => <option key={r} value={r}>{Math.round(r * 3.28)} ft</option>)}</select></label>
       </div>

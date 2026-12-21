@@ -39,7 +39,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
     const logoErr = logo ? checkLogo(logo) : null;
     if (logoErr) { setError(logoErr); return; }
     setBusy(true); setError(null);
-    const { data, error: err } = await sb().rpc('create_company', { p_name: companyCase(name.trim()), p_settings: { location: placeCase(location.trim()), timezone, units: 'imperial', companyType } });
+    const { data, error: err } = await sb().rpc('create_company', { p_name: companyCase(name.trim()), p_settings: { location: placeCase(location.trim()), timezone, units: 'imperial', companyType, aiAssistant: true } });
     if (err || typeof data !== 'string') { setBusy(false); setError('Could not create your company. Please try again.'); return; }
     if (logo) { try { await uploadLogo(data, logo); } catch { /* company exists; logo can be added later in Account settings */ } }
     onDone(data);

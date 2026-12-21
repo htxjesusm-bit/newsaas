@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Send, Sparkles, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { Link } from 'react-router-dom';
 import { askAssistant, sourceLink, useAssistantStatus, type Source } from '@/core/ai/assistant';
 import { useSession } from '@/core/company/SessionProvider';
@@ -46,7 +47,7 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
       <div className="scrim" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-label="AI assistant">
         <header className="drawer__head">
-          <h2><Sparkles size={18} aria-hidden /> Assistant</h2>
+          <h2><AiMark size={18} aria-hidden /> Assistant</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close assistant"><X size={18} /></button>
         </header>
         <div className="drawer__body" aria-live="polite">

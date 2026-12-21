@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Loader2, MapPin, Search, Sparkles } from 'lucide-react';
+import { Globe, Loader2, MapPin, Search } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { geocode, resolveSuggestion, suggestAddresses, type AddressSuggestion } from '@/config/map';
 import { UTILITY_KINDS, utilityKindOf } from '@/core/gis/utilityKind';
 import type { FieldCapture, GisFeature, LatLng } from '@/core/gis/types';
@@ -111,7 +112,7 @@ export function MapSearch({ features, projects, captures, aiReady, onPick, near 
       </form>
       {open && term.length >= 2 && (
         <ul className="gsearch__list" id="gsearch-list" role="listbox" aria-label="Search results">
-          {all.map((h, i) => <li key={h.kind + h.id + i} role="presentation"><button type="button" id={`gsearch-opt-${i}`} role="option" aria-selected={i === active} className={i === active ? 'is-active' : ''} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(h)}>{h.kind === 'ai' ? <Sparkles size={14} className="gsearch__ai" /> : h.kind === 'feature' && h.color ? <i className="gsearch__sw" style={{ background: h.color }} aria-hidden /> : h.kind === 'suggest' || h.kind === 'address' ? <MapPin size={14} className="gsearch__pin" aria-hidden /> : null}<span><b>{h.label}</b><span className="gsub block">{h.hint}</span></span></button></li>)}
+          {all.map((h, i) => <li key={h.kind + h.id + i} role="presentation"><button type="button" id={`gsearch-opt-${i}`} role="option" aria-selected={i === active} className={i === active ? 'is-active' : ''} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => void choose(h)}>{h.kind === 'ai' ? <AiMark size={14} className="gsearch__ai" /> : h.kind === 'feature' && h.color ? <i className="gsearch__sw" style={{ background: h.color }} aria-hidden /> : h.kind === 'suggest' || h.kind === 'address' ? <MapPin size={14} className="gsearch__pin" aria-hidden /> : null}<span><b>{h.label}</b><span className="gsub block">{h.hint}</span></span></button></li>)}
           {all.length === 0 && waiting && <li className="gsub gsearch__none" role="status">Searching addresses…</li>}
           {all.length === 0 && !waiting && !shownOnline && <li className="gsub gsearch__none" role="status">{shownSugg?.error ? 'Address suggestions are unavailable right now. Press Enter or “Address” to search.' : 'No matching addresses, utilities or projects. Check the spelling or add a city or ZIP code.'}</li>}
           {shownOnline?.msg && <li className="gsub gsearch__none" role="status">{shownOnline.msg}</li>}

@@ -2,7 +2,8 @@ import { TrialBadge } from '@/features/billing/TrialContext';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, MessageSquareText, Settings, Sparkles } from 'lucide-react';
+import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, MessageSquareText, Settings } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { CompanySwitcher } from './CompanySwitcher';
 import { useSession } from '@/core/company/SessionProvider';
@@ -47,7 +48,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
       <div className="ai-dock" role="group" aria-label="Ractify AI tools">
         <Link className="ai-dock__main" to="/ai" aria-label="Ractify AI">
-          <span className="ai-dock__spark" aria-hidden><Sparkles size={16} /></span>
+          <span className="ai-dock__spark" aria-hidden><AiMark size={16} /></span>
           <span className="ai-dock__text"><b>Ractify AI</b><small>Research any area</small></span>
         </Link>
         <button type="button" className="ai-dock__ask" onClick={onAssistant} aria-label="Assistant" title="Ask the assistant about your map records">

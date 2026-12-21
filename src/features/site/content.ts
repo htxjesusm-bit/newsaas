@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
-import { Map, Sparkles } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
+import { Map } from 'lucide-react';
 
 /**
  * Public site copy. Every capability listed here exists in the application. Edit freely, but keep claims
@@ -11,7 +12,7 @@ export const FEATURES: Feature[] = [
   { id: 'mapping', icon: Map, title: 'Mapping & GIS', shot: '/screenshots/mapping.png',
     summary: 'Routes, structures and as-built progress on one map, with every record labeled by how much you can trust it.',
     points: ['Fiber routes, bore paths, trenches, conduit, poles, handholes, vaults and cabinets', 'Proposed, recorded, field-verified, estimated, outdated and unknown status on every asset', 'Measure, draw proposals, capture GPS points and photos, compare planned vs. actual', 'Screens designs against recorded utilities. It never replaces 811 locates or potholing'] },
-  { id: 'ai', icon: Sparkles, title: 'Ractify AI', shot: '/screenshots/ai.png',
+  { id: 'ai', icon: AiMark, title: 'Ractify AI', shot: '/screenshots/ai.png',
     summary: 'Ask about underground and aerial infrastructure anywhere and get answers with sources.',
     points: ['Searches utility networks, public GIS records and who serves an area', 'Every answer links to the records it used', 'It never confirms utility locations; always call 811 and verify in the field'] },
 ];

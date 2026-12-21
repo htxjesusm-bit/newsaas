@@ -5,7 +5,8 @@
  * Nothing here creates a map position by itself: positions come only from the person's control points and tracing.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Loader2, MapPin, PenTool, Sparkles, Trash2 } from 'lucide-react';
+import { FileUp, Loader2, MapPin, PenTool, Trash2 } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { Badge } from '@/components/ui/Badge';
 import { api } from '@/features/billing/client';
 import { storeFile, useFileUrl } from '@/core/files/storage';
@@ -115,7 +116,7 @@ function DocumentDetail({ d, projects, canEdit, aiReady, busy, onExtract, patch,
       </dl>
       {canEdit && (
         <div className="gbtns">
-          <button className="btn btn--secondary btn--sm" disabled={busy || !aiReady} onClick={onExtract} title={aiReady ? undefined : 'Turn on the AI assistant in AI & Automation → Setup'}>{busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {d.extraction ? 'Read again' : 'Read with AI'}</button>
+          <button className="btn btn--secondary btn--sm" disabled={busy || !aiReady} onClick={onExtract} title={aiReady ? undefined : 'Turn Ractify AI back on in Ractify AI → AI setup'}>{busy ? <Loader2 size={14} className="spin" /> : <AiMark size={14} />} {d.extraction ? 'Read again' : 'Read with AI'}</button>
           {d.status === 'needs_review' && <button className="btn btn--secondary btn--sm" onClick={() => patch({ status: 'reviewed', reviewedAt: new Date().toISOString() }, 'Extraction reviewed against the drawing.')}>Mark reviewed</button>}
           <button className="btn btn--ghost btn--sm" onClick={onRemove}><Trash2 size={14} /> Remove</button>
         </div>

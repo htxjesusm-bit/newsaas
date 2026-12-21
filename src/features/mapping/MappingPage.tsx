@@ -3,9 +3,10 @@ import { Depth3DView } from './Depth3DView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Telescope } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
 import { resultPoints, takeFromMap, UTILITY_LAYERS, type AgentAction, type ResearchResult } from '@/core/ai/research';
 import { ResearchChat } from '@/features/research/ResearchChat';
-import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, Sparkles, SquareDashedMousePointer, X, ZoomIn } from 'lucide-react';
+import { AlertTriangle, Bookmark, Radar, Box, Camera, ClipboardCheck, Compass, Copy, Crosshair, Database, FileImage, FileUp, Home, Info, Layers, MapPin, PanelLeftClose, PanelLeftOpen, PenTool, Ruler, SlidersHorizontal, SquareDashedMousePointer, X, ZoomIn } from 'lucide-react';
 import { useSession } from '@/core/company/SessionProvider';
 import { canWriteCollection } from '@/core/data/permissions';
 import { UTILITY_KIND_ORDER, UTILITY_KINDS, utilityKindOf, type UtilityKind } from '@/core/gis/utilityKind';
@@ -60,7 +61,7 @@ const MANAGERS = ['owner', 'admin', 'project_manager'];
 
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
-  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: Sparkles }, { id: 'research', label: 'Research', icon: Telescope }, { id: 'capture', label: 'Capture', icon: Camera },
+  { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: AiMark }, { id: 'research', label: 'Research', icon: Telescope }, { id: 'capture', label: 'Capture', icon: Camera },
   { id: 'review', label: 'Review', icon: ClipboardCheck }, { id: 'tools', label: 'Draw', icon: PenTool }, { id: 'import', label: 'Import', icon: FileUp }, { id: 'sources', label: 'Data sources', icon: Database }, { id: 'drawings', label: 'Drawings', icon: FileImage },
   { id: 'views', label: 'Views', icon: Bookmark }, { id: 'info', label: 'Help', icon: Info },
 ];
@@ -646,7 +647,7 @@ export function MappingPage() {
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}
             {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
             {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}
-            {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><Sparkles size={12} /> {aiHighlight.size} from AI answer · clear</button>}
+            {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><AiMark size={12} /> {aiHighlight.size} from AI answer · clear</button>}
             {traced.length > 0 && <span className="gisx__chip is-blue">{traced.length} traced fiber asset{traced.length > 1 ? 's' : ''} <Link className="glink" to="/fiber/trace">Back to trace</Link> <button className="glink" onClick={() => { const n = new URLSearchParams(params); n.delete('highlight'); setParams(n); }}>Clear</button></span>}
           </div>
           {(threeD ? kinds3D.size > 0 || alone : hiddenKinds.size > 0) && <div className="gisx__chips" role="group" aria-label={threeD ? 'Utilities shown in 3D' : 'Utilities shown'}>
@@ -711,7 +712,7 @@ export function MappingPage() {
               <button role="menuitem" onClick={() => { setCapDraft((d) => ({ ...d, position: menu.at, positionSource: 'map_pick', featureId: undefined })); open('capture'); setMenu(null); }}><Camera size={14} /> Field record here</button>
               <button role="menuitem" onClick={() => { setTool({ mode: 'measure_distance', points: [menu.at] }); open('tools'); setMenu(null); }}><Ruler size={14} /> Measure from here</button>
               <button role="menuitem" onClick={() => { map.current?.flyTo(menu.at); setMenu(null); }}><Crosshair size={14} /> Center here</button>
-              <button role="menuitem" onClick={() => { setSel(undefined); askAi('Summarize the recorded infrastructure near this point, and list potential conflicts and low-confidence records.', menu.at); setMenu(null); }}><Sparkles size={14} /> What’s near here? (AI)</button>
+              <button role="menuitem" onClick={() => { setSel(undefined); askAi('Summarize the recorded infrastructure near this point, and list potential conflicts and low-confidence records.', menu.at); setMenu(null); }}><AiMark size={14} /> What’s near here? (AI)</button>
             </div>
           )}
         </div>

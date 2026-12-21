@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
-import { Map, Sparkles } from 'lucide-react';
+import { AiMark } from '@/components/ui/AiMark';
+import { Map } from 'lucide-react';
 
 export type SectionStatus = 'available' | 'planned';
 
@@ -31,7 +32,7 @@ export const SECTIONS: SectionDef[] = [
     planned: [],
   },
   {
-    id: 'ai', number: 2, path: '/ai', label: 'Ractify AI', icon: Sparkles, status: 'available',
+    id: 'ai', number: 2, path: '/ai', label: 'Ractify AI', icon: AiMark, status: 'available',
     title: 'Ractify AI',
     summary: 'AI search across underground and aerial infrastructure and public GIS records.',
     planned: [],
