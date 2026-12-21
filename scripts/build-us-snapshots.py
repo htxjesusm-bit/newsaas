@@ -403,11 +403,97 @@ def build_faa(work, asof):
         write_pages(name, parts, 11, sum(map(len, parts.values())), asof)
 
 
+WIND = 'https://energy.usgs.gov/uswtdb/assets/data/uswtdbCSV.zip'
+# Annual Form EIA-860, archived by the Public Utility Data Liberation project.
+PLANTS = 'https://zenodo.org/records/22710654/files/eia860-2025.zip'
+
+
+def fetch_generation(work):
+    download(WIND, work / 'wind.zip')
+    download(PLANTS, work / 'form860.zip')
+
+
+def build_generation(work, asof):
+    """Use state-labelled land sites and preserve reported positions. A plant point represents a facility."""
+    import csv
+    import io
+    import zipfile
+    bounds = (OUT.parent / 'engine' / 'states.ts').read_text()
+    states = {abbr: (name, json.loads(box)) for abbr, name, fips, box in
+              re.findall(r'abbr: "(\w+)", name: "([^"]+)", fips: "(\d+)", bbox: (\[[^\]]+\])', bounds) if int(fips) < 60}
+    by_name = dict(states.values())
+    if len(states) != 51:
+        raise ValueError('Check state metadata')
+
+    def inside(state, x, y):
+        if state not in by_name:
+            return False
+        w, s, e, n = by_name[state]
+        return w <= x <= e and s <= y <= n
+
+    pages, seen, counts = defaultdict(list), set(), Counter()
+    with zipfile.ZipFile(work / 'wind.zip') as z, z.open('uswtdb_V9_1_20260928.csv') as f:
+        for a in csv.DictReader(io.TextIOWrapper(f, encoding='latin1')):
+            if a['t_conf_loc'] != '3' or a['t_offshore'] != '0' or a['t_state'] not in states:
+                continue
+            x, y = round(float(a['xlong']), 6), round(float(a['ylat']), 6)
+            state = states[a['t_state']][0]
+            if not inside(state, x, y) or (x, y) in seen:
+                continue
+            seen.add((x, y))
+            attrs = {'OBJECTID': int(a['case_id']), 'project': a['p_name']}
+            if a['t_conf_atr'] == '3' and 0 < float(a['t_hh'] or 0) <= 200:
+                attrs['hub'] = float(a['t_hh'])
+            add_point(pages, x, y, attrs)
+            counts[state] += 1
+    print('Wind states', len(counts), 'hub heights', sum('hub' in r['attributes'] for p in pages.values() for r in p))
+    if len(seen) < 76000:
+        raise ValueError('Check USWTDB release')
+    write_pages('usgs-wind', pages, 11, len(seen), asof)
+
+    pages, seen, counts = defaultdict(list), set(), Counter()
+    import openpyxl  # pip install openpyxl, needed only for the annual generator workbook
+
+    def rows(archive, filename, sheet):
+        wb = openpyxl.load_workbook(io.BytesIO(archive.read(filename)), read_only=True, data_only=True)
+        try:
+            it = wb[sheet].iter_rows(min_row=2, values_only=True)
+            columns = next(it)
+            for row in it:
+                yield dict(zip(columns, row))
+        finally:
+            wb.close()
+
+    capacity = Counter()
+    with zipfile.ZipFile(work / 'form860.zip') as z:
+        for unit in rows(z, '3_1_Generator_Y2025.xlsx', 'Operable'):
+            if unit['Plant Code'] and unit['State'] in states:
+                capacity[unit['Plant Code']] += float(unit['Nameplate Capacity (MW)'] or 0)
+        for plant in rows(z, '2___Plant_Y2025.xlsx', 'Plant'):
+            code = plant['Plant Code']
+            if code not in capacity or plant['State'] not in states:
+                continue
+            state = states[plant['State']][0]
+            x, y = plant['Longitude'], plant['Latitude']
+            if not x or not y or not inside(state, x, y):
+                continue
+            if code in seen:
+                raise ValueError(f'Duplicate EIA plant {code}')
+            seen.add(code)
+            counts[state] += 1
+            add_point(pages, round(x, 6), round(y, 6), {'OBJECTID': code, 'plant': plant['Plant Name'],
+                                                       'mw': round(capacity[code], 3)})
+    if len(seen) < 12000 or set(counts) != set(by_name):
+        raise ValueError('Incomplete EIA release')
+    print('Plant jurisdictions', len(counts))
+    write_pages('eia-plants', pages, 11, sum(counts.values()), asof)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('work', type=Path)
     parser.add_argument('--download', action='store_true')
-    parser.add_argument('--only', choices=['wells', 'nhd', 'chicago', 'cso', 'faa'])
+    parser.add_argument('--only', choices=['wells', 'nhd', 'chicago', 'cso', 'faa', 'generation'])
     parser.add_argument('--date', type=date.fromisoformat, required=True, help='Actual retrieval date')
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
@@ -432,3 +518,8 @@ if __name__ == '__main__':
         if args.download and not (args.work / 'faa.zip').exists():
             download(FAA, args.work / 'faa.zip')
         build_faa(args.work, args.date.isoformat())
+
+    if args.only in (None, 'generation'):
+        if args.download:
+            fetch_generation(args.work)
+        build_generation(args.work, args.date.isoformat())

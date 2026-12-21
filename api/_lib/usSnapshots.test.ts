@@ -30,6 +30,18 @@ async function features(id: string, x: number, y: number) {
 }
 
 describe('published street tiles', () => {
+  it('uses only reported hub heights and keeps other generation sites at the surface', async () => {
+    expect((await snapshotInfo('usgs-wind')).count).toBe(76_940);
+    expect((await snapshotInfo('eia-plants')).count).toBe(14_325);
+    const turbine = (await features('usgs-wind', 793, 4058)).find(f => f.details?.['USWTDB case ID'] === '3041265')!;
+    expect(structure3d(turbine)).toMatchObject({ m: 75, up: true, basis: 'record_height' });
+    const unmeasured = (await features('usgs-wind', 1437, 3638)).find(f => !f.details?.['Hub height (m)'])!;
+    const plant = (await features('eia-plants', 1056, 3489))[0];
+    for (const site of [plant, unmeasured]) {
+      expect(structure3d(site)).toMatchObject({ m: 0, basis: 'marker' });
+    }
+  });
+
   it('decodes both well files through the tile API without a database or network', async () => {
     const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network unavailable'));
     try {

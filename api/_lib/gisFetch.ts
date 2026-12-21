@@ -15,6 +15,7 @@ import { osp } from './ospAssets.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
 import { snapshotTile } from './usSnapshots.js';
+import { inventoryFields } from './inventoryFields.js';
 import { balanced, usLayersFor } from './usCatalog.js';
 import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
@@ -396,7 +397,7 @@ export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 
       else {
         // Overview: about half a screen pixel at the most zoomed-in scale the tile is shown at (its zoom + 2).
         const r = await askPublisher(serviceOf(layer.url), () => isSocrata(layer.url!) ? querySocrata(layer.url!, bbox, ov ? MAX_PER_OVERVIEW_TILE : MAX_PER_LAYER_TILE)
-          : queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, layer.ask, layer.where));
+          : queryArcGISRaw(layer.url!, bbox, ov ? 360 / (256 * 2 ** (z + 2)) / 2 : undefined, inventoryFields(layer.id) ?? layer.ask, layer.where));
         records = normalizeArcGIS(layer, r.features, r.info, bbox); truncated = r.truncated;
         if (ov) records = overviewRoutes(layer, records, z).map((r) => ({ ...r, id: r.id.replace(`:o${z}:`, `:o${z}/${x}/${y}:`) }));
       }

@@ -57,6 +57,14 @@ const BY_LAYER: Partial<Record<LayerId, { ft: number; up?: boolean }>> = { pole:
 /** A structure's body: to the depth its record states, else a typical size marked estimated; null when its kind says nothing. */
 export function structure3d(f: GisFeature): Structure3d | null {
   if (f.geometry.kind !== 'point') return null;
+  // USWTDB already reports metres. Model the tower to its hub without adding rotor radius.
+  if (f.layer === 'electric' && f.details?.['USWTDB case ID']) {
+    const hub = Number(f.details['Hub height (m)']);
+    if (hub > 0 && hub <= 200) return { m: hub, up: true, estimated: false, basis: 'record_height', assumedUnit: false,
+      note: `USWTDB hub height ${hub} m above ground. Blade reach is excluded.` };
+  }
+  if (f.layer === 'electric' && (f.details?.['USWTDB case ID'] || f.details?.['EIA plant code']))
+    return { m: 0, up: false, estimated: true, basis: 'marker', assumedUnit: false, note: 'Surface location only. No structure height available.' };
   // FAA height is AGL, never an elevation above sea level or a burial depth.
   const height = Number(/^(\d+(?:\.\d+)?) ft$/.exec(f.details?.['Height above ground'] ?? '')?.[1]);
   if (f.details?.['FAA obstacle ID'] && height > 0 && height < 2000) {

@@ -9,6 +9,8 @@ import type { BBox } from './gisRegistry.js';
 
 const FILES = new Map<string, string[]>([
   ['tx-water-wells', ['tx-water-wells']],
+  ['usgs-wind', ['usgs-wind']],
+  ['eia-plants', ['eia-plants']],
   ['chicago-inventory', ['chicago-inventory']],
   ['epa-cso', ['epa-cso']],
   ['faa-transmission', ['faa-transmission']],

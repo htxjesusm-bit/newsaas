@@ -7,6 +7,7 @@
  * company's own records unless a user saves one deliberately.
  */
 import { TEXAS_WATER, TEXAS_WELLS } from './texasWater.js';
+import { GENERATION } from './generation.js';
 import { CITY_INVENTORIES, COMBINED_OUTFALLS, FAA_SUPPORTS } from './utilityPoints.js';
 import { DOMESTIC_WELLS } from './domesticWells.js';
 import { ELECTRIC_SOURCES } from './electricSources.js';
@@ -255,7 +256,7 @@ export const SOURCES: RefSource[] = [
     ],
   },
   // Power companies' own distribution lines (electricSources.ts).
-  TEXAS_WELLS, ...TEXAS_WATER, ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...FEDERAL_DRAINAGE_SOURCES, DOMESTIC_WELLS, COMBINED_OUTFALLS, FAA_SUPPORTS, ...CITY_INVENTORIES, ...DOT_DESIGN_SOURCES,
+  TEXAS_WELLS, ...TEXAS_WATER, ...GENERATION, ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...FEDERAL_DRAINAGE_SOURCES, DOMESTIC_WELLS, COMBINED_OUTFALLS, FAA_SUPPORTS, ...CITY_INVENTORIES, ...DOT_DESIGN_SOURCES,
   {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',
