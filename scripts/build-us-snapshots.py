@@ -403,6 +403,54 @@ def build_faa(work, asof):
         write_pages(name, parts, 11, sum(map(len, parts.values())), asof)
 
 
+OUTFALLS = 'https://echo.epa.gov/files/echodownloads/npdes_outfalls_layer.zip'
+
+
+def build_outfalls(work, asof):
+    """Keep only permit-feature coordinates and unambiguous permit components."""
+    import csv
+    import io
+    import zipfile
+    bounds = (OUT.parent / 'engine' / 'states.ts').read_text()
+    states = {abbr: json.loads(box) for abbr, fips, box in
+              re.findall(r'abbr: "(\w+)", name: "[^"]+", fips: "(\d+)", bbox: (\[[^\]]+\])', bounds) if int(fips) < 60}
+    if len(states) != 51:
+        raise ValueError('Check state metadata')
+    points = {}
+    with zipfile.ZipFile(work / 'outfalls.zip') as z, z.open('npdes_outfalls_layer.csv') as f:
+        for r in csv.DictReader(io.TextIOWrapper(f, encoding='latin1')):
+            if r['LATLONG_TYPE'] != 'Permitted Feature' or r['SUB_TYPE_DESC'] != 'External Outfall':
+                continue
+            if r['PERMIT_STATUS_CODE'] not in ('EFF', 'ADC') or r['STATE_CODE'] not in states:
+                continue
+            components = set(r['PERMIT_COMPONENTS'].split(', '))
+            if components in ({'Industrial Stormwater'}, {'Urban Stormwater'}):
+                kind = 'storm'
+            elif 'POTW' in components and components <= {'POTW', 'Pretreatment', 'Biosolids'}:
+                kind = 'sewer'
+            else:
+                continue
+            permit, number = r['EXTERNAL_PERMIT_NMBR'], r['PERM_FEATURE_NMBR']
+            if not permit or not number or not r['LONGITUDE83'] or not r['LATITUDE83']:
+                continue
+            x, y = round(float(r['LONGITUDE83']), 6), round(float(r['LATITUDE83']), 6)
+            w, s, e, n = states[r['STATE_CODE']]
+            if not (w <= x <= e and s <= y <= n):
+                continue
+            key = permit + '-' + number
+            item = (kind, x, y, {'OBJECTID': key, 'permit': permit, 'outfall': number, 'status': r['PERMIT_STATUS_CODE']})
+            points[key] = item if points.get(key, item) == item else None
+    for kind in ['storm', 'sewer']:
+        pages = defaultdict(list)
+        for item in points.values():
+            if item and item[0] == kind:
+                add_point(pages, *item[1:])
+        count = sum(len(p) for p in pages.values())
+        if count < 10000:
+            raise ValueError('Incomplete EPA release')
+        write_pages('epa-' + kind + '-outfall', pages, 11, count, asof)
+
+
 WIND = 'https://energy.usgs.gov/uswtdb/assets/data/uswtdbCSV.zip'
 # Annual Form EIA-860, archived by the Public Utility Data Liberation project.
 PLANTS = 'https://zenodo.org/records/22710654/files/eia860-2025.zip'
@@ -493,7 +541,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('work', type=Path)
     parser.add_argument('--download', action='store_true')
-    parser.add_argument('--only', choices=['wells', 'nhd', 'chicago', 'cso', 'faa', 'generation'])
+    parser.add_argument('--only', choices=['wells', 'nhd', 'chicago', 'cso', 'faa', 'generation', 'outfalls'])
     parser.add_argument('--date', type=date.fromisoformat, required=True, help='Actual retrieval date')
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
@@ -523,3 +571,8 @@ if __name__ == '__main__':
         if args.download:
             fetch_generation(args.work)
         build_generation(args.work, args.date.isoformat())
+
+    if args.only in (None, 'outfalls'):
+        if args.download:
+            download(OUTFALLS, args.work / 'outfalls.zip')
+        build_outfalls(args.work, args.date.isoformat())

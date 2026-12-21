@@ -12,6 +12,8 @@ const FILES = new Map<string, string[]>([
   ['usgs-wind', ['usgs-wind']],
   ['eia-plants', ['eia-plants']],
   ['chicago-inventory', ['chicago-inventory']],
+  ['epa-storm-outfall', ['epa-storm-outfall']],
+  ['epa-sewer-outfall', ['epa-sewer-outfall']],
   ['epa-cso', ['epa-cso']],
   ['faa-transmission', ['faa-transmission']],
   ['faa-pole', ['faa-pole']],

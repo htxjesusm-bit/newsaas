@@ -111,6 +111,27 @@ export const CITY_INVENTORIES: RefSource[] = [
 ];
 
 const status: Record<string, string> = { EFF: 'Effective', ADC: 'Administratively continued', EXP: 'Expired' };
+export const PERMITTED_OUTFALLS: RefSource = {
+  id: 'epa-npdes-outfalls', provider: 'U.S. Environmental Protection Agency', name: 'Permitted external outfalls',
+  homepage: 'https://echo.epa.gov/tools/data-downloads/icis-npdes-discharge-points-download-summary',
+  class: 'regional_dataset', confidence: 'estimated', coverageLabel: 'United States', geometry: 'Points',
+  contents: '56,524 stormwater and 20,564 wastewater outfall records on effective or administratively continued permits.',
+  attribution: 'EPA ECHO, ICIS-NPDES discharge points', updated: 'December 2026', crs: 'NAD83 geographic coordinates',
+  license: 'US government public data.', access: 'Public EPA download indexed by map tile.',
+  accuracy: 'Permit feature locations only. Facility addresses and ambiguous permit types are excluded.',
+  limitations: 'Multiple permits may share a location. No discharge status, pipe route or depth is implied.',
+  layers: (['storm', 'sewer'] as const).map((layer): RefLayer => {
+    const noun = layer === 'storm' ? 'Permitted stormwater outfall' : 'Permitted wastewater outfall';
+    return {
+      id: 'epa-' + layer + '-outfall', title: noun + ' (EPA)', layer, noun,
+      geometry: 'point', adapter: 'snapshot', symbol: 'O', tileZoom: 14, minZoom: 15.5, coverage: [-180, 18, -66, 72], noStore: true,
+      fields: [['permit', 'NPDES permit'], ['outfall', 'Outfall number'], ['permitStatus', 'Permit status']],
+      derive: (a) => ({ permitStatus: status[String(a.status)] }),
+      describe: () => ({ name: noun, label: 'Permit location only' }),
+    };
+  }),
+};
+
 export const COMBINED_OUTFALLS: RefSource = {
   id: 'epa-cso-inventory', provider: 'U.S. Environmental Protection Agency', name: 'Combined sewer overflow outfalls',
   homepage: 'https://echo.epa.gov/tools/data-downloads/cso-inventory-summary', class: 'regional_dataset', confidence: 'estimated',

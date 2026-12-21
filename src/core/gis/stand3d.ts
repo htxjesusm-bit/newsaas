@@ -82,7 +82,7 @@ export function structure3d(f: GisFeature): Structure3d | null {
   const up = UP.find(([re]) => re.test(kind));
   if (!up && !aerial && !BY_LAYER[f.layer]?.up) { const d = structureDepth(f); if (d) return { ...d, up: false, estimated: false }; }
   const typical = up ? { ft: up[1], up: true } : aerial && f.layer !== 'pole' ? null : (() => { const d = DOWN.find(([re]) => re.test(kind)); return d && !BY_LAYER[f.layer]?.up ? { ft: d[1], up: false } : BY_LAYER[f.layer] ?? null; })();
-  if (/^Combined sewer outfall$/i.test(kind) || (!typical && UTILITY_LINES.has(f.layer) && f.reference)) {
+  if (/^(?:Combined sewer|Permitted stormwater|Permitted wastewater) outfall$/i.test(kind) || (!typical && UTILITY_LINES.has(f.layer) && f.reference)) {
     return { m: 0, up: false, estimated: true, basis: 'marker', assumedUnit: false, note: 'Surface marker. Depth and height unavailable.' };
   }
   if (!typical) return null;

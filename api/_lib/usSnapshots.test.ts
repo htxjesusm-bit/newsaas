@@ -61,7 +61,8 @@ describe('published street tiles', () => {
   });
 
   it('keeps address points and outfalls on the surface after a copy', async () => {
-    for (const point of [(await features('chicago-inventory', 16791, 24340))[0], (await features('epa-cso', 4825, 6158))[0]]) {
+    for (const point of [(await features('chicago-inventory', 16791, 24340))[0], (await features('epa-cso', 4825, 6158))[0],
+      (await features('epa-storm-outfall', 1055, 3491))[0], (await features('epa-sewer-outfall', 1060, 3486))[0]]) {
       const copy = { ...point, reference: undefined, ...copyForCompany(point, undefined, 'tester') };
       for (const f of [point, copy]) {
         expect(depthOf(f)).toBeNull();
