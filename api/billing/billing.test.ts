@@ -65,7 +65,7 @@ const { default: status } = await import('./status');
 const sdk = new Stripe('sk_test_unit');
 const missing = (param = 'id') => Object.assign(new Error('No such object'), { code: 'resource_missing', statusCode: 404, param });
 let subs: Record<string, Row>, invoices: Record<string, Row>, charge: Row, disputes: Row[], openSessions: string[];
-const fn = { update: vi.fn(), create: vi.fn(), expire: vi.fn(), newCustomer: vi.fn(), portal: vi.fn() };
+const fn = { update: vi.fn(), create: vi.fn(), expire: vi.fn(), newCustomer: vi.fn(), portal: vi.fn(), product: vi.fn() };
 
 const sub = (id: string, over: Row = {}, price: Row = { id: 'price_s', recurring: { interval: 'month' }, product: 'prod_s' }) =>
   ({ id, customer: 'cus_1', status: 'active', metadata: {}, cancel_at_period_end: false, items: { data: [{ id: 'si_1', price, current_period_end: 1_900_000_000 }] }, ...over });
@@ -113,6 +113,8 @@ beforeEach(() => {
     customers: { retrieve: async (id: string) => { if (id !== 'cus_1') throw missing('customer'); return { id }; }, create: fn.newCustomer },
     checkout: { sessions: { create: fn.create, expire: fn.expire, list: async () => ({ data: openSessions.map((id) => ({ id })) }) } },
     billingPortal: { sessions: { create: fn.portal } },
+    prices: { retrieve: async (id: string) => ({ id, product: { id: `prod_${id}`, tax_code: id === 'price_s' ? null : 'txcd_10103001' } }) },
+    products: { update: fn.product },
   };
 });
 
@@ -187,6 +189,12 @@ describe('webhook', () => {
 
 describe('checkout', () => {
   const buy = (token?: string) => call(checkout, { companyId: 'co_1', plan: 'starter', interval: 'month' }, token);
+  it('gives a product without a tax code the SaaS code before checkout (Managed Payments needs one)', async () => {
+    fn.product.mockClear();
+    await buy();
+    expect(fn.product).toHaveBeenCalledWith('prod_price_s', { tax_code: 'txcd_10103001' });
+    expect(fn.product.mock.invocationCallOrder[0]).toBeLessThan(fn.create.mock.invocationCallOrder.at(-1)!);
+  });
   it('sends the plan price for the caller\'s own company and grants nothing yet', async () => {
     expect(await buy()).toMatchObject({ status: 200, body: { url: 'https://checkout.test/new' } });
     expect(fn.create.mock.calls[0][0]).toMatchObject({ customer: 'cus_1', line_items: [{ price: 'price_s', quantity: 1 }], client_reference_id: 'co_1' });

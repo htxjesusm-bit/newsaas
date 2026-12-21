@@ -48,6 +48,7 @@ export async function startCheckout(req: VercelRequest, m: Member, plan: PlanKey
     await stripe.checkout.sessions.expire(s.id).catch(() => { throw new HttpError(409, 'Another checkout for this company just finished. Refresh this page in a few seconds.'); });
   }
 
+  await ensureTaxCode(stripe, price);
   const base = appUrl(req);
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
@@ -67,6 +68,27 @@ export async function startCheckout(req: VercelRequest, m: Member, plan: PlanKey
     integration_identifier: 'ractify_web_kqzvwmtb',
   });
   return { url: session.url };
+}
+
+/** Stripe tax code for business software sold as a subscription. */
+export const SAAS_TAX_CODE = 'txcd_10103001';
+const taxCodeChecked = new Set<string>();
+
+/**
+ * Stripe Managed Payments (on by default for new accounts) refuses checkout for a product without a tax code.
+ * Products made before that, or by hand, get the SaaS code once; a product that already has a code is left alone.
+ */
+async function ensureTaxCode(stripe: ReturnType<typeof getStripe>, priceId: string): Promise<void> {
+  if (taxCodeChecked.has(priceId)) return;
+  try {
+    const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
+    const product = price.product as { id: string; tax_code?: string | { id: string } | null } | string;
+    if (typeof product === 'object' && !product.tax_code) await stripe.products.update(product.id, { tax_code: SAAS_TAX_CODE });
+    taxCodeChecked.add(priceId);
+  } catch (e) {
+    // Checkout is still tried: Stripe then gives the precise reason.
+    console.error('[checkout] could not set the product tax code', e);
+  }
 }
 
 function alreadySubscribed(status: string) {
