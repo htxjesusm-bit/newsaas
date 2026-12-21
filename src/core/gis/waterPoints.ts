@@ -4,7 +4,7 @@ import type { GisFeature } from './types';
 export function waterPoint(f: Pick<GisFeature, 'layer' | 'name'> & Partial<GisFeature>): 'well' | 'inventory' | undefined {
   if (f.layer !== 'water' || f.geometry?.kind !== 'point') return;
   const noun = f.reference?.noun ?? f.name;
-  if (/^Domestic water well\b/i.test(noun) || f.details?.['SynDWell ID']) return 'well';
+  if (/^Domestic water well\b/i.test(noun) || f.details?.['SynDWell ID'] || f.details?.['TWDB record ID']) return 'well';
   if (/service line \(inventory record\)|^Water service inventory\b/i.test(noun)) return 'inventory';
 }
 

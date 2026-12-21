@@ -273,3 +273,17 @@ npm test -- api/_lib/usSnapshots.test.ts
 ```
 
 Check source schemas, release dates and row counts when updating a release. The offline audit reads every page through the same geometry and 3D code as the map. It writes `snapshot-counts.json` to the survey folder. The neighborhood build adds those counts to a fresh read of the county files without modifying the files. Keep live layers such as Dallas in the regular county survey. For a changed drainage release, rerun affected street measurements before publishing the neighborhood summary. Points cannot improve the percentage of streets with a mapped line. The nationwide catalog count excludes these separately registered sources.
+
+### Texas water records, December 21, 2026
+
+The [Texas Water Development Board downloads](https://www.twdb.texas.gov/groundwater/data/data-well-reports.asp) supplied 175,758 additional well locations across 254 counties. New well reports with location errors or plugging links, known plugged positions, duplicate positions and matching USGS domestic well identifiers are excluded. The map uses the recorded vertical bore depth where present. Driller coordinates and proposed uses are unverified. No property owner, service address or contact information is included.
+
+To refresh in a new scratch directory, run the following commands with the actual retrieval date. Review counts, rerun the snapshot and coverage audits and update the source description before deployment.
+
+```sh
+python3 scripts/build-texas-wells.py WORK
+TIGER_CACHE=WORK node --import tsx scripts/check-texas-wells.mts WORK
+python3 scripts/build-texas-wells.py WORK YYYY-MM-DD
+```
+
+The 13 live public water service inventories in `texasWater.ts` reported 341,342 records. Each request selects only the object ID and geometry. An inventory marker supplies no pipe route or depth. The nine additional El Campo and Roanoke layers reported 14,330 records. Counts may overlap across publishers. Grid squares cover areas of 0.1° by 0.1°, so a record can fall in a square that spans two states.

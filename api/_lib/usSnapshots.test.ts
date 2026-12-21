@@ -86,6 +86,28 @@ describe('published street tiles', () => {
     expect(lineVertical(pipe)).not.toBeNull();
   });
 
+  it('shows Texas bore depths vertically and leaves missing depths at the surface', async () => {
+    expect((await snapshotInfo('tx-water-wells')).count).toBe(175758);
+    const wells = await features('tx-water-wells', 7006, 12812);
+    const well = wells.find(f => f.details?.['TWDB record ID'] === 'TX0081754')!;
+    expect(depthOf(well)).toMatchObject({ kind: 'recorded', ft: 576 });
+    expect(structure3d(well)).toMatchObject({ up: false, m: 576 * 0.3048, basis: 'record_depth' });
+    const unknown = (await features('tx-water-wells', 7017, 12811)).find(f => !f.details?.['Well depth'])!;
+    expect(structure3d(unknown)).toMatchObject({ basis: 'marker', m: 0 });
+    expect(depthOf(unknown)).toBeNull();
+  });
+
+  it('requests only public IDs for Texas service inventory points', () => {
+    const layers = [...LAYER_INDEX.values()].filter(l => /^tx-.*-inventory$/.test(l.id));
+    expect(layers.length).toBeGreaterThanOrEqual(13);
+    for (const l of layers) {
+      expect(l.ask).toHaveLength(1);
+      expect(l.ask![0]).toMatch(/^(objectid|fid)$/i);
+      expect(l.fields).toEqual([]);
+      expect(l.geometry).toBe('point');
+    }
+  });
+
   it('accepts only registered snapshot names', async () => {
     await expect(snapshotInfo('../wells-east')).rejects.toThrow('Unknown map dataset');
   });

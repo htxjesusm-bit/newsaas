@@ -8,6 +8,7 @@ import { inflateSync } from 'node:zlib';
 import type { BBox } from './gisRegistry.js';
 
 const FILES = new Map<string, string[]>([
+  ['tx-water-wells', ['tx-water-wells']],
   ['chicago-inventory', ['chicago-inventory']],
   ['epa-cso', ['epa-cso']],
   ['faa-transmission', ['faa-transmission']],
