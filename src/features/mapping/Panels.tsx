@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 import { BASEMAPS, type BaseMapId } from '@/config/map';
 import { CATEGORY_LABEL, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
@@ -112,9 +112,10 @@ export function FiltersPanel({ f, set, projects, projectId, setProject, sources,
   return (
     <div className="gstack">
       <div className="ghead-row"><h4 className="gh">Filters</h4>{activeFilterCount(f) > 0 && <button className="glink" onClick={() => set(EMPTY_FILTERS)}>Clear all ({activeFilterCount(f)})</button>}</div>
+      {projects.length > 0 && (
       <label className="gfield">Project
         <select className="select" value={projectId} onChange={(e) => setProject(e.target.value)}><option value="all">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-      </label>
+      </label>)}
       <fieldset className="gfs"><legend>Infrastructure category</legend><div className="gchips">{(['fiber', 'construction', 'utility', 'field'] as const).map((c) => chip('categories', c, CATEGORY_LABEL[c]))}</div></fieldset>
       <fieldset className="gfs"><legend>Construction status</legend><div className="gchips">{CONSTRUCTION_ORDER.map((s) => chip('statuses', s, CONSTRUCTION[s].label))}{chip('statuses', 'none', 'Not set')}</div></fieldset>
       <fieldset className="gfs"><legend>Data confidence (ASCE 38-22)</legend>
@@ -239,7 +240,6 @@ export function LimitsPanel({ aiConfigured }: { aiConfigured: boolean | null }) 
           {tip('AI', aiConfigured === false ? 'The assistant is not available right now.' : 'Answers come from your company’s records and are suggestions to check. An owner or admin turns it on in AI & Automation.')}
         </ul>
       </section>
-      <p className="gsub"><Link className="link" to="/projects">Back to projects</Link></p>
     </div>
   );
 }

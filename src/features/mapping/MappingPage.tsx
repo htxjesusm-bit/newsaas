@@ -539,11 +539,13 @@ export function MappingPage() {
       <header className="gisx__bar">
         <div className="gisx__title"><span className="gisx__dot" aria-hidden /> <h1>Infrastructure map</h1></div>
         <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} near={() => map.current?.view().center ?? null} />
-        <label className="sr-only" htmlFor="gproj">Project</label>
-        <select id="gproj" className="select gisx__proj" value={projectId} onChange={(e) => setParams(e.target.value === 'all' ? {} : { project: e.target.value })}>
-          <option value="all">All projects</option>
-          {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        {activeProjects.length > 0 && <>
+          <label className="sr-only" htmlFor="gproj">Project</label>
+          <select id="gproj" className="select gisx__proj" value={projectId} onChange={(e) => setParams(e.target.value === 'all' ? {} : { project: e.target.value })}>
+            <option value="all">All projects</option>
+            {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </>}
       </header>
 
       <div className="gisx__body">

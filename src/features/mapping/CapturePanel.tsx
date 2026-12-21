@@ -155,7 +155,7 @@ export function CapturePanel({ projects, features, captures, draft, setDraft, pi
         <select className="select gcap__type" value={type} onChange={(e) => { setType(e.target.value as CaptureType); setErr(''); }}>{CAPTURE_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
         <span className="gsub">{CAPTURE_TYPES.find((t) => t.id === type)!.hint}</span>
       </label>
-      <label className="gfield">Project<select className="select" value={draft.projectId ?? ''} onChange={(e) => setDraft({ ...draft, projectId: e.target.value || undefined })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      {projects.length > 0 && (<label className="gfield">Project<select className="select" value={draft.projectId ?? ''} onChange={(e) => setDraft({ ...draft, projectId: e.target.value || undefined })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}
       {type !== 'asset' && type !== 'discovery' && (
         <label className="gfield">About {needsFeature ? '*' : '(optional)'}
           <select className="select" value={draft.featureId ?? ''} onChange={(e) => setDraft({ ...draft, featureId: e.target.value || undefined })}>

@@ -38,8 +38,8 @@ test('research page: ask, progress, cited answer, result card with source and tr
   const questions: unknown[] = [];
   await mockServer(page, { questions });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Research agent' }).click();
-  await expect(page).toHaveURL(/\/research$/);
+  await page.getByRole('link', { name: 'Ractify AI' }).first().click();
+  await expect(page).toHaveURL(/\/ai$/);
   await expect(page.getByRole('heading', { name: 'Research', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: /Find underground fiber near 901 Bagby/ }).click();
@@ -109,7 +109,7 @@ test('research is unavailable, with the reason, when AI is off or not configured
 test('agent actions: the map moves at once in the map panel, page buttons navigate, the chosen focus is sent', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const questions: unknown[] = [];
-  await mockServer(page, { questions, actions: [{ type: 'map_view', center: [29.7604, -95.3698], zoom: 18, label: 'Map: City Hall' }, { type: 'navigate', to: '/projects', label: 'Open Projects' }] });
+  await mockServer(page, { questions, actions: [{ type: 'map_view', center: [29.7604, -95.3698], zoom: 18, label: 'Map: City Hall' }, { type: 'navigate', to: '/ai/setup', label: 'Open AI setup' }] });
   await page.goto('/mapping');
   await page.waitForFunction(() => !!(window as unknown as { __ractifyMap?: { getLayer: (id: string) => unknown } }).__ractifyMap?.getLayer('rs-line'), undefined, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Research', exact: true }).first().click();
@@ -119,8 +119,8 @@ test('agent actions: the map moves at once in the map panel, page buttons naviga
   await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
   expect((questions[0] as { focus: string }).focus).toBe('bore');
   await expect.poll(() => page.evaluate(() => { const m = (window as unknown as { __ractifyMap: { getCenter: () => { lat: number; lng: number }; getZoom: () => number } }).__ractifyMap; const c = m.getCenter(); return [+c.lat.toFixed(4), +c.lng.toFixed(4), Math.round(m.getZoom())]; }), { timeout: 15_000 }).toEqual([29.7604, -95.3698, 18]);
-  await page.getByRole('group', { name: 'Suggested actions' }).or(page.getByLabel('Suggested actions')).getByRole('button', { name: 'Open Projects' }).click();
-  await expect(page).toHaveURL(/\/projects$/);
+  await page.getByRole('group', { name: 'Suggested actions' }).or(page.getByLabel('Suggested actions')).getByRole('button', { name: 'Open AI setup' }).click();
+  await expect(page).toHaveURL(/\/ai\/setup$/);
 });
 
 test('AI setup: OpenAI connection test and usage for owners', async ({ page }) => {

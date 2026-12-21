@@ -22,24 +22,27 @@ for (const path of PUBLIC) {
   });
 }
 
-const APP = ['/', '/projects', '/projects/new', '/mapping', '/fiber', '/fiber/closures', '/fiber/trace', '/fiber/capacity', '/fiber/testing', '/operations',
-  '/operations/work-orders', '/operations/reports', '/operations/reports/new', '/operations/issues', '/operations/field', '/operations/foreman',
-  '/resources', '/resources/requests', '/resources/allocation',
-  '/ai', '/ai/automations', '/ai/notifications', '/ai/setup', '/research', '/account', '/billing'];
+const APP = ['/', '/mapping', '/ai', '/ai/setup', '/account', '/billing'];
 
 // Features removed 2026-12-14: no route, no navigation entry.
-const REMOVED = ['/finance', '/finance/costs', '/quality', '/quality/incidents', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/fleet'];
-test('removed features (finance, quality and safety, people, equipment) are gone from navigation and routes', async ({ page }) => {
+const REMOVED = ['/finance', '/finance/costs', '/quality', '/quality/incidents'];
+// Modules removed 2026-12-21 (Ractify is map-focused): old links land on the map.
+const TO_MAP = ['/projects', '/projects/new', '/fiber', '/fiber/closures', '/operations', '/operations/work-orders', '/resources', '/resources/materials', '/ai/automations'];
+test('removed features are gone from navigation, and removed modules send old links to the map', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
+  await expect(page).toHaveURL(/\/mapping$/);
   await expect(page.locator('main h1').first()).toBeVisible({ timeout: 15_000 });
-  for (const name of [/^Finance$/, /Quality/, /People/, /Equipment/, /Fleet/, /^Crews$/, /^Schedule$/]) await expect(page.getByRole('navigation').getByRole('link', { name })).toHaveCount(0);
+  for (const name of [/^Finance$/, /Quality/, /People/, /Equipment/, /Fleet/, /^Crews$/, /^Schedule$/, /^Projects$/, /Fiber Networks/, /Field Operations/, /^Materials$/, /^Dashboard$/, /AI & Automation/]) await expect(page.getByRole('navigation').getByRole('link', { name })).toHaveCount(0);
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Ractify AI' }).first()).toBeVisible();
   for (const path of REMOVED) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 }).first()).toContainText(/Nothing buried here|no page at this address/);
   }
-  await page.goto('/resources/materials');
-  await expect(page).toHaveURL(/\/resources$/);
+  for (const path of TO_MAP) {
+    await page.goto(path);
+    await expect(page, path).toHaveURL(path.startsWith('/ai') ? /\/ai$/ : /\/mapping$/);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -54,67 +57,6 @@ for (const path of APP) {
     expect(errors).toEqual([]);
   });
 }
-
-test('new company sees the get-started checklist @mobile', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Get started' })).toBeVisible({ timeout: 15_000 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-});
-
-async function createProject(page: Page, name: string) {
-  await page.goto('/projects/new');
-  await page.getByLabel('Project name *').fill(name);
-  const customer = page.getByLabel('Customer *');
-  if (await customer.evaluate((el) => el.tagName === 'SELECT')) await customer.selectOption({ index: 1 }); else await customer.fill('Test Customer');
-  await page.getByLabel('Street address *').fill('100 Main St');
-  await page.getByLabel('City, State *').fill('Katy, TX');
-  const pm = page.getByLabel('Project manager *');
-  if (await pm.locator('option').count() > 1) await pm.selectOption({ index: 1 });
-  await page.getByLabel('Start date *').fill('2027-01-04');
-  await page.getByLabel('End date *').fill('2027-03-01');
-  await page.getByRole('button', { name: /create project/i }).click();
-  await expect(page.locator('main h1').first()).toHaveText(new RegExp(name));
-}
-
-// Data lives in memory in the local test workspace: navigate inside the app, never reload.
-const nav = (page: Page, label: string) => page.getByRole('navigation').getByRole('link', { name: label }).first().click();
-
-test('project lifecycle: create, archive, restore, delete', async ({ page }) => {
-  await createProject(page, 'E2E Lateral');
-  await page.getByRole('tab', { name: /settings/i }).click();
-  await page.getByRole('button', { name: 'Archive project' }).click();
-  await expect(page.getByRole('button', { name: 'Restore project' })).toBeVisible();
-  await nav(page, 'Projects');
-  await expect(page.locator('main table').getByText('E2E Lateral', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /Archived/ }).click();
-  await page.locator('main table').getByText('E2E Lateral', { exact: true }).click();
-  await page.getByRole('tab', { name: /settings/i }).click();
-  await page.getByRole('button', { name: 'Restore project' }).click();
-  await page.getByRole('button', { name: 'Delete permanently' }).click();
-  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Delete project' });
-  await expect(confirm).toBeDisabled();
-  await page.getByRole('dialog').getByRole('textbox').fill('E2E Lateral');
-  await confirm.click();
-  await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.locator('main').getByText('E2E Lateral')).toHaveCount(0);
-});
-
-test('materials: add a material, request it for a project, approve and see the allocation page', async ({ page }) => {
-  await createProject(page, 'Materials Project');
-  await nav(page, 'Materials');
-  await expect(page).toHaveURL(/\/resources$/);
-  await page.getByRole('button', { name: 'Add material' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Add material' });
-  await dlg.getByLabel('SKU').fill('CND-2');
-  await dlg.getByLabel('Name').fill('2 in HDPE conduit');
-  await dlg.getByLabel('Unit (ft, ea…)').fill('ft');
-  await dlg.getByLabel('On hand').fill('500');
-  await dlg.getByRole('button', { name: 'Add material' }).click();
-  await expect(page.locator('main').getByText('2 in HDPE conduit').first()).toBeVisible();
-  await page.getByRole('link', { name: 'Allocation' }).click();
-  await expect(page.locator('main').getByText('Materials Project').first()).toBeVisible();
-});
 
 test('unknown routes show a page instead of a blank screen', async ({ page }) => {
   await page.goto('/no-such-page');
@@ -155,28 +97,6 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('smart capitalization: on blur, on save, names as typed, never on emails @mobile', async ({ page }) => {
-  const errors = watchErrors(page);
-  await page.goto('/projects/new');
-  const name = page.getByLabel('Project name *');
-  await name.pressSequentially('katy heights fiber lateral');
-  await expect(name).toHaveValue('katy heights fiber lateral'); // untouched while typing
-  const customer = page.getByLabel('Customer *');
-  await customer.fill('gulf coast broadband llc');
-  await expect(name).toHaveValue('Katy Heights Fiber Lateral'); // tidied once the field is left
-  const city = page.getByLabel('City, State *');
-  await city.fill('katy, tx');
-  await expect(customer).toHaveValue('Gulf Coast Broadband LLC');
-  await page.getByLabel('Street address *').click();
-  await expect(city).toHaveValue('Katy, TX');
-
-  // Headings and navigation labels use title case.
-  await page.goto('/operations');
-  await expect(page.getByRole('link', { name: 'Work Orders', exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Daily Reports', exact: true }).first()).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
 test('landing page: sections, simple navigation, no demo requests, contact form, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
@@ -190,7 +110,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   // Pricing and Solutions, plus account access: nothing else in the header.
   const menu = page.locator(isMobile ? '#lp-menu' : '.lp-header__in');
   if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
-  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter((t) => t !== 'Ractify')).toEqual(['Pricing', 'Solutions', 'Sign in', 'Sign up']);
+  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Pricing', 'Solutions', 'Sign in', 'Sign up']);
   await menu.getByRole('link', { name: 'Pricing' }).click();
   if (isMobile) await expect(menu).toBeHidden();
   await expect(page.locator('#pricing h2')).toBeInViewport();
@@ -239,7 +159,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
 
 test('industry "Learn more" opens the matching section of the dark solutions page @mobile', async ({ page }) => {
   const errors = watchErrors(page);
-  for (const [id, heading] of [['fiber-optic', 'Plan, build and document fiber routes end to end.'], ['telecommunications', 'Keep every crew, permit and work order moving.'], ['underground-construction', "Dig with a clearer picture of what's already there."]]) {
+  for (const [id, heading] of [['fiber-optic', 'Plan, build and document fiber routes end to end.'], ['telecommunications', 'Know what is in the ground before you build.'], ['underground-construction', "Dig with a clearer picture of what's already there."]]) {
     await page.goto('/home');
     await page.locator(`a[href="/solutions#${id}"]`).click();
     await expect(page).toHaveURL(new RegExp(`/solutions#${id}$`));

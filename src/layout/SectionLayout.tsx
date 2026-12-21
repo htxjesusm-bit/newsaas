@@ -9,7 +9,7 @@ export interface SectionTab { to: string; label: string; end?: boolean }
  * `hideHeaderOn` hides the big title on detail pages so each page has one heading.
  */
 export function SectionLayout({ eyebrow, title, lede, notice, tabs, hideHeaderOn, tabsLabel, children }: {
-  eyebrow: string; title: string; lede: string; notice: ReactNode; tabs: SectionTab[]; hideHeaderOn?: RegExp; tabsLabel: string; children?: ReactNode;
+  eyebrow: string; title: string; lede: string; notice?: ReactNode; tabs: SectionTab[]; hideHeaderOn?: RegExp; tabsLabel: string; children?: ReactNode;
 }) {
   const { pathname } = useLocation();
   const compact = hideHeaderOn?.test(pathname) ?? false;
@@ -25,7 +25,7 @@ export function SectionLayout({ eyebrow, title, lede, notice, tabs, hideHeaderOn
       <nav className="fb-tabs" aria-label={tabsLabel}>
         {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `fb-tabs__link${isActive ? ' is-active' : ''}`}>{headingCase(t.label)}</NavLink>)}
       </nav>
-      <p className="notice" role="note">{notice}</p>
+      {notice && <p className="notice" role="note">{notice}</p>}
       {children}
       <Outlet />
     </div>

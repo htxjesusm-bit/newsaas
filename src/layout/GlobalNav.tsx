@@ -15,7 +15,7 @@ export function useNavSections() {
   return SECTIONS.map((s) => ({ s, pages: pages(s) }));
 }
 
-const SHORT: Record<string, string> = { dashboard: 'Home', projects: 'Projects', mapping: 'Map', operations: 'Field' };
+const SHORT: Record<string, string> = { mapping: 'Map', ai: 'AI' };
 
 /** Desktop: every section in one row; a section with several pages opens a menu of them. */
 export function MainNav() {

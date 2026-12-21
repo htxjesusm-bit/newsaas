@@ -110,7 +110,7 @@ function DocumentDetail({ d, projects, canEdit, aiReady, busy, onExtract, patch,
       <dl className="gfacts">
         <div><dt>File</dt><dd>{d.fileName} · {(d.size / 1048576).toFixed(1)} MB</dd></div>
         <div><dt>Uploaded</dt><dd>{d.uploadedAt.slice(0, 10)} by {d.uploadedBy}</dd></div>
-        <div><dt>Project</dt><dd>{canEdit ? <select className="select select--sm" value={d.projectId ?? ''} onChange={(e) => patch({ projectId: e.target.value || undefined })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : projects.find((p) => p.id === d.projectId)?.name ?? '—'}</dd></div>
+        {projects.length > 0 && (<div><dt>Project</dt><dd>{canEdit ? <select className="select select--sm" value={d.projectId ?? ''} onChange={(e) => patch({ projectId: e.target.value || undefined })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : projects.find((p) => p.id === d.projectId)?.name ?? '—'}</dd></div>)}
         {!!d.geoPdfMarkers?.length && <div><dt>GeoPDF data</dt><dd>Embedded georeferencing found ({d.geoPdfMarkers.join(', ')}). It is not applied automatically; use it to choose control points.</dd></div>}
       </dl>
       {canEdit && (

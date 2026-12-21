@@ -135,7 +135,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         <details className="gsrc__why"><summary>Save a copy to company records</summary>
           <form className="gstack" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('project') as string; onCopy(v || undefined); }}>
             <p className="gsub">The copy keeps this source, its attributes and the retrieval date, and is marked unverified. It can then be edited, verified or rated like your own records.</p>
-            <label className="gfield">Project<select className="select" name="project" defaultValue=""><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            {projects.length > 0 && (<label className="gfield">Project<select className="select" name="project" defaultValue=""><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}
             <button className="btn btn--primary btn--sm" type="submit"><Save size={14} /> Save copy</button>
           </form>
         </details>

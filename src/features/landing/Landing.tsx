@@ -87,8 +87,8 @@ function Signature() {
 
 function Trust() {
   const stats: { big: string; em?: string; text: string; c: Accent }[] = [
-    { big: '1', em: ' workspace', text: 'for projects, maps, utility records and crews', c: 'red' },
-    { big: 'AI', em: '-assisted', text: 'answers drawn from your records', c: 'blue' },
+    { big: '1', em: ' map', text: 'for utility records, GIS layers and underground infrastructure', c: 'red' },
+    { big: 'AI', em: '-assisted', text: 'research across utility networks and GIS records', c: 'blue' },
     { big: 'Before', em: ' you dig', text: 'conflict screening on planned work', c: 'green' },
   ];
   return (
@@ -147,14 +147,14 @@ function Problem() {
 function Platform() {
   const cards: { icon: typeof MapIcon; title: string; text: string; c: Accent }[] = [
     { icon: MapIcon, title: 'Intelligent Mapping', c: 'red', text: 'Layered maps of fiber routes, bores, trenches, conduit, structures and recorded utilities, each marked recorded, field-verified or estimated.' },
-    { icon: Sparkles, title: 'AI Research', c: 'blue', text: 'Ask about any job and get answers summarized from your utility records, permits, plans and field notes, with links to each source.' },
-    { icon: Database, title: 'Data Analysis', c: 'green', text: 'Design screening flags where planned bores and trenches cross or run close to recorded utilities. Smart checks catch overdue permits and locates.' },
-    { icon: Layers, title: 'Underground Visibility', c: 'red', text: "One clear view of what's planned, built and recorded that your whole crew can trust, in the office and in the field." },
+    { icon: Sparkles, title: 'AI Research', c: 'blue', text: 'Ask Ractify AI about any area and get answers from public utility networks and GIS records, with links to each source.' },
+    { icon: Database, title: 'Data Analysis', c: 'green', text: 'Design screening flags where planned bores and trenches cross or run close to recorded utilities.' },
+    { icon: Layers, title: 'Underground Visibility', c: 'red', text: "One clear map of what's recorded underground, in 2D and 3D, that your whole team can trust, in the office and in the field." },
   ];
   return (
     <section id="platform" className="lp-section lp-blue lp-glow-bg" aria-labelledby="platform-title">
       <div className="lp-wrap">
-        <Head color="blue" label="The platform" title="One intelligent workspace for everything underground." sub="Records, maps, screening and your team, together. No more hunting through folders before a bore." />
+        <Head color="blue" label="The platform" title="One intelligent map for everything underground." sub="Utility records, GIS layers and screening on one map. No more hunting through folders before a bore." />
         <ProductMockup />
         <div className="lp-grid lp-grid--4">
           {cards.map(({ icon: Icon, title, text, c }, i) => (
@@ -170,8 +170,8 @@ function Platform() {
 
 function Solutions() {
   const cols: { id: string; c: Accent; icon: typeof Route; title: string; pitch: string; points: string[] }[] = [
-    { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['Route, splice and strand records in one place', 'Screen proposed bores against recorded utilities', 'OTDR and power-meter results with reviewer sign-off'] },
-    { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Keep every crew, permit and work order moving.', points: ['Work orders, daily reports and production tracking', 'Permit and locate requirements with due dates', 'Role-based access for office, engineering and field'] },
+    { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['See existing utilities along a proposed route', 'Screen proposed bores against recorded utilities', 'Underground records in 3D at their recorded depth'] },
+    { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Know what is in the ground before you build.', points: ['Power, gas, water, sewer and telecom records on one map', 'Ractify AI answers who serves an area and what is recorded there', 'Role-based access for office, engineering and field'] },
     { id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Underground utilities in 3D at their recorded depth'] },
   ];
   return (
@@ -235,9 +235,9 @@ function AiInAction() {
       <div className="lp-wrap lp-split">
         <div>
           <div className="lp-head lp-head--left" data-reveal>
-            <Pill color="blue">AI research</Pill>
+            <Pill color="blue">Ractify AI</Pill>
             <h2 id="ai-title">Ask Ractify anything about a job site.</h2>
-            <p>The AI assistant reads the records your team keeps in Ractify (utilities, permits, plans, field notes and crews) and answers in plain language.</p>
+            <p>Ractify AI searches utility networks, public GIS records and the map data your team keeps, and answers in plain language.</p>
           </div>
           <ul className="lp-ai-points" style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
             {[['Shows its sources', 'Every answer links to the records it used, so you can check them.'], ["Can't change your data", 'It reads and summarizes. Edits stay with your team.'], ['Never a substitute for 811', 'It helps you prepare; locates and field verification still decide.']].map(([t, d]) => (
@@ -254,9 +254,9 @@ function AiInAction() {
 function WhyRactify() {
   const items: { icon: typeof MapIcon; title: string; text: string; c: Accent }[] = [
     { icon: TriangleAlert, c: 'red', title: 'Catch conflicts early', text: 'Screen planned bores and trenches against recorded utilities before the rig shows up.' },
-    { icon: Zap, c: 'blue', title: 'Faster job planning', text: 'Permits, locates, routes and materials tracked in one plan instead of scattered spreadsheets.' },
+    { icon: Zap, c: 'blue', title: 'Faster job planning', text: 'Every recorded utility for an area on one map instead of scattered files and portals.' },
     { icon: ShieldCheck, c: 'green', title: 'Records you can trust', text: 'Every utility record labeled verified, source-reported, approximate or unverified, with its source.' },
-    { icon: Layers, c: 'red', title: 'Everything in one place', text: 'Maps, records, documents, photos and reports for every project, together.' },
+    { icon: Layers, c: 'red', title: 'Everything on one map', text: 'Public utility records, your own imports and field captures, layered together.' },
     { icon: Users, c: 'blue', title: 'Share with your team', text: 'Invite office, engineering and field leads, each with the right level of access.' },
     { icon: Smartphone, c: 'green', title: 'Works in the field', text: 'Mobile-friendly, and changes made without signal sync when the connection returns.' },
   ];
@@ -367,10 +367,10 @@ function PricingSection() {
 }
 
 const FAQS: [string, string][] = [
-  ['What is Ractify?', 'Ractify is a workspace for underground infrastructure work. It keeps your utility records, layered maps, permits, documents, crews and field reports together, screens planned work against recorded utilities, and includes an AI assistant that answers questions from your own records.'],
-  ['Who is it for?', 'Fiber optic, telecommunications and underground construction contractors: office staff, engineers, project managers and field crews.'],
+  ['What is Ractify?', 'Ractify is a map of underground infrastructure. It brings utility records and GIS layers together in 2D and 3D, screens planned work against recorded utilities, and includes Ractify AI, which answers questions about any area.'],
+  ['Who is it for?', 'Fiber optic, telecommunications and underground construction contractors: office staff, engineers and field crews.'],
   ['Does it replace 811?', 'No. Ractify helps you plan and keep track of what you know, but it never replaces a locate request. Always call 811 before you dig, and verify positions in the field.'],
-  ['What can I add to a project?', 'PDF plans, permits, as-builts, documents and photos (with GPS when available). You can draw and record routes, structures and existing utilities on the map, and export your data as CSV.'],
+  ['What can I add to the map?', 'Your own GIS files (shapefiles, GeoJSON, KML, GPX, GeoPackage and CSV), photos with GPS, and routes, structures and utilities you draw. You can export your data as GeoJSON or CSV.'],
   ['Can my whole crew use it?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members. It works on phones and tablets in the field.'],
   ['Is my data secure?', "Your data is encrypted in transit and at rest, access is role-based, and each company's workspace is isolated from every other company at the database level."],
 ];

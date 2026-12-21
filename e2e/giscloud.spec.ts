@@ -51,7 +51,7 @@ test('an admin connects GIS Cloud, chooses a layer, and its records load on the 
   });
 
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await openPanel(page, 'Data sources');
   const gc = panel(page).getByRole('region', { name: 'GIS Cloud', exact: true });

@@ -45,7 +45,6 @@ export function ToolsPanel({ tool, setTool, canDraw, projects, defaultProject, o
 
   const save = () => {
     if (tool.mode !== 'draw') return;
-    if (kind === 'proposal' && !pid) { setErr('Choose the project this proposal belongs to.'); return; }
     if (kind === 'record' && !source.trim()) { setErr('Say where this record comes from (drawing, as-built, locate ticket…).'); return; }
     onSave({ projectId: pid || undefined, name: name.trim() || `${def!.prefix}-${kind === 'proposal' ? 'DRAFT' : 'REC'}-${String(Date.now()).slice(-4)}`, layer: tool.layer, points: isPoint ? points.slice(-1) : points, kind, source: source.trim() });
     setName(''); setErr('');
@@ -99,7 +98,7 @@ export function ToolsPanel({ tool, setTool, canDraw, projects, defaultProject, o
           {tool.mode === 'draw' && (
             <div className="gform">
               <label className="gfield">Asset ID (optional)<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${def!.prefix}-…`} /></label>
-              <label className="gfield">Project {kind === 'proposal' ? '*' : '(optional)'}<select className="select" value={pid} onChange={(e) => setPid(e.target.value)}><option value="">Choose a project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              {projects.length > 0 && (<label className="gfield">Project (optional)<select className="select" value={pid} onChange={(e) => setPid(e.target.value)}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}
               {kind === 'record' && <label className="gfield">Source *<input className="input" value={source} onChange={(e) => setSource(e.target.value)} placeholder="e.g. As-built drawing AB-114, sheet 3" /></label>}
               {err && <p className="gerr">{err}</p>}
               <Button variant="primary" icon={<Check size={14} />} disabled={points.length < minPts} onClick={save}>Save {kind === 'proposal' ? 'proposal' : 'record'}</Button>

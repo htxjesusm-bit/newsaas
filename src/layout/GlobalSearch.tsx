@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, FileText, Cable, HardHat, ClipboardList, FolderKanban, LayoutGrid, Search, TriangleAlert, Users } from 'lucide-react';
+import { FileText, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ACCOUNT_PAGES } from '@/core/navigation';
 import { useNavSections } from './GlobalNav';
-import { useSession } from '@/core/company/SessionProvider';
 
 interface Result { id: string; group: string; label: string; hint?: string; icon: LucideIcon; to: string }
 
 /** Command-palette style search over sections and the active company's records only. */
 export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { data } = useSession();
   const sections = useNavSections();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -22,18 +20,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
     // Every page of every section, so "work orders" or "requests" goes straight there.
     ...sections.flatMap(({ s, pages }) => pages.filter((p) => p.to !== s.path).map((p) => ({ id: `p-${p.to}`, group: 'Pages', label: `${s.label}: ${p.label}`, hint: p.hint, icon: s.icon, to: p.to }))),
     ...ACCOUNT_PAGES.map((p) => ({ id: `p-${p.to}`, group: 'Pages', label: p.label, hint: p.hint, icon: FileText, to: p.to })),
-    ...data.projects.map((p) => ({ id: p.id, group: 'Projects', label: p.name, hint: p.client, icon: FolderKanban, to: `/projects/${p.id}` })),
-    ...data.fiber.cables.map((c) => ({ id: c.id, group: 'Fiber', label: c.name, hint: `${c.fiberCount}-fiber cable`, icon: Cable, to: `/fiber/cables/${c.id}` })),
-    ...data.fiber.nodes.map((n) => ({ id: n.id, group: 'Fiber', label: n.name, hint: n.kind, icon: Cable, to: `/fiber/closures/${n.id}` })),
-    ...data.ops.workOrders.map((w) => ({ id: w.id, group: 'Field operations', label: `${w.code} ${w.title}`, hint: w.workType, icon: HardHat, to: `/operations/work-orders/${w.id}` })),
-    ...data.ops.reports.map((r) => ({ id: r.id, group: 'Field operations', label: `Daily report ${r.date}`, hint: r.author, icon: ClipboardList, to: `/operations/reports/${r.id}` })),
-    ...data.ops.issues.map((i) => ({ id: i.id, group: 'Field operations', label: `${i.kind}: ${i.description.slice(0, 50)}`, hint: i.status, icon: TriangleAlert, to: '/operations/issues' })),
-    ...data.crews.map((c) => ({ id: c.id, group: 'Crews', label: c.crew, hint: c.lead, icon: Users, to: '/#crews' })),
-    ...data.tasks.map((t) => ({ id: t.id, group: 'Tasks', label: t.title, icon: ClipboardList, to: t.projectId ? `/projects/${t.projectId}/tasks` : '/#tasks' })),
-    ...data.resources.materials.map((m) => ({ id: m.id, group: 'Materials', label: m.name, hint: m.sku, icon: Briefcase, to: '/resources' })),
-    ...data.alerts.map((a) => ({ id: a.id, group: 'Alerts', label: a.title, icon: TriangleAlert, to: a.projectId ? `/projects/${a.projectId}` : '/#alerts' })),
-    ...data.shortages.map((m) => ({ id: m.id, group: 'Materials', label: m.item, hint: 'Shortage', icon: LayoutGrid, to: '/#materials' })),
-  ], [data, sections]);
+  ], [sections]);
 
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();

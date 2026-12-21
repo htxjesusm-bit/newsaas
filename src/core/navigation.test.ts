@@ -24,8 +24,8 @@ const matches = (route: string, path: string) => new RegExp(`^${route.replace(/\
 describe('navigation registry', () => {
   const routes = routePaths();
   it('reads the route table', () => {
-    expect(routes).toContain('/operations/work-orders');
-    expect(routes).toContain('/projects/:id/:tab?');
+    expect(routes).toContain('/mapping');
+    expect(routes).toContain('/ai/setup');
   });
   it('every section, page and account link has a route (no dead links)', () => {
     const links = [...SECTIONS.map((s) => s.path), ...Object.values(SECTION_PAGES).flat().map((p) => p.to), ...ACCOUNT_PAGES.map((p) => p.to)];
@@ -38,34 +38,21 @@ describe('navigation registry', () => {
     expect(new Set(all).size).toBe(all.length);
   });
   it('knows which section and page a path is on', () => {
-    expect(sectionOf('/')?.id).toBe('dashboard');
-    expect(sectionOf('/operations/work-orders/wo1')?.id).toBe('operations');
-    expect(pageOf('/operations/work-orders/wo1')?.to).toBe('/operations/work-orders');
-    expect(pageOf('/resources')?.label).toBe('Inventory');
-    // Removed features (2026-12-14) have no section and no page.
-    for (const p of ['/finance', '/quality', '/resources/people', '/resources/crews', '/resources/schedule', '/resources/equipment', '/resources/fleet']) expect(pageOf(p)?.to === p).toBe(false);
-    expect(sectionOf('/finance')).toBeUndefined();
-    expect(sectionOf('/quality')).toBeUndefined();
+    expect(sectionOf('/mapping')?.id).toBe('mapping');
+    expect(sectionOf('/ai/setup')?.id).toBe('ai');
+    expect(pageOf('/ai/setup')?.label).toBe('AI setup');
+    // Removed modules (2026-12-21: projects, fiber, field operations, materials, dashboard) have no section.
+    for (const p of ['/projects', '/fiber', '/operations', '/resources', '/finance']) expect(sectionOf(p)).toBeUndefined();
   });
 });
 
 describe('breadcrumbs', () => {
-  it('section page: Dashboard › Section › Page (current page not a link)', () => {
-    expect(crumbsFor('/operations/work-orders')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Field Operations', to: '/operations' }, { label: 'Work orders' }]);
+  it('Map › Section › Page (current page not a link)', () => {
+    expect(crumbsFor('/ai/setup')).toEqual([{ label: 'Map', to: '/mapping' }, { label: 'Ractify AI', to: '/ai' }, { label: 'AI setup' }]);
+    expect(crumbsFor('/ai')).toEqual([{ label: 'Map', to: '/mapping' }, { label: 'Ractify AI' }]);
   });
-  it('section home: Dashboard › Section', () => {
-    expect(crumbsFor('/operations')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Field Operations' }]);
-    expect(crumbsFor('/mapping')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Mapping & GIS' }]);
-  });
-  it('record page: names the record when the page provides it', () => {
-    expect(crumbsFor('/operations/work-orders/wo1', 'WO-12 Bore under Main')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Field Operations', to: '/operations' }, { label: 'Work orders', to: '/operations/work-orders' }, { label: 'WO-12 Bore under Main' }]);
-    expect(crumbsFor('/projects/p1/tasks', 'Katy Ring')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Projects', to: '/projects' }, { label: 'Katy Ring' }]);
-    expect(crumbsFor('/fiber/cables/c1').at(-1)).toEqual({ label: 'Cable' });
-    expect(crumbsFor('/operations/reports/r1/edit').at(-1)).toEqual({ label: 'Edit daily report' });
-  });
-  it('new project and account pages', () => {
-    expect(crumbsFor('/projects/new')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Projects', to: '/projects' }, { label: 'New project' }]);
-    expect(crumbsFor('/billing')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Billing' }]);
-    expect(crumbsFor('/')).toEqual([]);
+  it('the map is home, and account pages hang off it', () => {
+    expect(crumbsFor('/mapping')).toEqual([]);
+    expect(crumbsFor('/billing')).toEqual([{ label: 'Map', to: '/mapping' }, { label: 'Billing' }]);
   });
 });

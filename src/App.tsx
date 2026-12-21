@@ -27,15 +27,16 @@ import { NotFound } from '@/features/landing/NotFound';
 const ProtectedApp = lazy(() => import('./ProtectedApp'));
 
 /** First path segments that belong to the signed-in application. */
-const APP_ROOTS = new Set(['account', 'billing', 'research', 'data-ops', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
+// projects, fiber, operations and resources were removed (2026-12-21); their old links redirect to the map.
+const APP_ROOTS = new Set(['account', 'billing', 'research', 'data-ops', 'projects', 'fiber', 'operations', 'resources', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
 
 function AppLoader() {
   return <PageBoundary><Suspense fallback={<BootScreen />}><ProtectedApp /></Suspense></PageBoundary>;
 }
 
 /**
- * One route for "/" and every other unmatched path, so moving between the dashboard and app pages never remounts
- * the signed-in app. "/" shows the landing page to visitors and the dashboard to signed-in users (and to the local
+ * One route for "/" and every other unmatched path, so moving between app pages never remounts
+ * the signed-in app. "/" shows the landing page to visitors and the map to signed-in users (and to the local
  * test workspace). Other paths are application pages (which ask for sign-in if needed) or the 404 page.
  */
 function Gate() {

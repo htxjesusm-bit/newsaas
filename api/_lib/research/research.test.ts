@@ -144,19 +144,17 @@ describe('research agent loop', () => {
 });
 
 describe('actions, focus modes and the new tools', () => {
-  it('validates actions: projects must be this company\'s, removed pages refused, map moves recorded', async () => {
+  it('validates actions: removed pages refused, map moves recorded', async () => {
     const reg = new Registry();
     const s1 = st();
-    await runTool('open_project', { project_id: 'p1' }, ctx(), reg, s1 as never);
     await runTool('map_go_to', { latitude: 29.76, longitude: -95.37, zoom: null, label: '901 Bagby St' }, ctx(), reg, s1 as never);
     await runTool('map_show_utility_types', { utility_types: ['water', 'nonsense'] }, ctx(), reg, s1 as never);
     expect(s1.actions).toEqual([
-      { type: 'navigate', to: '/projects/p1', label: 'Open project Katy Lateral' },
       { type: 'map_view', center: [29.76, -95.37], zoom: 17, label: 'Map: 901 Bagby St' },
       { type: 'map_layers', types: ['water'], label: 'Map: show water' },
     ]);
-    await expect(runTool('open_project', { project_id: 'p9' }, ctx(), reg, st() as never)).rejects.toThrow(/No project of this company/);
-    for (const page of ['finance', 'crews', 'equipment', 'inspections', 'schedule']) await expect(runTool('open_page', { page }, ctx('owner'), reg, st() as never)).rejects.toThrow(/Unknown page/);
+    await expect(runTool('open_project', { project_id: 'p1' }, ctx(), reg, st() as never)).rejects.toThrow();
+    for (const page of ['finance', 'crews', 'equipment', 'inspections', 'schedule', 'projects', 'work_orders', 'materials', 'fiber_inventory', 'dashboard']) await expect(runTool('open_page', { page }, ctx('owner'), reg, st() as never)).rejects.toThrow(/Unknown page/);
     await expect(runTool('open_page', { page: '../../admin' }, ctx(), reg, st() as never)).rejects.toThrow(/Unknown page/);
     await expect(runTool('map_open_record', { feature_id: 'nope' }, ctx(), reg, st() as never)).rejects.toThrow(/No company map record/);
   });

@@ -57,8 +57,8 @@ export function CtaBand({ title = "Explore Ractify’s capabilities", text = 'Cr
 
 export function FeaturesPage() {
   return (
-    <MarketingPage title="Features" description="Every Ractify module: mapping and GIS, AI infrastructure search, fiber records, projects and readiness, field operations, materials and smart checks.">
-      <PageHero label="Features" title="One workspace for planning, building and documenting underground networks." lede="Each module works on its own and shares data with the rest, so a project, its map, its utility records and its field work stay connected." />
+    <MarketingPage title="Features" description="The Ractify map and Ractify AI: underground utility records, GIS layers, design screening and AI infrastructure search.">
+      <PageHero label="Features" title="One map for everything underground." lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
       <section className="lp-section" style={{ paddingTop: 0 }}>
         <div className="lp-wrap lp-grid lp-grid--2">
           {FEATURES.map((f, i) => {
@@ -84,23 +84,21 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
   {
     id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic',
     pitch: 'Plan, build and document fiber routes end to end.',
-    text: 'Keep the route, the strands and the records together, from the first proposed bore to the as-built.',
+    text: 'See what is already in the ground along a route, from the first proposed bore to the as-built.',
     points: [
       'Fiber routes, bore paths, conduit, handholes, vaults and cabinets on one layered map',
       'Screen proposed bores against recorded utilities before crews mobilize',
-      'Strand-level assignments with standard color codes, splice records per closure and strand tracing',
-      'OTDR and power-meter results with attached files and reviewer sign-off',
+      'Underground utilities drawn in 3D at their recorded or typical depth',
     ],
     crews: ['Splicing and testing teams', 'Aerial construction crews'],
   },
   {
     id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications',
-    pitch: 'Keep every crew, permit and work order moving.',
-    text: 'Run several projects at once, with the maps, readiness and field records an outside-plant operation needs.',
+    pitch: 'Know what is in the ground before you build.',
+    text: 'Research any area across the US: power, gas, water, sewer and telecom records on one map.',
     points: [
-      'Readiness checklists for permits, rights-of-way, easements, 811 locates and materials',
-      'Work orders and daily reports with production quantities, photos and delays, approved by the office',
-      'Utility and fiber records for any US location, with AI search across GIS sources',
+      'Utility records for any US location, with Ractify AI search across GIS sources',
+      'Ractify AI answers who serves an area and what is recorded there, with sources',
       'Seven roles, from owner to read-only viewer, so office, engineering and field each see the right things',
     ],
     crews: ['OSP prime contractors and subcontractors', 'Project managers and office staff'],
@@ -112,8 +110,7 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
     points: [
       'Recorded utilities marked proposed, recorded, field-verified, estimated, outdated or unknown',
       'Design screening flags bores and trenches that cross or run close to recorded utilities',
-      'Locate tickets, potholing and unexpected utilities logged with GPS and photos',
-      'Field entries saved on the device in poor coverage and sent when the connection returns',
+      'Photos and positions captured on site, with GPS, added to the map after review',
       'Underground utilities drawn as 3D pipes at their recorded or typical depth',
     ],
     crews: ['Directional boring and trenching contractors', 'Foremen and field crews'],
@@ -122,10 +119,10 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
 
 export function SolutionsPage() {
   const roles: [string, string, Accent][] = [
-    ['Owners & executives', 'Project health, maps and approvals at a glance.', 'red'],
-    ['Project managers', 'Readiness, routes, utility conflicts and field progress.', 'blue'],
-    ['Foremen', "Today's work orders, crew reports, issues and production in a few taps.", 'green'],
-    ['Field crews & technicians', 'Record work, photos, measurements and splice or test data from the job site.', 'red'],
+    ['Owners & executives', 'What is recorded underground, on one map.', 'red'],
+    ['Engineers & designers', 'Routes, utility conflicts and screening before work starts.', 'blue'],
+    ['Foremen', 'The map of the job site on a phone or tablet.', 'green'],
+    ['Field crews & technicians', 'Photos and positions from the job site, added to the map.', 'red'],
   ];
   return (
     <MarketingPage title="Solutions" description="Ractify for fiber optic, telecommunications and underground construction contractors.">

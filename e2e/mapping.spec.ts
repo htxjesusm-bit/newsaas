@@ -15,19 +15,10 @@ function watchErrors(page: Page) {
   return errors;
 }
 
-async function createProject(page: Page, name: string) {
-  await page.goto('/projects/new');
-  await page.getByLabel('Project name *').fill(name);
-  const customer = page.getByLabel('Customer *');
-  if (await customer.evaluate((el) => el.tagName === 'SELECT')) await customer.selectOption({ index: 1 }); else await customer.fill('Test Customer');
-  await page.getByLabel('Street address *').fill('100 Main St');
-  await page.getByLabel('City, State *').fill('Houston, TX');
-  const pm = page.getByLabel('Project manager *');
-  if (await pm.locator('option').count() > 1) await pm.selectOption({ index: 1 });
-  await page.getByLabel('Start date *').fill('2027-01-04');
-  await page.getByLabel('End date *').fill('2027-03-01');
-  await page.getByRole('button', { name: /create project/i }).click();
-  await expect(page.locator('main h1').first()).toHaveText(new RegExp(name));
+/** Projects were removed (2026-12-21): records are drawn and imported without one. Opens the app (the map is home). */
+async function createProject(page: Page, _name: string) {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/mapping$/, { timeout: 15_000 });
 }
 
 const railBtn = (page: Page, name: string) => page.getByRole('navigation', { name: 'Map panels' }).getByRole('button', { name, exact: false }).first();
@@ -39,7 +30,7 @@ const rail = (page: Page, name: string) => ({
 const panel = (page: Page) => page.locator('.gisx__panel');
 
 async function openMap(page: Page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Infrastructure map' })).toBeVisible();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
 }
@@ -98,7 +89,6 @@ test('map: imports, draws a bore, screens conflicts, captures and reviews, saves
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   await page.mouse.click(cx - 40, cy + 4);
   await page.mouse.click(cx + 220, cy + 4); // the map centers just west of TEST-GAS-1, so this bore crosses it
-  await panel(page).getByLabel(/^Project/).selectOption({ label: 'Map Test Project' });
   await panel(page).getByLabel('Asset ID (optional)').fill('TEST-BP-1');
   await panel(page).getByRole('button', { name: 'Save proposal' }).click();
   await expect(panel(page).getByRole('heading', { name: 'TEST-BP-1' })).toBeVisible();

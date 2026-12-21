@@ -21,7 +21,7 @@ async function mockStatus(page: Page, endsInMs: number, over: Record<string, unk
 
 test('a new trial shows 7 days left and its exact end, with no reminder yet', async ({ page }) => {
   await mockStatus(page, 7 * DAY - 60_000);
-  await page.goto('/projects');
+  await page.goto('/mapping');
   const pill = page.locator('.trial-pill');
   await expect(pill).toContainText('Free trial · 7 days left');
   await expect(pill).toHaveAttribute('title', /Free trial ends .+\d{4}.+/);
@@ -33,7 +33,7 @@ test('a new trial shows 7 days left and its exact end, with no reminder yet', as
 for (const d of [3, 2, 1] as const) {
   test(`reminder with ${d} day${d > 1 ? 's' : ''} left shows once, and stays dismissed`, async ({ page }) => {
     await mockStatus(page, (d - 0.5) * DAY);
-    await page.goto('/projects');
+    await page.goto('/mapping');
     await expect(page.locator('.trial-pill')).toContainText(`${d} day${d > 1 ? 's' : ''} left`);
     await expect(page.locator('.trial-pill')).toHaveClass(/trial-pill--soon/);
     const r = page.locator('.trial-reminder');
@@ -49,7 +49,7 @@ for (const d of [3, 2, 1] as const) {
 
 test('the next day count brings its own reminder', async ({ page }) => {
   await mockStatus(page, 2.5 * DAY);
-  await page.goto('/projects');
+  await page.goto('/mapping');
   await page.locator('.trial-reminder').getByRole('button', { name: 'Dismiss' }).click();
   await page.unroute('**/api/billing/status**');
   await mockStatus(page, 1.5 * DAY);
@@ -70,13 +70,13 @@ test('when the trial ends, the workspace shows an upgrade screen, keeps data, an
 
 test('a member who cannot manage billing is told who can', async ({ page }) => {
   await mockStatus(page, -60_000, { role: 'crew', canManage: false });
-  await page.goto('/projects');
+  await page.goto('/mapping');
   await expect(page.getByRole('heading', { name: 'Your free trial has ended' })).toBeVisible();
 });
 
 test('a subscribed company shows no trial at all', async ({ page }) => {
   await mockStatus(page, 3 * DAY, { access: 'subscription', subscription: { status: 'active', plan: 'professional', interval: 'month', cancelAtPeriodEnd: false, currentPeriodEnd: null } });
-  await page.goto('/projects');
+  await page.goto('/mapping');
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   await expect(page.locator('.trial-pill')).toHaveCount(0);
   await expect(page.locator('.trial-reminder')).toHaveCount(0);
@@ -88,6 +88,6 @@ test('the countdown follows the server clock, not a wrong browser clock', async 
   const now = Date.now();
   await page.route('**/api/billing/status**', (r) => r.fulfill({ json: { role: 'owner', canManage: true, payments: [], subscription: null, hasAccess: true, access: 'trial', serverNow: new Date(now).toISOString(),
     trial: { startedAt: new Date(now - 5 * DAY).toISOString(), endsAt: new Date(now + 1.5 * DAY).toISOString(), status: 'active', daysLeft: 2 } } }));
-  await page.goto('/projects');
+  await page.goto('/mapping');
   await expect(page.locator('.trial-pill')).toContainText('2 days left');
 });

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Infrastructure data: a real mixed-type GIS file is imported with per-record asset types, appears on the map,
- * is selected and inspected, belongs to the chosen project, is listed under Data sources, can be reshaped and
+ * is selected and inspected, is listed under Data sources, can be reshaped and
  * removed. Local test workspace only; e2e/fixtures files are fictional.
  */
 const fixture = (n: string) => fileURLToPath(new URL(`./fixtures/${n}`, import.meta.url));
@@ -37,19 +37,10 @@ async function screenOf(page: Page, lng: number, lat: number) {
   return { x: box.x + p.x, y: box.y + p.y };
 }
 
-async function createProject(page: Page, name: string) {
-  await page.goto('/projects/new');
-  await page.getByLabel('Project name *').fill(name);
-  const customer = page.getByLabel('Customer *');
-  if (await customer.evaluate((el) => el.tagName === 'SELECT')) await customer.selectOption({ index: 1 }); else await customer.fill('Test Customer');
-  await page.getByLabel('Street address *').fill('100 Main St');
-  await page.getByLabel('City, State *').fill('Houston, TX');
-  const pm = page.getByLabel('Project manager *');
-  if (await pm.locator('option').count() > 1) await pm.selectOption({ index: 1 });
-  await page.getByLabel('Start date *').fill('2027-01-04');
-  await page.getByLabel('End date *').fill('2027-03-01');
-  await page.getByRole('button', { name: /create project/i }).click();
-  await expect(page.locator('main h1').first()).toHaveText(new RegExp(name));
+/** Projects were removed (2026-12-21): records are drawn and imported without one. Opens the app (the map is home). */
+async function createProject(page: Page, _name: string) {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/mapping$/, { timeout: 15_000 });
 }
 
 test('a mixed GIS file imports with per-record asset types, renders, is inspected, reshaped, listed and removed', async ({ page }) => {
@@ -57,7 +48,7 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await createProject(page, 'Network Import Project');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
 
   // Every layer explains why it is empty before anything is imported.
@@ -83,7 +74,6 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await panel(page).getByLabel('Source description *').fill('Test owner as-built package (fictional)');
   await panel(page).getByLabel('How the positions were collected *').selectOption('owner_record');
   await panel(page).getByLabel('Data date').fill('2026-11-30');
-  await panel(page).getByLabel(/^Project/).selectOption({ label: 'Network Import Project' });
   await expect(panel(page).getByText(/Not importable 1/)).toBeVisible(); // the record without geometry
   await panel(page).getByRole('button', { name: /^Import 9 records/ }).click();
   await expect(panel(page).getByRole('status')).toContainText('Imported 9 records');
@@ -101,7 +91,6 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await expect(panel(page).getByRole('heading', { name: 'NET-HH-1' })).toBeVisible();
   const facts = panel(page).locator('.gfacts').first();
   await expect(facts).toContainText('Utility owner records');
-  await expect(facts).toContainText('Network Import Project');
   await expect(facts).toContainText('0.91 m (3.0 ft), record');
   await expect(facts).toContainText('test-network.geojson');
   await expect(facts).toContainText('Never'); // not field verified
@@ -134,7 +123,6 @@ test('a mixed GIS file imports with per-record asset types, renders, is inspecte
   await expect(first).toContainText('Imported with issues');
   await expect(first).toContainText('Utility owner records');
   await expect(first).toContainText('data date 2026-11-30');
-  await expect(first).toContainText('Network Import Project');
   await expect(first.locator('.gsev')).toContainText('Imported 9');
   await expect(first.locator('.gsev')).toContainText('Not importable 1');
   await expect(first.locator('.gsev')).toContainText('Not imported by type 1');
@@ -164,7 +152,7 @@ test('public reference data comes in for review as estimated, unverified, attrib
     features: [{ type: 'Feature', properties: { typepipe: 'Interstate', operator: 'Test Pipeline Co (fictional)', status: 'Operating' }, geometry: { type: 'LineString', coordinates: [[-95.40, 29.75], [-95.35, 29.76]] } }],
   } })));
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await railBtn(page, 'Data sources').click();
   await panel(page).locator('.gcard').filter({ hasText: 'Natural gas transmission pipelines' }).getByRole('button', { name: 'Load for the visible area' }).click();
@@ -220,7 +208,7 @@ test('public records load automatically for the area on screen, with their sourc
     return r.fulfill({ status: 400, json: { error: 'unexpected' } });
   });
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await openPanel(page, 'Layers');
 
@@ -283,7 +271,7 @@ test('a GeoPackage in Texas State Plane feet imports per table and lands at the 
   test.setTimeout(90_000);
   await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await openPanel(page, 'Import');
   await panel(page).locator('input[type=file]').setInputFiles(fixture('test-network.gpkg'));
@@ -306,7 +294,7 @@ test('Analyze finds records within a distance of a picked point, draws the buffe
   test.setTimeout(120_000);
   await page.route('**/api/gis/public', (r) => r.fulfill({ json: { sources: [], unconnected: [] } }));
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   // Fictional GeoPackage: east-west mains every 0.0001° of latitude (about 11 m apart) from 29.75 N.
   await openPanel(page, 'Import');
@@ -362,7 +350,7 @@ test('map service layers: a tile service is drawn, reordered and removed; keys i
   await page.route('https://tiles.test-provider.example/**', (r) => { tiles++; return r.fulfill({ body: png, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
   await page.route('https://wms.no-cors.example/**', (r) => r.abort());
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await openPanel(page, 'Layers');
   const sec = panel(page).getByRole('region', { name: 'Map service layers' });

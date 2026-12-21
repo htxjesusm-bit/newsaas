@@ -41,7 +41,7 @@ test('records stream in per layer, are kept in the browser, and a repeat visit d
   });
 
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await page.waitForFunction(() => !!window.__ractifyMap);
   await page.waitForTimeout(400); // past the page's own opening placement
@@ -104,7 +104,7 @@ test('a tile touched by more nationwide layers than one request carries asks for
     return r.fulfill({ status: 400, json: {} });
   });
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Mapping & GIS' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
   await page.evaluate(() => window.__ractifyMap!.jumpTo({ center: [-95.37, 29.76], zoom: 17.2, bearing: 0, pitch: 0 }));
   // Every layer is asked for the tile in the middle of the view, and no request carries more than the server reads.

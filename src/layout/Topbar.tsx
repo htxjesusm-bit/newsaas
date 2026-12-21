@@ -45,8 +45,8 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Save problem'}
           </span>}
 
-      <Link className="btn btn--secondary btn--sm" to="/research" aria-label="Research agent">
-        <Telescope size={16} aria-hidden /> <span className="hide-sm">Research</span>
+      <Link className="btn btn--secondary btn--sm" to="/ai" aria-label="Ractify AI">
+        <Telescope size={16} aria-hidden /> <span className="hide-sm">Ractify AI</span>
       </Link>
 
       <button className="btn btn--secondary btn--sm" onClick={onAssistant}>
