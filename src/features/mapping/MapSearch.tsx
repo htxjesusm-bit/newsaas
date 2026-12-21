@@ -63,7 +63,7 @@ export function MapSearch({ features, projects, captures, aiReady, onPick, near 
     out.push(...projects.filter((x) => [x.name, x.client, x.address, x.location].some((s) => s?.toLowerCase().includes(term))).slice(0, 4).map((x): SearchHit => ({ kind: 'project', id: x.id, label: x.name, hint: `Project · ${x.address}` })));
     const exact = features.filter((x) => x.name.toLowerCase() === term);
     const rest = features.filter((x) => x.name.toLowerCase() !== term && [x.name, x.label, x.status, LAYER_BY_ID[x.layer]?.noun ?? '', ...Object.values(x.details)].some((s) => s.toLowerCase().includes(term)));
-    out.push(...[...exact, ...rest].slice(0, 6).map((x): SearchHit => { const k = utilityKindOf(x); return { kind: 'feature', id: x.id, label: x.name, hint: `${k ? UTILITY_KINDS[k].label : LAYER_BY_ID[x.layer]?.noun} · ${x.label}`, color: k ? UTILITY_KINDS[k].color : LAYER_BY_ID[x.layer]?.color }; }));
+    out.push(...[...exact, ...rest].slice(0, 6).map((x): SearchHit => { const k = utilityKindOf(x); return { kind: 'feature', id: x.id, label: x.name, hint: `${x.reference?.noun ?? (k ? UTILITY_KINDS[k].label : LAYER_BY_ID[x.layer]?.noun)} · ${x.label}`, color: k ? UTILITY_KINDS[k].color : LAYER_BY_ID[x.layer]?.color }; }));
     out.push(...captures.filter((x) => x.position && x.note.toLowerCase().includes(term)).slice(0, 3).map((x): SearchHit => ({ kind: 'capture', id: x.id, label: 'Field capture', hint: x.note.slice(0, 80), at: x.position! })));
     if (aiReady && term.split(/\s+/).length >= 3) out.push({ kind: 'ai', id: 'ai', label: `Ask AI: “${q.trim()}”`, hint: 'Natural-language search over your records' });
     return out;

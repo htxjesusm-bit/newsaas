@@ -3,7 +3,7 @@ import { api } from '@/features/billing/client';
 import { AlertTriangle, Crosshair, ExternalLink, Loader2, Save, Sparkles } from 'lucide-react';
 import { LAYER_BY_ID } from '@/core/gis/meta';
 import { geometryPoints, pathLengthM, formatLength } from '@/core/gis/geo';
-import { lineVertical } from '@/core/gis/stand3d';
+import { lineVertical, structure3d } from '@/core/gis/stand3d';
 import { depthOf, FT_PER_M } from '@/core/gis/depth';
 /** Depth to top of pipe at the two ends, feet. */
 const coverText = (c: [number, number]) => { const [a, b] = c.map((x) => x * FT_PER_M); return Math.abs(a - b) < 0.15 ? `${a.toFixed(1)} ft` : `${Math.min(a, b).toFixed(1)}–${Math.max(a, b).toFixed(1)} ft`; };
@@ -75,11 +75,13 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
   const at = g.kind === 'point' ? g.at : pts[Math.floor(pts.length / 2)];
   const kind = utilityKindOf(f);
   // A telephone or cable line is named as what its record says, not by the fiber color group it is drawn in.
-  const k = kind ? (f.layer === 'telecom' && !/fib(er|re)|conduit|duct/i.test(r.noun) ? { ...UTILITY_KINDS[kind], label: r.noun } : UTILITY_KINDS[kind]) : null;
+  const useNoun = g.kind === 'point' || (f.layer === 'telecom' && !/fib(er|re)|conduit|duct/i.test(r.noun));
+  const k = kind ? (useNoun ? { ...UTILITY_KINDS[kind], label: r.noun } : UTILITY_KINDS[kind]) : null;
   const { facts, other } = utilityFacts(f.details);
   const d = depthOf(f);
   // Vertical position as the 3D view places it: rim minus invert with a structure from the same publisher, etc.
   const pv = g.kind === 'line' ? lineVertical(f, others) : null;
+  const body = g.kind === 'point' ? structure3d(f) : null;
   const v = validateRecord(f, { others });
   const ver = VERIFICATION[v.status];
   const fiberOwner = r.fiber?.owner && !facts.some((x) => x.key === 'owner') ? r.fiber.owner : null;
@@ -98,7 +100,13 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
         {r.fiber?.tier && <div><dt>Network tier</dt><dd>{FIBER_TIER[r.fiber.tier]}</dd></div>}
         {r.fiber?.status && <div><dt>Status</dt><dd>{FIBER_STATUS[r.fiber.status]}</dd></div>}
         {r.fiber?.fibers && <div><dt>Fibers</dt><dd>{r.fiber.fibers}</dd></div>}
-        {pv && pv.basis !== 'estimated'
+        {body?.basis === 'marker' || body?.basis === 'record_height'
+          ? <div><dt>3D view</dt><dd>{body.note}</dd></div>
+          : body && !body.estimated
+          ? <div><dt>Depth</dt><dd>{(body.m / 0.3048).toFixed(1)} ft ({body.note})</dd></div>
+          : body?.up
+          ? <div><dt>3D view</dt><dd>{body.note}</dd></div>
+          : pv && pv.basis !== 'estimated'
           ? <div><dt>Depth</dt><dd>{pv.coverM ? `Top of pipe ${coverText(pv.coverM)} below ground. ` : ''}{pv.note}.</dd></div>
           : d && <div><dt>Depth</dt><dd>{d.kind === 'estimated' ? `About ${d.ft} ft (approximate: typical for this type; the source states no depth)${pv?.note.includes('invert elevations are on record') ? '. Invert elevations are on record, but no rim elevation from the same publisher is loaded at its ends to relate them to the ground.' : ''}` : `${d.ft.toFixed(1)} ft (${d.note})`}</dd></div>}
         {pv && <div><dt>3D pipe</dt><dd>{pv.diameterStated ? `${(pv.diameterM / 0.0254).toFixed(pv.diameterM / 0.0254 < 10 ? 1 : 0)} in on record` : pv.diameterNote}; drawn at least a few pixels wide so it stays visible when zoomed out.</dd></div>}

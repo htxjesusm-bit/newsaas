@@ -1,3 +1,4 @@
+import { waterPoint, wellDepthFt } from './waterPoints';
 import type { GisFeature, LayerId } from './types';
 
 /**
@@ -54,6 +55,12 @@ export function depthOf(f: GisFeature): AssetDepth | null {
     const avg = f.depthProfile.reduce((s, p) => s + p.depthM, 0) / f.depthProfile.length;
     return { ft: avg * FT_PER_M, kind: 'profile', note: `average of ${f.depthProfile.length} profile station${f.depthProfile.length === 1 ? '' : 's'}` };
   }
+  if (waterPoint(f)) {
+    const ft = wellDepthFt(f);
+    return ft ? { ft, kind: 'recorded', note: 'reported well depth below the ground' } : null;
+  }
+  if (f.geometry?.kind === 'point' && (f.details?.['FAA obstacle ID'] || /^Combined sewer outfall$/i.test(f.reference?.noun ?? f.name))) return null;
+  if (f.layer === 'storm' && /elevated|at or near the surface|underwater|canal or ditch/i.test(f.details?.['USGS feature type'] ?? '')) return null;
   const t = TYPICAL_DEPTH_FT[f.layer];
   if (!t) return null;
   // Under the sea, land cover depths do not apply.

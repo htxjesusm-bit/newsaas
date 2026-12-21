@@ -1,5 +1,5 @@
 import { depthOf, FT_PER_M } from '@/core/gis/depth';
-import { lineVertical } from '@/core/gis/stand3d';
+import { lineVertical, structure3d } from '@/core/gis/stand3d';
 import { structureDepth } from '@/core/gis/recordDepth';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -29,6 +29,8 @@ export function ConfidenceBadge({ c }: { c: Confidence }) {
 function recordedDepth(f: GisFeature, others: GisFeature[]): string {
   const ft = (m: number) => `${(m * FT_PER_M).toFixed(1)} ft`;
   const s = structureDepth(f);
+  const body = structure3d(f);
+  if (!s && (body?.basis === 'marker' || body?.basis === 'record_height')) return body.note;
   if (s) return `${ft(s.m)}, from the record: ${s.note}`;
   const v = f.geometry.kind === 'line' ? lineVertical(f, others.filter((o) => o.geometry.kind === 'point')) : null;
   // These notes say what the record leaves out, so they are not "from the record".

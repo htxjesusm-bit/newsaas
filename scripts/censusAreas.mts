@@ -1,4 +1,6 @@
 /** Census files read by the nationwide scripts: block groups (the neighborhoods) and the shapefile readers behind them. */
+import fs from 'node:fs';
+import { dirname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
 export const TIGER = 'https://www2.census.gov/geo/tiger/TIGER2025';
@@ -14,11 +16,26 @@ export function unzip(b: Buffer, want: RegExp): Record<string, Uint8Array> {
 }
 export async function zip(path: string): Promise<{ shp: Uint8Array; dbf: Uint8Array }> {
   for (let i = 0; ; i++) try {
-    const r = await fetch(`${TIGER}/${path}`, { signal: AbortSignal.timeout(180_000) });
-    if (!r.ok) throw new Error(`Census ${r.status} ${path}`);
-    const z = unzip(Buffer.from(await r.arrayBuffer()), /\.(shp|dbf)$/);
+    const cached = process.env.TIGER_CACHE && join(process.env.TIGER_CACHE, path.replace(/^\.\.\//, ''));
+    const local = cached && fs.existsSync(cached);
+    let bytes: Buffer;
+    if (cached && local) bytes = fs.readFileSync(cached);
+    else {
+      const r = await fetch(`${TIGER}/${path}`, { signal: AbortSignal.timeout(180_000) });
+      if (!r.ok) throw new Error(`Census ${r.status} ${path}`);
+      bytes = Buffer.from(await r.arrayBuffer());
+    }
+    const z = unzip(bytes, /\.(shp|dbf)$/);
     const get = (e: string) => z[Object.keys(z).find((k) => k.endsWith(e))!];
-    return { shp: get('.shp'), dbf: get('.dbf') };
+    const shp = get('.shp'), dbf = get('.dbf');
+    if (!shp?.length || !dbf?.length) throw new Error('Incomplete Census archive ' + path);
+    if (cached && !local) {
+      fs.mkdirSync(dirname(cached), { recursive: true });
+      const temp = cached + '.' + process.pid + '.part';
+      fs.writeFileSync(temp, bytes);
+      fs.renameSync(temp, cached);
+    }
+    return { shp, dbf };
   } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 4000 * (i + 1))); }
 }
 export function* shapes(shp: Uint8Array): Generator<{ i: number; parts: Float64Array[] }> {

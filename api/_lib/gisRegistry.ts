@@ -6,6 +6,8 @@
  * Records from these sources are shared reference data (the same for every company); they are never copied into a
  * company's own records unless a user saves one deliberately.
  */
+import { CITY_INVENTORIES, COMBINED_OUTFALLS, FAA_SUPPORTS } from './utilityPoints.js';
+import { DOMESTIC_WELLS } from './domesticWells.js';
 import { ELECTRIC_SOURCES } from './electricSources.js';
 import { DOT_DESIGN_SOURCES } from './dotDesigns.js';
 import { FEDERAL_DRAINAGE_SOURCES } from './federalDrainage.js';
@@ -27,7 +29,7 @@ export interface RefLayer {
   noun: string;
   symbol?: string;
   geometry: 'line' | 'point';
-  adapter: 'arcgis' | 'osm';
+  adapter: 'arcgis' | 'osm' | 'snapshot';
   url?: string;
   /** Condition every request carries, where one address holds several kinds of record. */
   where?: string;
@@ -252,7 +254,7 @@ export const SOURCES: RefSource[] = [
     ],
   },
   // Power companies' own distribution lines (electricSources.ts).
-  ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...FEDERAL_DRAINAGE_SOURCES, ...DOT_DESIGN_SOURCES,
+  ...ELECTRIC_SOURCES, ...FEDERAL_LAND_SOURCES, ...FEDERAL_DRAINAGE_SOURCES, DOMESTIC_WELLS, COMBINED_OUTFALLS, FAA_SUPPORTS, ...CITY_INVENTORIES, ...DOT_DESIGN_SOURCES,
   {
     id: 'osm', provider: 'OpenStreetMap contributors', name: 'OpenStreetMap utility features', homepage: 'https://www.openstreetmap.org/copyright',
     class: 'community', confidence: 'estimated',

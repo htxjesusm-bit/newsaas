@@ -6,6 +6,10 @@ import { layerIdFor } from './engine/discovery';
 import { tileAction } from './tileAction';
 import { US_ROWS } from './usCatalog.data';
 
+// The publisher response is stubbed below. Resolve its host locally too, so this test
+// still exercises the cache and the public-address check without contacting the network.
+vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.215.14', family: 4 }] }));
+
 afterEach(() => vi.unstubAllGlobals());
 const kc = (n: number) => `https://gismaps.kingcounty.gov/arcgis/rest/services/Wastewater/KCWTD_localconveyance/MapServer/${n}`;
 

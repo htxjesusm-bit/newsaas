@@ -6,7 +6,8 @@
  * Everything degrades to memory when the tables are not there yet; a failure here never blocks the map.
  */
 import { fetchJson } from './publicGis.js';
-import { ALL_LAYERS, SOURCES } from './gisRegistry.js';
+import { snapshotInfo } from './usSnapshots.js';
+import { ALL_LAYERS, LAYER_INDEX, SOURCES } from './gisRegistry.js';
 
 /** Minimal Supabase client surface used here. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -131,6 +132,16 @@ export async function probeArcGIS(url: string): Promise<Probe> {
   }
 }
 
+async function probeSnapshot(id: string, crs: string): Promise<Probe> {
+  const now = new Date().toISOString();
+  try {
+    const { count } = await snapshotInfo(id);
+    return { status: 'ok', lastChecked: now, lastOk: now, recordCount: count, crs };
+  } catch {
+    return { status: 'down', lastChecked: now, lastError: 'The public map dataset could not be read.' };
+  }
+}
+
 async function probeOverpass(): Promise<Probe> {
   const now = new Date().toISOString();
   for (const ep of ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter']) {
@@ -158,7 +169,9 @@ export async function checkSources(db: Db | null, discoveredLimit = 40): Promise
   }
   let osmDone: Promise<Probe> | null = null;
   const out = await Promise.all(jobs.map(async (j) => {
-    const r = j.url ? await probeArcGIS(j.url) : await (osmDone ??= probeOverpass());
+    const registry = j.kind === 'registry' ? LAYER_INDEX.get(j.layerId) : undefined;
+    const r: Probe = registry?.adapter === 'snapshot' ? await probeSnapshot(j.layerId, registry.source.crs)
+      : j.url ? await probeArcGIS(j.url) : await (osmDone ??= probeOverpass());
     const prev = health.get(j.layerId);
     const h: SourceHealth = { layerId: j.layerId, status: r.status, lastChecked: r.lastChecked, lastOk: r.lastOk ?? prev?.lastOk, lastError: r.lastError, lastEdit: r.lastEdit ?? prev?.lastEdit, recordCount: r.recordCount ?? prev?.recordCount, crs: r.crs ?? prev?.crs, failures: r.status === 'down' ? (prev?.failures ?? 0) + 1 : 0 };
     if (h.status === 'down') console.error(`[public-gis] source down: ${j.layerId} (${j.url ?? 'overpass'}): ${h.lastError} — ${h.failures} check(s) in a row`);

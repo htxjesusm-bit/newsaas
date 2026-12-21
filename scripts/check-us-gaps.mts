@@ -35,7 +35,7 @@ if (what === 'report') {
 interface Layer { id: string; url: string; where: string; kind: number; b: Box }
 const layers: Layer[] = [
   ...US_ROWS.map((r) => ({ id: r[0] as string, url: r[1] as string, where: whereOf(r[1], r[0]), k: hoodKindOf(r[5], US_TEXT[r[6]]), b: r[8] as Box })),
-  ...SOURCES.filter((s) => s.class !== 'community').flatMap((s) => s.layers.filter((l) => l.adapter === 'arcgis' && l.url).map((l) => ({ id: l.id, url: l.url!, where: l.where ?? whereOf(l.url!), k: hoodKindOf(l.layer, l.noun), b: l.coverage as Box }))),
+  ...SOURCES.filter((s) => s.class !== 'community').flatMap((s) => s.layers.filter((l) => l.adapter !== 'osm' && l.url).map((l) => ({ id: l.id, url: l.url!, where: l.where ?? whereOf(l.url!), k: hoodKindOf(l.layer, l.noun), b: l.coverage as Box }))),
 ].flatMap(({ k, ...l }) => (k ? [{ ...l, kind: HOOD_KINDS.indexOf(k) }] : []));
 /** Layers by whole degree, so a county looks only at its own surroundings. */
 const near = new Map<string, Layer[]>();

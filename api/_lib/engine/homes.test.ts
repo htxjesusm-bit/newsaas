@@ -29,6 +29,11 @@ describe('every home: what a record near a home does and does not say', () => {
     expect(classifyHomes([home], [official(point('water', 'Water meter', 5, { ADDRESS: '125 Main St' }))])).toMatchObject({ service: 1, confirmed: 0 });
   });
 
+  it('a nearby inventory point never confirms a water connection, even with an address match', () => {
+    const t = classifyHomes([home], [official(point('water', 'Water service line (inventory record)', 0, { ADDRESS: home.addr }))]);
+    expect(t).toMatchObject({ anyRecord: 1, service: 0, confirmed: 0, nearby: { water: 1 } });
+  });
+
   it('transmission lines and interstate pipelines pass homes: reported apart, never the home record', () => {
     const t = classifyHomes([home], [official(line('electric', 'Electric transmission line', 10)), official(line('gas', 'Natural gas transmission pipeline', 10)), official(line('pipeline', 'Crude oil pipeline', 10))]);
     expect(t).toMatchObject({ anyRecord: 0, none: 1 });

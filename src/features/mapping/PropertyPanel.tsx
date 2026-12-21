@@ -1,7 +1,8 @@
 import { Box, Crosshair, Loader2, MapPin } from 'lucide-react';
 import { depthOf, statedPlacement } from '@/core/gis/depth';
 import { M_TO_FT } from '@/core/gis/geo';
-import { SERVICES, type Nearest, type ServiceId } from '@/core/gis/nearest';
+import { propertyServices, SERVICES, type Nearest, type ServiceId } from '@/core/gis/nearest';
+import { structure3d } from '@/core/gis/stand3d';
 import type { GisFeature, LatLng } from '@/core/gis/types';
 import { utilityColor, utilityFacts } from '@/core/gis/utilityKind';
 
@@ -16,6 +17,9 @@ export interface PropertyState {
 
 const feet = (m: number) => (m < 0.3 ? 'under or over this spot' : `${Math.round(m * M_TO_FT).toLocaleString()} ft away`);
 function depthText(f: GisFeature): string {
+  const body = structure3d(f);
+  if (body?.basis === 'marker' || body?.up) return body.note;
+  if (body && !body.estimated) return `${(body.m * M_TO_FT).toFixed(1)} ft deep on record`;
   const d = depthOf(f);
   if (d) return d.kind === 'estimated' ? `no depth on record (typical: about ${d.ft} ft)` : `${d.ft.toFixed(1)} ft deep on record`;
   return statedPlacement(f) === 'aerial' ? 'overhead' : f.layer === 'electric' || f.layer === 'telecom' ? 'overhead or underground not stated' : 'no depth on record';
@@ -45,7 +49,7 @@ export function PropertyPanel({ p, nearest, loading, failed, threeD, can3D, onTo
       </div>
       <h4 className="gh">Utilities here</h4>
       <ul className="gprop__list">
-        {SERVICES.map((s) => {
+        {propertyServices(nearest).map((s) => {
           const n = nearest[s.id], g = ownersOf(s.id);
           // Power lines read best as their own label ("12 kV overhead electric line"); a year that is not a year is left out.
           const facts = !n ? [] : s.id === 'electric' && n.feature.label ? [n.feature.label]
@@ -58,6 +62,7 @@ export function PropertyPanel({ p, nearest, loading, failed, threeD, can3D, onTo
                 {n ? <>
                   <button className="glink" onClick={() => onSelect(n.feature.id)}>{n.feature.name}</button>
                   <span className="gsub">{[feet(n.distanceM), ...facts, depthText(n.feature)].join(' · ')}</span>
+                  {(s.id === 'well' || s.id === 'inventory') && <span className="gsub">Approximate location. This record cannot confirm service to this property.</span>}
                   {n.feature.reference && <span className="gsub">From {n.feature.reference.provider}</span>}
                 </> : <span className="gsub">{loading ? 'Loading records…' : failed.has(s.id) ? 'None loaded within 500 ft. Some sources did not answer, so there may be more.' : 'No published record within 500 ft.'}</span>}
                 {!n && !loading && s.id === 'sewer' && <span className="gsub">Ask the city or county public works office.</span>}
@@ -71,7 +76,7 @@ export function PropertyPanel({ p, nearest, loading, failed, threeD, can3D, onTo
           );
         })}
       </ul>
-      {!loading && SERVICES.some((s) => !nearest[s.id]) && <p className="gsub">The same {SERVICES.length} categories are checked everywhere. “No published record” is missing data: it never means nothing is there.</p>}
+      {!loading && SERVICES.some((s) => !nearest[s.id]) && <p className="gsub">We check {SERVICES.length} utility categories everywhere and list nearby wells, inventory points and outfalls separately. Missing records do not rule out utilities here.</p>}
       {Object.keys(nearest).length > 0 && <p className="gsub">The white dashed lines on the map only measure the distance to the nearest record. They are not pipes or wires: connections to buildings are rarely published.</p>}
       <p className="gwarn"><MapPin size={12} aria-hidden /> Published records can be wrong, old or incomplete. Always call 811 before digging.</p>
     </div>

@@ -14,6 +14,8 @@ import { isSocrata } from '../api/_lib/socrata.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { FIPS } from '../api/_lib/usCoverage.js';
 import { GRID_KINDS, gridKindOf } from '../api/_lib/usGrid.js';
+import { snapshotCounts } from './snapshotCounts.mjs';
+import { localLine, snapshotLines } from './snapshotLines.mjs';
 import { asText } from './dataFile.mjs';
 
 const [dir, what] = process.argv.slice(2);
@@ -45,7 +47,7 @@ if (what === 'count') {
   const layers = [
     ...US_ROWS.map((r) => ({ id: r[0] as string, url: r[1] as string, where: whereOf(r[1], r[0]) as string | undefined, kind: gridKindOf(r[5] as string, US_TEXT[r[6]]), b: r[8] as number[] })),
     ...SOURCES.flatMap((s) => s.layers.filter((l) => l.url && /(Feature|Map)Server\/\d+$/i.test(l.url)).map((l) => ({ id: l.id, url: l.url!, where: l.where, kind: gridKindOf(l.layer, l.noun), b: l.coverage as number[] }))),
-  ].filter((l) => l.kind >= 0 && !seen.has(l.id));
+  ].filter((l) => l.kind >= 0 && !localLine(l.id) && !seen.has(l.id));
   const out = fs.createWriteStream(log, { flags: 'a' });
   const post = async (url: string, b: number[], where = whereOf(url)) => {
     if (isSocrata(url)) {
@@ -110,7 +112,23 @@ if (what === 'count') {
 } else {
   // The kind comes from the catalog as it is now, so reclassified layers need no new questions.
   const mask = new Map<string, number>(), live = new Map<string, number>([...US_ROWS.map((r) => [r[0] as string, gridKindOf(r[5] as string, US_TEXT[r[6]])] as const), ...SOURCES.flatMap((s) => s.layers.map((l) => [l.id, gridKindOf(l.layer, l.noun)] as const))]); const state = new Map<string, 'ok' | 'partly' | 'silent'>(); // the last answer stands
-  for (const l of fs.readFileSync(log, 'utf8').split('\n').filter(Boolean)) { const d = JSON.parse(l) as { id: string; k: number; c: string[]; f?: number }; const kind = live.get(d.id); if (kind === undefined || kind < 0) continue; state.set(d.id, !d.f ? 'ok' : d.c.length ? 'partly' : 'silent'); for (const c of d.c) if (cells.has(c)) mask.set(c, (mask.get(c) ?? 0) | (1 << kind)); }
+  const latest = new Map<string, { id: string; c: string[]; f?: number }>();
+  for (const l of fs.readFileSync(log, 'utf8').split('\n').filter(Boolean)) {
+    const d = JSON.parse(l);
+    latest.set(d.id, d);
+  }
+  for (const [id, kind] of live) {
+    if (kind < 0) continue;
+    const d = localLine(id) ? { c: [...(await snapshotLines(id)).keys()], f: 0 } : latest.get(id);
+    if (!d) continue;
+    state.set(id, !d.f ? 'ok' : d.c.length ? 'partly' : 'silent');
+    for (const c of d.c) if (cells.has(c)) mask.set(c, (mask.get(c) ?? 0) | (1 << kind));
+  }
+  for (const { id, grid, k } of snapshotCounts(dir)) {
+    if (k < 0) continue;
+    state.set(id, 'ok');
+    for (const c of grid) if (cells.has(c)) mask.set(c, (mask.get(c) ?? 0) | (1 << k));
+  }
   const silent = [...state].filter(([, s]) => s === 'silent').map(([id]) => id), partly = [...state.values()].filter((s) => s === 'partly').length;
   // One row per line of latitude and county run: "x y county" is implied by order, so only runs are stored.
   const rows: [number, number, number, string, number][] = [];

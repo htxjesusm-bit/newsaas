@@ -13,3 +13,4 @@ playwright.config.ts
 vitest.config.ts
 .stripe-key
 .smtp-gmail
+.coverage-work

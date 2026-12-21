@@ -1,3 +1,4 @@
+import { waterPoint } from './waterPoints';
 import type { BBox } from './reference';
 import { closestPair } from './nearest';
 import type { GisFeature, LatLng } from './types';
@@ -20,7 +21,7 @@ export interface WaterSystemHere { name: string; id?: string; search?: { on: str
 export interface SourceHere { layer: string; state: string; title: string; line: boolean }
 type Why = 'error' | 'zoom' | 'off';
 export interface AreaStatus {
-  water: { state: AreaState; mains: number; supply: number; services: number; structures: number; systems: WaterSystemHere[] | null; checked: number; nearestM?: number; why?: Why };
+  water: { state: AreaState; mains: number; supply: number; services: number; wells: number; inventory: number; structures: number; systems: WaterSystemHere[] | null; checked: number; nearestM?: number; why?: Why };
   storm: { state: AreaState; pipes: number; structures: number; checked: number; nearestM?: number; why?: Why };
 }
 
@@ -65,14 +66,22 @@ const NEAR_M = 1609;
 export function areaStatus(features: GisFeature[], bounds: BBox, systems: WaterSystemHere[] | null, loading: boolean, sources: SourceHere[] = []): AreaStatus {
   const centre: LatLng = [(bounds[1] + bounds[3]) / 2, (bounds[0] + bounds[2]) / 2];
   const near: Record<'water' | 'storm', GisFeature[]> = { water: [], storm: [] };
-  let mains = 0, supply = 0, services = 0, wStructures = 0, pipes = 0, sStructures = 0;
+  let mains = 0, supply = 0, services = 0, wells = 0, inventory = 0, wStructures = 0, pipes = 0, sStructures = 0;
   for (const f of features) {
     if ((f.layer !== 'water' && f.layer !== 'storm') || f.geometry.kind === 'polygon') continue;
     const noun = nounOf(f);
     if (/reclaimed|non-potable/i.test(noun)) continue;
     const line = f.geometry.kind === 'line';
     if (!touches(f, bounds)) { if (line && !(f.layer === 'water' && (SUPPLY.test(noun) || SERVICE.test(noun)))) near[f.layer].push(f); continue; }
-    if (f.layer === 'water') { if (!line) wStructures++; else if (SUPPLY.test(noun)) supply++; else if (SERVICE.test(noun)) services++; else mains++; }
+    if (f.layer === 'water') {
+      const kind = waterPoint(f);
+      if (kind === 'well') wells++;
+      else if (kind === 'inventory') inventory++;
+      else if (!line) wStructures++;
+      else if (SUPPLY.test(noun)) supply++;
+      else if (SERVICE.test(noun)) services++;
+      else mains++;
+    }
     else if (line) pipes++; else sStructures++;
   }
   const nearest = (fs: GisFeature[]) => { const m = Math.min(...fs.map((f) => (f.geometry.kind === 'line' ? closestPair([centre], f.geometry.path).distanceM : Infinity))); return m <= NEAR_M ? m : undefined; };
@@ -82,7 +91,7 @@ export function areaStatus(features: GisFeature[], bounds: BBox, systems: WaterS
   const water: AreaState = mains > 0 ? 'mapped' : loading ? 'loading' : wWhy ? 'failed' : wNear !== undefined ? 'nearby' : systems?.length ? 'territory' : 'unknown';
   const storm: AreaState = pipes + sStructures > 0 ? 'mapped' : loading ? 'loading' : sWhy ? 'failed' : sNear !== undefined ? 'nearby' : 'unknown';
   return {
-    water: { state: water, mains, supply, services, structures: wStructures, systems, checked: answered('water'), ...(water === 'failed' ? { why: wWhy } : {}), ...(water === 'nearby' ? { nearestM: wNear } : {}) },
+    water: { state: water, mains, supply, services, wells, inventory, structures: wStructures, systems, checked: answered('water'), ...(water === 'failed' ? { why: wWhy } : {}), ...(water === 'nearby' ? { nearestM: wNear } : {}) },
     storm: { state: storm, pipes, structures: sStructures, checked: answered('storm'), ...(storm === 'failed' ? { why: sWhy } : {}), ...(storm === 'nearby' ? { nearestM: sNear } : {}) },
   };
 }
@@ -108,10 +117,12 @@ export function areaStatusText(s: AreaStatus, served: ServedBy[] = []): { water:
   const found = [w.structures ? many(w.structures, 'hydrant, valve or fitting', 'hydrants, valves and fittings') : '', w.services ? many(w.services, 'service line') : '', w.supply ? many(w.supply, 'aqueduct or supply pipe') : ''].filter(Boolean).join(', ');
   const search = named.find((x) => x.search)?.search, elsewhere = named.reduce((m, x) => m + (x.search?.mains ?? 0), 0);
   const checked = `Checked: ${many(w.checked, 'public water layer')} here${search ? `, and public map catalogs under the utility's own name (${dateOf(search.on)})` : ''}.`;
+  const sites = [w.wells ? many(w.wells, 'well record') : '', w.inventory ? many(w.inventory, 'service inventory point') : ''].filter(Boolean).join(', ');
   const water = w.state === 'mapped' ? `Water mains: ${n(w.mains)} mapped`
     : w.state === 'loading' ? 'Water mains: loading…'
     : w.state === 'failed' ? `Water mains: ${WHY[w.why!][0]}`
     : w.state === 'nearby' ? `Water mains: none recorded in view, nearest ${feet(w.nearestM!)} away`
+    : sites ? `Water: ${sites}, no main record in view`
     : w.state === 'unknown' ? w.systems ? 'Water: no community system here, may use wells' : 'Water mains: locations not available here'
     : elsewhere ? 'Water mains: none recorded in this view'
     : w.structures ? `Water: ${many(w.structures, 'structure')} mapped, main records not available` : `Water mains: records not available from ${systemName(named[0].name)}`;
@@ -119,7 +130,7 @@ export function areaStatusText(s: AreaStatus, served: ServedBy[] = []): { water:
     : w.state === 'loading' ? 'Records for this area are still loading.'
     : w.state === 'failed' ? WHY[w.why!][1]
     : w.state === 'nearby' ? `No water main record crosses this view. The nearest one on record is about ${feet(w.nearestM!)} from its centre. A street without a record here may still have a main.${sys ? ` Served by ${sys} (EPA).` : ''}`
-    : w.state === 'territory' ? `EPA's service areas show ${sys} serving this spot. ${elsewhere ? `Its area holds ${many(elsewhere, 'main record')} elsewhere, but none in this view: these streets may be missing from its published map.` : `Water mains are in the ground here, but no public source Ractify can read holds their locations. ${ASK}`}${found ? ` In view: ${found}.` : ''} ${checked} Ractify keeps searching for this utility's records.`
+    : w.state === 'territory' ? `EPA's service areas show ${sys} serving this spot. ${elsewhere ? `Its area holds ${many(elsewhere, 'main record')} elsewhere, but none in this view: these streets may be missing from its published map.` : `A service territory does not mean a pipe crosses this spot. There is no public source with main locations in this view. ${ASK}`}${found ? ` In view: ${found}.` : ''} ${checked} Ractify keeps searching for this utility's records.`
     : w.systems ? `No water main record found, and this spot lies outside every community water system on EPA's map (buildings may use wells). This does not mean there are no pipes.${servedText(served)} Call 811 before digging.` : `No water main record found here. This does not mean there are no pipes.${servedText(served)} Call 811 before digging.`;
   const storm = d.state === 'mapped' ? `Storm drains: ${many(d.pipes, 'pipe')}, ${many(d.structures, 'structure')}` : d.state === 'loading' ? 'Storm drains: loading…' : d.state === 'failed' ? `Storm drains: ${WHY[d.why!][0]}` : d.state === 'nearby' ? `Storm drains: none recorded in view, nearest ${feet(d.nearestM!)} away` : 'Storm drains: locations not available here';
   const stormTip = d.state === 'mapped' ? 'Storm pipes, culverts, inlets, catch basins, manholes and outfalls in view, from their publishers\' own records.'
@@ -127,5 +138,6 @@ export function areaStatusText(s: AreaStatus, served: ServedBy[] = []): { water:
     : d.state === 'failed' ? WHY[d.why!][1]
     : d.state === 'nearby' ? `No storm drainage record lies in this view. The nearest pipe on record is about ${feet(d.nearestM!)} from its centre.`
     : `No storm drainage record found here. This does not mean there are no drains: many cities and road agencies do not publish their drainage. Checked: ${many(d.checked, 'public storm layer')} here. Ask the city, county or road agency, and call 811 before digging.`;
-  return { water, waterTip, storm, stormTip };
+  const siteInfo = sites ? ` Also in view: ${sites}. These points may be approximate. They do not show pipe routes or confirm which building is served.` : '';
+  return { water, waterTip: waterTip + siteInfo, storm, stormTip };
 }

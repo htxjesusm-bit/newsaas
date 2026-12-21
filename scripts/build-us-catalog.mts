@@ -1,5 +1,7 @@
 /**
  * Turns scan results (scripts/scan-us-utilities.mts) into api/_lib/usCatalog.data.ts: links and facts, no pipes.
+ * --extend retains all existing layers and measured counts and only reviews new ones.
+ * --preview=changes.json writes just the proposed additions/deletions for review and leaves the live catalog unchanged.
  * New results are added to the catalog already in the repo; a layer found again takes the newer facts.
  *   npx tsx scripts/build-us-catalog.mts [--dead=<ids.json>] [--defs=<layers.jsonl from audit-us-catalog.mts>] <results.jsonl>...
  */
@@ -19,12 +21,15 @@ type Row = { id: string; url: string; title: string; service: string; owner: str
 const key = (u: string) => { const x = new URL(u); return /^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? `${x.hostname}/${x.pathname.split('/')[1]}` : x.hostname; };
 const byHand = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
 // NCDOT's project plans are connected by hand beside its statewide pipe inventory, which stays in the catalog.
-const curated = new Set(SOURCES.filter((s) => s.class === 'official_record' && s.id !== 'ncdot-designs').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${key(l.url)}|${l.layer}`] : []))));
+const curated = new Set(SOURCES.filter((s) => s.class === 'official_record' && s.id !== 'ncdot-designs').flatMap((s) => s.layers.flatMap((l) => (l.url && l.noun !== 'Water service line (inventory record)' ? [`${key(l.url)}|${l.layer}`] : []))));
 const tally: Record<string, number> = {}; const drop = (w: string) => { tally[w] = (tally[w] ?? 0) + 1; };
 
 const all = new Map<string, Row & { host: string }>();
 const args = process.argv.slice(2), deadFile = args.find((a) => a.startsWith('--dead='))?.slice(7);
 // Services whose listing forbids selling or profiting from the data: --not=<json list of service addresses, lower case>.
+const extend = args.includes('--extend');
+const wasListed = new Set(US_ROWS.map((r) => r[0] as string));
+const preview = args.find((a) => a.startsWith('--preview='))?.slice(10);
 const notFile = args.find((a) => a.startsWith('--not='))?.slice(6), noResale = new Set<string>(notFile ? JSON.parse(fs.readFileSync(notFile, 'utf8')) as string[] : []);
 // Second copies of a table under another name (checked 2026-12-17): Exeter CA valves as hydrants, Montgomery County OH
 // water valves as sewer valves, Georgetown SC sewer valves as water valves; Vermont's statewide lines (listed by type
@@ -36,7 +41,7 @@ const dead = new Set<string>([...SAME_TABLE, ...EVENTS, ...(deadFile ? JSON.pars
 // Records of a split table's other half, by the first half's id: the whole table is counted before it is split again.
 const halves = new Map(US_ROWS.filter((r) => MIXED[r[0]] && layerIdFor(r[1]) !== r[0]).map((r) => [layerIdFor(r[1]), r[9]]));
 // Rows already listed passed every check below when they were added; only their class is read again with today's rules.
-for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of US_ROWS) {
+for (const [id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms] of extend ? [] : US_ROWS) {
   if (MIXED[id] && layerIdFor(url) !== id) continue; // the second half of a split table: split again below
   if (dead.has(id)) { drop('no longer answers'); continue; }
   if (/abandon|under construction/i.test(`${title} ${US_TEXT[service]}`)) { drop('abandoned or not built yet'); continue; }
@@ -55,6 +60,7 @@ for (const line of args.filter((a) => !a.startsWith('--')).flatMap((f) => fs.rea
   if (l.dated && !fills.has(layerIdFor(l.url))) { drop('dated copy of records already listed'); continue; }
   // The address exactly as the tile endpoint will normalize it, so the ids match.
   try { l.url = parsePublicLayer(l.url).toString(); l.id = layerIdFor(l.url); } catch { drop('address not usable'); continue; }
+  if (extend && wasListed.has(l.id)) continue;
   if (dead.has(l.id)) { drop('same table under another name'); continue; }
   if (l.noun !== OPEN_DRAIN && notAsset(`${l.title} ${l.service}`)) { drop('not a utility asset'); continue; }
   if (NOT_FOR_PUBLIC.test(l.url) || SENSITIVE.test(l.title) || / (internal|interoffice|employees?|contractor|consultant|staff|confidential|private use) /i.test(` ${l.service.replace(/[_-]/g, ' ')} `)) { drop('marked not for the public'); continue; }
@@ -108,21 +114,26 @@ const BY_HEADING: Record<string, string> = {
   'Storm sewer': 'd-20a2beac14f9', 'Storm lateral': 'd-78a6427eef7d', 'Storm structure': 'd-c50692681e9d d-ffd9a24cb8cd d-3e43098bab29', '': 'd-e47249baa418 d-c3634995f347',
 };
 for (const [noun, ids] of Object.entries(BY_HEADING)) for (const id of ids.split(' ')) { const l = all.get(id); if (!l) continue; if (!noun) { all.delete(id); drop('a drawing or planned work'); } else { if (l.noun !== noun) drop('filed by its heading'); Object.assign(l, { layer: noun.split(' ')[0].toLowerCase(), noun }); } }
-const rows = dropCopies([...all.values()], apart, (x, y) => pairs.push({ k: `${x.id}|${y.id}`, from: x.url, to: y.url, n: x.n, m: y.n, line: x.geometry === 'line', title: x.title, by: y.title })).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
+const existing: (Row & { host: string })[] = extend ? US_ROWS.map(([id, url, title, service, owner, layer, noun, g, extent, n, review, lastEdit, credit, terms]) => ({
+  id, url, title, service: US_TEXT[service], owner: US_TEXT[owner], layer, noun: US_TEXT[noun], geometry: g === 'l' ? 'line' : 'point', n,
+  extent: extent as Row['extent'], review: review === 'a' ? 'approved' : 'pending', lastEdit: lastEdit || undefined,
+  copyright: US_TEXT[credit], terms: US_TEXT[terms], named: true, host: key(url),
+})) : [];
+const rows = dropCopies([...all.values()], apart, (x, y) => pairs.push({ k: `${x.id}|${y.id}`, from: x.url, to: y.url, n: x.n, m: y.n, line: x.geometry === 'line', title: x.title, by: y.title }), existing).sort((a, b) => a.extent[0] - b.extent[0] || a.id.localeCompare(b.id));
 // A layer already listed gives way only to a copy with at least as many records: a smaller one never takes its place.
-const wasListed = new Set(US_ROWS.map((r) => r[0] as string)), fuller = new Map<string, (typeof rows)[number]>();
+const fuller = new Map<string, (typeof rows)[number]>();
 for (const { k } of pairs as { k: string }[]) { const [x, y] = k.split('|').map((i) => all.get(i)!); if (wasListed.has(x.id) && !wasListed.has(y.id) && x.n > y.n && x.n > (fuller.get(y.id)?.n ?? 0)) fuller.set(y.id, x); }
 for (let i = 0; i < rows.length; i++) { const x = fuller.get(rows[i].id); if (x) { rows[i] = x; drop('smaller copy of a listed layer'); } }
-drop('copies'); tally.copies = all.size - rows.length;
+drop('copies'); tally.copies = all.size + existing.length - rows.length;
 
 // One table, two systems (--mixed=<.jsonl from check-us-mixed.mts>): the storm records of a sewer table are listed as storm,
 // the sewage records of a storm table as sewer, each half asked for by the publisher's own column. Combined sewers stay sewer.
 const systemOf = (v: string) => (/^(storm( ?water)?( only| runoff| water)?|strom only|sw|stm|drainage)$/i.test(v.trim()) ? 'storm' : /^(sanitary( sewer| only| water)?|sanatary( water)?|sewage|sewer|waste ?water|ss)$/i.test(v.trim()) ? 'sewer' : '');
 const OTHER_SYSTEM: Record<string, string> = { 'Sewer main': 'Storm sewer', 'Sewer service lateral': 'Storm lateral', 'Sewer manhole': 'Storm manhole', 'Sewer structure': 'Storm structure', 'Sewer outfall': 'Storm outfall', 'Sewer cleanout': 'Storm cleanout',
   'Storm sewer': 'Sewer main', 'Storm lateral': 'Sewer service lateral', 'Storm manhole': 'Sewer manhole', 'Storm structure': 'Sewer structure', 'Storm outfall': 'Sewer outfall', 'Storm cleanout': 'Sewer cleanout' };
-const mixedFile = args.find((a) => a.startsWith('--mixed='))?.slice(8), mixed: Record<string, { url: string; where: string }> = {}, twins: typeof rows = [];
+const mixedFile = args.find((a) => a.startsWith('--mixed='))?.slice(8), mixed: Record<string, { url: string; where: string }> = extend ? { ...MIXED } : {}, twins: typeof rows = [];
 if (mixedFile) for (const line of fs.readFileSync(mixedFile, 'utf8').split('\n').filter(Boolean)) {
-  const m = JSON.parse(line) as { id: string; col: string; by: [string, number][] }, i = rows.findIndex((r) => r.id === m.id); if (i < 0) continue;
+  const m = JSON.parse(line) as { id: string; col: string; by: [string, number][] }, i = rows.findIndex((r) => r.id === m.id); if (i < 0 || (extend && wasListed.has(m.id))) continue;
   const r = rows[i], other = m.by.filter(([v]) => systemOf(v) === (r.layer === 'storm' ? 'sewer' : 'storm')), n = other.reduce((s, [, c]) => s + c, 0), total = m.by.reduce((s, [, c]) => s + c, 0);
   if (n < 20 || n < total * 0.02) continue;
   const list = other.map(([v]) => `'${v.replace(/'/g, "''")}'`).join(','), noun = OTHER_SYSTEM[r.noun]; if (!noun) { console.log('mixed, no counterpart:', r.noun, r.title, n); continue; }
@@ -137,10 +148,10 @@ for (const t of twins) {
   if (rows.some((r) => r.layer === t.layer && r.geometry === t.geometry && Math.abs(r.n - t.n) <= t.n * 0.05 && near(r.extent, t.extent))) { delete mixed[t.id]; drop('of them: other half already listed'); continue; }
   rows.splice(rows.findIndex((r) => r.url === t.url) + 1, 0, t); drop('of them: tables split by system');
 }
-if (mixedFile) fs.writeFileSync('api/_lib/mixedSystems.data.ts', `// Generated by scripts/build-us-catalog.mts. Do not edit by hand.\n/** Condition by layer id: which records of a table that holds storm drains and sewage belong to this entry. */\nexport const MIXED: Record<string, { url: string; where: string }> = ${JSON.stringify(mixed, null, 2)};\n`);
+if (mixedFile && !preview) fs.writeFileSync('api/_lib/mixedSystems.data.ts', `// Generated by scripts/build-us-catalog.mts. Do not edit by hand.\n/** Condition by layer id: which records of a table that holds storm drains and sewage belong to this entry. */\nexport const MIXED: Record<string, { url: string; where: string }> = ${JSON.stringify(mixed, null, 2)};\n`);
 
 if (pairsFile) fs.writeFileSync(pairsFile, JSON.stringify(pairs));
-const text = ['']; const at = new Map([['', 0]]);
+const text = extend ? [...US_TEXT] : ['']; const at = new Map(text.map((v, i) => [v, i]));
 const t = (s: string | undefined, max: number) => { const v = (s ?? '').replace(/[\u0000-\u001f]+|\s+/g, ' ').trim().slice(0, max); if (!at.has(v)) { at.set(v, text.length); text.push(v); } return at.get(v)!; };
 // The publisher shown on the map is an agency, never a person: staff emails and user names are replaced by the agency
 // named in the layer's credit, else the email's domain or the server's address.
@@ -167,6 +178,13 @@ const name = (r: Row) => {
 };
 /** Credits sometimes name a staff member's email. */
 const noMail = (s?: string) => s?.replace(/[\w.+-]+@[\w.-]+\.\w+/g, '').trim();
-const out = rows.map((r) => [r.id, r.url, r.title.trim().slice(0, 70), t(r.service, 70), t(name(r), 70), r.layer, t(r.noun, 60), r.geometry === 'line' ? 'l' : 'p', r.extent, r.n, r.review === 'approved' ? 'a' : 'p', r.lastEdit?.slice(0, 10) ?? 0, t(noMail(r.copyright), 120), t(noMail(r.terms), 180)]);
-fs.writeFileSync('api/_lib/usCatalog.data.ts', `// Generated by scripts/build-us-catalog.mts on ${new Date().toISOString().slice(0, 10)}. Do not edit by hand.\nimport type { UsRow } from './usCatalog.js';\nexport const US_TEXT: string[] = ${asText(JSON.stringify(text))};\nexport const US_ROWS: UsRow[] = ${asText(`[\n${out.map((r) => JSON.stringify(r)).join(',\n')}\n]`)};\n`);
-console.log({ before, layers: rows.length, approved: rows.filter((r) => r.review === 'approved').length, publishers: new Set(rows.map((r) => r.owner)).size, records: rows.reduce((n, r) => n + r.n, 0), kb: Math.round(fs.statSync('api/_lib/usCatalog.data.ts').size / 1024), dropped: tally });
+const unchanged = new Map(US_ROWS.map((r) => [r[0], r]));
+const out = rows.map((r) => extend && unchanged.has(r.id) ? unchanged.get(r.id)! : [r.id, r.url, r.title.trim().slice(0, 70), t(r.service, 70), t(name(r), 70), r.layer, t(r.noun, 60), r.geometry === 'line' ? 'l' : 'p', r.extent, r.n, r.review === 'approved' ? 'a' : 'p', r.lastEdit?.slice(0, 10) ?? 0, t(noMail(r.copyright), 120), t(noMail(r.terms), 180)]);
+if (preview) {
+  const keep = new Set(rows.map((r) => r.id));
+  const add = rows.filter((r) => !wasListed.has(r.id)).map((r) => ({ ...r, owner: name(r) }));
+  const remove = US_ROWS.filter((r) => !keep.has(r[0])).map((r) => r[0]);
+  fs.writeFileSync(preview, JSON.stringify({ add, remove }));
+  console.log('Proposed', add.length, 'new layers and', remove.length, 'removals');
+} else fs.writeFileSync('api/_lib/usCatalog.data.ts', `// Generated by scripts/build-us-catalog.mts on ${new Date().toISOString().slice(0, 10)}. Do not edit by hand.\nimport type { UsRow } from './usCatalog.js';\nexport const US_TEXT: string[] = ${asText(JSON.stringify(text))};\nexport const US_ROWS: UsRow[] = ${asText(`[\n${out.map((r) => JSON.stringify(r)).join(',\n')}\n]`)};\n`);
+console.log({ before: before + existing.length, layers: rows.length, approved: rows.filter((r) => r.review === 'approved').length, publishers: new Set(rows.map((r) => r.owner)).size, records: rows.reduce((n, r) => n + r.n, 0), kb: Math.round(fs.statSync('api/_lib/usCatalog.data.ts').size / 1024), dropped: tally });

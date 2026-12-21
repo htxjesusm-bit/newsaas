@@ -24,6 +24,7 @@ import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { FIPS } from '../api/_lib/usCoverage.js';
 import { addTo, rank } from '../api/_lib/engine/hoodMerge.js';
 import { blockGroups, columns, shapes, within, zip, type Bg } from './censusAreas.mjs';
+import { localLine, snapshotLines } from './snapshotLines.mjs';
 import { ALONG, HOOD_KINDS, hoodKindOf, STEP } from '../api/_lib/engine/neighborhoods.js';
 
 const args = process.argv.slice(2), [dir, what] = args, out = `${dir}/hoods`;
@@ -53,7 +54,7 @@ const squaresOf = new Map<string, { c: string[]; f?: number }>();
 for (const l of fs.readFileSync(`${dir}/grid.jsonl`, 'utf8').split('\n')) if (l) { const d = JSON.parse(l) as { id: string; c: string[]; f?: number }; squaresOf.set(d.id, d); }
 const all = [
   ...US_ROWS.map((r) => ({ id: r[0], url: r[1], where: whereOf(r[1], r[0]), layer: r[5] as string, noun: US_TEXT[r[6]], line: r[7] === 'l', b: r[8] as number[] })),
-  ...SOURCES.filter((s) => s.class !== 'community').flatMap((s) => s.layers.filter((l) => l.adapter === 'arcgis' && l.url).map((l) => ({ id: l.id, url: l.url!, where: l.where ?? whereOf(l.url!), layer: l.layer as string, noun: l.noun, line: l.geometry === 'line', b: l.coverage as number[] }))),
+  ...SOURCES.filter((s) => s.class !== 'community').flatMap((s) => s.layers.filter((l) => l.adapter !== 'osm' && l.url).map((l) => ({ id: l.id, url: l.url!, where: l.where ?? whereOf(l.url!), layer: l.layer as string, noun: l.noun, line: l.geometry === 'line', b: l.coverage as number[] }))),
 ];
 // --minus=<.json>: entries taken off the list because a fuller copy of the same records replaced them. `add` takes their
 // counts back, so no record is counted twice; the streets stay marked, since the copy holds the same lines.
@@ -61,6 +62,9 @@ const gone = new Set<string>(), minusFile = opt('minus');
 if (minusFile) for (const l of JSON.parse(fs.readFileSync(minusFile, 'utf8')) as (typeof all)[number][]) { gone.add(l.id); all.push(l); }
 // `add`: only the layers listed, each county once; the counties finished are kept in <done file>.
 const adding = what === 'add' ? new Set(JSON.parse(fs.readFileSync(args[2], 'utf8')) as string[]) : null;
+for (const l of all) if (localLine(l.id) && (!adding || adding.has(l.id))) {
+  squaresOf.set(l.id, { c: [...(await snapshotLines(l.id)).keys()] });
+}
 const layers: Layer[] = all.filter((l) => !adding || adding.has(l.id) || gone.has(l.id)).flatMap((l) => {
   const k = hoodKindOf(l.layer, l.noun); if (!k) return [];
   const g = squaresOf.get(l.id); let sq = g?.c ?? [];
@@ -224,7 +228,12 @@ async function measure(c: County): Promise<CountyFile> {
   const untake = (l: Layer, part: Part, box: number[]) => { const into = l.street ? lines : points, one = l.minus ? -1 : 1; for (const f of part.features) { const g = f.geometry, p = g?.paths ? g.paths[0]?.[g.paths[0].length >> 1] : g?.points?.[0] ?? (g?.x === undefined ? undefined : [g.x, g.y!]); if (!okay(p) || p![0] < box[0] || p![0] >= box[2] || p![1] < box[1] || p![1] >= box[3]) continue; res.records -= one; const h = hoodAt(p![0], p![1]); if (h >= 0) into[h * K + l.kind] -= one; } };
   await Promise.all([...squares].flatMap((s) => (bySquare.get(s) ?? []).map(async (l) => {
     const [x, y] = s.split(',').map(Number); used.add(l.id);
-    if (!(await visit(l, [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10], 0)) && !l.minus) { silent.add(l.id); (failed.get(s) ?? failed.set(s, new Set()).get(s)!).add(l.kind); }
+    const box = [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10];
+    if (localLine(l.id)) {
+      take(l, { features: (await snapshotLines(l.id)).get(s) ?? [], more: false }, box);
+      return;
+    }
+    if (!(await visit(l, box, 0)) && !l.minus) { silent.add(l.id); (failed.get(s) ?? failed.set(s, new Set()).get(s)!).add(l.kind); }
   })));
 
   // Results.

@@ -31,4 +31,12 @@ describe('nearest utilities of a property', () => {
     expect(r.sewer!.feature.id).toBe('mh');
     expect(r.gas).toBeUndefined(); expect(r.electric).toBeUndefined();
   });
+  it('keeps wells, inventory addresses and sewer outfalls separate from mains', () => {
+    const sites = [pt('Domestic water well', 'water', 7), pt('Water service inventory', 'water', 4), pt('Combined sewer outfall', 'sewer', 15)];
+    const only = nearestServices([at], sites);
+    expect(Object.keys(only).sort()).toEqual(['inventory', 'outfall', 'well']);
+    const both = nearestServices([at], [...sites, line('main', 'water', 55)]);
+    expect(both.water?.feature.id).toBe('main');
+    expect(both.well?.feature.id).toBe('Domestic water well');
+  });
 });

@@ -8,7 +8,7 @@ export type BBox = [number, number, number, number]; // west, south, east, north
 
 export interface CatalogLayer {
   id: string; title: string; layer: LayerId; noun: string; symbol?: string; geometry: 'line' | 'point';
-  adapter: 'arcgis' | 'osm'; url?: string; tileZoom: number; minZoom: number; coverage: BBox;
+  adapter: 'arcgis' | 'osm' | 'snapshot'; url?: string; tileZoom: number; minZoom: number; coverage: BBox;
   /** Zoom of simplified overview tiles (lines shown from this zoom up to minZoom); absent: detail zoom only. */
   overviewZoom?: number;
   /** Zoomed out, the publisher's map service draws this network as an image (see networkImages.ts). */

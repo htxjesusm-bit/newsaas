@@ -86,7 +86,8 @@ export function classifyHomes(homes: Home[], records: { r: RefRecord; community:
       if (d > NEAR) continue;
       if (c) { community = true; continue; }
       kinds.add(homeKindOf(r.layer, r.noun));
-      if (d <= SERVICE && SERVICE_NOUN.test(r.noun)) {
+      // An address in an inventory does not locate a connection to this building.
+      if (d <= SERVICE && SERVICE_NOUN.test(r.noun) && !/inventory/i.test(r.noun)) {
         service = true;
         const a = addressOf(r.a ?? {});
         if (a && h.addr && norm(a) === norm(h.addr)) confirmed = true;

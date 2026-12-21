@@ -1,6 +1,7 @@
 import type { GisFeature, LatLng, LayerId } from './types';
 import { haversine } from './geo';
 import { utilityKindOf } from './utilityKind';
+import { waterPoint } from './waterPoints';
 
 /** What every property in the country is asked about: the same categories everywhere, found or not. */
 export const SERVICES = [
@@ -18,8 +19,17 @@ export const SERVICES = [
   { id: 'cabinet', label: 'Cabinets' },
   { id: 'splice', label: 'Splice closures' },
 ] as const satisfies { id: string; label: string }[];
-export type ServiceId = (typeof SERVICES)[number]['id'];
+// Show these records alongside the usual service list only where one is nearby.
+// A house can have a well and a street main. A point must never stand in for the main.
+const SITES = [
+  { id: 'well', label: 'Domestic water well' },
+  { id: 'inventory', label: 'Water service inventory' },
+  { id: 'outfall', label: 'Combined sewer outfall' },
+] as const;
+export type ServiceId = (typeof SERVICES | typeof SITES)[number]['id'];
 export interface Nearest { service: ServiceId; feature: GisFeature; distanceM: number; from: LatLng; to: LatLng }
+export const propertyServices = (nearest: Partial<Record<ServiceId, Nearest>>) =>
+  [...SITES.filter((s) => nearest[s.id]), ...SERVICES];
 
 /** How far from a property a record is still listed (about 500 ft). */
 export const SEARCH_M = 152.4;
@@ -29,6 +39,9 @@ const BY_LAYER: Partial<Record<LayerId, ServiceId>> = { pole: 'pole', handhole: 
 export function serviceOf(f: Pick<GisFeature, 'layer' | 'name' | 'label'> & Partial<GisFeature>): ServiceId | undefined {
   const known = BY_LAYER[f.layer];
   if (known) return known;
+  const site = waterPoint(f);
+  if (site) return site;
+  if (f.layer === 'sewer' && f.geometry?.kind === 'point' && /^Combined sewer outfall$/i.test(f.reference?.noun ?? f.name)) return 'outfall';
   const k = utilityKindOf(f);
   if (k === 'conduit') return 'conduit';
   // Status, owner or placement columns are read for every telecom line, so only a fiber count says fiber.

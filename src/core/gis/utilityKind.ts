@@ -33,6 +33,8 @@ type Classifiable = Pick<GisFeature, 'layer' | 'name' | 'label'> & { reference?:
 
 /** The utility kind of a record, or null for construction and field layers. */
 export function utilityKindOf(f: Classifiable): UtilityKind | null {
+  // An aviation obstacle identifies a support or antenna without identifying a cable or its placement.
+  if (f.details?.['FAA obstacle ID'] && (f.layer === 'pole' || f.layer === 'telecom')) return 'unknown';
   if (f.layer === 'telecom' || f.layer === 'fiber_route') {
     const place = f.reference?.fiber?.place ?? f.placement;
     if (place === 'aerial') return 'fiber_aerial';

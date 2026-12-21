@@ -17,7 +17,7 @@ import { whereOf } from '../api/_lib/layerFilter.js';
 import type { RefRecord } from '../api/_lib/gisFetch.js';
 import { US_ROWS, US_TEXT } from '../api/_lib/usCatalog.data.js';
 import { toFeature, type RefOrigin } from '../src/core/gis/reference.js';
-import { drawsIn3d, lineVertical } from '../src/core/gis/stand3d.js';
+import { drawsIn3d, lineVertical, structure3d } from '../src/core/gis/stand3d.js';
 
 const [dir, arg] = process.argv.slice(2), out = `${dir}/drawing.jsonl`;
 interface Row { id: string; kind: string; title: string; n: number; flat: number; solid: number; error?: string }
@@ -36,7 +36,10 @@ const origin = { sourceId: 's', layerId: 'l', sourceName: 's', provider: 'p', cl
 function draws(r: RefRecord): [flat: boolean, solid: boolean] {
   const f = toFeature(r as never, origin, '2026-01-01T00:00:00Z'), g = f.geometry, pts = g.kind === 'point' ? [g.at] : g.kind === 'line' ? g.path : [];
   if (!pts.length || (g.kind === 'line' && pts.length < 2) || pts.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || Math.abs(p[0]) > 85 || Math.abs(p[1]) > 180)) return [false, false];
-  if (g.kind === 'point') return [true, true];
+  if (g.kind === 'point') {
+    const body = structure3d(f);
+    return [true, !!body && Number.isFinite(body.m) && (body.m > 0 || body.basis === 'marker')];
+  }
   if (!drawsIn3d(f)) return [true, false];
   const v = lineVertical(f, []); if (!v) return [true, false];
   // The ground is level here, so elevations a record states (inverts, rims) cannot be compared with it: those lines are

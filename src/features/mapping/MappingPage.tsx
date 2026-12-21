@@ -230,7 +230,21 @@ export function MappingPage() {
   const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? [...ref.status, ...(ref.searchFailed ? ['water', 'storm'].map((layer) => ({ layer, state: 'error', title: 'Search for public sources', line: true })) : [])] : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status, ref.searchFailed]);
   const hereText = here ? areaStatusText(here, systemsAt.key === centerKey ? systemsAt.served : []) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
-  const kinds3D = useMemo(() => new Set(threeD || hiddenKinds.size ? drawn.map(utilityKindOf) : []), [drawn, threeD, hiddenKinds]);
+  const kinds3D = useMemo(() => {
+    const kinds = new Map<UtilityKind, string>();
+    if (threeD || hiddenKinds.size) {
+      const pointLabels: Partial<Record<UtilityKind, string>> = {
+        water: 'Water sites', sewer: 'Sewer structures', storm: 'Stormwater structures', electric: 'Electric structures',
+      };
+      for (const f of drawn) {
+        const k = utilityKindOf(f);
+        if (!k) continue;
+        if (f.geometry.kind === 'line') kinds.set(k, UTILITY_KINDS[k].plural);
+        else if (!kinds.has(k)) kinds.set(k, pointLabels[k] ?? UTILITY_KINDS[k].plural);
+      }
+    }
+    return kinds;
+  }, [drawn, threeD, hiddenKinds]);
   const onCanvas = useMemo(() => (!(threeD && alone) && !hiddenKinds.size ? drawn : drawn.filter((f) => { if (threeD && alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
@@ -652,8 +666,8 @@ export function MappingPage() {
           </div>
           {(threeD ? kinds3D.size > 0 || alone : hiddenKinds.size > 0) && <div className="gisx__chips" role="group" aria-label={threeD ? 'Utilities shown in 3D' : 'Utilities shown'}>
             {threeD && alone ? <button className="gisx__chip is-amber" onClick={() => setAlone(null)}>Showing one record alone · show all</button>
-              : UTILITY_KIND_ORDER.filter((k) => k !== 'unknown' || kinds3D.has(k)).map((k) => { if (!kinds3D.has(k)) return <span key={k} className="gisx__chip gisx__kind is-none" title={`No ${UTILITY_KINDS[k].plural.toLowerCase()} loaded in this view. That does not mean none are there.`}><i aria-hidden /> {UTILITY_KINDS[k].plural}: none loaded</span>; const shown = !hiddenKinds.has(k); return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${UTILITY_KINDS[k].plural.toLowerCase()} in 2D and 3D` : `Show ${UTILITY_KINDS[k].plural.toLowerCase()} in 2D and 3D`}
-                onClick={() => setHiddenKinds((s) => { const n = new Set(s); if (shown) n.add(k); else n.delete(k); return n; })}><i style={{ background: UTILITY_KINDS[k].color }} aria-hidden /> {UTILITY_KINDS[k].plural}</button>; })}
+              : UTILITY_KIND_ORDER.filter((k) => k !== 'unknown' || kinds3D.has(k)).map((k) => { if (!kinds3D.has(k)) return <span key={k} className="gisx__chip gisx__kind is-none" title={`No ${UTILITY_KINDS[k].plural.toLowerCase()} loaded in this view. That does not mean none are there.`}><i aria-hidden /> {UTILITY_KINDS[k].plural}: none loaded</span>; const shown = !hiddenKinds.has(k), label = kinds3D.get(k)!; return <button key={k} className={`gisx__chip gisx__kind${shown ? '' : ' is-off'}`} aria-pressed={shown} title={shown ? `Hide ${label.toLowerCase()} in 2D and 3D` : `Show ${label.toLowerCase()} in 2D and 3D`}
+                onClick={() => setHiddenKinds((s) => { const n = new Set(s); if (shown) n.add(k); else n.delete(k); return n; })}><i style={{ background: UTILITY_KINDS[k].color }} aria-hidden /> {label}</button>; })}
           </div>}
           </div>
           {threeD && stack.length > 0 && sel?.kind === 'feature' && stack.some((x) => x.id === sel.id) && <section className="gisx__stack" aria-label="Utilities at this point">

@@ -35,7 +35,7 @@ export interface HoodResult { id: string; streets: number; km: number; full: num
 /** The utility a record counts for, or null when it only passes through. Fiber, telephone, cable and conduit are telecom. */
 export function hoodKindOf(layer: string, noun: string): HoodKind | null {
   const k = homeKindOf(layer, noun);
-  if (k === 'pole') return /light|signal/i.test(noun) ? null : 'electric';
+  if (k === 'pole') return /light|signal|utility unspecified/i.test(noun) ? null : 'electric';
   if (k === 'fiber' || k === 'telecom' || k === 'handhole') return 'telecom';
   if (k === 'conduit') return /electric|power/i.test(noun) || layer === 'electric' ? 'electric' : 'telecom';
   return (HOOD_KINDS as readonly string[]).includes(k) ? (k as HoodKind) : null;

@@ -1,6 +1,10 @@
 {
   "framework": "vite",
   "regions": ["pdx1"],
+  "functions": {
+    "api/gis/public.ts": { "includeFiles": "api/_lib/snapshots/*.bin" },
+    "api/ai/assistant.ts": { "includeFiles": "api/_lib/snapshots/*.bin" }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",

@@ -10,6 +10,16 @@ const f = (layer: GisFeature['layer'], kind: 'line' | 'point', noun = '', at: [n
 });
 
 describe('area status', () => {
+  it('reports inventory points and wells without promising a main or hiding a source failure', () => {
+    const sites = [f('water', 'point', 'Domestic water well'), f('water', 'point', 'Water service line (inventory record)')];
+    const a = areaStatus(sites, B, [], false);
+    expect(a.water).toMatchObject({ mains: 0, wells: 1, inventory: 1, structures: 0, services: 0, state: 'unknown' });
+    expect(areaStatusText(a).water).toMatch(/1 well record, 1 service inventory point, no main/);
+    expect(areaStatusText(a).waterTip).toMatch(/do not show pipe routes/);
+    const bad = areaStatus(sites, B, null, false, [{ layer: 'water', line: true, title: 'Mains', state: 'error' }]);
+    expect(areaStatusText(bad).water).toMatch(/did not load/);
+    expect(areaStatusText(bad).waterTip).toMatch(/1 well record/);
+  });
   it('counts actual mains and storm pipes in view, service lines apart', () => {
     const s = areaStatus([f('water', 'line', 'Water main'), f('water', 'line', 'Water service line'), f('water', 'point', 'Hydrant'), f('storm', 'line', 'Storm pipe'), f('storm', 'point', 'Inlet'), f('water', 'line', 'Water main', [40, -80])], B, null, false);
     expect(s.water).toMatchObject({ state: 'mapped', mains: 1, services: 1, structures: 1 });

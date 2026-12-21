@@ -1,3 +1,4 @@
+import { waterPoint } from './waterPoints';
 import { statedPlacement } from './depth';
 import { structureDepth, type StructureDepth } from './recordDepth';
 import type { GisFeature, LayerId } from './types';
@@ -25,8 +26,17 @@ export const drawsIn3d = (f: GisFeature): boolean => drawsAsPipe(f) || (f.geomet
 /** Vertical placement of any utility line: below the ground where vertical.ts places it, else overhead or on the ground. */
 export function lineVertical(f: GisFeature, points: GisFeature[] = []): PipeVertical | null {
   // A ditch, swale or lined channel is open to the sky: it lies on the ground, whatever its "depth" column says of its banks.
-  if (f.layer === 'storm' && f.geometry.kind === 'line' && /^open drainage channel/i.test(f.reference?.noun ?? ''))
+  if (f.layer === 'storm' && f.geometry.kind === 'line' && (/^open drainage channel/i.test(f.reference?.noun ?? '') || f.details?.['USGS feature type'] === 'Stormwater canal or ditch'))
     return { basis: 'surface', diameterM: 0.3, diameterStated: false, diameterNote: 'Drawn as a thin line; its width is in the record where stated', note: 'Open channel on record; drawn lying on the ground, not as a buried pipe', centerZ: (g) => g.map((z) => z + 0.15) };
+  const nhd = f.details?.['USGS feature type'];
+  if (f.geometry.kind === 'line' && f.layer === 'storm' && nhd && /elevated|at or near the surface|underwater/i.test(nhd)) {
+    const d = pipeDiameter(f);
+    if (/underwater/i.test(nhd)) return { basis: 'unplaced', diameterM: d.m, diameterStated: d.stated, diameterNote: d.note,
+      note: 'Underwater on record. The route is shown just below the surface because its depth is unknown', centerZ: (g) => g.map((z) => z - LEAST_COVER_M - d.m / 2) };
+    return { basis: 'surface', diameterM: d.m, diameterStated: d.stated, diameterNote: d.note,
+      note: /elevated/i.test(nhd) ? 'Elevated on record. Height unavailable. The route is shown at the surface' : 'At or near the surface on record',
+      centerZ: (g) => g.map((z) => z + d.m / 2) };
+  }
   const under = pipeVertical(f, points);
   if (under || !drawsIn3d(f)) return under;
   const d = pipeDiameter(f), base = { diameterM: d.m, diameterStated: d.stated, diameterNote: d.note };
@@ -38,7 +48,7 @@ export function lineVertical(f: GisFeature, points: GisFeature[] = []): PipeVert
   return { ...base, basis: 'unplaced', note: 'Depth unknown: the record gives no depth and does not say whether this line is underground or overhead. It is drawn just under the surface only so it can be seen', centerZ: (g) => g.map((z) => z - LEAST_COVER_M - d.m / 2) };
 }
 
-export interface Structure3d { m: number; up: boolean; estimated: boolean; note: string; basis: StructureDepth['basis'] | 'estimated'; assumedUnit: boolean }
+export interface Structure3d { m: number; up: boolean; estimated: boolean; note: string; basis: StructureDepth['basis'] | 'record_height' | 'estimated' | 'marker'; assumedUnit: boolean }
 /** Typical sizes, feet: above the ground, or from the surface down. First match on the record's kind wins. */
 const UP: [RegExp, number][] = [[/hydrant/i, 2.5], [/street ?light|light ?pole/i, 25], [/\bpoles?\b/i, 35], [/cabinet|pedestal|switch ?gear|transformer/i, 4]];
 const DOWN: [RegExp, number][] = [[/hand ?hole|pull ?box|meter/i, 2], [/vault/i, 7], [/lift station|pump station/i, 12], [/clean ?out/i, 4]];
@@ -47,10 +57,26 @@ const BY_LAYER: Partial<Record<LayerId, { ft: number; up?: boolean }>> = { pole:
 /** A structure's body: to the depth its record states, else a typical size marked estimated; null when its kind says nothing. */
 export function structure3d(f: GisFeature): Structure3d | null {
   if (f.geometry.kind !== 'point') return null;
+  // FAA height is AGL, never an elevation above sea level or a burial depth.
+  const height = Number(/^(\d+(?:\.\d+)?) ft$/.exec(f.details?.['Height above ground'] ?? '')?.[1]);
+  if (f.details?.['FAA obstacle ID'] && height > 0 && height < 2000) {
+    return { m: height * FT, up: true, estimated: false, basis: 'record_height', assumedUnit: false,
+      note: `FAA height above ground ${height} ft, vertical tolerance ±${f.details['Vertical tolerance ±']}` };
+  }
+  const site = waterPoint(f);
+  if (site) {
+    const depth = structureDepth(f);
+    if (depth) return { ...depth, up: false, estimated: false };
+    return { m: 0, up: false, estimated: true, basis: 'marker', assumedUnit: false,
+      note: site === 'well' ? 'Surface marker. No usable well depth on record.' : 'Service inventory location. Route and depth unavailable.' };
+  }
   const kind = f.reference?.noun ?? f.name, aerial = statedPlacement(f) === 'aerial';
   const up = UP.find(([re]) => re.test(kind));
   if (!up && !aerial && !BY_LAYER[f.layer]?.up) { const d = structureDepth(f); if (d) return { ...d, up: false, estimated: false }; }
   const typical = up ? { ft: up[1], up: true } : aerial && f.layer !== 'pole' ? null : (() => { const d = DOWN.find(([re]) => re.test(kind)); return d && !BY_LAYER[f.layer]?.up ? { ft: d[1], up: false } : BY_LAYER[f.layer] ?? null; })();
+  if (/^Combined sewer outfall$/i.test(kind) || (!typical && UTILITY_LINES.has(f.layer) && f.reference)) {
+    return { m: 0, up: false, estimated: true, basis: 'marker', assumedUnit: false, note: 'Surface marker. Depth and height unavailable.' };
+  }
   if (!typical) return null;
   return { m: typical.ft * FT, up: !!typical.up, estimated: true, basis: 'estimated', assumedUnit: false, note: `typical ${typical.ft} ft ${typical.up ? 'tall' : 'deep'} for this kind, not on record` };
 }

@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LAYER_INDEX } from './gisRegistry';
+import { normalizeArcGIS, tileBBox } from './gisFetch';
+import { tileAction } from './tileAction';
+import { snapshotInfo } from './usSnapshots';
+import { copyForCompany, originOf, toFeature, type CatalogSource } from '../../src/core/gis/reference';
+import { depthOf } from '../../src/core/gis/depth';
+import { lineVertical, structure3d } from '../../src/core/gis/stand3d';
+import { utilityKindOf } from '../../src/core/gis/utilityKind';
+
+async function features(id: string, x: number, y: number) {
+  const l = LAYER_INDEX.get(id)!;
+  const z = l.tileZoom;
+  const { results } = await tileAction({ layers: [id], z, x, y }, null);
+  const r = results[id];
+  expect(r.error).toBeUndefined();
+  expect(r.truncated).toBe(false);
+  expect(r.records.length).toBeGreaterThan(0);
+  expect(r.fetchedAt.slice(0, 10)).toBe((await snapshotInfo(id)).date);
+  const origin = originOf(l.source as unknown as CatalogSource, id);
+  const [w, s, e, n] = tileBBox(z, x, y);
+  return r.records.map((record) => {
+    const f = toFeature(record, origin, r.fetchedAt);
+    if (f.geometry.kind === 'point') {
+      const [lat, lon] = f.geometry.at;
+      expect(lon >= w && lon < e && lat > s && lat <= n).toBe(true);
+    }
+    return f;
+  });
+}
+
+describe('published street tiles', () => {
+  it('decodes both well files through the tile API without a database or network', async () => {
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network unavailable'));
+    try {
+      expect((await snapshotInfo('usgs-domestic-well')).count).toBe(5_782_555);
+      for (const [x, y] of [[8771, 12081], [7889, 11758]]) {
+        const rows = await features('usgs-domestic-well', x, y);
+        const well = rows.find((f) => f.details?.['Well depth'])!;
+        const depth = parseFloat(well.details!['Well depth']);
+        expect(depthOf(well)).toMatchObject({ ft: depth, kind: 'recorded' });
+        expect(structure3d(well)).toMatchObject({ up: false, basis: 'record_depth', m: depth * 0.3048 });
+        const missing = rows.find((f) => !f.details?.['Well depth'])!;
+        expect(depthOf(missing)).toBeNull();
+        expect(structure3d(missing)).toMatchObject({ basis: 'marker', m: 0 });
+      }
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+  it('keeps address points and outfalls on the surface after a copy', async () => {
+    for (const point of [(await features('chicago-inventory', 16791, 24340))[0], (await features('epa-cso', 4825, 6158))[0]]) {
+      const copy = { ...point, reference: undefined, ...copyForCompany(point, undefined, 'tester') };
+      for (const f of [point, copy]) {
+        expect(depthOf(f)).toBeNull();
+        expect(structure3d(f)).toMatchObject({ basis: 'marker', m: 0 });
+      }
+    }
+  });
+
+  it('does not pass household attributes through inventory points', () => {
+    const l = LAYER_INDEX.get('dallas-inventory')!;
+    expect(l.ask).toEqual(['OBJECTID']);
+    for (const layer of [l, { id: 'inventory', layer: l.layer, noun: l.noun }]) {
+      const [row] = normalizeArcGIS(layer, [{ geometry: { x: -96.8, y: 32.8 }, attributes: { OBJECTID: 1, name: 'resident', location: 'address', notes: 'private' } }]);
+      expect(row.a).toEqual({});
+    }
+  });
+
+  it('uses reported obstacle heights above ground and infers no fiber route', async () => {
+    for (const f of [(await features('faa-transmission', 4902, 5980))[0], (await features('faa-pole', 2859, 6614))[0], (await features('faa-antenna', 2978, 6480))[0]]) {
+      expect(structure3d(f)).toMatchObject({ basis: 'record_height', up: true, estimated: false });
+      expect(depthOf(f)).toBeNull();
+      expect(utilityKindOf(f)).toBe(f.layer === 'electric' ? 'electric' : 'unknown');
+    }
+  });
+
+  it('retains drainage geometry and surface placement on copied channels', async () => {
+    const [channel] = await features('nhd-storm-channel', 2197, 3222);
+    const copy = { ...channel, reference: undefined, ...copyForCompany(channel, undefined, 'tester') };
+    expect(lineVertical(channel)?.basis).toBe('surface');
+    expect(lineVertical(copy)?.basis).toBe('surface');
+    expect(depthOf(copy)).toBeNull();
+    const [pipe] = await features('nhd-storm-pipe', 1405, 3271);
+    expect(pipe.geometry.kind).toBe('line');
+    expect(lineVertical(pipe)).not.toBeNull();
+  });
+
+  it('accepts only registered snapshot names', async () => {
+    await expect(snapshotInfo('../wells-east')).rejects.toThrow('Unknown map dataset');
+  });
+});

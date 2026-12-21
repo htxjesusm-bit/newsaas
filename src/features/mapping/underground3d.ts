@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import * as maplibregl from 'maplibre-gl';
 import { heldUnderGround, BASIS_LABEL, type PipeVertical } from '@/core/gis/vertical';
+import { waterPoint } from '@/core/gis/waterPoints';
 import { drawsIn3d, lineVertical, structure3d, type Structure3d } from '@/core/gis/stand3d';
 import { FT_PER_M } from '@/core/gis/depth';
 import type { GisFeature, LatLng } from '@/core/gis/types';
@@ -307,13 +308,20 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       if (f.geometry.kind !== 'point') continue;
       const g = this.groundAt(f.geometry.at);
       if (g === null) { waiting++; continue; }
-      const shaft = depth.estimated || (depth.basis !== 'measured' && SHAFT.test(f.reference?.noun ?? f.name));
+      // Points with no usable vertical dimension get a disc on the ground.
+      // A known bore runs from land surface to the depth given in the release.
+      if (depth.basis === 'marker') {
+        const height = 0.06;
+        this.bodies.push({ f, depth, ground: g, size: Math.max(0.6, this.mpp * 7), height, at: this.local(f.geometry.at, g + height / 2) });
+        continue;
+      }
+      const shaft = depth.up || waterPoint(f) === 'well' || depth.estimated || (depth.basis !== 'measured' && SHAFT.test(f.reference?.noun ?? f.name));
       const size = Math.min(Math.max(0.45, this.mpp * 7), Math.max(0.45, depth.m * (depth.up && depth.m > 3 ? 0.06 : 0.8)));
       const height = shaft ? depth.m : size;
       this.bodies.push({ f, depth, ground: g, size, height, at: this.local(f.geometry.at, depth.up ? g + height / 2 : shaft ? g - height / 2 : g - depth.m - size / 2) });
     }
     // Geometry is rebuilt only when what is drawn changed (records, ground, zoom or the view's origin).
-    const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}|${this.bodies.map((x) => `${x.f.id}:${x.size.toFixed(2)}:${x.ground.toFixed(2)}`).join(';')}`;
+    const sig = `${this.origin.x},${this.origin.y}|${this.radial}|${out.map((x) => `${x.key}:${x.pts.length}:${x.radius.toFixed(3)}:${x.ground[0]?.toFixed(2)}`).join(';')}|${this.bodies.map((x) => `${x.f.id}:${x.size.toFixed(2)}:${x.height}:${x.at.z.toFixed(2)}:${x.depth.basis}`).join(';')}`;
     this.built = out;
     if (sig !== this.sig) { this.sig = sig; this.rebuildMeshes(); }
     const ids = new Set(out.map((x) => x.info.id));
@@ -450,7 +458,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
         pos.push(p.x, p.y, b.ground[i], p.x, p.y, p.z + b.radius);
       });
     }
-    for (const b of this.bodies) if (!b.depth.up) pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.height / 2);
+    for (const b of this.bodies) if (!b.depth.up && b.depth.basis !== 'marker') pos.push(b.at.x, b.at.y, b.ground, b.at.x, b.at.y, b.at.z + b.height / 2);
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -493,7 +501,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     const canvas = this.map.getCanvas();
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const v = new THREE.Vector4();
-    const toScreen = (p: THREE.Vector3) => { v.set(p.x, p.y, p.z, 1).applyMatrix4(this.clip); return v.w > 0 ? { x: ((v.x / v.w + 1) / 2) * w, y: ((1 - v.y / v.w) / 2) * h, d: v.z / v.w } : null; };
+    const toScreen = (p: THREE.Vector3) => { v.set(p.x, p.y, p.z, 1).applyMatrix4(this.clip); return v.w > 0 ? { x: ((v.x / v.w + 1) / 2) * w, y: ((1 - v.y / v.w) / 2) * h, d: v.z / v.w, w: v.w } : null; };
     type Found = { over: boolean; d2: number; depth: number; b?: Built; body?: Body };
     const better = (a: Found, c: Found) => (a.over !== c.over ? a.over : a.over || Math.abs(a.d2 - c.d2) <= 4 ? a.depth < c.depth : a.d2 < c.d2);
     const found = new Map<string, Found>();
@@ -508,20 +516,33 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       const had = found.get(id);
       if (!had || better(hit, had)) found.set(id, hit);
     };
-    this.segEnds.forEach(([a, c, r], i) => {
+    const segment = (a: THREE.Vector3, c: THREE.Vector3, r: number, id: string, what: Pick<Found, 'b' | 'body'>) => {
       const A = toScreen(a), C = toScreen(c);
       if (!A || !C) return;
       const dx = C.x - A.x, dy = C.y - A.y, L = dx * dx + dy * dy;
       const t = L ? Math.max(0, Math.min(1, ((pt.x - A.x) * dx + (pt.y - A.y) * dy) / L)) : 0;
       const ex = A.x + dx * t - pt.x, ey = A.y + dy * t - pt.y;
-      consider(this.segOwner[i].info.id, at.lerpVectors(a, c, t), r, ex * ex + ey * ey, A.d + (C.d - A.d) * t, { b: this.segOwner[i] });
-    });
+      // Correct the screen fraction for perspective before estimating the radius at the hit.
+      const along = t * A.w / ((1 - t) * C.w + t * A.w);
+      consider(id, at.lerpVectors(a, c, along), r, ex * ex + ey * ey, A.d + (C.d - A.d) * t, what);
+    };
+    this.segEnds.forEach(([a, c, r], i) => segment(a, c, r, this.segOwner[i].info.id, { b: this.segOwner[i] }));
+    // A well hundreds of feet deep still has a narrow shaft. Using half its height as a
+    // screen radius would make unrelated buildings and pipes select the well.
+    const top = new THREE.Vector3(), bottom = new THREE.Vector3();
+    const near = (p: THREE.Vector3) => { v.set(p.x, p.y, p.z, 1).applyMatrix4(this.clip); return v.z + v.w; };
     for (const body of this.bodies) {
-      const A = toScreen(body.at);
-      if (A) consider(body.f.id, body.at, Math.max(body.size, body.height) / 2, (A.x - pt.x) ** 2 + (A.y - pt.y) ** 2, A.d, { body });
+      top.copy(body.at).z += body.height / 2;
+      bottom.copy(body.at).z -= body.height / 2;
+      // At close range the top of a tower can pass behind the camera.
+      const a = near(top), b = near(bottom);
+      if (a < 0 && b < 0) continue;
+      if (a < 0) top.lerp(bottom, a / (a - b));
+      else if (b < 0) bottom.lerp(top, b / (b - a));
+      segment(top, bottom, body.size / 2, body.f.id, { body });
     }
     return [...found.values()].sort((a, c) => (better(a, c) ? -1 : better(c, a) ? 1 : 0)).map(({ b, body }) => (body
-      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: body.depth.estimated ? `Estimated: ${body.depth.note}` : `${(body.depth.m * FT_PER_M).toFixed(1)} ft deep · depth on record${body.depth.assumedUnit ? ' (read as feet)' : ''}` }
+      ? { id: body.f.id, name: body.f.name, color: this.opts.colorOf(body.f), text: describeStructure(body.depth) }
       : { id: b!.info.id, name: b!.info.name, color: `#${b!.color.getHexString()}`, text: describeVertical(b!.info) }));
   }
 
@@ -554,6 +575,12 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
     const c = this.map.getCanvas();
     return { x: ((v.x / v.w + 1) / 2) * c.clientWidth, y: ((1 - v.y / v.w) / 2) * c.clientHeight };
   }
+}
+
+function describeStructure(depth: Structure3d): string {
+  if (depth.basis === 'marker' || depth.basis === 'record_height') return depth.note;
+  if (depth.estimated) return `Estimated: ${depth.note}`;
+  return `${(depth.m * FT_PER_M).toFixed(1)} ft deep · depth on record${depth.assumedUnit ? ' (read as feet)' : ''}`;
 }
 
 /** One-line description of a pipe's vertical position, for tooltips. */

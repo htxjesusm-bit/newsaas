@@ -1,6 +1,14 @@
-# PROJECT_STATUS (updated 2026-12-20)
+# PROJECT_STATUS (updated 2026-12-21)
 
-## More real pipes, and how fresh they are (2026-12-20). Latest; details: `docs/DATA_ENGINE.md` § Every neighborhood.
+## Nationwide map records and remaining gaps (2026-12-21)
+
+The 2D and 3D maps now include 6,229,703 additional point records from USGS, Chicago, EPA and FAA releases. Dallas Water Utilities supplies live inventory points. The map also serves 52,405 existing USGS stormwater pipes and 4,305 channels locally. See [data sources and refresh steps](docs/DATA_ENGINE.md#street-map-snapshots-2026-12-21).
+
+The survey covers all 241,692 block groups in the 50 states, DC and Puerto Rico. Among areas with streets, 11,678 had no record in any of six utility categories, down from 23,017. There were 47,425 without a water record or with that check unresolved. In 8,819 neighborhoods at least one check remained blocked. These categories can overlap.
+
+The land audit found at least one mapped feature in 76,333 of 118,889 grid squares. A point adds no street length. No block group met the 80% street-length threshold for all six utility categories. Missing records and unverified locations remain significant limits on use.
+
+## More real pipes, and how fresh they are (2026-12-20)
 - **Catalog:** 24,997 layers, 157.6 million records (21,215 and 130.4 million on 2026-12-19). Found by: asking offline publishers again; opening all 37,794 public web maps; reading the service lists of 2,074 government servers and the layers inside about 81,000 services; web search per state. New today: Jefferson Parish LA, Boca Raton FL, Hastings NE (water, sewer, storm, gas, electric), Salina KS, Garrett County MD, Perrysburg OH, Pullman WA, Dayton OH and others.
 - **Puerto Rico:** the island's water and sewer network (PRASA) and LUMA's power circuits.
 - **Neighborhoods with a main along at least 80% of the streets** (of 241,692): water 34,594 (was 29,311), sewer 34,620 (31,771), storm 7,581 (6,619), electric 22,642 (21,397), telecom 2,171 (1,872), gas 1,075 (993). No record of any utility: 23,017 (was 26,096). Water systems fully mapped: 5,255 of 44,614 (was 4,896).

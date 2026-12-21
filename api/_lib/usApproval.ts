@@ -423,10 +423,16 @@ const iou = (a: Area, b: Area) => {
  * Names and areas only suggest a copy, so `apart` holds the pairs ("dropped|kept") whose records were compared and found
  * to be different networks (scripts/check-us-copies.mts); `onCopy` reports each pair that was joined.
  */
-export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy?: (dropped: T, kept: T) => void): T[] {
+export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy?: (dropped: T, kept: T) => void, existing: T[] = []): T[] {
   const size = (n: number) => Math.round(Math.log(Math.max(1, n)) / Math.log(1.3)); // counts within about 15% tie
   const best = [...list].sort((a, b) => size(b.n) - size(a.n) || Number(b.review === 'approved') - Number(a.review === 'approved') || (b.lastEdit ?? '').localeCompare(a.lastEdit ?? '') || b.n - a.n);
   const kept = new Map<string, T[]>();
+  // Incremental surveys compare new layers with the validated catalog. Re-running the
+  // duplicate heuristic on shortened titles from the output can drop unrelated systems.
+  for (const x of existing) {
+    const k = `${x.layer}|${x.noun}|${x.geometry}`;
+    (kept.get(k) ?? kept.set(k, []).get(k)!).push(x);
+  }
   for (const x of best) {
     const k = `${x.layer}|${x.noun}|${x.geometry}`;
     const same = (kept.get(k) ?? []).find((y) => {
@@ -437,7 +443,7 @@ export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy
       if ((x.owner === y.owner || x.host === y.host) && part(x.title) === part(y.title) && named(x.title) === named(y.title) && covered(x.extent, y.extent) > 0.8) return true; // a township's layer never stands in for its whole county
       return Math.abs(x.n - y.n) <= 0.15 * Math.max(x.n, y.n) && iou(x.extent, y.extent) > 0.8;
     });
-    if (same) onCopy?.(x, same); else kept.set(k, [...(kept.get(k) ?? []), x]);
+    if (same) onCopy?.(x, same); else (kept.get(k) ?? kept.set(k, []).get(k)!).push(x);
   }
   return [...kept.values()].flat();
 }

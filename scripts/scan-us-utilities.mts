@@ -8,12 +8,12 @@
  * Results are appended to <results.json>.jsonl, so an interrupted scan resumes where it stopped.
  */
 import fs from 'node:fs';
-import { assertPublicHost, fetchJson } from '../api/_lib/publicGis.js';
+import { assertPublicHost, fetchJson, parseLayerUrl } from '../api/_lib/publicGis.js';
 import { classifyLayer, layerTile } from '../api/_lib/gisFetch.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { inspectLayer, layerIdFor } from '../api/_lib/engine/discovery.js';
 import { statesIn } from '../api/_lib/engine/states.js';
-import { decide, officialPublisher, termsOf, SENSITIVE } from '../api/_lib/usApproval.js';
+import { decide, officialPublisher, termsOf, SENSITIVE, TEST_HOST, NOT_FOR_PUBLIC } from '../api/_lib/usApproval.js';
 
 interface Cand { url: string; id: string; title: string; owner: string; orgId: string | null; source: string; licenseInfo: string; snippet: string }
 const [inFile, outFile, shard] = process.argv.slice(2);
@@ -22,7 +22,11 @@ const [inFile, outFile, shard] = process.argv.slice(2);
 const [part, parts] = (shard ?? '0/1').split('/').map(Number);
 const hash = (t: string) => [...t].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
 const mine = (u: string) => { try { const x = new URL(u); return hash(/^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? x.pathname.split('/')[1] : x.hostname) % parts === part; } catch { return false; } };
-const cands = (JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[]).filter((c) => mine(c.url));
+const assets = process.argv.includes('--assets');
+// Web maps often list dozens of unrelated basemaps and property/administrative layers.
+const utility = /sew|wastewater|storm|lateral|main(?!e)|hydrant|telecom|cable|telco|circuit|wire|tuberi|alcantar|acueduct|potable|recolecc|agua|irrig|conduit|ductbank|interconnect|splice|transform|pipe|wtr|water|valve|hydro|drain|sanit|collec|light|broadband|manhole|handhole|pull.?box|poles?|pedestal|pwr|voltage|kilo.?volt|overhead|underground|electr|transmission|distribution|feeder|natural.?gas|gas(?!tro)|fiber|fibra|fibre|power|utility|utilit|lcrr?|service.?line|lsl|cso|culvert|infra|luminaire|alumbrado|outfall|catch.?basin|public.?works|\b(ms4|its|ss|ww|sw|sd|wm|wq|oh|ug|sli|lcr|el|ftth|fttp|kv|easements?)\b/i;
+const cands = (JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[]).filter((c) => mine(c.url) &&
+  (!assets || utility.test(`${c.title} ${c.url.split('/services/').pop()} ${c.source === 'web map' ? '' : c.snippet}`.replaceAll('_', ' '))));
 const log = `${outFile}${parts > 1 ? `.${part}` : ''}.jsonl`;
 const seen = new Set(fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { svc: string }).svc) : []);
 const curated = new Set(SOURCES.flatMap((s) => s.layers.map((l) => (l.url ?? '').toLowerCase())));
@@ -42,7 +46,11 @@ async function onHost<T>(host: string, fn: () => Promise<T>): Promise<T> {
 }
 
 async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
-  const host = new URL(c.url).hostname;
+  const target = parseLayerUrl(/\/\d+$/.test(c.url) ? c.url : c.url + '/0');
+  const host = target.hostname;
+  if (/[?#]/.test(c.url) || !host.includes('.') || TEST_HOST.test(host) || NOT_FOR_PUBLIC.test(decodeURIComponent(c.url)) ||
+    SENSITIVE.test(c.title) || /\b(internal|interoffice|employee|staff|confidential|private use|training|demo|practice|sample data|class project)\b/i.test(c.title.replaceAll('_', ' '))) return { why: 'not a public dataset', layers: [] };
+  if (termsOf(c.licenseInfo).state === 'restricted') return { why: 'restricted terms', layers: [] };
   if (/\.(ca|mx|au|nz|uk|ie|za|in|br|co\.[a-z]{2})$/i.test(host)) return { why: 'outside the US', layers: [] };
   // Hosted services carry their organization's id in the address, so most copies are ruled out with one cached lookup.
   const hosted = /^services[\w-]*\.arcgis\.com$/i.test(host) ? new URL(c.url).pathname.split('/')[1] : null;
@@ -54,6 +62,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
   let org = orgId ? await orgOf(orgId) : null;
   if (hosted) { const no = rule(org); if (no) return { why: no, layers: [] }; }
   let item: J = c.id === '0' ? {} : await get(`https://www.arcgis.com/sharing/rest/content/items/${c.id.split('_')[0]}?f=json`).catch(() => ({}) as J);
+  if (c.id !== '0' && item.access !== 'public') return { why: 'listing not public', layers: [] };
   if (!orgId && item.orgId) { orgId = item.orgId as string; org = await orgOf(orgId); }
   const no = rule(org); if (no) return { why: no, layers: [] };
   const publisher = { host, orgName: org?.name ?? null, account: c.owner, orgId: hosted };
@@ -72,6 +81,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
     const list: { url: string; name: string; about: string }[] = one ? [{ url: c.url, name: svc.name ?? c.title, about: c.title }]
       : (svc.layers ?? []).filter((l: J) => !/Polygon|MultiPatch/i.test(l.geometryType ?? '') && l.type !== 'Group Layer' && !l.subLayerIds?.length).map((l: J) => ({ url: `${c.url}/${l.id}`, name: String(l.name), about: `${groups(l)}${c.title}` }));
     const itemTerms = [c.licenseInfo, item.licenseInfo, svc.copyrightText, svc.serviceDescription, svc.description];
+    if (termsOf(...itemTerms).state === 'restricted') return { why: 'restricted terms', layers: [] };
     const layers: J[] = [];
     // A layer whose name alone explains nothing is still read when its group or service speaks of a network: its columns may.
     for (const l of list.filter((x) => one || classifyLayer(x.name, x.about, 'line') || classifyLayer(x.name, x.about, 'point') || NETWORK.test(`${x.about} ${x.name}`)).slice(0, 400)) {
@@ -100,7 +110,7 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
         const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);
         if (tile.error || !tile.records.length) { layers.push({ url: l.url, drop: `map tile did not load: ${tile.error ?? 'empty'}` }); continue; }
         layers.push({ id: layerIdFor(l.url), url: l.url, title: i.title, service: l.about, ...(d.dated ? { dated: true } : {}), owner: org?.name || item.accessInformation || c.owner, layer: i.category, noun: i.noun, geometry: i.geometry, n: i.count, crs: i.crs, lastEdit: i.lastEdit, copyright: i.copyright,
-          extent: e.map((v) => Math.round(v * 1000) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, pipes: i.pipes, ms: Date.now() - t0, tileRecords: tile.records.length });
+          extent: e.map((v, j) => (j < 2 ? Math.floor(v * 1000) : Math.ceil(v * 1000)) / 1000), at: [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4], review: d.review, why: d.reason, terms: t.quote, sample: i.sample, pipes: i.pipes, ms: Date.now() - t0, tileRecords: tile.records.length });
       } catch (err) { layers.push({ url: l.url, drop: `error: ${String(err instanceof Error ? err.message : err).slice(0, 100)}` }); }
     }
     return { why: 'inspected', layers };

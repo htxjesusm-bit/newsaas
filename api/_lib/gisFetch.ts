@@ -14,6 +14,7 @@ import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type 
 import { osp } from './ospAssets.js';
 import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
+import { snapshotTile } from './usSnapshots.js';
 import { balanced, usLayersFor } from './usCatalog.js';
 import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
@@ -109,6 +110,8 @@ const METER_FACT = /^(wm_|ums_)?(meter_?)?(size|type|mater(ial)?|diam(eter)?|man
 const MAX_FACTS = 40;
 /** Columns kept for a record whose source has no hand-written field list, in the publisher's order. */
 function factKeys(a: Record<string, unknown>, noun: string): string[] {
+  // An inventory address is a location only. Publishers use arbitrary column names for household data.
+  if (noun === 'Water service line (inventory record)') return [];
   const keys = Object.keys(a).filter((k) => !NOT_SHOWN.test(k) && (noun !== 'Water meter' || METER_FACT.test(k)));
   if (keys.length <= 25) return keys;
   const keep = new Set(keys.filter((k) => KEY_FACT.test(k)).slice(0, MAX_FACTS));
@@ -361,6 +364,17 @@ async function askPublisher<T>(service: string, ask: () => Promise<T>): Promise<
 export async function layerTile(layer: Pick<RefLayer, 'id' | 'layer' | 'noun' | 'symbol' | 'fields' | 'describe' | 'derive' | 'ask' | 'where' | 'adapter' | 'url' | 'coverage'>, cls: RefSource['class'], z: number, x: number, y: number, db: Db | null, store?: LayerMeta, opts: TileOptions = {}): Promise<TileResult> {
   const bbox = tileBBox(z, x, y);
   if (!intersects(bbox, layer.coverage)) return { records: [], truncated: false, fetchedAt: new Date().toISOString() };
+  // Immutable public releases already have a spatial index. A tile can be answered locally, even if
+  // the remote map service is down. Never substitute today's date for the snapshot's retrieval date.
+  if (layer.adapter === 'snapshot') {
+    try {
+      const { features, fetchedAt } = await snapshotTile(layer.id, z, x, y, bbox);
+      const records = normalizeArcGIS(layer, features, {}, bbox);
+      return { records: records.slice(0, MAX_PER_LAYER_TILE), truncated: records.length > MAX_PER_LAYER_TILE, fetchedAt, via: 'src' };
+    } catch {
+      return { records: [], truncated: false, fetchedAt: new Date().toISOString(), error: 'The public dataset could not be read. Try again later.' };
+    }
+  }
   const ov = !!opts.overview && layer.adapter === 'arcgis';
   // Overview tiles are cached under their own key; their simplified geometry is never written to the PostGIS store,
   // which keeps only full-resolution records.
@@ -567,7 +581,7 @@ export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'own
   CITY_SOURCES.some((s) => s.name.test(l.owner ?? '') && s.layers.some((x) => x.layer === l.layer && intersects(x.coverage, cell)));
 /** Publishers already in the registry (host, or ArcGIS Online organization): per utility: their other copies would duplicate records. */
 const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
-const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url ? [`${publisherKey(l.url)}|${l.layer}`] : []))));
+const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url && l.noun !== 'Water service line (inventory record)' ? [`${publisherKey(l.url)}|${l.layer}`] : []))));
 
 /**
  * Finds public ArcGIS layers for an area: searches the ArcGIS Hub catalog (OGC Records API) for utility terms, keeps

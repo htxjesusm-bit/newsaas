@@ -245,3 +245,31 @@ How to extend it, each step resumable, with `W` a work folder outside the repo:
 - **Sparse national layers** (USGS drainage, FHWA culverts) use zoom-13 tiles: one question instead of 64.
 - **Records as published** (`distinct` in `gisFetch.ts`): a layer joined to a work-order table sends a pipe once per visit; it is kept once. Lines shorter than about 10 cm are left out.
 - **Street check:** `npx tsx scripts/check-us-matrix.mts W/matrix.jsonl [--again]`, resumable, about a minute per run. Five kinds of place in different counties of every state, DC and Puerto Rico (dense, small town, rural, structures only, nothing on record, plus blocked publishers) are opened with the real tile code against the real publishers: place, duplicates, category, source and license, depth, and the status wording. A publisher that does not answer makes the place "external", never "pass". `build-coverage-run.mts` puts the result on the data operations page.
+
+## Street map snapshots (2026-12-21)
+
+The GIS and AI functions read one compressed page per layer and map tile from `api/_lib/snapshots`. The registered layer ID chooses the file. The index contains the retrieval date, record count and offset of each page. The two well files split at longitude −90°. A file read failure produces an error for that layer. Only the requested records reach the browser.
+
+| Publisher and dataset | Records served locally | Map behavior |
+| --- | ---: | --- |
+| [USGS SynDWell-US](https://doi.org/10.5066/P13JP4JQ) | 5,782,555 | 4,570,361 wells have a usable reported bore depth. The others use a surface marker. Positions can be approximate. |
+| [Chicago water inventory](https://github.com/InsideClimateNews/2025-08-chicago-lead-service-lines) and [Cook County address points](https://datacatalog.cookcountyil.gov/d/78yw-iddh) | 422,757 | Distinct matched locations only. The file omits addresses, customer attributes and materials. |
+| [EPA combined sewer overflow inventory](https://echo.epa.gov/tools/data-downloads/cso-inventory-summary) | 6,565 | Permit features at reported outfall positions. Multiple permits can share an outlet. |
+| [FAA Digital Obstacle File](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/) | 17,826 | Transmission towers, wire supports and antennas use the published above-ground height and report position tolerances. |
+| [USGS National Hydrography Dataset](https://www.usgs.gov/ngp-standards-and-specifications/national-hydrography-dataset-nhd-data-dictionary-feature-domains) | 56,710 | Existing stormwater lines. FCode 33603 identifies open channels. Codes 42820 through 42824 distinguish the placement of stormwater pipes. |
+
+[Water service inventory points in Dallas](https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx) come directly from the city's service. The query requests geometry and object ID. Inventory addresses, outfalls and wells never establish a connection to an individual property. Check source age and location accuracy in the record details.
+
+### Refresh and verification
+
+Use a fresh scratch directory for downloads. The downloader reuses cached inputs. Supply the actual retrieval date. Python 3 and a TypeScript runner such as `tsx` are needed. Run from the repository root. Set `WORK` to the survey folder containing Census boundaries, the county measurements and the land grid described above.
+
+```sh
+python3 scripts/build-us-snapshots.py "$RAW" --download --date "$RETRIEVED_ON"
+TIGER_CACHE="$WORK" node --import tsx scripts/audit-us-snapshots.mts "$WORK"
+node --import tsx scripts/build-us-neighborhoods.mts "$WORK"
+node --import tsx scripts/audit-us-grid.mts "$WORK" build
+npm test -- api/_lib/usSnapshots.test.ts
+```
+
+Check source schemas, release dates and row counts when updating a release. The offline audit reads every page through the same geometry and 3D code as the map. It writes `snapshot-counts.json` to the survey folder. The neighborhood build adds those counts to a fresh read of the county files without modifying the files. Keep live layers such as Dallas in the regular county survey. For a changed drainage release, rerun affected street measurements before publishing the neighborhood summary. Points cannot improve the percentage of streets with a mapped line. The nationwide catalog count excludes these separately registered sources.

@@ -4,6 +4,7 @@
  *   npx tsx scripts/build-us-neighborhoods.mts <work dir>
  */
 import fs from 'node:fs';
+import { addSnapshotPoints, snapshotCounts } from './snapshotCounts.mjs';
 import { gzipSync } from 'node:zlib';
 import { cellText, KINDS, parseArea, STATUSES, WHY } from '../api/_lib/neighborhoods.js';
 import { FIPS } from '../api/_lib/usCoverage.js';
@@ -11,6 +12,7 @@ type Cell = [string, number, number, number, number];
 interface CountyFile { on: string; km: number; hoods: { id: string; at: [number, number]; km: number; streets: number; u: Cell[] }[] }
 
 const dir = process.argv[2], to = 'api/_lib/neighborhoods', today = new Date().toISOString().slice(0, 10);
+const snapshots = snapshotCounts(dir);
 const counties = (JSON.parse(fs.readFileSync(`${dir}/counties.json`, 'utf8')) as { id: string; name: string }[]).filter((c) => FIPS[c.id.slice(0, 2)]).sort((a, b) => a.id.localeCompare(b.id));
 const byState = new Map<string, [string, string][]>(), rows: unknown[] = []; let missing = 0, areas = 0;
 for (const c of counties) {
@@ -19,6 +21,7 @@ for (const c of counties) {
   const d = JSON.parse(fs.readFileSync(f, 'utf8')) as CountyFile;
   // The second look counts only when it was made after the first one's latest result.
   const gf = `${dir}/gaps/${c.id}.json`, why = fs.existsSync(gf) && fs.statSync(gf).mtimeMs >= fs.statSync(f).mtimeMs ? (JSON.parse(fs.readFileSync(gf, 'utf8')) as { why: Record<string, string> }).why : {};
+  for (const h of d.hoods) addSnapshotPoints(h, why, snapshots);
   const text = d.hoods.map((h) => [h.id.slice(5), h.at[0].toFixed(4), h.at[1].toFixed(4), h.km, h.streets, ...h.u.map((u) => cellText(...u)), ...(why[h.id] ? [why[h.id]] : [])].join(',')).join('\n');
   const parsed = text ? text.split('\n').map((l) => parseArea(c.id, l)) : []; areas += parsed.length;
   list.push([c.id, text]);

@@ -1,3 +1,4 @@
+import { waterPoint, wellDepthFt } from './waterPoints';
 import type { GisFeature } from './types';
 
 /**
@@ -104,6 +105,10 @@ export interface StructureDepth { m: number; note: string; basis: 'measured' | '
 export function structureDepth(f: GisFeature): StructureDepth | null {
   if (f.geometry.kind !== 'point') return null;
   if (typeof f.depthM === 'number') return f.depthM > 0 && f.depthM < 60 ? { m: f.depthM, note: f.depthSource ?? 'recorded', basis: 'measured', assumedUnit: false } : null;
+  if (waterPoint(f)) {
+    const ft = wellDepthFt(f);
+    return ft ? { m: ft * FT, note: 'reported well depth below the ground', basis: 'record_depth', assumedUnit: false } : null;
+  }
   const v = verticalFields(f);
   const ok = (m: number) => m > 0.15 && m < 40;
   const note = (xs: VerticalField[]) => xs.map((x) => `${x.key}: ${x.raw}`).join(', ') + (xs.some((x) => x.assumed) ? ` (${UNIT_NOTE})` : '');
