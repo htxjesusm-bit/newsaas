@@ -159,3 +159,40 @@
 .trial-ended { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .trial-ended p { margin: 0; }
 .trial-ended__list { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13px; }
+
+/* Ractify AI dock in the top bar: one branded control (research page + assistant), not two loose buttons. */
+.ai-dock { display: inline-flex; align-items: stretch; height: 40px; flex: none; border-radius: 12px; padding: 1px;
+  background: linear-gradient(120deg, var(--brand-red, #d9232a), #7c3aed 55%, var(--brand-blue, #2563eb));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 6px 22px -8px rgba(217, 35, 42, .55); }
+.ai-dock > * { display: inline-flex; align-items: center; gap: 9px; border: 0; color: #fff; text-decoration: none; cursor: pointer;
+  background: #0d0d12; font: inherit; transition: background .15s ease; }
+.ai-dock__main { padding: 0 14px 0 8px; border-radius: 11px 0 0 11px; }
+.ai-dock__ask { padding: 0 14px; border-radius: 0 11px 11px 0; border-left: 1px solid rgba(255, 255, 255, .1) !important; font-weight: 600; font-size: 13.5px; }
+.ai-dock > *:hover { background: #17171f; }
+.ai-dock > *:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.ai-dock__spark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--brand-red, #d9232a), #7c3aed); box-shadow: 0 0 12px rgba(217, 35, 42, .45); }
+.ai-dock__text { display: grid; line-height: 1.1; text-align: left; }
+.ai-dock__text b { font-size: 13.5px; font-weight: 700; letter-spacing: .01em; }
+.ai-dock__text small { font-size: 11px; color: rgba(255, 255, 255, .6); }
+@media (max-width: 1100px) { .ai-dock__text small { display: none; } }
+@media (max-width: 720px) {
+  .ai-dock { height: 38px; }
+  .ai-dock__main { padding: 0 6px; }
+  .ai-dock__text, .ai-dock__label { display: none; }
+  .ai-dock__ask { padding: 0 10px; }
+}
+
+/* Cookie consent banner (public site and app) */
+.cookie-banner { position: fixed; z-index: 1000; left: 16px; right: 16px; bottom: 16px; margin: 0 auto; max-width: 880px; display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: 14px; background: rgba(13, 13, 18, .97); color: #e7e7ea; border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .5); backdrop-filter: blur(10px); font-size: 14px; line-height: 1.45; }
+.cookie-banner p { margin: 0; flex: 1; }
+.cookie-banner a { color: #fff; text-decoration: underline; }
+.cookie-banner__icon { color: #d9232a; flex: none; }
+.cookie-banner__actions { display: flex; gap: 8px; flex: none; }
+.cookie-banner__btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .2); background: transparent; color: #fff; font: 600 13.5px/1 inherit; cursor: pointer; }
+.cookie-banner__btn:hover { background: rgba(255, 255, 255, .08); }
+.cookie-banner__btn--primary { background: #d9232a; border-color: #d9232a; }
+.cookie-banner__btn--primary:hover { background: #b81d23; }
+@media (max-width: 640px) { .cookie-banner { flex-wrap: wrap; bottom: 10px; left: 10px; right: 10px; } .cookie-banner__icon { display: none; } .cookie-banner__actions { width: 100%; } .cookie-banner__btn { flex: 1; } }

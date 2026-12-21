@@ -49,8 +49,8 @@ describe('/api/ai/assistant', () => {
     delete process.env.ANTHROPIC_API_KEY;
     expect((await call('POST', { companyId: 'c1', question: 'hi' })).code).toBe(503);
   });
-  it('refuses when the company has not turned it on', async () => {
-    state.settings = {};
+  it('refuses when an owner has turned it off', async () => {
+    state.settings = { aiAssistant: false };
     expect((await call('POST', { companyId: 'c1', question: 'hi' })).code).toBe(403);
   });
   it('only reads the caller company and hides finance from non-managers', async () => {
@@ -74,6 +74,13 @@ describe('/api/ai/assistant', () => {
     expect((await call('PATCH', { companyId: 'c1', enabled: true })).code).toBe(403);
     state.role = 'admin';
     expect((await call('PATCH', { companyId: 'c1', enabled: false })).body).toMatchObject({ enabled: false });
+  });
+  it('is on by default for a new company, and off only when an owner turned it off', async () => {
+    state.role = 'owner';
+    state.settings = {};
+    expect((await call('GET', { companyId: 'c1' })).body).toMatchObject({ enabled: true });
+    state.settings = { aiAssistant: false };
+    expect((await call('GET', { companyId: 'c1' })).body).toMatchObject({ enabled: false });
   });
   it('adds server-computed distances for map questions, from stored geometry only', async () => {
     RECORDS.push(

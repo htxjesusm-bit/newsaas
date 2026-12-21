@@ -81,7 +81,8 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   const q = req.method === 'GET' ? req.query : (req.body ?? {});
   const m = await requireMember(req, q.companyId);
   const company = await companySettings(m.companyId);
-  const enabled = company.settings?.aiAssistant === true;
+  // On by default for every company (2026-12-21); an owner or admin can turn it off in Ractify AI → AI setup.
+  const enabled = company.settings?.aiAssistant !== false;
 
   const researchStatus = () => ({ configured: openaiConfigured() });
   if (req.method === 'GET' && (q.check === 'openai' || q.usage)) {
@@ -101,18 +102,18 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
 
   // POST { mode: 'research' }: the research agent (OpenAI), streamed. Same company opt-in as the assistant.
   if ((req.body as { mode?: unknown })?.mode === 'research') {
-    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in Ractify AI → AI setup.');
     return research(req, res, m, company);
   }
 
   if ((req.body as { mode?: unknown })?.mode === 'describe') {
-    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+    if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in Ractify AI → AI setup.');
     return describeProject(req.body as { text?: unknown }, m, company);
   }
 
   // POST: ask a question
   if (!configured()) throw new HttpError(503, 'The AI assistant is not configured on this server.');
-  if (!enabled) throw new HttpError(403, 'The AI assistant is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+  if (!enabled) throw new HttpError(403, 'The AI assistant is turned off for this company. An owner or admin can turn it on in Ractify AI → AI setup.');
   if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   rateLimit(`ai:${m.userId}`, 40, 3600_000);
 

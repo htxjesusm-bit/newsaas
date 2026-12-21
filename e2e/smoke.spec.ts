@@ -8,7 +8,7 @@ function watchErrors(page: Page) {
   return errors;
 }
 
-const PUBLIC = ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/privacy', '/acceptable-use', '/signin', '/signup', '/forgot-password'];
+const PUBLIC = ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/privacy', '/acceptable-use', '/refund-policy', '/cookie-policy', '/data-deletion', '/signin', '/signup', '/forgot-password'];
 
 for (const path of PUBLIC) {
   test(`public page ${path} renders @mobile`, async ({ page }) => {
@@ -137,13 +137,14 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   await expect(page).toHaveURL(/\/contact$/);
   const send = page.getByRole('button', { name: 'Send Message' });
   await send.click();
-  await expect(page.locator('.lp-err')).toHaveCount(5);
+  await expect(page.locator('.lp-err')).toHaveCount(6); // five fields and the privacy consent
   await expect(page.locator('#contact-name')).toBeFocused();
   await page.fill('#contact-name', 'Jo Field');
   await page.fill('#contact-company', 'Acme Boring');
   await page.fill('#contact-email', 'not-an-email');
   await page.selectOption('#contact-industry', 'Fiber optic');
   await page.selectOption('#contact-crew', '6–15 people');
+  await page.check('#contact-consent');
   await send.click();
   await expect(page.locator('.lp-err')).toHaveText(['Enter a valid work email.']);
   await page.goto('/home');
@@ -153,7 +154,8 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   await page.goto('/nothing-buried-here');
   await expect(page.getByRole('heading', { name: 'Nothing buried here.' })).toBeVisible();
   await page.goto('/privacy');
-  await expect(page.getByText('Draft for legal review. Not in effect.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Privacy Policy', level: 1 })).toBeVisible();
+  await expect(page.getByText(/Draft|Not in effect|\[Attorney|\[Your Company/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

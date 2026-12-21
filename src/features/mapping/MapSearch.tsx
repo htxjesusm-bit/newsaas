@@ -105,7 +105,7 @@ export function MapSearch({ features, projects, captures, aiReady, onPick, near 
           if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(all.length - 1, a + 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
           if (e.key === 'Escape') reset();
-        }} placeholder="Search an address, city, ZIP, utility ID, project or coordinates" aria-label="Search the map" role="combobox" aria-expanded={open && term.length >= 2} aria-autocomplete="list" aria-controls="gsearch-list" aria-activedescendant={all[active] ? `gsearch-opt-${active}` : undefined} />
+        }} placeholder="Search an address, city, ZIP, utility ID or coordinates" aria-label="Search the map" role="combobox" aria-expanded={open && term.length >= 2} aria-autocomplete="list" aria-controls="gsearch-list" aria-activedescendant={all[active] ? `gsearch-opt-${active}` : undefined} />
         {busy || waiting ? <Loader2 size={14} className="spin gsearch__pin" aria-label="Searching" /> : null}
         <button type="button" className="gsearch__addr" onClick={() => void searchOnline()} disabled={busy || !q.trim()} title="Search addresses online"><Globe size={14} /> Address</button>
       </form>

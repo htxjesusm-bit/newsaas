@@ -68,7 +68,7 @@ export async function documentAction(req: VercelRequest, body: Record<string, un
   const m = await requireMember(req, body.companyId, EDITORS);
   const { data: co } = await db().from('companies').select('settings, billing_exempt').eq('id', m.companyId).maybeSingle();
   if (!co?.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
-  if ((co?.settings as { aiAssistant?: boolean } | null)?.aiAssistant !== true) throw new HttpError(403, 'Drawing extraction uses the AI assistant, which is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
+  if ((co?.settings as { aiAssistant?: boolean } | null)?.aiAssistant === false) throw new HttpError(403, 'Drawing extraction uses the AI assistant, which is turned off for this company. An owner or admin can turn it on in AI & Automation → Setup.');
   if (!process.env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI is not configured on the server (ANTHROPIC_API_KEY).');
   rateLimit(`doc-extract:${m.companyId}`, 40, 3600_000);
 

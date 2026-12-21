@@ -24,7 +24,7 @@ export const BRAND = {
   color: /^#[0-9a-f]{3,8}$/i.test(clean(env.VITE_BRAND_COLOR)) ? clean(env.VITE_BRAND_COLOR) : '',
   supportEmail: clean(env.VITE_SUPPORT_EMAIL),
   salesEmail: clean(env.VITE_SALES_EMAIL),
-  legalEntity: clean(env.VITE_LEGAL_ENTITY) || '[Your Company Legal Name]',
+  legalEntity: clean(env.VITE_LEGAL_ENTITY) || 'Ractify',
   /** True while the defaults are still in place, so the UI can show a gentle reminder to admins. */
   isPlaceholder: false,
 };

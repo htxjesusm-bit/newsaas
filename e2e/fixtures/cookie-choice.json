@@ -1,0 +1,7 @@
+{
+  "cookies": [],
+  "origins": [
+    { "origin": "http://localhost:5174", "localStorage": [{ "name": "ractify.cookieConsent", "value": "essential" }] },
+    { "origin": "http://localhost:5175", "localStorage": [{ "name": "ractify.cookieConsent", "value": "essential" }] }
+  ]
+}

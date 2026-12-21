@@ -11,7 +11,8 @@ export default defineConfig({
   timeout: 30_000,
   fullyParallel: true,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:5174', launchOptions: { executablePath } },
+  // A saved cookie choice, so the cookie banner never covers what a test clicks (e2e/legal.spec.ts tests the banner).
+  use: { baseURL: 'http://localhost:5174', launchOptions: { executablePath }, storageState: 'e2e/fixtures/cookie-choice.json' },
   // Dev server without Supabase + VITE_LOCAL_TEST=1 = empty local test workspace (no sample data, nothing saved).
   webServer: [
     { command: 'npx vite --port 5174 --strictPort', url: 'http://localhost:5174', reuseExistingServer: true, timeout: 60_000, env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_LOCAL_TEST: '1' } },

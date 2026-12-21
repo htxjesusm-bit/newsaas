@@ -413,3 +413,13 @@ html:has(.lp) { scroll-behavior: smooth; }
 /* Short, wide screens (a phone on its side): the model keeps a usable height and the introduction follows below. */
 @media (max-height: 560px) { .lp-stage { height: auto; min-height: 0; } .lp-ug { flex: none; height: calc(100svh - 136px); min-height: 220px; } .lp-ug__labels { display: none; } }
 @media (min-width: 1001px) { .lp-stage__signin { display: none; } } /* the header already shows it */
+
+/* Consent checkbox on public forms */
+.lp-form .lp-consent { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 10px; font-weight: 400; color: var(--lp-body); line-height: 1.5; }
+.lp-form .lp-consent input { width: 18px; height: 18px; padding: 0; margin-top: 2px; flex: none; accent-color: var(--lp-red); }
+.lp-form .lp-consent span { flex: 1; min-width: 0; }
+.lp-form .lp-consent .lp-err { flex-basis: 100%; }
+
+/* Legal pages: lists and spacing */
+.lp-legal ul { padding-left: 20px; display: grid; gap: 8px; color: var(--lp-body); }
+.lp-legal h2 { margin-top: 32px; }

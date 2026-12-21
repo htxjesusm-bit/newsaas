@@ -2,7 +2,7 @@ import { TrialBadge } from '@/features/billing/TrialContext';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, Settings, Sparkles, Telescope } from 'lucide-react';
+import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, MessageSquareText, Settings, Sparkles } from 'lucide-react';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { CompanySwitcher } from './CompanySwitcher';
 import { useSession } from '@/core/company/SessionProvider';
@@ -31,7 +31,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
       <button className="topbar__search" onClick={onSearch} aria-label="Search">
         <Search size={16} aria-hidden />
-        <span>Search pages, projects, crews…</span>
+        <span>Search pages and settings…</span>
         <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
 
@@ -45,13 +45,15 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Save problem'}
           </span>}
 
-      <Link className="btn btn--secondary btn--sm" to="/ai" aria-label="Ractify AI">
-        <Telescope size={16} aria-hidden /> <span className="hide-sm">Ractify AI</span>
-      </Link>
-
-      <button className="btn btn--secondary btn--sm" onClick={onAssistant}>
-        <Sparkles size={16} aria-hidden /> <span className="hide-sm">Assistant</span>
-      </button>
+      <div className="ai-dock" role="group" aria-label="Ractify AI tools">
+        <Link className="ai-dock__main" to="/ai" aria-label="Ractify AI">
+          <span className="ai-dock__spark" aria-hidden><Sparkles size={16} /></span>
+          <span className="ai-dock__text"><b>Ractify AI</b><small>Research any area</small></span>
+        </Link>
+        <button type="button" className="ai-dock__ask" onClick={onAssistant} aria-label="Assistant" title="Ask the assistant about your map records">
+          <MessageSquareText size={17} aria-hidden /><span className="ai-dock__label">Ask</span>
+        </button>
+      </div>
 
       <Popover
         label="Notifications"

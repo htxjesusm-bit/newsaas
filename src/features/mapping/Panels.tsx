@@ -237,7 +237,7 @@ export function LimitsPanel({ aiConfigured }: { aiConfigured: boolean | null }) 
           {tip('Make room', 'Drag the handle on a panel to resize it or tuck it away. Nothing you entered is lost.')}
           {tip('Analyze', 'Finds records within a distance of a route, point or record, or inside the selected area. Results export to GeoJSON or CSV.')}
           {tip('Field records', 'Capture saves photos, notes and positions from a phone or tablet. They change the map only after review.')}
-          {tip('AI', aiConfigured === false ? 'The assistant is not available right now.' : 'Answers come from your company’s records and are suggestions to check. An owner or admin turns it on in AI & Automation.')}
+          {tip('AI', aiConfigured === false ? 'The assistant is not available right now.' : 'Answers come from your company’s records and are suggestions to check. It is on for every company; an owner or admin can turn it off in Ractify AI → AI setup.')}
         </ul>
       </section>
     </div>

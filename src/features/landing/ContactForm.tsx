@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/core/auth/supabase';
 import { companyCase, personCase } from '@/core/text/case';
@@ -6,8 +7,8 @@ import { companyCase, personCase } from '@/core/text/case';
 export const INDUSTRIES = ['Fiber optic', 'Telecommunications', 'Underground construction', 'Utility', 'Engineering', 'Other'] as const;
 export const CREW_SIZES = ['1–5 people', '6–15 people', '16–50 people', '51–200 people', 'More than 200'] as const;
 
-type Form = { name: string; company: string; email: string; industry: string; crew: string; message: string; website: string };
-const EMPTY: Form = { name: '', company: '', email: '', industry: '', crew: '', message: '', website: '' };
+type Form = { name: string; company: string; email: string; industry: string; crew: string; message: string; website: string; consent: string };
+const EMPTY: Form = { name: '', company: '', email: '', industry: '', crew: '', message: '', website: '', consent: '' };
 
 /**
  * Contact form. Messages are saved to the Supabase table `demo_requests` (its original name; insert-only for visitors; nobody
@@ -29,6 +30,7 @@ export function ContactForm() {
     if (!f.industry) er.industry = 'Choose your industry.';
     if (!f.crew) er.crew = 'Choose your crew size.';
     if (f.message.length > 2000) er.message = 'Keep the message under 2,000 characters.';
+    if (!f.consent) er.consent = 'Please agree so we can reply to you.';
     setErr(er);
     if (Object.keys(er).length) { document.getElementById(`contact-${Object.keys(er)[0]}`)?.focus(); return; }
     if (f.website) { setState('sent'); return; } // hidden field filled in: a bot
@@ -36,7 +38,7 @@ export function ContactForm() {
     setState('sending');
     const { error } = await supabase.from('demo_requests').insert({
       name: personCase(f.name.trim()), company: companyCase(f.company.trim()), email: f.email.trim(), industry: f.industry,
-      crew_size: f.crew, message: f.message.trim() || null, source: 'contact',
+      crew_size: f.crew, message: f.message.trim() || null, source: 'contact (privacy consent)',
     });
     setState(error ? 'error' : 'sent');
   }
@@ -68,6 +70,9 @@ export function ContactForm() {
       </label>
       <label className="lp-wide"><span>Message <span className="lp-form__opt">(optional)</span></span>
         <textarea {...field('message')} value={f.message} onChange={set('message')} placeholder="How can we help?" />{error('message')}
+      </label>
+      <label className="lp-wide lp-consent"><input {...field('consent')} type="checkbox" checked={!!f.consent} onChange={(e) => setF((s) => ({ ...s, consent: e.target.checked ? 'yes' : '' }))} />
+        <span>I agree that Ractify may store this information and contact me about my message, as described in the <Link className="link" to="/privacy" target="_blank">Privacy Policy</Link>.</span>{error('consent')}
       </label>
       <label className="lp-hp" aria-hidden>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} /></label>
       {state === 'error' && <p className="lp-form__msg lp-err" role="alert">Your message couldn't be sent. Please try again in a moment.</p>}

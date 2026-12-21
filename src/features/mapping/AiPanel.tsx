@@ -60,7 +60,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
   if (statusError) return <p className="gerr">{statusError}</p>;
   if (!status) return <p className="gsub" role="status">Checking the assistant…</p>;
   if (!status.configured) return <p className="gnote">The AI assistant is not configured on this server (ANTHROPIC_API_KEY is not set).</p>;
-  if (!status.enabled) return <p className="gnote">The AI assistant is off for this company. {status.canManage ? <Link className="link" to="/ai/setup">Turn it on in AI & Automation → Setup</Link> : 'An owner or admin can turn it on.'}</p>;
+  if (!status.enabled) return <p className="gnote">The AI assistant is off for this company. {status.canManage ? <Link className="link" to="/ai/setup">Turn it back on in Ractify AI → AI setup</Link> : 'An owner or admin can turn it on.'}</p>;
 
   return (
     <div className="gai">

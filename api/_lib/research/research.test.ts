@@ -275,8 +275,8 @@ function post(body: unknown) {
 describe('/api/ai/assistant research mode', () => {
   beforeEach(() => { process.env.OPENAI_API_KEY = 'test'; state.role = 'crew'; state.settings = { aiAssistant: true }; state.logged = []; state.todayCount = 0; setResearchClient(null); });
 
-  it('needs the company opt-in', async () => {
-    state.settings = {};
+  it('is refused when an owner turned AI off (it is on by default)', async () => {
+    state.settings = { aiAssistant: false };
     expect((await post({ companyId: 'c1', mode: 'research', question: 'hi' })).code).toBe(403);
   });
   it('needs the server key', async () => {

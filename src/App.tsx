@@ -15,6 +15,8 @@ import { AuthCallback } from '@/features/auth/Callback';
 import { AuthConfirm } from '@/features/auth/Confirm';
 import { FeaturesPage, SolutionsPage, FaqPage, ContactPage, SecurityPage } from '@/features/site/Pages';
 import { LegalPage } from '@/features/site/Legal';
+import { DataDeletionPage } from '@/features/site/DataDeletion';
+import { CookieBanner } from '@/components/legal/CookieBanner';
 import { Pricing } from '@/features/billing/Pricing';
 import { Landing } from '@/features/landing/Landing';
 import { NotFound } from '@/features/landing/NotFound';
@@ -76,9 +78,13 @@ export default function App() {
           <Route path="auth/confirm" element={<AuthConfirm />} />
           <Route path="terms" element={<LegalPage kind="terms" />} />
           <Route path="privacy" element={<LegalPage kind="privacy" />} />
+          <Route path="refund-policy" element={<LegalPage kind="refund" />} />
+          <Route path="cookie-policy" element={<LegalPage kind="cookies" />} />
+          <Route path="data-deletion" element={<DataDeletionPage />} />
           <Route path="pricing" element={<Pricing />} />
           <Route path="*" element={<Gate />} />
         </Routes>
+        <CookieBanner />
       </AuthProvider>
     </BrowserRouter>
   );

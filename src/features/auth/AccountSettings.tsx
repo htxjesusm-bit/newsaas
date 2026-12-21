@@ -41,6 +41,10 @@ export function AccountSettings() {
       <Card title="Sessions" subtitle="Sign out here, or end every active session on all devices.">
         <div className="op-actions"><Button onClick={() => void signOut()}>Sign out</Button><Button variant="danger" onClick={() => void signOut('global')}>Sign out everywhere</Button></div>
       </Card>
+      <Card title="Privacy and your data" subtitle="Delete your account or workspace, get a copy of your data, or correct it.">
+        <p className="sub">Requests are verified by email and completed within 45 days. Cancel a paid plan on the Billing page first.</p>
+        <div className="op-actions"><a className="btn btn--secondary" href="/data-deletion" target="_blank" rel="noopener">Request data deletion or a copy</a><a className="btn btn--ghost" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></div>
+      </Card>
     </div>
   );
 }

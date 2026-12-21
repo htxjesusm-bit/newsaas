@@ -208,7 +208,7 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, onActio
   let gate: ReactNode = null;
   if (rs.statusError) gate = <p className="notice notice--warn">The research agent could not be reached: {rs.statusError}</p>;
   else if (!rs.status) gate = <p className="rsx-muted" role="status">Checking the research agent…</p>;
-  else if (!rs.status.enabled) gate = <p className="notice">AI is turned off for this company. {rs.status.canManage ? <Link className="link" to="/ai/setup">Turn it on in AI assistant setup</Link> : 'Ask an owner or admin to turn it on.'}</p>;
+  else if (!rs.status.enabled) gate = <p className="notice">AI is turned off for this company. {rs.status.canManage ? <Link className="link" to="/ai/setup">Turn it back on in AI setup</Link> : 'Ask an owner or admin to turn it on.'}</p>;
   else if (!rs.status.research?.configured) gate = <p className="notice">The research agent is not set up on this server yet (an OpenAI API key is needed). Ask your Ractify administrator.</p>;
 
   return (
