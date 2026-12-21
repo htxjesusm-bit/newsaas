@@ -22,6 +22,12 @@ export function SignIn() {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setSlow(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
   useEffect(() => { document.title = pageTitle('Sign in'); }, []);
 
   if (!authConfigured) return <NotConfigured />;
@@ -37,7 +43,7 @@ export function SignIn() {
       const err = await Promise.race([
         signIn(email, password, remember),
         new Promise<string>((resolve) => {
-          timer = window.setTimeout(() => resolve('Sign-in timed out. Refresh this page and try again.'), 25_000);
+          timer = window.setTimeout(() => resolve('Sign-in timed out. Refresh this page and try again.'), 85_000);
         }),
       ]);
       if (err) { setError(err); return; }
@@ -49,6 +55,7 @@ export function SignIn() {
         : 'Sign-in was interrupted. Please try again.');
     } finally {
       window.clearTimeout(timer);
+      setSlow(false);
       setBusy(false);
     }
   }
@@ -70,6 +77,7 @@ export function SignIn() {
         {!remember && <p className="auth__hint">You'll be signed out when you close your browser. Recommended on shared computers.</p>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
+        {busy && slow && <p role="status">The sign-in service is responding slowly. Please keep this tab open.</p>}
         <Button type="submit" variant="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>
         <Link to="/forgot-username" className="link link--center">Forgot username?</Link>
       </form>

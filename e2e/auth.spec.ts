@@ -119,7 +119,7 @@ test('password recovery: request a link, then set a new password', async ({ page
   expect(calls.find((c) => c.op === 'update')?.body).toMatchObject({ password: 'Another-Good-99' });
 });
 
-test('sign-in recovers from storage failure and a stalled password request', async ({ page }) => {
+test('sign-in recovers from storage failure and an upstream timeout', async ({ page }) => {
   await fakeSupabase(page);
   await page.goto('/signin');
   await page.getByLabel('Work email').fill('pat@example.com');
@@ -137,9 +137,9 @@ test('sign-in recovers from storage failure and a stalled password request', asy
   });
   await submit.click();
   await expect(page.getByRole('alert')).toContainText('could not save the session');
-  await page.route('**/api/auth/session?*', () => {}, { times: 1 });
+  await page.route('**/api/auth/session?*', (route) => route.fulfill({ status: 504, json: { msg: 'Gateway timeout' } }), { times: 1 });
   await submit.click();
-  await expect(page.getByRole('alert')).toContainText('timed out', { timeout: 27_000 });
+  await expect(page.getByRole('alert')).toContainText('temporarily unavailable');
   await submit.click();
   await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.');
 });

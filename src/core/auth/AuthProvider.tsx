@@ -78,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return 'Authentication is not configured.';
     setRemember(remember);
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error && (error.status ?? 0) >= 500) return 'The sign-in service is temporarily unavailable. Please try again in a few minutes.';
     return error ? friendlyAuthError(error.message, error.code) : null;
   }, []);
 

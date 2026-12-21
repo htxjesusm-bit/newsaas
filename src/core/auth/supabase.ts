@@ -70,7 +70,7 @@ const authFetch: typeof fetch = (input, init) => {
   const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const proxied = authProxyUrl(href);
   if (href.includes('/auth/v1/token?') && new URL(href).searchParams.get('grant_type') === 'password') {
-    const deadline = AbortSignal.timeout(20_000);
+    const deadline = AbortSignal.timeout(80_000);
     const signal = init?.signal;
     init = { ...init, signal: signal && AbortSignal.any ? AbortSignal.any([signal, deadline]) : deadline };
   }
