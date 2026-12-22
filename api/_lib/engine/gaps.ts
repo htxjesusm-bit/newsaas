@@ -11,7 +11,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allById, allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { US_STATES } from './states.js';
 import { FIPS } from '../usCoverage.js';
@@ -64,7 +64,7 @@ export async function sweepLandGaps(job: Job, { db, deadline }: JobContext): Pro
   const names = new Map(COUNTIES.map((c) => [c[0], c[1]])), states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
   const { shortAreas } = await import('../neighborhoods.js');
   const list = gapCounties(GRID as Run[], shortAreas());
-  const done = new Set((await allRows<{ dedupe_key: string }>((a, b) => db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `gap:${cycle}:%`).order('id').range(a, b))).map((r) => r.dedupe_key));
+  const done = new Set((await allById<{ id: number; dedupe_key: string }>((after) => db.from('gis_jobs').select('id, dedupe_key').like('dedupe_key', `gap:${cycle}:%`).gt('id', after).order('id').limit(1000))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
   for (const c of list) {

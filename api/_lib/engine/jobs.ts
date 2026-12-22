@@ -42,9 +42,24 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
   return out;
 }
 
+/**
+ * Every row of a long list, in id order. Each page starts after the last row of the one before. With a growing offset the
+ * database reads the table from its start again for every page, which leaves it no room for sign-in and saved work.
+ */
+export async function allById<T extends { id: number }>(page: (after: number) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const { data, error } = await page(out.at(-1)?.id ?? 0);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as T[]));
+    if ((data ?? []).length < 1000) return out;
+  }
+}
+
 /** Queues a job only if no job with this key was ever queued (for once-per-hour / once-per-day work). */
 export async function enqueueOnce(db: Db, kind: JobKind, key: string, payload: Record<string, unknown> = {}, opts: { priority?: number; by?: string } = {}) {
-  const { data } = await db.from('gis_jobs').select('id').eq('dedupe_key', key).limit(1);
+  const { data, error } = await db.from('gis_jobs').select('id').eq('dedupe_key', key).limit(1);
+  if (error) throw new Error(`Could not look up ${key}: ${error.message}`); // not knowing is not "never queued"
   if (data?.length) return null;
   return enqueue(db, kind, key, payload, opts);
 }

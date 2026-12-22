@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyPair, inches, material, type Candidate } from './conflate';
 import { inspectLayer, layerIdFor } from './discovery';
 import { geojsonRecords, harvestable, harvestJob } from './harvest';
-import { backoffMs, runWorker, RetryLater, SLOW_DB_MS, type Job } from './jobs';
+import { sweepHomes } from './homes';
+import { allById, backoffMs, enqueueOnce, runWorker, RetryLater, SLOW_DB_MS, type Job } from './jobs';
 import { storeRowToRecord } from './serve';
 import { statesAt, statesIn, US_STATES } from './states';
 import { workerAuthorized } from './worker';
@@ -219,6 +220,39 @@ describe('worker', () => {
     vi.stubEnv('CRON_SECRET', 'cron-secret-value');
     expect(await workerAuthorized(req({ authorization: 'Bearer cron-secret-value' }), db)).toBe(true);
     vi.unstubAllEnvs();
+  });
+});
+
+describe('sweeps keep their place without reading the whole job table', () => {
+  it('reads a long list once: each page starts where the one before ended', async () => {
+    const rows = Array.from({ length: 2500 }, (_, i) => ({ id: 10 + i * 3 })), asked: number[] = [];
+    expect(await allById<{ id: number }>(async (after) => { asked.push(after); return { data: rows.filter((r) => r.id > after).slice(0, 1000) }; })).toEqual(rows);
+    expect(asked).toEqual([0, rows[999].id, rows[1999].id]);
+    await expect(allById(async () => ({ data: null, error: { message: 'timeout' } }))).rejects.toThrow('timeout');
+  });
+  it('the homes sweep goes on from the place kept with its job, counts only after a failure, and never starts over because a count failed', async () => {
+    let counts = 0, failing = false;
+    const db = { from: () => ({ select: (_c: string, o?: { count?: string }) => {
+      const c: Record<string, unknown> = {};
+      for (const k of ['eq', 'like', 'limit']) c[k] = () => c;
+      c.then = (done: (v: unknown) => void) => { if (o?.count) counts++; done(failing ? { data: null, count: null, error: { message: 'canceling statement due to statement timeout' } } : { data: [], count: 5, error: null }); };
+      return c;
+    } }) } as never;
+    const run = (attempts: number) => sweepHomes({ id: 1, kind: 'sweep_homes', payload: { cycle: '2026-Q4', next: 7 }, attempts, max_attempts: 4 }, { db, deadline: 0 });
+    expect(await run(1)).toMatchObject({ status: 'continue', payload: { next: 7 } });
+    expect(counts).toBe(0);
+    expect(await run(2)).toMatchObject({ status: 'continue', payload: { next: 5 } });
+    expect(counts).toBe(1);
+    failing = true;
+    await expect(run(1)).rejects.toThrow('timeout'); // the totals so far could not be read: they are not replaced by zeros
+    await expect(run(2)).rejects.toThrow('timeout');
+  });
+  it('a failed look at the queue is not "never queued"', async () => {
+    const rpc = vi.fn(async () => ({ data: 1, error: null })), c: Record<string, unknown> = {};
+    for (const k of ['select', 'eq', 'limit']) c[k] = () => c;
+    c.then = (done: (v: unknown) => void) => done({ data: null, error: { message: 'timeout' } });
+    await expect(enqueueOnce({ from: () => c, rpc } as never, 'sweep_homes', 'homes:2026-Q4')).rejects.toThrow('timeout');
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 

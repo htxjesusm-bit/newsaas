@@ -170,11 +170,17 @@ export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promis
   const cycle = String(job.payload.cycle ?? quarterOf());
   const [{ GRID }, { COUNTIES }] = await Promise.all([import('../usGrid.data.js'), import('../usCoverage.data.js')]);
   const squares = squaresOf(GRID as Run[], new Map(COUNTIES.map((c) => [c[0], c[2]])));
-  // Resume: the squares are walked in a fixed order, so the finished rows say where to carry on.
-  const { count } = await db.from('gis_jobs').select('id', { count: 'exact', head: true }).eq('kind', 'homes_square').like('dedupe_key', `homes:${cycle}:%`);
-  let next = count ?? 0;
+  // Resume: the squares are walked in a fixed order, and the job keeps its place. After a failure or a timeout (a second
+  // attempt) the finished rows say where to carry on; counting them reads the whole job table, so not in every run.
+  let next = job.attempts <= 1 ? Number(job.payload.next ?? NaN) : NaN;
+  if (!Number.isInteger(next)) {
+    const { count, error } = await db.from('gis_jobs').select('id', { count: 'exact', head: true }).eq('kind', 'homes_square').like('dedupe_key', `homes:${cycle}:%`);
+    if (error || count === null) throw new Error(error?.message || 'The finished squares could not be counted.'); // never start over because of it
+    next = count;
+  }
   const totalKey = `homestotal:${cycle}`;
-  const { data: tot } = await db.from('gis_jobs').select('id, result').eq('dedupe_key', totalKey).limit(1);
+  const { data: tot, error: noTotals } = await db.from('gis_jobs').select('id, result').eq('dedupe_key', totalKey).limit(1);
+  if (noTotals) throw new Error(noTotals.message); // nor count the country again from zero
   const totals: Totals = (tot?.[0]?.result as Totals | undefined) ?? { all: emptyTotals(), states: {}, squares: 0, withHomes: 0 };
   let cur = (job.payload.cur as Cur | undefined) ?? null;
   const save = async () => {
@@ -184,7 +190,7 @@ export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promis
   };
   let done = 0;
   while (next < squares.length) {
-    if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur }, result: { cycle, done, next, of: squares.length } };
+    if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length } };
     const s = squares[next], sq = `${s.x}:${s.y}`;
     const box: [number, number, number, number] = [s.x / 10, s.y / 10, (s.x + 1) / 10, (s.y + 1) / 10];
     if (!cur || cur.sq !== sq) cur = { sq, tile: 0, totals: emptyTotals(), homes: -1 };
@@ -193,7 +199,7 @@ export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promis
     const tiles = tilesOfHomes(homes);
     // Four street tiles at a time; the square is left mid-way when time runs out and resumed at the same tile.
     while (cur.tile < tiles.length) {
-      if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur }, result: { cycle, done, next, of: squares.length, inSquare: `${cur.tile}/${tiles.length}` } };
+      if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length, inSquare: `${cur.tile}/${tiles.length}` } };
       const batch = tiles.slice(cur.tile, cur.tile + 4);
       const parts = await Promise.all(batch.map(async (t) => classifyHomes(t.homes, await recordsOfTile(t.x, t.y, db).catch(() => []))));
       for (const p of parts) cur.totals = addTotals(cur.totals, p);

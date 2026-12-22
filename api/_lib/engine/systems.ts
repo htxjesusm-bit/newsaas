@@ -10,7 +10,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allById, allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { localServices } from './gaps.js';
 import { quarterOf } from './homes.js';
@@ -30,7 +30,7 @@ export async function sweepWaterSystems(job: Job, { db, deadline }: JobContext):
   const [{ WS_ROWS }, { US_ROWS }] = await Promise.all([import('../waterSystems.data.js'), import('../usCatalog.data.js')]);
   const states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
   const list = systemsToSearch(WS_ROWS);
-  const done = new Set((await allRows<{ dedupe_key: string }>((a, b) => db.from('gis_jobs').select('dedupe_key').like('dedupe_key', `ws:${cycle}:%`).order('id').range(a, b))).map((r) => r.dedupe_key));
+  const done = new Set((await allById<{ id: number; dedupe_key: string }>((after) => db.from('gis_jobs').select('id, dedupe_key').like('dedupe_key', `ws:${cycle}:%`).gt('id', after).order('id').limit(1000))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
   for (const s of list) {
