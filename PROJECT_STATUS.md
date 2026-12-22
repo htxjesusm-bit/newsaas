@@ -1,13 +1,15 @@
 # PROJECT_STATUS (updated 2026-12-22)
 
-## Street coverage and 2,249 more layers (2026-12-22)
-- **Catalog:** 27,798 layers, 177.6 million records (25,549 and 169.1 million before). New include Danville VA (gas, water, sewer, storm), Victoria TX, Laredo TX (sewer, storm), the towns around Rochester NY, Royal Oak MI, Maplewood MN, Venice FL, Whitfield County GA, Mount Prospect IL, Union County NC, Clearwater FL (gas, water, sewer, storm), rural water mains of Douglas County KS, and small South Dakota towns.
-- **Share of all US street length with a published line within 30 m:** water 7.0%, sewer 5.2%, storm 4.6%, gas 0.4%, electric 6.0%, telecom 1.1%. Neighborhoods mapped along 80% of their streets: water 15.0%, sewer 14.8%, storm 3.2%, gas 0.5%. Water, storm and sewer together: 2,288 of 241,618. All six: none.
+## Street coverage and 2,292 more layers (2026-12-22)
+- **Catalog:** 27,841 layers, 177.9 million records (25,549 and 169.1 million before). New include Danville VA (gas, water, sewer, storm), Victoria TX, Laredo TX (sewer, storm), the towns around Rochester NY, Royal Oak MI, Maplewood MN, Venice FL, Whitfield County GA, Mount Prospect IL, Union County NC, Clearwater FL (gas, water, sewer, storm), rural water mains of Douglas County KS, small South Dakota towns, Fairfax County VA sewers, Hardin County KY water, and Mansfield OH storm drains.
+- **Neighborhoods with a main along at least 80% of their streets** (of 241,618): water 15.0%, sewer 14.9%, storm 3.2%, electric 9.4%, telecom 0.9%, gas 0.5%. Water, storm and sewer together: 2,291. All six: none.
+- **By street length** (every Census-listed road, rural ones included; border roads count twice): water 7.0%, electric 6.0%, sewer 5.3%, storm 4.6%, telecom 1.1%, gas 0.4%.
+- **City residents living in a place with at least some records:** water 78.0% (76.6% before), sewer 72.7% (70.7%), storm 86.1% (85.3%), gas mains 23.0% (22.7%). This does not mean their street is mapped.
 - **Every street is not reachable from public records.** Utilities withhold most gas, and many cities withhold water and sewer. The rest needs data from the utilities themselves. No route is ever guessed or drawn from streets.
-- **No record of any utility:** 10,343 neighborhoods (11,233 before). Blocked by a silent publisher: 8,838.
-- **Checks:** of 2,042 new layers sampled, all but one silent one drew every sampled record in 2D and 3D. Unit tests 625, database tests 30, map browser tests 10, all passing.
+- **No record of any utility:** 10,327 neighborhoods (11,233 before). Blocked by a silent publisher: 8,838.
+- **Checks:** of 2,083 new layers sampled, all but one silent one drew every sampled record in 2D and 3D. Unit tests 625, database tests 30, map browser tests 10, all passing.
 - **Searched without new pipes:** all of Socrata (1,341 datasets matching pipe terms; every US pipe network there is already in). California's gas companies publish only shaded census tracts under SB 1221; the gas lines themselves were filed as confidential.
-- **Left out:** Greece NY (marked internal use only), staff and inspection services, statewide transmission lines that would have counted as local gas mains, Naples FL gas (marked not releasable). The land-square audit was not rebuilt.
+- **Left out:** Greece NY (marked internal use only), staff and inspection services, statewide transmission lines that would have counted as local gas mains, Naples FL gas (marked not releasable), Forsyth County GA (terms restrict reuse). The land-square audit was not rebuilt.
 
 ## Nationwide map records and remaining gaps (2026-12-21)
 
