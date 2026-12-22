@@ -3,10 +3,12 @@ import { classifyPair, inches, material, type Candidate } from './conflate';
 import { inspectLayer, layerIdFor } from './discovery';
 import { geojsonRecords, harvestable, harvestJob } from './harvest';
 import { sweepHomes } from './homes';
-import { allById, backoffMs, enqueueOnce, runWorker, RetryLater, SLOW_DB_MS, type Job } from './jobs';
+import { sweepLandGaps } from './gaps';
+import { backoffMs, enqueueOnce, runWorker, RetryLater, SLOW_DB_MS, walkList, type Job } from './jobs';
 import { storeRowToRecord } from './serve';
 import { statesAt, statesIn, US_STATES } from './states';
-import { workerAuthorized } from './worker';
+import { sweepWaterSystems } from './systems';
+import { scheduleRefresh, workerAuthorized } from './worker';
 import { geoPdfMarkers } from './documents';
 
 // Test hosts resolve to a public documentation address (RFC 5737 would be refused as private, so a public one).
@@ -241,25 +243,80 @@ describe('worker', () => {
 });
 
 describe('sweeps keep their place without reading the whole job table', () => {
-  it('reads a long list once: each page starts where the one before ended', async () => {
-    const rows = Array.from({ length: 2500 }, (_, i) => ({ id: 10 + i * 3 })), asked: number[] = [];
-    expect(await allById<{ id: number }>(async (after) => { asked.push(after); return { data: rows.filter((r) => r.id > after).slice(0, 1000) }; })).toEqual(rows);
-    expect(asked).toEqual([0, rows[999].id, rows[1999].id]);
-    await expect(allById(async () => ({ data: null, error: { message: 'timeout' } }))).rejects.toThrow('timeout');
+  /** A job table that finds rows by their exact key only: that is what its index does. Any other question fails the test. */
+  const keyed = (finished: (key: string) => boolean) => {
+    const asked: string[][] = [];
+    return { asked, db: { from: () => ({ select: () => ({ in: async (_c: string, keys: string[]) => { asked.push(keys); return { data: keys.filter(finished).map((dedupe_key) => ({ dedupe_key })), error: null }; } }) }) } as never };
+  };
+  const list = Array.from({ length: 250 }, (_, i) => `k${i}`), later = () => Date.now() + 60_000;
+  const walkJob = (payload: Record<string, unknown> = {}): Job => ({ id: 1, kind: 'sweep_land_gaps', payload, attempts: 1, max_attempts: 4 });
+
+  it('walks a long list in order, skipping what is finished, 100 keys a question', async () => {
+    const { asked, db } = keyed((k) => Number(k.slice(1)) < 120), seen: string[] = [];
+    expect(await walkList(walkJob(), { db, deadline: later() }, list, (k) => k, 0, async (k) => { seen.push(k); })).toBeNull();
+    expect(seen).toEqual(list.slice(120));
+    expect(asked.map((a) => a.length)).toEqual([100, 100, 50]);
   });
-  it('the homes sweep goes on from the place kept with its job, counts only after a failure, and never starts over because a count failed', async () => {
-    let counts = 0, failing = false;
+  it('goes on from its place in the next run, and keeps it when a slow database lets it do nothing', async () => {
+    const { asked, db } = keyed(() => false), seen: string[] = [];
+    let deadline = later();
+    const stopped = await walkList(walkJob(), { db, get deadline() { return deadline; } }, list, (k) => k, 0, async (k) => { seen.push(k); if (seen.length === 130) deadline = 0; });
+    expect(stopped).toMatchObject({ next: 130 });
+    asked.length = 0;
+    const again = await walkList(walkJob({ ...stopped }), { db, deadline: 0 }, list, (k) => k, 0, async (k) => { seen.push(k); });
+    expect(again).toEqual(stopped); // nothing done, nothing lost
+    expect(asked).toEqual([]); // and nothing asked
+    expect(await walkList(walkJob({ ...again }), { db, deadline: later() }, list, (k) => k, 0, async (k) => { seen.push(k); })).toBeNull();
+    expect(asked[0][0]).toBe('k130');
+    expect(seen).toEqual(list);
+  });
+  it('starts a changed list from the top, still skipping what is finished', async () => {
+    const all = keyed(() => false), stopped = await walkList(walkJob(), { db: all.db, deadline: later() }, list, (k) => k, 0, async (k) => { if (k === 'k99') throw new Error('stop'); }).catch(() => null);
+    expect(stopped).toBeNull(); // a failure is passed on: the queue tries again later
+    const { db } = keyed((k) => k === 'k249'), seen: string[] = [];
+    await walkList(walkJob({ next: 200, mark: 'of another list' }), { db, deadline: later() }, [...list].reverse(), (k) => k, 0, async (k) => { seen.push(k); });
+    expect(seen).toEqual([...list].reverse().slice(1));
+  });
+  it('does no work when it cannot tell what is finished', async () => {
+    const visit = vi.fn(async () => {}), db = { from: () => ({ select: () => ({ in: async () => ({ data: null, error: { message: 'timeout' } }) }) }) } as never;
+    await expect(walkList(walkJob(), { db, deadline: later() }, list, (k) => k, 0, visit)).rejects.toThrow('timeout');
+    expect(visit).not.toHaveBeenCalled();
+  });
+  it.each([['water systems', sweepWaterSystems, '2026-Q4'], ['counties', sweepLandGaps, '2026-12']] as const)('the sweep of %s looks finished items up by key', async (_name, sweep, cycle) => {
+    const { asked, db } = keyed(() => true);
+    expect(await sweep(walkJob({ cycle }), { db, deadline: later() })).toMatchObject({ status: 'done', result: { cycle, searched: 0, finished: true } });
+    expect(asked.flat().length).toBeGreaterThan(1000);
+    expect(new Set(asked.flat()).size).toBe(asked.flat().length); // each once
+    const idle = await sweep(walkJob({ cycle, next: 0 }), { db, deadline: 0 });
+    expect(idle).toMatchObject({ status: 'continue', payload: { cycle, next: 0 } });
+  });
+  it('the hourly schedule asks for the 56 state searches by name', async () => {
+    const asked: string[] = [], c: Record<string, unknown> = {};
+    for (const k of ['select', 'eq', 'neq', 'not', 'order', 'range', 'limit']) c[k] = () => c;
+    c.in = (_col: string, keys: string[]) => { asked.push(...keys); return c; };
+    c.maybeSingle = async () => ({ data: { searched_at: new Date().toISOString() }, error: null });
+    c.then = (done: (v: unknown) => void) => done({ data: asked.length ? asked.map((cell) => ({ cell, searched_at: new Date().toISOString() })) : [], error: null });
+    const r = await scheduleRefresh(walkJob(), { db: { from: () => c, rpc: async () => ({ data: 1, error: null }) } as never, deadline: later() });
+    expect(asked).toHaveLength(56);
+    expect(r.result).toMatchObject({ states: [] }); // all searched just now
+  });
+  it('the homes sweep goes on from the place kept with its job, or after a failure from the one kept with its totals, and never counts rows', async () => {
+    let failing = false, totals: unknown = { all: {}, states: {}, squares: 5, withHomes: 0 };
     const db = { from: () => ({ select: (_c: string, o?: { count?: string }) => {
+      if (o?.count) throw new Error('counting reads the whole table');
       const c: Record<string, unknown> = {};
-      for (const k of ['eq', 'like', 'limit']) c[k] = () => c;
-      c.then = (done: (v: unknown) => void) => { if (o?.count) counts++; done(failing ? { data: null, count: null, error: { message: 'canceling statement due to statement timeout' } } : { data: [], count: 5, error: null }); };
+      for (const k of ['eq', 'limit']) c[k] = () => c;
+      c.then = (done: (v: unknown) => void) => done(failing ? { data: null, error: { message: 'canceling statement due to statement timeout' } } : { data: totals ? [{ id: 3, result: totals }] : [], error: null });
       return c;
     } }) } as never;
-    const run = (attempts: number) => sweepHomes({ id: 1, kind: 'sweep_homes', payload: { cycle: '2026-Q4', next: 7 }, attempts, max_attempts: 4 }, { db, deadline: 0 });
+    const run = (attempts: number, payload: Record<string, unknown> = { cycle: '2026-Q4', next: 7 }) => sweepHomes({ id: 1, kind: 'sweep_homes', payload, attempts, max_attempts: 4 }, { db, deadline: 0 });
     expect(await run(1)).toMatchObject({ status: 'continue', payload: { next: 7 } });
-    expect(counts).toBe(0);
-    expect(await run(2)).toMatchObject({ status: 'continue', payload: { next: 5 } });
-    expect(counts).toBe(1);
+    expect(await run(2)).toMatchObject({ status: 'continue', payload: { next: 5 } }); // totals of an older version: the squares they hold
+    totals = { all: {}, states: {}, squares: 12, withHomes: 0, next: 9 };
+    expect(await run(2)).toMatchObject({ status: 'continue', payload: { next: 9 } });
+    expect(await run(1, { cycle: '2026-Q4' })).toMatchObject({ status: 'continue', payload: { next: 9 } });
+    totals = null;
+    expect(await run(1, { cycle: '2027-Q1' })).toMatchObject({ status: 'continue', payload: { next: 0 } }); // a new quarter
     failing = true;
     await expect(run(1)).rejects.toThrow('timeout'); // the totals so far could not be read: they are not replaced by zeros
     await expect(run(2)).rejects.toThrow('timeout');

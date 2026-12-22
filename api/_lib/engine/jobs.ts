@@ -7,6 +7,7 @@
  * The worker is started by pg_cron in the database every 10 minutes (migration 20261214000003) and by the daily
  * Vercel cron; it never depends on a browser or on Claude Code.
  */
+import { createHash } from 'node:crypto';
 import type { Db } from '../gisStore.js';
 
 export type JobKind =
@@ -44,17 +45,25 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
 }
 
 /**
- * Every row of a long list, in id order. Each page starts after the last row of the one before. With a growing offset the
- * database reads the table from its start again for every page, which leaves it no room for sign-in and saved work.
+ * Works through a long list over many runs. The job keeps its place (`next`) with a mark of the list it belongs to; a list
+ * that has changed since is walked from the top. Finished items are skipped: 100 at a time are looked up by their exact
+ * keys, which the job table has an index for. Asking for every key that starts a certain way reads the whole table, and
+ * leaves the database no room for sign-in and saved work. Returns the place to keep, or null when the list is finished.
  */
-export async function allById<T extends { id: number }>(page: (after: number) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (;;) {
-    const { data, error } = await page(out.at(-1)?.id ?? 0);
-    if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as T[]));
-    if ((data ?? []).length < 1000) return out;
+export async function walkList<T>(job: Job, ctx: JobContext, list: T[], keyOf: (item: T) => string, margin: number, visit: (item: T, key: string) => Promise<void>): Promise<{ next: number; mark: string } | null> {
+  const keys = list.map(keyOf), mark = createHash('sha1').update(keys.join()).digest('hex').slice(0, 16);
+  const late = () => Date.now() > ctx.deadline - margin;
+  let next = job.payload.mark === mark ? Number(job.payload.next ?? 0) : 0, known = next, done = new Set<string>();
+  for (; next < list.length; next++) {
+    if (next >= known && !late()) {
+      const { data, error } = await ctx.db.from('gis_jobs').select('dedupe_key').in('dedupe_key', keys.slice(next, next + 100));
+      if (error) throw new Error(error.message);
+      done = new Set(((data ?? []) as { dedupe_key: string }[]).map((r) => r.dedupe_key)); known = next + 100;
+    }
+    if (late()) return { next, mark };
+    if (!done.has(keys[next])) await visit(list[next], keys[next]);
   }
+  return null;
 }
 
 /** Queues a job only if no job with this key was ever queued (for once-per-hour / once-per-day work). */

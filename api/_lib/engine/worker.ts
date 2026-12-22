@@ -48,7 +48,7 @@ export async function scheduleRefresh(_job: Job, { db }: JobContext): Promise<Jo
   }
   result.harvestsQueued = harvests;
   // 2. Discovery sweep: the states searched longest ago (or never).
-  const { data: cells } = await db.from('public_gis_discovery_cells').select('cell, searched_at').like('cell', 'state:%');
+  const { data: cells } = await db.from('public_gis_discovery_cells').select('cell, searched_at').in('cell', US_STATES.map((s) => `state:${s.abbr}`));
   const seen = new Map<string, number>((cells ?? []).map((c: { cell: string; searched_at: string }) => [c.cell.slice(6), Date.parse(c.searched_at)]));
   const states = US_STATES.map((s) => s.abbr).filter((a) => now - (seen.get(a) ?? 0) > RESWEEP_MS).sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0)).slice(0, STATES_PER_RUN);
   // 3. data.gov weekly.

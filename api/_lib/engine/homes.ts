@@ -164,25 +164,21 @@ export async function recordsOfTile(x: number, y: number, db: Db | null = null, 
 
 export const quarterOf = (d = new Date()) => `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 type Cur = { sq: string; tile: number; totals: HomeTotals; homes: number };
-type Totals = { all: HomeTotals; states: Record<string, HomeTotals>; squares: number; withHomes: number };
+type Totals = { all: HomeTotals; states: Record<string, HomeTotals>; squares: number; withHomes: number; next?: number };
 
 export async function sweepHomes(job: Job, ctx: JobContext): Promise<JobOutcome> {
   const { db } = ctx;
   const cycle = String(job.payload.cycle ?? quarterOf());
   const [{ GRID }, { COUNTIES }] = await Promise.all([import('../usGrid.data.js'), import('../usCoverage.data.js')]);
   const squares = squaresOf(GRID as Run[], new Map(COUNTIES.map((c) => [c[0], c[2]])));
-  // Resume: the squares are walked in a fixed order, and the job keeps its place. After a failure or a timeout (a second
-  // attempt) the finished rows say where to carry on; counting them reads the whole job table, so not in every run.
-  let next = job.attempts <= 1 ? Number(job.payload.next ?? NaN) : NaN;
-  if (!Number.isInteger(next)) {
-    const { count, error } = await db.from('gis_jobs').select('id', { count: 'exact', head: true }).eq('kind', 'homes_square').like('dedupe_key', `homes:${cycle}:%`);
-    if (error || count === null) throw new Error(error?.message || 'The finished squares could not be counted.'); // never start over because of it
-    next = count;
-  }
   const totalKey = `homestotal:${cycle}`;
   const { data: tot, error: noTotals } = await db.from('gis_jobs').select('id, result').eq('dedupe_key', totalKey).limit(1);
   if (noTotals) throw new Error(noTotals.message); // nor count the country again from zero
   const totals: Totals = (tot?.[0]?.result as Totals | undefined) ?? { all: emptyTotals(), states: {}, squares: 0, withHomes: 0 };
+  // Resume: the squares are walked in a fixed order, and the job keeps its place. After a failure or a timeout (a second
+  // attempt) the place saved with the totals is the later one. The finished rows are never counted: that reads the whole job table.
+  let next = job.attempts <= 1 ? Number(job.payload.next ?? NaN) : NaN;
+  if (!Number.isInteger(next)) next = totals.next ?? totals.squares;
   let cur = (job.payload.cur as Cur | undefined) ?? null;
   const save = async () => {
     const now = new Date().toISOString();
@@ -210,7 +206,7 @@ export async function sweepHomes(job: Job, ctx: JobContext): Promise<JobOutcome>
     await db.from('gis_jobs').insert({ kind: 'homes_square', dedupe_key: `homes:${cycle}:${sq}`, status: 'done', payload: { cycle, square: sq, county: s.county, state }, result: { ...cur.totals, tiles: tiles.length }, finished_at: new Date().toISOString(), created_by: 'homes' });
     totals.all = addTotals(totals.all, cur.totals);
     if (state) totals.states[state] = addTotals(totals.states[state] ?? emptyTotals(), cur.totals);
-    totals.squares++; if (cur.totals.homes) totals.withHomes++;
+    totals.squares++; totals.next = next + 1; if (cur.totals.homes) totals.withHomes++;
     await save();
     cur = null; next++; done++;
   }

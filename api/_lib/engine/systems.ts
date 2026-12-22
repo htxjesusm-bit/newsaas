@@ -5,12 +5,13 @@
  * and queues the ones not seen before for the normal inspection (`inspect_layer`, via `water_system`). What
  * inspection accepts waits for an administrator like any other find: the sweep never approves, copies or draws a record.
  *
- * Progress is one `ws_system` row per system and cycle in gis_jobs, so a run that stops resumes at the next system.
+ * Progress is one `ws_system` row per system and cycle in gis_jobs, and the job keeps its place, so a run that stops
+ * resumes at the next system.
  */
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allById, allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { localServices } from './gaps.js';
 import { quarterOf } from './homes.js';
@@ -31,13 +32,9 @@ export async function sweepWaterSystems(job: Job, ctx: JobContext): Promise<JobO
   const [{ WS_ROWS }, { US_ROWS }] = await Promise.all([import('../waterSystems.data.js'), import('../usCatalog.data.js')]);
   const states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
   const list = systemsToSearch(WS_ROWS);
-  const done = new Set((await allById<{ id: number; dedupe_key: string }>((after) => db.from('gis_jobs').select('id, dedupe_key').like('dedupe_key', `ws:${cycle}:%`).gt('id', after).order('id').limit(1000))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
-  for (const s of list) {
-    const key = `ws:${cycle}:${s[0]}`;
-    if (done.has(key)) continue;
-    if (Date.now() > ctx.deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
+  const rest = await walkList(job, ctx, list, (s) => `ws:${cycle}:${s[0]}`, 30_000, async (s, key) => {
     const q = systemQuery(s[1], states.get(s[2]), s[2]);
     const found: ReturnType<typeof localServices> = []; let total = 0;
     if (q) {
@@ -56,8 +53,8 @@ export async function sweepWaterSystems(job: Job, ctx: JobContext): Promise<JobO
     const now = new Date().toISOString();
     await db.from('gis_jobs').insert({ kind: 'ws_system', dedupe_key: key, status: 'done', payload: { cycle, system: s[0], name: s[1], st: s[2], pop: s[3], mains: s[5] }, result: { searched: !!q, matched: total, local: found.length, queued: n }, created_by: 'water_system', created_at: now, started_at: now, finished_at: now });
     searched++; queued += n;
-  }
-  return { status: 'done', result: { cycle, searched, queued, finished: true } };
+  });
+  return rest ? { status: 'continue', payload: { cycle, ...rest }, result: { cycle, searched, queued, next: rest.next, of: list.length } } : { status: 'done', result: { cycle, searched, queued, finished: true } };
 }
 
 /** For the operations center: the measurement by state, the largest systems without mapped mains, and the search's progress. */

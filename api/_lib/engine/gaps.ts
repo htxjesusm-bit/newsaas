@@ -5,13 +5,13 @@
  * normal inspection (`inspect_layer`). What inspection accepts waits for an administrator like any other find: the
  * sweep never approves, copies or invents a record.
  *
- * Progress is one `gap_county` row per county and cycle in gis_jobs, written as each county finishes, so a run that
- * stops for any reason resumes at the next county, and the operations center reads progress from the same rows.
+ * Progress is one `gap_county` row per county and cycle in gis_jobs, written as each county finishes, and the job keeps
+ * its place, so a run that stops for any reason resumes at the next county, and the operations center reads progress from the same rows.
  */
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allById, allRows, enqueueOnce, RetryLater, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { US_STATES } from './states.js';
 import { FIPS } from '../usCoverage.js';
@@ -65,13 +65,9 @@ export async function sweepLandGaps(job: Job, ctx: JobContext): Promise<JobOutco
   const names = new Map(COUNTIES.map((c) => [c[0], c[1]])), states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
   const { shortAreas } = await import('../neighborhoods.js');
   const list = gapCounties(GRID as Run[], shortAreas());
-  const done = new Set((await allById<{ id: number; dedupe_key: string }>((after) => db.from('gis_jobs').select('id, dedupe_key').like('dedupe_key', `gap:${cycle}:%`).gt('id', after).order('id').limit(1000))).map((r) => r.dedupe_key));
   const known = new Set([...US_ROWS.map((r) => service(r[1])), ...SOURCES.flatMap((s) => s.layers.map((l) => service(l.url ?? '')))]);
   let searched = 0, queued = 0;
-  for (const c of list) {
-    const key = `gap:${cycle}:${c.id}`;
-    if (done.has(key)) continue;
-    if (Date.now() > ctx.deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
+  const rest = await walkList(job, ctx, list, (c) => `gap:${cycle}:${c.id}`, 30_000, async (c, key) => {
     const found: ReturnType<typeof localServices> = []; let total = 0;
     const abbr = FIPS[c.id.slice(0, 2)] ?? '';
     for (let start = 1; start > 0 && start <= 201;) {
@@ -91,8 +87,8 @@ export async function sweepLandGaps(job: Job, ctx: JobContext): Promise<JobOutco
     const now = new Date().toISOString();
     await db.from('gis_jobs').insert({ kind: 'gap_county', dedupe_key: key, status: 'done', payload: { cycle, county: c.id, bbox: c.bbox, empty: c.empty, noPipes: c.noPipes }, result: { matched: total, local: found.length, queued: q }, created_by: 'land_gap', started_at: now, finished_at: now });
     searched++; queued += q;
-  }
-  return { status: 'done', result: { cycle, searched, queued, finished: true } };
+  });
+  return rest ? { status: 'continue', payload: { cycle, ...rest }, result: { cycle, searched, queued, next: rest.next, of: list.length } } : { status: 'done', result: { cycle, searched, queued, finished: true } };
 }
 
 /** Sweep progress for the operations center: this cycle's counties, finds and what inspection made of them. */
