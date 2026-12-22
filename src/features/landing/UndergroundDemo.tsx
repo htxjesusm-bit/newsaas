@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Minus, Plus, RotateCcw } from 'lucide-react';
+import { ArrowRight, Box, Minus, Plus, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { DEMO_ITEMS, type DemoKind, type DemoView } from './demoItems';
 import type { DemoScene } from './undergroundScene';
 
-const VIEWS: { id: DemoView; label: string }[] = [{ id: 'surface', label: 'Street' }, { id: 'both', label: 'See through' }, { id: 'underground', label: 'Underground' }];
+const VIEWS: { id: DemoView; label: string }[] = [{ id: 'surface', label: 'Street' }, { id: 'both', label: 'Cutaway' }, { id: 'underground', label: 'Underground' }];
 
 /**
- * The opening screen of the landing page: the 3D street section fills the first view, with a short introduction under
- * it. A picture of the same model shows at once, while the 3D code loads, and stays if the browser has no WebGL.
+ * Show a static preview until the interactive street model is ready, or when WebGL is unavailable.
  */
 export function UndergroundDemo() {
   const signedIn = useAuth().status === 'signed_in';
@@ -57,11 +56,11 @@ export function UndergroundDemo() {
         <div>
           <span className="lp-stage__brand">Ractify | Artificial Maps</span>
           <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
-          <p>Zoom to any home or street in the United States. View available utilities in 2D or 3D and check position confidence and recorded depths. Coverage varies by location.</p>
+          <p>Zoom to any home or street in the U.S. View available utility records in 2D or 3D, including position confidence and recorded depths. <span className="lp-stage__coverage">Coverage varies by location.</span></p>
         </div>
         <div className="lp-stage__cta">
           <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch map' : 'View plans'} <ArrowRight size={18} aria-hidden /></Link>
-          <Link to="/features" className="lp-stage__explore">Explore features</Link>
+          <Link to="/features" className="lp-stage__explore">Explore features <ArrowRight size={16} aria-hidden /></Link>
           {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
         </div>
       </div>
@@ -73,7 +72,7 @@ export function UndergroundDemo() {
           {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
         </div>
         <div className="lp-ug__top">
-          <span className="lp-model-label">Sample site · 3D model</span>
+          <span className="lp-model-label"><Box size={15} aria-hidden />Sample site · 3D model</span>
           <div role="status">
             {state === 'loading' && <p className="lp-ug__note">Loading 3D model…</p>}
             {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser. Showing a static preview.</p>}
@@ -87,7 +86,7 @@ export function UndergroundDemo() {
             <button type="button" onClick={reset} aria-label="Reset view"><RotateCcw size={16} /></button>
           </div>
         )}
-        {state !== 'failed' && <div className="lp-ug__views" role="group" aria-label="What to show">
+        {state !== 'failed' && <div className="lp-ug__views" role="group" aria-label="Model view">
           {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} disabled={state !== 'ready'} onClick={() => choose(v.id)}>{v.label}</button>)}
         </div>}
       </div>

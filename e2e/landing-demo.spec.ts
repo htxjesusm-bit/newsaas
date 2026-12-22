@@ -41,6 +41,12 @@ test('the 3D model opens the page: first in view, with the introduction and the 
   await expect(first).toHaveAttribute('id', 'underground');
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1, name: 'AI-powered underground infrastructure intelligence.' })).toBeInViewport({ ratio: 1 });
+  const legend = first.getByRole('group', { name: 'Inspect a utility' });
+  await expect(legend.getByRole('button')).toHaveCount(5);
+  await expect(legend).toBeInViewport({ ratio: 0.99 });
+  expect(await legend.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.locator('#how-it-works li')).toHaveCount(3);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/intro-${page.viewportSize()!.width}.png` });
   const cta = first.getByRole('link', { name: 'View plans' });
   await expect(cta).toBeInViewport({ ratio: 1 });
   // Sign in is always in sight: in the header, or beside the button where the header folds into a menu.

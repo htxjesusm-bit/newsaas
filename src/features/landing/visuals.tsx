@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FileText, FolderKanban, Map as MapIcon, Sparkles, Users } from 'lucide-react';
 
 const RED = '#E3262B', BLUE = '#2B6FD6', GREEN = '#2FB35A';
@@ -7,8 +6,8 @@ const RED = '#E3262B', BLUE = '#2B6FD6', GREEN = '#2FB35A';
 export function ProductMockup() {
   return (
     <div className="lp-mock-wrap" data-reveal>
-      <div className="lp-mock" role="img" aria-label="Ractify workspace: a layered map of planned bores and recorded utilities, with a design screening panel listing three potential conflicts.">
-        <div className="lp-mock__bar" aria-hidden><i /><i /><i /><span>Ractify · Main St fiber extension</span></div>
+      <div className="lp-mock" role="img" aria-label="Example Ractify workspace with a layered map of planned bores and recorded utilities, with a design screening panel listing three potential conflicts.">
+        <div className="lp-mock__bar" aria-hidden><i /><i /><i /><span>Sample project · Main Street fiber extension</span></div>
         <div className="lp-mock__body" aria-hidden>
           <div className="lp-mock__side">
             <span><FolderKanban size={16} />Projects</span>
@@ -69,53 +68,25 @@ export function IndustryArt({ color }: { color: 'red' | 'blue' | 'green' }) {
   );
 }
 
-const ANSWER = [
-  'From your records for Main St, 4th to 6th:',
-  '• Gas main, 6 in: recorded, position estimated',
-  '• Telecom duct bank: recorded from as-builts',
-  '• Water line, 8 in: field verified',
-  'Your planned bore B-14 crosses the gas main.',
-];
-
-/** Chat card: the question appears, then the answer types itself out once the card scrolls into view. */
+/** An illustrative response, kept separate from customer records and live research. */
 export function ChatDemo() {
-  const ref = useRef<HTMLDivElement>(null);
-  const total = ANSWER.join('').length;
-  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const [n, setN] = useState(reduced ? total : 0);
-  const [started, setStarted] = useState(reduced);
-
-  useEffect(() => {
-    if (started || !ref.current) return;
-    if (!('IntersectionObserver' in window)) { setStarted(true); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setStarted(true); io.disconnect(); } }, { threshold: 0.4 });
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, [started]);
-
-  useEffect(() => {
-    if (!started || n >= total) return;
-    const t = window.setTimeout(() => setN((x) => Math.min(total, x + 2)), 16);
-    return () => window.clearTimeout(t);
-  }, [started, n, total]);
-
-  let left = n;
-  const shown = ANSWER.map((line) => { const s = line.slice(0, Math.max(0, left)); left -= line.length; return s; });
-  const done = n >= total;
-
   return (
-    <div className="lp-glass lp-chat" ref={ref} data-reveal>
-      <div className="lp-chat__head"><img src="/logo.svg" alt="" width={28} height={28} />Ractify assistant</div>
-      <div className="lp-msg lp-msg--user">What's buried along Main St between 4th and 6th?</div>
-      <div className="lp-msg lp-msg--ai" aria-live="polite">
-        <span className="lp-sr">{ANSWER.join(' ')}</span>
-        <div aria-hidden>
-          {started && shown.map((s, i) => (s ? <div key={i} style={i === 0 || i === 4 ? { margin: i === 4 ? '8px 0 0' : '0 0 4px' } : undefined}>{i === 4 ? <strong>{s}</strong> : s}</div> : null))}
-          {!done && <span className="lp-caret" />}
-          {done && <div><span className="lp-risk"><AlertTriangle size={13} />High risk: verify before boring</span></div>}
-        </div>
+    <div className="lp-glass lp-chat">
+      <div className="lp-chat__head">
+        <img src="/logo-symbol.svg" alt="" width={26} height={28} />
+        Ractify AI <span>Example</span>
       </div>
-      <p className="lp-chat__note">Answers come from the records your team has added, with links to each one. Always call 811 before you dig.</p>
+      <div className="lp-msg lp-msg--user">Which utilities should we review before boring along Main Street?</div>
+      <div className="lp-msg lp-msg--ai">
+        <strong>The proposed bore crosses a mapped gas main.</strong>
+        <ul>
+          <li>The recorded gas line position is approximate.</li>
+          <li>As-built drawings show a telecom duct bank along the route.</li>
+          <li>Field records also show a water line.</li>
+        </ul>
+        <span className="lp-risk"><AlertTriangle size={16} aria-hidden />Verify the crossing before boring</span>
+      </div>
+      <p className="lp-chat__note">This example uses sample records. Always call 811 and verify conditions in the field before excavation.</p>
     </div>
   );
 }
