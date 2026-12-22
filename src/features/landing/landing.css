@@ -41,12 +41,9 @@
 .lp-header { position: sticky; top: 0; z-index: 50; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: rgba(7, 7, 10, .96); border-bottom: 1px solid var(--lp-border); transition: border-color .25s ease, background .25s ease; }
 .lp-header.is-scrolled { border-bottom-color: var(--lp-border); background: rgba(7, 7, 10, 0.94); }
 .lp-header__in { display: flex; align-items: center; gap: 24px; height: 84px; }
-.lp-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--lp-h); font: 700 20px/1 var(--lp-head); letter-spacing: .02em; }
-.lp-brand--logo { gap: 10px; font-size: 23px; letter-spacing: -.04em; }
-.lp-brand--logo img { height: 42px; width: auto; display: block; }
-.lp-brand--logo:hover img { filter: drop-shadow(0 0 20px rgba(217, 35, 42, .6)); }
-.lp-brand--footer { margin-bottom: 18px; }
-.lp-brand--footer img { height: 72px; }
+.lp-brand { --brand-width: 165px; --brand-height: 55px; display: inline-flex; align-items: center; min-height: 48px; min-width: 0; max-width: 100%; }
+.lp-brand .brand { font: 700 23px/1 var(--lp-head); }
+.lp-brand--footer { margin-bottom: 18px; --brand-width: 192px; --brand-height: 64px; }
 .lp-tile { width: 56px; height: 56px; display: grid; place-items: center; flex: none; }
 .lp-tile img { width: 44px; height: 44px; }
 .lp-nav { display: flex; gap: 30px; margin: 0 auto; }
@@ -63,7 +60,7 @@
   .lp-burger { display: inline-flex; }
   .lp-header__in { height: 72px; }
   .lp-tile { width: 46px; height: 46px; } .lp-tile img { width: 36px; height: 36px; }
-  .lp-brand--logo img { height: 44px; }
+  .lp-header .lp-brand { --brand-width: clamp(122px, 34vw, 150px); --brand-height: 50px; }
   .lp-menu { display: block; position: absolute; left: 0; right: 0; top: 100%; background: #09090d; border-bottom: 1px solid var(--lp-border); box-shadow: 0 24px 48px rgba(0,0,0,.6); padding: 8px 24px 24px; transform: translateY(-8px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s; }
   .lp-menu.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .2s ease, transform .2s ease; }
   .lp-menu a:not(.lp-btn) { display: block; padding: 14px 4px; border-bottom: 1px solid var(--lp-border); color: var(--lp-h); font-weight: 500; font-size: 17px; }

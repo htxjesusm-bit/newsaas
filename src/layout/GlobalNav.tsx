@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { BRAND } from '@/config/brand';
 import { SECTIONS, type SectionDef } from '@/core/sections';
 import { ACCOUNT_PAGES, MOBILE_TABS, SECTION_PAGES, sectionOf, type NavPage } from '@/core/navigation';
@@ -75,7 +76,7 @@ export function NavDrawer({ open, onClose }: { open: boolean; onClose: () => voi
       <div className="scrim scrim--nav" onClick={onClose} />
       <div className="navdrawer" role="dialog" aria-modal="true" aria-label="Navigation" ref={panel}>
         <div className="navdrawer__head">
-          <Link to="/" className="navdrawer__logo" onClick={onClose} aria-label={`${BRAND.name} home`}><img src={BRAND.markUrl} alt="" width="520" height="540" /></Link>
+          <Link to="/" className="navdrawer__logo" onClick={onClose} aria-label={`${BRAND.name} home`}><BrandMark /></Link>
           <button className="icon-btn" onClick={onClose} aria-label="Close navigation"><X size={20} /></button>
         </div>
         <nav aria-label="All sections">

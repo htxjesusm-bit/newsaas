@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
 import { PLANS } from '@/config/plans';
-import { BRAND } from '@/config/brand';
+import { BrandMark } from '@/components/ui/BrandMark';
 import '@fontsource/space-grotesk/700.css';
 import '@/features/landing/landing.css';
 import './auth.css';
@@ -15,8 +15,7 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
       <a className="lp-skip" href="#main">Skip to content</a>
       <header className="lp-wrap lp-auth__top">
         <Link to="/home" className="lp-brand lp-brand--logo" aria-label="Home">
-          <img className="lp-auth__mark" src={BRAND.logoUrl === '/logo.svg' ? '/logo-symbol.svg' : BRAND.logoUrl} alt="" width={36} height={40} />
-          <span>{BRAND.name}</span>
+          <BrandMark />
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
       </header>

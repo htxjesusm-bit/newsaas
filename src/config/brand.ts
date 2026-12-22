@@ -14,11 +14,15 @@
  */
 const env = import.meta.env;
 const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+const name = clean(env.VITE_BRAND_NAME) || 'Ractify';
+const logoUrl = clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg';
 
 export const BRAND = {
-  name: clean(env.VITE_BRAND_NAME) || 'Ractify',
+  name,
   tagline: clean(env.VITE_BRAND_TAGLINE) || 'AI-powered underground infrastructure intelligence.',
-  logoUrl: clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg',
+  logoUrl,
+  wordmarkUrl: clean(env.VITE_BRAND_WORDMARK_URL) || (logoUrl !== '/logo.svg' || name !== 'Ractify'
+    ? '' : '/wordmark/Polished%20scarlet%20Ractify%20wordmark.png'),
   /** The logo alone, no background square: for dark surfaces and the loading screen. */
   markUrl: clean(env.VITE_BRAND_LOGO_URL) || '/logo-mark.svg',
   color: /^#[0-9a-f]{3,8}$/i.test(clean(env.VITE_BRAND_COLOR)) ? clean(env.VITE_BRAND_COLOR) : '',

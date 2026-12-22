@@ -26,7 +26,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
   return (
     <div className="topbar">
       <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
-      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark /></Link>
+      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark compactOnTablet /></Link>
       <div className="topbar__company"><CompanySwitcher /></div>
 
       <button className="topbar__search" onClick={onSearch} aria-label="Search">

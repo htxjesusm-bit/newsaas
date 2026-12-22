@@ -8,7 +8,7 @@
 }
 .lp-auth::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(640px 420px at 50% 22%, rgba(227, 38, 43, .13), transparent 72%); }
 .lp-auth__top { display: flex; align-items: center; justify-content: space-between; height: 84px; }
-.lp-auth__mark { width: 36px; height: 40px; }
+.lp-auth__top .lp-brand { --brand-width: clamp(120px, 38vw, 160px); }
 .lp-auth__back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; font-weight: 500; transition: color .2s ease; }
 .lp-auth .lp-auth__back { color: var(--lp-body); }
 .lp-auth .lp-auth__back:hover { color: var(--lp-h); }
@@ -72,4 +72,4 @@
 .lp-auth__plan span { display: block; font-size: 13px; color: var(--lp-muted); }
 .lp .lp-auth__plan a { display: inline-flex; align-items: center; min-height: 44px; color: var(--lp-red-hi); font-size: 14px; font-weight: 600; }
 .lp-auth__plan a:hover { text-decoration: underline; }
-@media (max-width: 360px) { .lp-auth__top .lp-brand span { display: none; } }
+@media (max-width: 360px) { .lp-auth__top .lp-brand { --brand-height: 32px; } }

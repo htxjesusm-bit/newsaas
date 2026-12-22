@@ -6,11 +6,11 @@
 .appbar { position: sticky; top: 0; z-index: 50; background: var(--navy); color: var(--on-dark); }
 .topbar { height: var(--topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .topbar__menu { display: none; color: var(--on-dark); }
-.topbar__brand { display: inline-flex; flex: none; align-items: center; color: #fff; text-decoration: none; }
-.topbar .brand-mark { background: #fff; color: #000; }
-.topbar .brand { flex-direction: row; gap: 8px; }
-.topbar .brand__logo { height: 36px; width: auto; filter: drop-shadow(0 0 10px rgba(217, 35, 42, .35)); }
-.topbar .brand-name { color: #fff; font-size: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; color: white; font: 700 22px/1 var(--font); letter-spacing: -.04em; }
+.brand__logo { display: block; width: auto; height: var(--brand-height, 42px); }
+.brand__wordmark { display: block; width: var(--brand-width, 160px); max-width: 100%; height: var(--brand-height, 42px); object-fit: contain; object-position: left center; }
+.topbar__brand { display: inline-flex; flex: none; align-items: center; min-height: 48px; text-decoration: none; --brand-width: 124px; --brand-height: 34px; }
+.topbar .brand { font-size: 19px; gap: 8px; }
 .topbar__company { flex: none; max-width: 240px; }
 .topbar__spacer { flex: 1; }
 .topbar__search { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 380px; padding: 7px 12px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; color: var(--on-dark-2); text-align: left; }
@@ -82,8 +82,7 @@
 .navdrawer { position: fixed; inset: 0 auto 0 0; z-index: 80; width: min(340px, 88vw); background: var(--navy); color: var(--on-dark); display: flex; flex-direction: column; overflow-y: auto; box-shadow: 10px 0 30px rgba(0, 0, 0, .35); animation: drawer-in .18s ease-out; }
 @keyframes drawer-in { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .navdrawer__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px 18px; color: #fff; }
-.navdrawer__logo { display: inline-flex; border-radius: 8px; }
-.navdrawer__logo img { display: block; width: auto; height: clamp(44px, 7vh, 60px); }
+.navdrawer__logo { display: inline-flex; align-items: center; min-height: 48px; border-radius: 8px; text-decoration: none; }
 .navdrawer .icon-btn { color: var(--on-dark); }
 .navdrawer__list { list-style: none; margin: 0; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
 .navdrawer__list--account { border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 10px; }
@@ -117,11 +116,12 @@
   :root { --mainnav-h: 0px; }
   .mainnav { display: none; }
   .topbar__menu { display: inline-grid; }
+  .topbar__brand { --brand-width: 32px; }
+  .topbar__brand .brand-name { display: none; }
 }
 @media (max-width: 960px) {
   .page { padding: 16px 16px 40px; }
   .topbar { padding: 0 8px; gap: 6px; }
-  .topbar__brand .brand-name { display: none; }
   .topbar__search { min-width: 0; flex: 1; }
   .topbar__search kbd { display: none; }
   .topbar__company { max-width: 150px; }

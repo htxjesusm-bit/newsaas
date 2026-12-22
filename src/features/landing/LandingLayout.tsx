@@ -6,6 +6,7 @@ import '@fontsource/space-grotesk/700.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { TAB_TITLE } from '@/config/brand';
 import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -74,7 +75,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
       <header className={`lp-header${scrolled ? ' is-scrolled' : ''}`}>
         <div className="lp-wrap lp-header__in">
           <Link to={signedIn ? '/home' : '/'} className="lp-brand lp-brand--logo" aria-label="Home">
-            <img src="/logo-symbol.svg" alt="" width={442} height={497} /><span>Ractify</span>
+            <BrandMark />
           </Link>
           <nav className="lp-nav" aria-label="Main">
             {NAV.map((n) => <NavA key={n.id} href={n.page} className={pathname === n.page ? 'is-active' : undefined} aria-current={pathname === n.page ? 'page' : undefined}>{n.label}</NavA>)}
@@ -104,7 +105,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         <div className="lp-wrap">
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
-              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><img src="/logo-symbol.svg" alt="" width={442} height={497} /><span>Ractify</span></Link>
+              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><BrandMark /></Link>
               <p className="lp-footer__tag">AI-powered underground infrastructure intelligence.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
