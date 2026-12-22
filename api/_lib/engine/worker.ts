@@ -13,7 +13,7 @@ import { sweepNeighborhoods } from './hoodSweep.js';
 import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
 import { sweepWaterSystems } from './systems.js';
-import { allRows, enqueue, enqueueOnce, runWorker, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
+import { allRows, enqueue, enqueueOnce, runWorker, SLOW_DB_MS, type Handler, type Job, type JobContext, type JobKind, type JobOutcome } from './jobs.js';
 import { US_STATES } from './states.js';
 
 export const WORKER_BUDGET_MS = 240_000;
@@ -75,8 +75,10 @@ export const HANDLERS: Partial<Record<JobKind, Handler>> = {
 
 /** One worker run: queue this hour's scheduling job, then work the queue. */
 export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
-  const hour = new Date().toISOString().slice(0, 13);
+  const hour = new Date().toISOString().slice(0, 13), asked = Date.now();
   await enqueueOnce(db, 'schedule_refresh', `schedule:${hour}`, {}, { priority: 1, by: 'schedule' });
+  // Two small questions that take this long mean a busy database: leave it to the people using the app.
+  if (Date.now() - asked > SLOW_DB_MS) { console.warn(`[gis-worker] stood down: the database took ${Date.now() - asked} ms`); return { busy: true }; }
   // A new search of land without records every month; an unfinished cycle carries on from its last county.
   const cycle = cycleOf();
   await enqueueOnce(db, 'sweep_land_gaps', `gaps:${cycle}`, { cycle }, { priority: 7, by: 'schedule' });

@@ -20,23 +20,32 @@ export const emptyDashboard = (): DashboardData => ({
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
 
+/** The signed-in user as the saved session names them. The database checks the session itself on every read. */
+async function sessionUser() {
+  const { data } = await sb().auth.getSession();
+  if (!data.session?.user) throw new Error('Your session has expired. Please sign in again.');
+  return data.session.user;
+}
+/** A slow server is named as such, so nobody looks for the fault in their own connection. */
+const reason = (message: string, otherwise: string) => (/abort|time(d )?-?out/i.test(message) ? 'Ractify is taking too long to answer. Please try again in a minute.' : otherwise);
+
 /**
  * Reads the signed-in user's profile and memberships. Row-level security guarantees a user only
  * ever receives companies they belong to; companyId is still passed explicitly for defense in depth.
  */
 export const supabaseRepository: Repository = {
   isLocal: false,
+  async currentUserId() { return (await sessionUser()).id; },
   async getCurrentUser(): Promise<User> {
-    const { data, error } = await sb().auth.getUser();
-    if (error || !data.user) throw new Error('Your session has expired. Please sign in again.');
-    const { data: p } = await sb().from('profiles').select('first_name,last_name').eq('user_id', data.user.id).maybeSingle();
+    const user = await sessionUser();
+    const { data: p } = await sb().from('profiles').select('first_name,last_name').eq('user_id', user.id).maybeSingle();
     // Displayed (and stamped on records) with smart capitalization; the stored profile is not rewritten.
-    const name = personCase([p?.first_name, p?.last_name].filter(Boolean).join(' ')) || data.user.email || 'User';
-    return { id: data.user.id, name, email: data.user.email ?? '' };
+    const name = personCase([p?.first_name, p?.last_name].filter(Boolean).join(' ')) || user.email || 'User';
+    return { id: user.id, name, email: user.email ?? '' };
   },
   async listMemberships(userId) {
     const { data, error } = await sb().from('company_members').select('company_id, role, companies(id, name, logo_url, settings)').eq('user_id', userId);
-    if (error) throw new Error('Could not load your companies.');
+    if (error) throw new Error(reason(error.message, 'Could not load your companies.'));
     return (data ?? []).flatMap((row) => {
       const c = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as { id: string; name: string; logo_url: string | null; settings: { location?: string; companyType?: string } | null } | null;
       if (!c) return [];
@@ -53,7 +62,7 @@ export const supabaseRepository: Repository = {
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await sb().from('company_records').select('collection, id, data').eq('company_id', companyId)
         .order('collection').order('id').range(from, from + PAGE - 1);
-      if (error) throw new Error('Could not load company records. Check your connection and try again.');
+      if (error) throw new Error(reason(error.message, 'Could not load company records. Check your connection and try again.'));
       rows.push(...(data as Row[]));
       if (!data || data.length < PAGE) break;
     }

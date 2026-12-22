@@ -9,6 +9,7 @@ import { assertPublicHost, fetchJson } from './publicGis.js';
 import { isSocrata, parsePublicLayer, querySocrata } from './socrata.js';
 import { fiberFacts, type FiberFacts } from './fiber.js';
 import { inBackground } from './background.js';
+import { dbResting, mapRead } from './dbLimit.js';
 import { hasFilter, listedId, whereOf } from './layerFilter.js';
 import { lastEditOf, loadDiscoveredCell, saveDiscoveredCell, storeRecords, type Db as StoreDb, type LayerMeta } from './gisStore.js';
 import { osp } from './ospAssets.js';
@@ -283,10 +284,8 @@ type Db = StoreDb;
 // After an error (table not created yet, a network fault) the database tile cache is skipped for a minute, then tried
 // again: one passing fault must not send every later tile of this server instance to the publishers.
 let dbCacheOffUntil = 0;
-const dbCacheOk = () => Date.now() >= dbCacheOffUntil;
+const dbCacheOk = () => !dbResting() && Date.now() >= dbCacheOffUntil;
 const dbCacheFault = () => { dbCacheOffUntil = Date.now() + 60_000; };
-/** A database read slower than this is given up; the tile is then fetched from the publisher. */
-const DB_READ_LIMIT = 2500;
 
 /** The key a layer's tiles are stored under. Layers read with a condition have their own, so older unfiltered copies are never served. */
 const cacheIdOf = (layer: { id: string; url?: string }, ov: boolean) => `${layer.id}${ov ? '@ov' : ''}${hasFilter(layer.url, layer.id) ? '@only' : ''}`;
@@ -297,10 +296,8 @@ async function storedTiles(db: Db | null, keys: string[], z: number, x: number, 
   const out = new Map<string, CacheRow>();
   if (!db || !keys.length || !dbCacheOk()) return out;
   try {
-    const read = db.from('public_gis_tiles').select('layer_id, records, truncated, fetched_at').in('layer_id', keys).eq('z', z).eq('x', x).eq('y', y);
-    const r = await Promise.race([read, new Promise<'slow'>((res) => setTimeout(() => res('slow'), DB_READ_LIMIT))]);
-    // A database this slow is busy: it is left alone for a minute, so signing in and saving work come first.
-    if (r === 'slow') { dbCacheFault(); return out; }
+    const r = await mapRead<{ data: { layer_id: string; records: RefRecord[]; truncated: boolean; fetched_at: string }[] | null; error: unknown }>(() => db.from('public_gis_tiles').select('layer_id, records, truncated, fetched_at').in('layer_id', keys).eq('z', z).eq('x', x).eq('y', y));
+    if (r === 'slow') return out; // the tile then comes from the publisher
     const { data, error } = r;
     if (error) { dbCacheFault(); return out; }
     for (const d of data ?? []) {
@@ -669,7 +666,8 @@ async function searchCell(cell: BBox, db: Db | null): Promise<DiscoveredLayer[]>
   }));
   const layers = [...new Map(found.map((f) => [f.id, f])).values()].sort((a, b) => b.countInCell - a.countInCell).slice(0, 15);
   discoverMemory.set(key, { at: Date.now(), layers });
-  await saveDiscoveredCell(db, key, layers);
+  const saving = saveDiscoveredCell(db, key, layers);
+  if (!inBackground(saving)) await saving;
   return layers;
 }
 

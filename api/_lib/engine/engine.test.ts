@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyPair, inches, material, type Candidate } from './conflate';
 import { inspectLayer, layerIdFor } from './discovery';
 import { geojsonRecords, harvestable, harvestJob } from './harvest';
-import { backoffMs, runWorker, RetryLater, type Job } from './jobs';
+import { backoffMs, runWorker, RetryLater, SLOW_DB_MS, type Job } from './jobs';
 import { storeRowToRecord } from './serve';
 import { statesAt, statesIn, US_STATES } from './states';
 import { workerAuthorized } from './worker';
@@ -195,6 +195,19 @@ describe('worker', () => {
     const db = fakeDb({ rpc: claimOnce(job({ kind: 'harvest_layer' })) });
     await runWorker(db, { harvest_layer: async () => ({ status: 'continue', payload: { lastOid: 42 } }) }, 60_000);
     expect(db.updates[0].patch).toMatchObject({ status: 'queued', attempts: 0, payload: { lastOid: 42 } });
+  });
+  it('stands down while the database is slow or failing, so sign-in and saved work come first', async () => {
+    const ran = vi.fn(async () => ({ status: 'done' as const }));
+    let t = 1_000_000; const clock = vi.spyOn(Date, 'now').mockImplementation(() => t);
+    try {
+      let claims = 0;
+      const slow = fakeDb({ rpc: (fn: string) => { if (fn !== 'gis_claim_jobs') return null; claims++; t += SLOW_DB_MS + 1; return [job({ id: claims })]; } });
+      expect(await runWorker(slow, { probe_sources: ran }, 240_000)).toMatchObject({ done: 1, busy: true });
+      expect(claims).toBe(1); // what was claimed is finished, nothing more is taken
+    } finally { clock.mockRestore(); }
+    const failing = { from: () => { throw new Error('not reached'); }, rpc: async () => ({ data: null, error: { message: 'canceling statement due to statement timeout' } }) };
+    expect(await runWorker(failing as never, { probe_sources: ran }, 60_000)).toMatchObject({ done: 0, busy: true });
+    expect(ran).toHaveBeenCalledTimes(1);
   });
   it('accepts only the database token or the cron secret', async () => {
     const token = 'a'.repeat(64);

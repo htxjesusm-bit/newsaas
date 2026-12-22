@@ -40,6 +40,19 @@ it('a tile of many layers asks the database once and stores no record twice', as
   expect(layerIdFor(known[1])).toBe(known[0]);
 });
 
+it('background sweeps never touch the tile cache or the record store, only the review state', async () => {
+  const rows = US_ROWS.filter((r) => /arcgis\/rest/i.test(r[1])).slice(20, 24), tables: string[] = [];
+  const rpc = vi.fn(async () => ({ data: 0, error: null }));
+  const db = { rpc, from: (t: string) => { tables.push(t); return { select: () => ({ in: async () => ({ data: [], error: null }) }) }; } };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ features: [{ attributes: { OBJECTID: 1 }, geometry: { paths: [[[-100, 40], [-100.001, 40]]] } }] }), { headers: { 'content-type': 'application/json' } })));
+  const discovered = rows.map((r) => ({ id: r[0], url: r[1], title: r[2], layer: r[5], noun: 'Water main', geometry: r[7] === 'l' ? 'line' : 'point' }));
+  const r = await tileAction({ z: 16, x: 14564, y: 24801, layers: [], discovered }, db as never, undefined, { keep: false });
+  expect(Object.keys(r.results)).toHaveLength(4);
+  expect(Object.values(r.results).some((t) => t.error)).toBe(false);
+  expect(new Set(tables)).toEqual(new Set(['public_gis_sources']));
+  expect(rpc).not.toHaveBeenCalled();
+});
+
 describe('tables that hold storm drains and sewage together', () => {
   const pairs = Object.entries(MIXED);
   it('lists each half on its own, with the publisher\'s own column telling them apart', () => {

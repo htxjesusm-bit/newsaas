@@ -9,6 +9,7 @@ import { localTestRepository } from '@/core/data/repository';
 import { emptyDashboard, supabaseRepository, supabaseTransport } from '@/core/data/supabaseRepository';
 import { Outbox, STORAGE_PREFIX, type SyncState } from '@/core/data/sync';
 import { can as canRole, type Permission, type Role } from '@/core/auth/permissions';
+import { primeAccess } from '@/features/billing/client';
 import { Onboarding } from '@/features/auth/Onboarding';
 import { BootScreen } from '@/components/ui/BrandMark';
 
@@ -95,8 +96,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const user = await repo.getCurrentUser();
-        setBoot({ user, memberships: await repo.listMemberships(user.id) });
+        const [user, memberships] = await Promise.all([repo.getCurrentUser(), repo.currentUserId().then((id) => repo.listMemberships(id))]);
+        setBoot({ user, memberships });
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to load your account');
       }
@@ -122,6 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!currentId) return;
     let cancelled = false;
+    if (!repo.isLocal) primeAccess(currentId);
     repo.getDashboard(currentId).then(
       (server) => {
         if (cancelled) return;

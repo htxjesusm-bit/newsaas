@@ -17,6 +17,6 @@ export function AuthCallback() {
     );
   }
   if (status === 'signed_in') return <Navigate to="/" replace />;
-  if (status === 'signed_out') return <Navigate to="/signin?verified=1" replace />;
+  if (status === 'signed_out' || status === 'unavailable') return <Navigate to="/signin?verified=1" replace />;
   return <AuthLayout title="Confirming…"><p className="empty" role="status">One moment…</p></AuthLayout>;
 }

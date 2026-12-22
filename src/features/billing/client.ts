@@ -1,4 +1,4 @@
-import { authConfigured, supabase } from '@/core/auth/supabase';
+import { answerLimit, authConfigured, supabase } from '@/core/auth/supabase';
 
 export { authConfigured, supabase };
 
@@ -29,7 +29,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   }
   let res: Response;
   try {
-    res = await fetch(path, { method: init?.method ?? 'GET', headers, body: init?.body ? JSON.stringify(init.body) : undefined });
+    res = await fetch(path, { method: init?.method ?? 'GET', headers, body: init?.body ? JSON.stringify(init.body) : undefined, ...(!init?.method || init.method === 'GET' ? { signal: answerLimit() } : {}) });
   } catch {
     throw new Error('Could not reach the server. Check your connection and try again.');
   }
@@ -41,6 +41,25 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   if (json === null) throw new Error('Billing is temporarily unavailable. Please try again.');
   return json as T;
 }
+
+/**
+ * The subscription check. It is asked while the company's records still load (`primeAccess`), and the screen that needs
+ * it (`takeAccess`) shares that question, so opening the app does not wait for one after the other. An answer is shared
+ * only while it is on its way and for a moment after: later checks (a payment just made, a retry) always ask again.
+ */
+const SHARED_FOR = 2000;
+let asking: { companyId: string; answer: Promise<StatusResponse> } | null = null;
+export function takeAccess(companyId: string): Promise<StatusResponse> {
+  if (asking?.companyId === companyId) return asking.answer;
+  const answer = api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(companyId)}&accessOnly=1`);
+  const mine = { companyId, answer };
+  const forget = () => { if (asking === mine) asking = null; };
+  answer.then(() => setTimeout(forget, SHARED_FOR), forget);
+  asking = mine;
+  return answer;
+}
+/** Asks ahead of time; a failure is reported by the screen that needs the answer. */
+export const primeAccess = (companyId: string) => { takeAccess(companyId).catch(() => {}); };
 
 /**
  * POST that answers in JSON lines (application/x-ndjson): `onLine` is called with each line as it arrives. A plain

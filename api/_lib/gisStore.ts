@@ -6,6 +6,7 @@
  * Everything degrades to memory when the tables are not there yet; a failure here never blocks the map.
  */
 import { fetchJson } from './publicGis.js';
+import { answerWithin, dbResting, mapRead } from './dbLimit.js';
 import { snapshotInfo } from './usSnapshots.js';
 import { ALL_LAYERS, LAYER_INDEX, SOURCES } from './gisRegistry.js';
 
@@ -81,9 +82,10 @@ export async function storeRecords(db: Db | null, meta: LayerMeta, records: Stor
 export async function coverage(db: Db | null, b: [number, number, number, number]): Promise<{ layer_id: string; category: string; records: number; last_retrieved: string }[] | null> {
   if (!db?.rpc || off()) return null;
   try {
-    const { data, error } = await db.rpc('public_gis_coverage', { west: b[0], south: b[1], east: b[2], north: b[3] });
-    if (error) { pause(error.message); return null; }
-    return (data ?? []).map((r: { records: number | string }) => ({ ...r, records: Number(r.records) }));
+    const read = await answerWithin<{ data: { layer_id: string; category: string; records: number | string; last_retrieved: string }[] | null; error: { message: string } | null }>(db.rpc('public_gis_coverage', { west: b[0], south: b[1], east: b[2], north: b[3] }), 10_000);
+    if (read === 'slow') return null;
+    if (read.error) { pause(read.error.message); return null; }
+    return (read.data ?? []).map((r) => ({ ...r, records: Number(r.records) }));
   } catch (e) { pause(e); return null; }
 }
 
@@ -91,8 +93,12 @@ export async function coverage(db: Db | null, b: [number, number, number, number
 
 /** Loads stored health (at most every 10 minutes per server instance). */
 export async function loadHealth(db: Db | null) {
-  if (!db || off() || Date.now() - healthLoadedAt < 600_000) return;
+  if (!db || off() || dbResting() || Date.now() - healthLoadedAt < 600_000) return;
   healthLoadedAt = Date.now();
+  // The map's list of layers waits for this, so it has a limit; a late answer is still filled in.
+  await mapRead(() => readHealth(db));
+}
+async function readHealth(db: Db) {
   try {
     const { data, error } = await db.from('public_gis_sources').select('layer_id, status, last_checked, last_ok, last_error, last_edit, record_count, crs, consecutive_failures');
     if (error) { pause(error.message); return; }
@@ -197,6 +203,10 @@ export interface DiscoveredRow { id: string; url: string; title: string; service
 
 export async function loadDiscoveredCell(db: Db | null, cell: string, maxAgeMs: number): Promise<DiscoveredRow[] | null> {
   if (!db || off()) return null;
+  const found = await mapRead(() => readDiscoveredCell(db, cell, maxAgeMs));
+  return found === 'slow' ? null : found;
+}
+async function readDiscoveredCell(db: Db, cell: string, maxAgeMs: number): Promise<DiscoveredRow[] | null> {
   try {
     const { data, error } = await db.from('public_gis_discovery_cells').select('searched_at, layer_ids').eq('cell', cell).maybeSingle();
     if (error) { pause(error.message); return null; }
@@ -212,7 +222,7 @@ export async function loadDiscoveredCell(db: Db | null, cell: string, maxAgeMs: 
 }
 
 export async function saveDiscoveredCell(db: Db | null, cell: string, layers: DiscoveredRow[]) {
-  if (!db || off()) return;
+  if (!db || off() || dbResting()) return;
   try {
     for (const l of layers) {
       const { data: prev } = await db.from('public_gis_sources').select('meta').eq('layer_id', l.id).maybeSingle();

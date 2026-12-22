@@ -46,7 +46,7 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 ## Map loading speed
 - **Where the time went (measured 2026-12-14).** Before this change, a tile request in production took 1.4 s at the median, before any data was sent:
   - Functions ran in Washington (iad1) while the database is in Oregon. `vercel.json` now pins them to Portland (`pdx1`).
-  - Every request repeated the sign-in, membership and subscription reads. `requireViewer` (in `api/_lib/db.ts`) now keeps a passed check for 60 s per token and company. Refusals are never kept.
+  - Every request repeated the sign-in, membership and subscription reads. `requireViewer` (in `api/_lib/db.ts`) now keeps a passed check for 60 s per token and company. Refusals are never kept. While the database does not answer, the last passed check stands in for up to 15 minutes, and every read the map waits for has a time limit (`api/_lib/dbLimit.ts`).
   - A freshly fetched tile waited up to 4 s for its database writes. The writes now finish after the answer is sent (`api/_lib/background.ts`).
   - A single database error turned the tile cache off for the life of the server instance. It now pauses for 60 s, and a cache read slower than 2.5 s falls through to the publisher.
 - **Streaming.** `tile` with `stream: true` answers one JSON line per layer as soon as that layer is ready (`api/_lib/tileAction.ts`), so a slow publisher never holds back the others.

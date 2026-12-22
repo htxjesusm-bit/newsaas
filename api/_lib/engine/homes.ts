@@ -151,7 +151,7 @@ export async function recordsOfTile(x: number, y: number, db: Db | null = null, 
       const wide = z !== Z ? `${z}/${tx}/${ty}` : '';
       let got = wide ? wideCache.get(wide) : undefined;
       if (!got) {
-        const t = await tileAction({ z, x: tx, y: ty, layers: ids, discovered: d } as never, db);
+        const t = await tileAction({ z, x: tx, y: ty, layers: ids, discovered: d } as never, db, undefined, { keep: false });
         if (missed) for (const id of [...ids, ...d.map((l) => l.id)]) if (!t.results[id] || t.results[id].error || t.results[id].truncated) { const l = d.find((m) => m.id === id) ?? REGISTRY.find((m) => m.id === id); if (l) missed(id, l.layer, l.noun, t.results[id]?.truncated && !t.results[id].error ? 'cut' : 'silent'); }
         got = Object.entries(t.results).flatMap(([id, res]) => (res.records ?? []).map((r) => ({ r, community: !!REGISTRY.find((l) => l.id === id)?.community })));
         if (wide) { if (wideCache.size > 400) wideCache.clear(); wideCache.set(wide, got); }

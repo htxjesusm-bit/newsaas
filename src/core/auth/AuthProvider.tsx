@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Session, User as SbUser } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session, type User as SbUser } from '@supabase/supabase-js';
 import { authConfigured, clearAuthCookie, hasStoredSession, setRemember, supabase } from './supabase';
 import { clearLocalCompanyData } from '@/core/data/sync';
 
-type Status = 'local' | 'loading' | 'signed_out' | 'signed_in';
+/** `unavailable`: there is a saved session, but the sign-in service did not answer, so it could not be renewed. */
+type Status = 'local' | 'loading' | 'signed_out' | 'signed_in' | 'unavailable';
 
 interface AuthValue {
   status: Status;
@@ -44,13 +45,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
+      // Not answered is not signed out: the session is kept, and it is renewed as soon as the service answers.
+      if (!data.session && error && isAuthRetryableFetchError(error) && hasStoredSession()) { setStatus('unavailable'); return; }
       if (data.session) had.current = true;
       else if (had.current) { setExpired(true); had.current = false; }
       setSession(data.session);
       setStatus(data.session ? 'signed_in' : 'signed_out');
-    });
+    }).catch(() => setStatus(hasStoredSession() ? 'unavailable' : 'signed_out'));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'INITIAL_SESSION') return; // answered by getSession above, which also says why there is none
       setSession(s);
       setStatus(s ? 'signed_in' : 'signed_out');
       if (s) { had.current = true; setExpired(false); }

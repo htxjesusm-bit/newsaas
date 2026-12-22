@@ -1,5 +1,16 @@
 # PROJECT_STATUS (updated 2026-12-22)
 
+## Endless loading screen (2026-12-22)
+
+- **What happened.** The website itself was fast. The database behind sign-in was starved: simple reads took 5 to 36 seconds, some more than 60. Opening the app made about eight calls one after another with no time limit, so the loading screen did not end and a reload started over. One visitor's subscription check alone took 129 seconds (21:09:56 to 21:12:05 UTC), another 59.
+- **Likely cause.** The background sweeps for homes and neighborhoods went through the live map's tile code, so every tile they passed over was written to `public_gis_tiles`. Slow spells lined up with worker runs (20:40 and 21:10 UTC), but the database was also slow with no run active (20:38, 20:46 to 20:50, 21:27), so this may not be the whole cause.
+- **Fixed, less load.** Sweeps no longer read or write stored tiles. The worker stands down when the database takes more than 2 seconds to answer. Tiles and areas that arrive together share one question.
+- **Fixed, no endless waits.** The app asks for account, companies and subscription at the same time, gives up on a call after 30 seconds and offers "Try again". The server's access check asks everything after sign-in at once (`memberAccess`). Every database read the map waits for has a limit (`api/_lib/dbLimit.ts`); after a slow one the map leaves the database alone for a minute and shows the publishers' records.
+- **Fixed, wrong answers.** A sign-in service that is down no longer signs people out, a check that could not be made no longer reads as "not paid", and a later check that gets no answer no longer closes the open map.
+- **Rule to know.** While the database does not answer, somebody whose access was confirmed in the last 15 minutes keeps the read-only map (never past the end of the session or the paid period). Normally changes to roles or billing still apply within 60 seconds.
+- **Still open.** Nothing removes old rows from `public_gis_tiles`, and its size has not been measured (needs `npx supabase login`).
+- **Tests.** `e2e/slow-start.spec.ts`, `api/_lib/slowDatabase.test.ts`, `viewer.test.ts`, `access.test.ts`, `tileStorage.test.ts`, `engine/engine.test.ts`. The database rules suite needs about 10 seconds to start on a small machine, so test setup may now take 60.
+
 ## Street coverage and 2,292 more layers (2026-12-22)
 - **Catalog:** 27,841 layers, 177.9 million records (25,549 and 169.1 million before). New include Danville VA (gas, water, sewer, storm), Victoria TX, Laredo TX (sewer, storm), the towns around Rochester NY, Royal Oak MI, Maplewood MN, Venice FL, Whitfield County GA, Mount Prospect IL, Union County NC, Clearwater FL (gas, water, sewer, storm), rural water mains of Douglas County KS, small South Dakota towns, Fairfax County VA sewers, Hardin County KY water, and Mansfield OH storm drains.
 - **Neighborhoods with a main along at least 80% of their streets** (of 241,618): water 15.0%, sewer 14.9%, storm 3.2%, electric 9.4%, telecom 0.9%, gas 0.5%. Water, storm and sewer together: 2,291. All six: none.

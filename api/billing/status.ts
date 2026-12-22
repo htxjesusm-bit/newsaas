@@ -1,9 +1,8 @@
-import { companyAccess, db, handler, requireMember } from '../_lib/db.js';
+import { db, handler, memberAccess } from '../_lib/db.js';
 import { currentSubscription } from '../_lib/customer.js';
 
 export default handler(['GET'], async (req) => {
-  const m = await requireMember(req, req.query.companyId);
-  const access = await companyAccess(m.companyId, m.userId);
+  const { m, access } = await memberAccess(req, req.query.companyId);
   const canManage = m.role === 'owner' || m.role === 'admin';
   if (req.query.accessOnly === '1') return {
     canManage, hasAccess: access.hasAccess, subscription: access.subscription && { status: access.subscription.status },

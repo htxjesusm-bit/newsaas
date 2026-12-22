@@ -6,7 +6,7 @@ const state = {
   exempt: false,
   devSwitch: false,
   developers: new Set<string>(),
-  rpcError: false,
+  rpcError: '',
 };
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -17,7 +17,7 @@ vi.mock('@supabase/supabase-js', () => ({
         select: () => q,
         eq: (col: string, v: unknown) => { if (col === 'user_id') uid = String(v); return q; },
         maybeSingle: async () => {
-          if (state.rpcError && (table === 'app_config' || table === 'developer_access')) return { data: null, error: { message: 'relation does not exist' } };
+          if (state.rpcError && (table === 'app_config' || table === 'developer_access')) return { data: null, error: { message: state.rpcError } };
           if (table === 'subscriptions') return { data: state.sub, error: null };
           if (table === 'companies') return { data: { billing_exempt: state.exempt }, error: null };
           if (table === 'app_config') return { data: { developer_access_enabled: state.devSwitch }, error: null };
@@ -36,7 +36,7 @@ const { companyAccess, requireActiveSubscription } = await import('./db');
 const DEV = 'dev-user', CUSTOMER = 'customer-user';
 
 beforeEach(() => {
-  Object.assign(state, { sub: null, exempt: false, devSwitch: false, rpcError: false });
+  Object.assign(state, { sub: null, exempt: false, devSwitch: false, rpcError: '' });
   state.developers = new Set([DEV]);
 });
 
@@ -67,8 +67,15 @@ describe('subscription access with the development-only developer bypass', () =>
 
   it('fails closed if the developer check is unavailable', async () => {
     state.devSwitch = true;
-    state.rpcError = true;
+    state.rpcError = 'relation "developer_access" does not exist';
     await expect(requireActiveSubscription('c1', DEV)).rejects.toMatchObject({ status: 402 });
+  });
+
+  it('a developer check that timed out gives no access, but does not say the company has not paid', async () => {
+    state.rpcError = 'canceling statement due to statement timeout';
+    await expect(requireActiveSubscription('c1', DEV)).rejects.toMatchObject({ status: 503 });
+    state.sub = { status: 'active', plan: 'starter', current_period_end: null };
+    expect((await companyAccess('c1', DEV)).reason).toBe('subscription'); // a paying company does not depend on it
   });
 
   it('paid subscriptions and comped companies work exactly as before', async () => {

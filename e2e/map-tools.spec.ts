@@ -55,7 +55,7 @@ test('hold and drag selects an area, shows its size, and feeds the tools', async
   await done.getByRole('button', { name: 'Conflicts' }).click();
   await expect(page.locator('.gisx__panel')).toContainText(/Showing \d+ of \d+ in the selected area/);
   await done.getByRole('button', { name: 'Field record' }).click();
-  await expect(page.locator('.gisx__panel h2')).toHaveText('Capture');
+  await expect(page.locator('.gisx__panel h2')).toHaveText('Capture field records');
 
   // Freehand, then clear. Escape cancels without losing the previous area.
   await done.getByRole('button', { name: 'Select again' }).click();

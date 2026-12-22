@@ -52,16 +52,22 @@ export async function enqueueOnce(db: Db, kind: JobKind, key: string, payload: R
 /** Backoff after the n-th failed attempt: 2, 8, 32 … minutes, at most 12 hours. */
 export const backoffMs = (attempt: number) => Math.min(12 * 3600_000, 2 * 60_000 * 4 ** Math.max(0, attempt - 1));
 
+/** Taking a job needs milliseconds. A database that needs longer than this is busy, and people using the app come first. */
+export const SLOW_DB_MS = 2000;
+
 /**
- * Runs due jobs until the time budget is spent. `concurrency` jobs run at a time; each gets the remaining time as
+ * Runs due jobs until the time budget is spent, or until the database is slow or fails to answer (`busy`): the rest waits
+ * for the next run, in 10 minutes. `concurrency` jobs run at a time; each gets the remaining time as
  * its deadline (minus a margin to write its result). Returns a short report.
  */
 export async function runWorker(db: Db, handlers: Partial<Record<JobKind, Handler>>, budgetMs: number, concurrency = 4) {
   const stop = Date.now() + budgetMs;
-  const report = { done: 0, continued: 0, retried: 0, failed: 0, kinds: {} as Record<string, number> };
-  while (Date.now() < stop - 20_000) {
+  const report = { done: 0, continued: 0, retried: 0, failed: 0, busy: false, kinds: {} as Record<string, number> };
+  while (!report.busy && Date.now() < stop - 20_000) {
+    const asked = Date.now();
     const { data, error } = await db.rpc!('gis_claim_jobs', { n: concurrency, lease_seconds: Math.ceil(budgetMs / 1000) + 60 });
-    if (error) throw new Error(`Could not claim jobs: ${error.message}`);
+    if (error) { console.warn(`[gis-worker] stood down, could not claim jobs: ${error.message}`); report.busy = true; break; }
+    if (Date.now() - asked > SLOW_DB_MS) { console.warn(`[gis-worker] standing down after this batch: the database took ${Date.now() - asked} ms`); report.busy = true; }
     const jobs = (data ?? []) as Job[];
     if (!jobs.length) break;
     await Promise.all(jobs.map(async (job) => {

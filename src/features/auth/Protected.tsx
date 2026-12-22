@@ -10,7 +10,7 @@ import { BootScreen } from '@/components/ui/BrandMark';
 
 export const NEXT_KEY = 'app.next';
 import { SessionProvider, useSession } from '@/core/company/SessionProvider';
-import { api, type StatusResponse } from '@/features/billing/client';
+import { takeAccess, type StatusResponse } from '@/features/billing/client';
 import { AuthLayout } from './AuthLayout';
 import { CheckEmail } from './VerifyEmail';
 
@@ -23,6 +23,9 @@ export function RequireAuth() {
   if (misconfigured) return <NotConfigured />;
   if (!authConfigured) return <SessionProvider><SubscriptionGate local /></SessionProvider>;
   if (status === 'loading') return <BootScreen>Loading…</BootScreen>;
+  if (status === 'unavailable') return <AuthLayout title="Ractify is not answering" subtitle="You are still signed in, but the server is taking too long to answer. Please try again in a minute.">
+    <Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>
+  </AuthLayout>;
   if (status === 'signed_out') return <Navigate to="/signin" replace state={{ from: location.pathname + location.search }} />;
   if (!verified) return <CheckEmail email={user?.email ?? ''} signedIn />;
   return <SessionProvider><SubscriptionGate /></SessionProvider>;
@@ -48,7 +51,7 @@ function WorkspaceAccess({ local }: { local: boolean }) {
       if (pending) return;
       pending = true;
       try {
-        const result = await api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(company.id)}&accessOnly=1`);
+        const result = await takeAccess(company.id);
         if (typeof result?.hasAccess !== 'boolean') throw new Error();
         if (!disposed) { setStatus(result); setError(false); }
       } catch {
@@ -62,7 +65,8 @@ function WorkspaceAccess({ local }: { local: boolean }) {
     return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [company.id, local, attempt]);
 
-  if (error) return <AuthLayout title="We couldn’t verify your subscription" subtitle="Check your connection and try again.">
+  // Only when there was never an answer: a later check that fails keeps the last one, so a slow server never closes the map somebody is using.
+  if (error && !status) return <AuthLayout title="We couldn’t verify your subscription" subtitle="Check your connection and try again.">
     <Button variant="primary" onClick={() => { setError(false); retry((n) => n + 1); }}>Try again</Button>
     <ButtonLink to="/billing">Open billing</ButtonLink>
   </AuthLayout>;

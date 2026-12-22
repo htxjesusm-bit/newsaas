@@ -66,6 +66,20 @@ export function authProxyUrl(href: string): string | null {
   return `${PROXY}?${q.toString()}`;
 }
 
+/**
+ * How long opening the app waits for one answer. Without a limit, a busy database kept the loading screen up for good.
+ * It ends in an AbortError, which the Supabase clients report at once instead of asking three more times.
+ */
+export const ANSWER_LIMIT = 30_000;
+export function answerLimit(ms = ANSWER_LIMIT): AbortSignal {
+  const c = new AbortController();
+  setTimeout(() => c.abort(new DOMException('The server took too long to answer (timeout).', 'AbortError')), ms);
+  return c.signal;
+}
+/** Reads, and renewing the session. Changes are left alone: the outbox retries them, and uploads can take long. */
+const isLimited = (href: string, method: string) =>
+  (/\/(rest|auth)\/v1\//.test(href) && /^(GET|HEAD)$/i.test(method)) || href.includes('grant_type=refresh_token');
+
 const authFetch: typeof fetch = (input, init) => {
   const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const proxied = authProxyUrl(href);
@@ -73,6 +87,10 @@ const authFetch: typeof fetch = (input, init) => {
     const deadline = AbortSignal.timeout(80_000);
     const signal = init?.signal;
     init = { ...init, signal: signal && AbortSignal.any ? AbortSignal.any([signal, deadline]) : deadline };
+  }
+  if (isLimited(href, init?.method ?? 'GET')) {
+    const signal = init?.signal;
+    init = { ...init, signal: signal && AbortSignal.any ? AbortSignal.any([signal, answerLimit()]) : answerLimit() };
   }
   if (!proxied) return fetch(input, init);
   return fetch(proxied, { ...init, headers: proxyHeaders(init?.headers), credentials: 'same-origin' });
