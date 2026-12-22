@@ -1,4 +1,13 @@
-# PROJECT_STATUS (updated 2026-12-21)
+# PROJECT_STATUS (updated 2026-12-22)
+
+## Street coverage and 2,206 more layers (2026-12-22)
+- **Catalog:** 27,755 layers, 177.4 million records (25,549 and 169.1 million before). New include Danville VA (gas, water, sewer, storm), Victoria TX, Laredo TX (sewer, storm), the towns around Rochester NY, Royal Oak MI, Maplewood MN, Venice FL, Whitfield County GA, Mount Prospect IL, Union County NC.
+- **Share of all US street length with a published line within 30 m:** water 7.0%, sewer 5.2%, storm 4.6%, gas 0.4%, electric 6.0%, telecom 1.1%. Neighborhoods mapped along 80% of their streets: water 14.9%, sewer 14.8%, storm 3.2%, gas 0.5%. Water, storm and sewer together: 2,288 of 241,618. All six: none.
+- **Every street is not reachable from public records.** Utilities withhold most gas, and many cities withhold water and sewer. The rest needs data from the utilities themselves. No route is ever guessed or drawn from streets.
+- **No record of any utility:** 10,349 neighborhoods (11,233 before). Blocked by a silent publisher: 8,932.
+- **Checks:** of 2,009 new layers sampled, all but one silent one drew every sampled record in 2D and 3D. Unit tests 625, database tests 30, map browser tests 10, all passing.
+- **Searched without new pipes:** all of Socrata (1,341 datasets matching pipe terms; every US pipe network there is already in). California's gas companies publish only shaded census tracts under SB 1221; the gas lines themselves were filed as confidential.
+- **Left out:** Greece NY (marked internal use only), staff and inspection services, statewide transmission lines that would have counted as local gas mains. The land-square audit was not rebuilt.
 
 ## Nationwide map records and remaining gaps (2026-12-21)
 

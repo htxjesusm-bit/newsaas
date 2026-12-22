@@ -39,6 +39,10 @@ describe('publishers the first scan turned away (2026-12-20)', () => {
   it('lists no event schedule as a utility record', () => {
     expect(US_ROWS.filter((r) => /hydrant.part(y|ies)/i.test(`${r[1]} ${r[2]}`)).map((r) => r[2])).toEqual([]);
   });
+  it('lists the towns confirmed on 2026-12-22 and nothing marked confidential, dead or rejected among their layers', () => {
+    for (const orgId of ['a9LGnPEPU5rtxiwv', '8FCipc4uuUgyEpbK', 'vzUj67q7NblE3GC5', 'uKbDFv95bcJ3anCC']) expect(officialPublisher({ host: 'services.arcgis.com', orgId })).toMatchObject({ official: true, strong: true });
+    expect(US_ROWS.filter((r) => /confidential|^dead line|rejected_poles/i.test(r[2])).map((r) => r[2])).toEqual([]);
+  });
   it('still refuses consultants, and an account name that only resembles one', () => {
     for (const host of ['hostingdata2.tighebond.com', 'gis.services.eadsgroup.com', 'webgis.jub.com', 'gis.owwb.com']) expect(officialPublisher({ host, account: 'x' }).official).toBe(false);
     expect(officialPublisher({ host: 'utility.arcgis.com', account: 'tragisorg2' }).official).toBe(false);
