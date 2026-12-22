@@ -11,6 +11,9 @@ import {
  */
 const FORWARD_HEADERS = ['apikey', 'authorization', 'content-type', 'x-client-info', 'x-supabase-api-version'];
 
+/** Signing out in this browser waits this long for Supabase, then ends here anyway. */
+const SIGN_OUT_LIMIT = 5000;
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 function sameOrigin(req: VercelRequest): boolean {
@@ -44,6 +47,7 @@ export default async function session(req: VercelRequest, res: VercelResponse) {
   for (const [k, v] of Object.entries(req.query)) if (k !== 'op' && v !== undefined) query.set(k, String(one(v)));
   const qs = query.toString();
   const isRefresh = op === 'token' && query.get('grant_type') === 'refresh_token';
+  const here = op === 'logout' && query.get('scope') === 'local', everywhere = op === 'logout' && !here;
 
   let body: unknown = req.body;
   if (typeof body === 'string' && body) { try { body = JSON.parse(body); } catch { /* forward as is */ } }
@@ -65,22 +69,25 @@ export default async function session(req: VercelRequest, res: VercelResponse) {
   for (const h of FORWARD_HEADERS) { const v = one(req.headers[h]); if (v) headers[h] = v; }
   if (body !== undefined && body !== '' && !headers['content-type']) headers['content-type'] = 'application/json;charset=UTF-8';
 
-  let upstream: Response;
+  let upstream: Response, text: string;
+  const stop = new AbortController(), timer = here ? setTimeout(() => stop.abort(), SIGN_OUT_LIMIT) : undefined;
   try {
     upstream = await fetch(`${base}/auth/v1/${op}${qs ? `?${qs}` : ''}`, {
-      method: 'POST', headers,
+      method: 'POST', headers, signal: stop.signal,
       body: body === undefined || body === '' ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
+    text = await upstream.text();
   } catch {
+    if (here) res.setHeader('Set-Cookie', clearCookieHeader(secure));
     res.status(502).json({ msg: 'Could not reach the authentication service.' });
     return;
-  }
+  } finally { clearTimeout(timer); }
 
-  const text = await upstream.text();
   const cookies: string[] = [];
   let out: string = text;
   if (op === 'logout') {
-    cookies.push(clearCookieHeader(secure)); // signed out here even if Supabase already ended the session
+    // Signed out here even if Supabase already ended the session. "Everywhere" that failed ended nothing: the person stays signed in and can try again.
+    if (!(everywhere && (upstream.status >= 500 || upstream.status === 429))) cookies.push(clearCookieHeader(secure));
   } else if (text) {
     try {
       const { body: cleaned, token } = extractRefreshToken(JSON.parse(text));
@@ -95,6 +102,8 @@ export default async function session(req: VercelRequest, res: VercelResponse) {
 
   const ct = upstream.headers.get('content-type');
   if (ct) res.setHeader('Content-Type', ct);
-  res.status(upstream.status);
+  // On a slow database a refresh can run into the one before it, which is still being saved (409). The browser's library ends the
+  // session on that, and on a rate limit (429); after a 503 it keeps the session and asks again.
+  res.status(isRefresh && [409, 429].includes(upstream.status) ? 503 : upstream.status);
   if (upstream.status === 204 || !out) res.end(); else res.send(out);
 }

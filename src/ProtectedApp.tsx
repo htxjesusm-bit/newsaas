@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { BootScreen } from '@/components/ui/BrandMark';
 import { PageBoundary } from '@/components/ui/ErrorBoundary';
+import { hasStoredSession } from '@/core/auth/supabase';
 import { SECTIONS } from '@/core/sections';
 import { AppShell } from '@/layout/AppShell';
 import { AiLayout } from '@/features/ai/AiLayout';
@@ -14,7 +15,10 @@ import { SectionPlaceholder } from '@/features/sections/SectionPlaceholder';
 const NewProject = lazy(() => import('@/features/projects/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
 const DataOps = lazy(() => import('@/features/dataops/DataOps'));
 const ResearchPage = lazy(() => import('@/features/research/ResearchPage').then((m) => ({ default: m.ResearchPage })));
-const MappingPage = lazy(() => import('@/features/mapping/MappingPage').then((m) => ({ default: m.MappingPage })));
+const mapCode = () => import('@/features/mapping/MappingPage');
+const MappingPage = lazy(() => mapCode().then((m) => ({ default: m.MappingPage })));
+// Somebody who comes back opens the map. Its code is the largest file of the app, so it is fetched while their account loads, not after.
+if (hasStoredSession() && /^\/(mapping\/?)?$/.test(window.location.pathname)) mapCode().catch(() => {}); // a failure is reported when the page opens
 
 /** A page with its own code: the branded loading screen while it arrives, a way on if it does not. */
 const Page = ({ children }: { children: ReactNode }) => <PageBoundary resetKey={useLocation().pathname}><Suspense fallback={<BootScreen />}>{children}</Suspense></PageBoundary>;

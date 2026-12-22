@@ -19,7 +19,7 @@ type Msg = { kind: 'success' | 'error'; text: string } | null;
 const Msg = ({ m }: { m: Msg }) => (m ? <FormMessage kind={m.kind}>{m.text}</FormMessage> : null);
 
 export function AccountSettings() {
-  const { user: authUser, signOut } = useAuth();
+  const { user: authUser } = useAuth();
   const { user, company, role, reload } = useSession();
   useEffect(() => { document.title = pageTitle('Account settings'); }, []);
 
@@ -38,14 +38,30 @@ export function AccountSettings() {
       <Card title="Invitations" subtitle="Invitations to join other company workspaces."><PendingInvitations onAccepted={(id) => reload(id)} emptyText="No pending invitations." /></Card>
       {admin && <CompanyCard />}
       {admin && <TeamCard />}
-      <Card title="Sessions" subtitle="Sign out here, or end every active session on all devices.">
-        <div className="op-actions"><Button onClick={() => void signOut()}>Sign out</Button><Button variant="danger" onClick={() => void signOut('global')}>Sign out everywhere</Button></div>
-      </Card>
+      <SessionsCard />
       <Card title="Privacy and your data" subtitle="Delete your account or workspace, get a copy of your data, or correct it.">
         <p className="sub">Requests are verified by email and completed within 45 days. Cancel a paid plan on the Billing page first.</p>
         <div className="op-actions"><a className="btn btn--secondary" href="/data-deletion" target="_blank" rel="noopener">Request data deletion or a copy</a><a className="btn btn--ghost" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></div>
       </Card>
     </div>
+  );
+}
+
+function SessionsCard() {
+  const { signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [m, setM] = useState<Msg>(null);
+  async function everywhere() {
+    setBusy(true); setM(null);
+    const problem = await signOut('global');
+    setBusy(false);
+    if (problem) setM({ kind: 'error', text: problem });
+  }
+  return (
+    <Card title="Sessions" subtitle="Sign out here, or end every active session on all devices.">
+      <div className="op-actions"><Button onClick={() => void signOut()}>Sign out</Button><Button variant="danger" disabled={busy} onClick={() => void everywhere()}>{busy ? 'Signing out…' : 'Sign out everywhere'}</Button></div>
+      <Msg m={m} />
+    </Card>
   );
 }
 

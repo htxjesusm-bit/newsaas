@@ -106,6 +106,17 @@ describe('/api/auth/session', () => {
     expect(r2.headers['set-cookie']).toBeUndefined();
   });
 
+  it('refresh that runs into another one still being saved, or a rate limit: told as an outage, so the browser keeps the session', async () => {
+    for (const [status, error_code] of [[409, 'conflict'], [429, 'over_request_rate_limit']] as const) {
+      upstream(status, { error_code });
+      const r = await call({ query: { op: 'token', grant_type: 'refresh_token' }, body: { refresh_token: REFRESH_PLACEHOLDER }, headers: { cookie: 'ractify_rt=1.old' } });
+      expect(r.status).toBe(503);
+      expect(r.headers['set-cookie']).toBeUndefined();
+    }
+    upstream(429, { error_code: 'over_request_rate_limit' }); // signing in with a password still hears about too many attempts
+    expect((await call({ query: { op: 'token', grant_type: 'password' }, body: {} })).status).toBe(429);
+  });
+
   it('logout: forwards to Supabase and always clears the cookie', async () => {
     const f = upstream(204, undefined);
     const r = await call({ query: { op: 'logout', scope: 'global' }, headers: { authorization: 'Bearer at', cookie: 'ractify_rt=1.rt' } });
@@ -113,5 +124,29 @@ describe('/api/auth/session', () => {
     expect((f.mock.calls[0][1]?.headers as Record<string, string>).authorization).toBe('Bearer at');
     expect(r.status).toBe(204);
     expect(String(r.headers['set-cookie'])).toContain('Max-Age=0');
+  });
+
+  it('signing out here does not wait for a slow service: the cookie is gone within 5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
+      vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason))));
+      let r: Awaited<ReturnType<typeof call>> | undefined;
+      void call({ query: { op: 'logout', scope: 'local' }, headers: { authorization: 'Bearer at', cookie: 'ractify_rt=1.rt' } }).then((x) => { r = x; });
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(r?.status).toBe(502);
+      expect(String(r?.headers['set-cookie'])).toContain('Max-Age=0');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('signing out everywhere that failed ended nothing: the cookie stays, so it can be tried again', async () => {
+    for (const status of [504, 429]) {
+      upstream(status, { msg: 'x' });
+      const r = await call({ query: { op: 'logout', scope: 'global' }, headers: { authorization: 'Bearer at', cookie: 'ractify_rt=1.rt' } });
+      expect(r.status).toBe(status);
+      expect(r.headers['set-cookie']).toBeUndefined();
+    }
+    upstream(504, { msg: 'x' }); // here only: signed out whatever the service says
+    expect(String((await call({ query: { op: 'logout', scope: 'local' }, headers: { cookie: 'ractify_rt=1.rt' } })).headers['set-cookie'])).toContain('Max-Age=0');
   });
 });

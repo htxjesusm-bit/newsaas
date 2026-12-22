@@ -13,7 +13,8 @@ interface AuthValue {
   verified: boolean;
   /** Set when a session ended without the user pressing Sign out (expired or revoked). */
   expired: boolean;
-  signOut: (scope?: 'local' | 'global') => Promise<void>;
+  /** Returns what went wrong when signing out everywhere got no answer: then nobody is signed out and nothing is cleared. */
+  signOut: (scope?: 'local' | 'global') => Promise<string | null>;
   signIn: (email: string, password: string, remember: boolean) => Promise<string | null>;
 }
 
@@ -70,12 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     manual.current = true;
     // Supabase revokes the session server-side ('global' revokes every device); the cookie endpoint drops the
     // refresh-token cookie. Clearing again covers the offline case, where Supabase could not be reached.
-    await supabase?.auth.signOut({ scope });
+    const { error } = (await supabase?.auth.signOut({ scope })) ?? {};
+    if (error && scope === 'global') { manual.current = false; return 'The sign-in service did not answer, so nobody was signed out. Please try again in a minute.'; }
     await clearAuthCookie();
     sessionStorage.clear();
     clearLocalCompanyData(); // shared devices: no company data left behind after sign-out
     manual.current = false;
     setExpired(false);
+    return null;
   }, []);
 
   const signIn = useCallback(async (email: string, password: string, remember: boolean) => {

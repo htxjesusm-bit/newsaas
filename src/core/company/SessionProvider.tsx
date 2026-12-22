@@ -92,8 +92,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const outbox = useRef<Outbox | null>(null);
   const synced = useRef<DashboardData | null>(null);
+  /**
+   * The company opened last time is asked for together with the list of companies, so somebody who comes back waits for
+   * the server once and not twice. It is used only when the list confirms that company, and only for the first load; the
+   * database gives nobody the records of a company they do not belong to.
+   */
+  const early = useRef<{ companyId: string; fetchNo: number; data: Promise<DashboardData> } | null>(null);
 
   useEffect(() => {
+    const last = repo.isLocal ? null : localStorage.getItem(ACTIVE_KEY);
+    if (last) {
+      const data = repo.getDashboard(last);
+      data.catch(() => {}); // told to the user by whoever uses it
+      early.current = { companyId: last, fetchNo, data };
+      primeAccess(last);
+    }
     (async () => {
       try {
         const [user, memberships] = await Promise.all([repo.getCurrentUser(), repo.currentUserId().then((id) => repo.listMemberships(id))]);
@@ -123,8 +136,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!currentId) return;
     let cancelled = false;
-    if (!repo.isLocal) primeAccess(currentId);
-    repo.getDashboard(currentId).then(
+    if (!repo.isLocal) {
+      primeAccess(currentId);
+      try { localStorage.setItem(ACTIVE_KEY, currentId); } catch { /* storage full or blocked: the next visit asks in turn, as before */ }
+    }
+    const asked = early.current;
+    // With changes still to be sent, the answer may be from before they were saved: then the records are asked for again.
+    const usable = asked && asked.companyId === currentId && asked.fetchNo === fetchNo && !outbox.current?.pending;
+    (usable ? asked.data : repo.getDashboard(currentId)).then(
       (server) => {
         if (cancelled) return;
         const data = outbox.current ? outbox.current.overlay(server, emptyDashboard) : server;
@@ -156,6 +175,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const switchCompany = useCallback((id: string) => {
     localStorage.setItem(ACTIVE_KEY, id);
+    early.current = null;
     synced.current = null;
     setActiveId(id);
   }, []);

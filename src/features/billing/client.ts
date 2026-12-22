@@ -20,6 +20,12 @@ async function token() {
   return data.session?.access_token;
 }
 
+/**
+ * The server says this session is over. It ends in this browser at once and only here: ending it "everywhere" (the default)
+ * waits for the sign-in service first, which on a slow day kept the loading screen up, and signs out the person's other devices.
+ */
+const endSession = async () => { await supabase?.auth.signOut({ scope: 'local' }); };
+
 export async function api<T>(path: string, init?: { method?: string; body?: unknown; auth?: boolean }): Promise<T> {
   const headers: Record<string, string> = {};
   if (init?.body) headers['Content-Type'] = 'application/json';
@@ -36,7 +42,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   const text = await res.text();
   let json: unknown = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON (e.g. local dev without functions) */ }
-  if (res.status === 401 && init?.auth !== false) await supabase?.auth.signOut();
+  if (res.status === 401 && init?.auth !== false) await endSession();
   if (!res.ok) throw new Error((json as { error?: string } | null)?.error ?? `Request failed (${res.status}). Please try again.`);
   if (json === null) throw new Error('Billing is temporarily unavailable. Please try again.');
   return json as T;
@@ -48,18 +54,26 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
  * only while it is on its way and for a moment after: later checks (a payment just made, a retry) always ask again.
  */
 const SHARED_FOR = 2000;
-let asking: { companyId: string; answer: Promise<StatusResponse> } | null = null;
-export function takeAccess(companyId: string): Promise<StatusResponse> {
-  if (asking?.companyId === companyId) return asking.answer;
+/** A "yes" that came before the rest of the app is kept until the map opens. A "no" is not: a payment may change it at any moment. */
+const KEPT_FOR = 45_000;
+interface Asked { companyId: string; answer: Promise<StatusResponse>; until: number }
+let asking: Asked | null = null;
+supabase?.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') asking = null; }); // never for whoever signs in next
+function ask(companyId: string): Asked {
+  if (asking?.companyId === companyId && Date.now() < asking.until) return asking;
   const answer = api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(companyId)}&accessOnly=1`);
-  const mine = { companyId, answer };
-  const forget = () => { if (asking === mine) asking = null; };
-  answer.then(() => setTimeout(forget, SHARED_FOR), forget);
+  const mine: Asked = { companyId, answer, until: Infinity };
+  answer.then((a) => { mine.until = Date.now() + (a.hasAccess ? KEPT_FOR : SHARED_FOR); }, () => { if (asking === mine) asking = null; });
   asking = mine;
-  return answer;
+  return mine;
+}
+export function takeAccess(companyId: string): Promise<StatusResponse> {
+  const mine = ask(companyId);
+  mine.answer.then(() => { mine.until = Math.min(mine.until, Date.now() + SHARED_FOR); }, () => {});
+  return mine.answer;
 }
 /** Asks ahead of time; a failure is reported by the screen that needs the answer. */
-export const primeAccess = (companyId: string) => { takeAccess(companyId).catch(() => {}); };
+export const primeAccess = (companyId: string) => { ask(companyId).answer.catch(() => {}); };
 
 /**
  * POST that answers in JSON lines (application/x-ndjson): `onLine` is called with each line as it arrives. A plain
@@ -80,7 +94,7 @@ export async function apiLines(path: string, body: unknown, onLine: (line: unkno
     const text = await res.text();
     let json: unknown = null;
     try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
-    if (res.status === 401) await supabase?.auth.signOut();
+    if (res.status === 401) await endSession();
     if (!res.ok) throw new Error((json as { error?: string } | null)?.error ?? `Request failed (${res.status}).`);
     if (json === null) throw new Error('Map data is temporarily unavailable. Please try again.');
     onLine(json);
