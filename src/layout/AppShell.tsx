@@ -1,4 +1,3 @@
-import { TrialReminder } from '@/features/billing/TrialContext';
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Topbar } from './Topbar';
@@ -41,7 +40,6 @@ export function AppShell() {
         </header>
         <NavDrawer open={navOpen} onClose={() => setNavOpen(false)} />
         <main id="main" className="page">
-          <TrialReminder />
           {!map && <Breadcrumbs />}
           {syncError && <p className="notice notice--warn" role="alert">A change was not saved and has been undone: {syncError} <button className="link" onClick={dismissSyncError}>Dismiss</button></p>}
           <Outlet />

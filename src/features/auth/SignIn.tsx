@@ -61,7 +61,7 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout title="Sign in to your workspace" subtitle="Welcome back. Your projects, maps and records are ready." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/signup'} className="link">Create an account</Link></>}>
+    <AuthLayout title="Sign in to your workspace" subtitle="Use your work email to access Ractify." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'View plans'}</Link></>}>
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}

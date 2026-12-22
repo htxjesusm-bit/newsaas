@@ -8,7 +8,6 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { useSession } from '@/core/company/SessionProvider';
 import { api, authConfigured, isPaid, money, PLAN_COPY, type Interval, type PlanKey, type PlansResponse, type StatusResponse } from './client';
-import { daysText, formatTrialEnd, trialView } from './trial';
 
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { active: 'success', trialing: 'success', past_due: 'warning', unpaid: 'danger', canceled: 'neutral', incomplete: 'warning', incomplete_expired: 'neutral', paused: 'neutral' };
 const date = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—');
@@ -22,8 +21,8 @@ export function Billing() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { plan: PlanKey; interval: Interval }>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [endTrialOpen, setEndTrialOpen] = useState(false);
   const checkout = params.get('checkout');
+  const [checks, setChecks] = useState(0);
 
   const load = useCallback(async () => {
     setError(null);
@@ -44,10 +43,10 @@ export function Billing() {
 
   // After a successful redirect, the webhook may land a moment later: poll briefly.
   useEffect(() => {
-    if (checkout !== 'success' || isPaid(status)) return;
-    const t = setTimeout(() => void load(), 2500);
+    if (checkout !== 'success' || isPaid(status) || checks >= 12 || error) return;
+    const t = setTimeout(() => { setChecks((n) => n + 1); void load(); }, 2500);
     return () => clearTimeout(t);
-  }, [checkout, status, load]);
+  }, [checkout, status, load, checks, error]);
 
   async function act(name: string, path: string, body: object, redirect = false) {
     setBusy(name); setError(null);
@@ -56,7 +55,7 @@ export function Billing() {
       if (redirect && out.url) { localStorage.removeItem('app.next'); window.location.assign(out.url); return; }
       await load();
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(null); setConfirm(null); setCancelOpen(false); setEndTrialOpen(false); }
+    finally { setBusy(null); setConfirm(null); setCancelOpen(false); }
   }
 
   const sub = status?.subscription;
@@ -69,7 +68,7 @@ export function Billing() {
     return (
       <div className="stack">
         <h1>Billing</h1>
-        <p className="notice notice--warn">Billing sign-in is not configured. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (a Supabase project is required for secure, server-enforced subscriptions), then redeploy.</p>
+        <p className="notice notice--warn">Billing is temporarily unavailable. Please try again later.</p>
         <ButtonLink to="/pricing">View pricing</ButtonLink>
       </div>
     );
@@ -81,55 +80,49 @@ export function Billing() {
         <div>
           <p className="eyebrow">{company.name}</p>
           <h1>Billing &amp; subscription</h1>
-          <p className="lede">Your Ractify software subscription.</p>
+          <p className="lede">Manage your plan, payment method and invoices.</p>
         </div>
       </div>
 
-      {checkout === 'success' && <p className="notice" role="status">Thanks! Checkout completed. {isPaid(status) ? <>Your subscription is active. <ButtonLink to="/" variant="primary" size="sm">Go to your dashboard</ButtonLink></> : 'Waiting for Stripe to confirm your subscription… this usually takes a few seconds.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
-      {checkout === 'cancelled' && <p className="notice" role="status">Checkout was cancelled. You have not been charged. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'success' && <p className="notice" role="status">{isPaid(status) ? <>Your subscription is active. <ButtonLink to="/mapping" variant="primary">Launch map</ButtonLink></> : checks >= 12 ? <>Payment has not been confirmed. Check your invoice before trying again. <button className="link" onClick={() => { setChecks(0); void load(); }}>Check status</button></> : 'Waiting for payment confirmation from Stripe. Please keep this page open.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'cancelled' && <p className="notice" role="status">Checkout was canceled. Select a plan when you’re ready to continue. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {status?.access === 'developer' && (
         <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account only. Customers still need a plan.</p>
       )}
       {status?.access === 'exempt' && <p className="notice" role="status">This company is billing-exempt, so no subscription is needed.</p>}
-      {status?.trial && !isPaid(status) && status.access !== 'exempt' && (() => {
-        const v = trialView(status, Date.now(), status.serverNow ? Date.parse(status.serverNow) - Date.now() : 0);
-        if (!v) return null;
-        return v.phase === 'trial'
-          ? <p className="notice" role="status"><b>Free trial · {daysText(v.daysLeft)}.</b> Your trial ends {formatTrialEnd(v.endsAt)}. Subscribe now and billing starts when the trial ends{Date.parse(status.trial.endsAt) - Date.now() <= 48 * 3600_000 ? ' (within the last 48 hours of a trial, billing starts right away)' : ''}; nothing changes in your workspace.</p>
-          : <p className="notice notice--warn" role="status"><b>Your free trial has ended</b> ({formatTrialEnd(v.endsAt)}). Your data is kept. Choose a plan below to continue.</p>;
-      })()}
-      {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error}</p>}
+      {error && <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> {error} <button className="link" onClick={() => void load()}>Refresh billing</button></p>}
+      {sub?.status === 'paused' && <p className="notice notice--warn" role="alert">Your subscription is paused. Review your payment method in the billing portal or contact support.</p>}
+      {sub?.status === 'incomplete' && <p className="notice notice--warn" role="alert">Payment is still pending. Review your invoice before restarting checkout.</p>}
       {sub && (sub.status === 'past_due' || sub.status === 'unpaid') && (
-        <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> Your latest payment failed. Update your payment method in the billing portal to avoid losing access.</p>
+        <p className="notice notice--warn" role="alert"><AlertTriangle size={16} aria-hidden /> Payment is outstanding. Use the billing portal to update your payment method and settle the invoice.</p>
       )}
 
-      {!status && !error ? <p className="empty" role="status">Loading billing…</p> : status && (
+      {!status && !error ? <p className="empty" role="status">Loading subscription details…</p> : status && (
         <>
           <Card title="Current plan">
             {sub ? (
               <dl className="facts">
-                <div><dt>Plan</dt><dd>{PLAN_COPY.find((p) => p.key === sub.plan)?.name ?? sub.plan ?? 'Unrecognized price'} {sub.interval ? `(${sub.interval === 'year' ? 'annual' : 'monthly'})` : ''}</dd></div>
-                <div><dt>Status</dt><dd><Badge tone={STATUS_TONE[sub.status] ?? 'neutral'}>{sub.status.replace('_', ' ')}</Badge></dd></div>
-                <div><dt>{sub.cancelAtPeriodEnd ? 'Access ends' : 'Renews'}</dt><dd>{date(sub.currentPeriodEnd)}</dd></div>
+                <div><dt>Plan</dt><dd>{PLAN_COPY.find((p) => p.key === sub.plan)?.name ?? sub.plan ?? 'Custom plan'} {sub.interval ? `(${sub.interval === 'year' ? 'annual' : 'monthly'})` : ''}</dd></div>
+                <div><dt>Status</dt><dd><Badge tone={STATUS_TONE[sub.status] ?? 'neutral'}>{sub.status === 'trialing' ? 'Current agreement' : sub.status.replaceAll('_', ' ')}</Badge></dd></div>
+                <div><dt>{!isPaid(status) ? 'Period end' : sub.cancelAtPeriodEnd ? 'Access ends' : 'Renews'}</dt><dd>{date(sub.currentPeriodEnd)}</dd></div>
               </dl>
-            ) : <p className="sub">No subscription yet. Choose a plan below.</p>}
+            ) : <p className="sub">An active subscription is required to access the map and Ractify AI.</p>}
             {sub?.cancelAtPeriodEnd && <p className="notice">Cancellation scheduled. You keep access until the date above.</p>}
             {status.canManage ? (
               <div className="op-actions">
                 {sub && <Button disabled={busy !== null} onClick={() => void act('portal', '/api/billing/portal', {}, true)} icon={<ExternalLink size={16} />}>{busy === 'portal' ? 'Opening…' : 'Manage payment method & invoices'}</Button>}
-                {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>{sub.status === 'trialing' ? 'Cancel trial' : 'Cancel subscription'}</Button>}
-                {!sub && status.trial?.status === 'active' && <Button variant="danger" disabled={busy !== null} onClick={() => setEndTrialOpen(true)}>Cancel free trial</Button>}
+                {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>Cancel subscription</Button>}
                 {sub?.cancelAtPeriodEnd && <Button disabled={busy !== null} onClick={() => void act('resume', '/api/billing/cancel', { resume: true })}>{busy === 'resume' ? 'Resuming…' : 'Resume subscription'}</Button>}
               </div>
             ) : <p className="sub">Only company owners and admins can change billing. Your role: {status.role}.</p>}
           </Card>
 
-          {status.canManage && plans && (
-            <Card title={isPaid(status) ? 'Change plan' : 'Choose a plan'} subtitle="Prices are read live from Stripe. Upgrades and downgrades are prorated by Stripe."
+          {status.canManage && plans && !['past_due', 'unpaid', 'paused'].includes(sub?.status ?? '') && (
+            <Card title={isPaid(status) ? 'Change plan' : 'Choose a plan'} subtitle="Plans renew automatically until canceled. Stripe confirms the total, including applicable tax, before payment."
               action={<div className="seg" role="radiogroup" aria-label="Billing period">{(['month', 'year'] as const).map((i) => (
                 <button key={i} type="button" role="radio" aria-checked={shownInterval === i} className={`seg__btn${shownInterval === i ? ' is-active' : ''}`} onClick={() => setShownInterval(i)}>{i === 'month' ? 'Monthly' : 'Annual'}</button>))}</div>}>
-              {!plans.stripeConfigured && <p className="notice notice--warn">Payments are not configured yet, so plans cannot be purchased right now.</p>}
-              {wantedPlan && !isPaid(status) && plans.prices[`${wantedPlan.key}:${wantedInterval}`] && (
+              {!plans.stripeConfigured && <p className="notice notice--warn">Checkout is temporarily unavailable. Please try again later.</p>}
+              {wantedPlan && shownInterval === wantedInterval && !isPaid(status) && plans.prices[`${wantedPlan.key}:${wantedInterval}`] && (
                 <div className="billing-next">
                   <div><strong>You selected {wantedPlan.name}, billed {wantedInterval === 'year' ? 'annually' : 'monthly'}</strong>
                     <span className="sub">{money(plans.prices[`${wantedPlan.key}:${wantedInterval}`].amount, plans.prices[`${wantedPlan.key}:${wantedInterval}`].currency)} per {wantedInterval === 'year' ? 'year' : 'month'}. You will enter payment details on Stripe’s secure checkout page.</span></div>
@@ -158,7 +151,7 @@ export function Billing() {
             </Card>
           )}
 
-          <Card title="Payment history" subtitle="Invoices for your subscription.">
+          {status.canManage && <Card title="Payment history" subtitle="Invoices for your subscription.">
             {status.payments.length === 0 ? <p className="empty">No payments recorded yet.</p> : (
               <div className="table-wrap"><table className="table">
                 <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Invoice</th></tr></thead>
@@ -170,7 +163,7 @@ export function Billing() {
                   </tr>))}</tbody>
               </table></div>
             )}
-          </Card>
+          </Card>}
         </>
       )}
 
@@ -182,19 +175,10 @@ export function Billing() {
         </Modal>
       )}
       {cancelOpen && (
-        <Modal title={sub?.status === 'trialing' ? 'Cancel trial?' : 'Cancel subscription?'} onClose={() => setCancelOpen(false)} footer={<>
+        <Modal title="Cancel subscription?" onClose={() => setCancelOpen(false)} footer={<>
           <Button variant="ghost" onClick={() => setCancelOpen(false)}>Keep subscription</Button>
-          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : sub?.status === 'trialing' ? 'Cancel before billing starts' : 'Cancel at period end'}</Button></>}>
-          {sub?.status === 'trialing'
-            ? <p>You will not be charged. You keep full access until your trial ends on {date(sub.currentPeriodEnd)}. You can resume any time before then.</p>
-            : <p>You keep full access until {date(sub?.currentPeriodEnd ?? null)}. You can resume any time before then.</p>}
-        </Modal>
-      )}
-      {endTrialOpen && (
-        <Modal title="Cancel free trial?" onClose={() => setEndTrialOpen(false)} footer={<>
-          <Button variant="ghost" onClick={() => setEndTrialOpen(false)}>Keep trial</Button>
-          <Button variant="danger" disabled={busy !== null} onClick={() => void act('endTrial', '/api/billing/cancel', { endTrial: true })}>{busy === 'endTrial' ? 'Cancelling…' : 'End trial now'}</Button></>}>
-          <p>Your free trial ends now and the workspace is locked until you choose a plan. Nothing has been charged, and your data is kept.</p>
+          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel at period end'}</Button></>}>
+          <p>Access continues through {date(sub?.currentPeriodEnd ?? null)}. You can resume your subscription before then.</p>
         </Modal>
       )}
     </div>

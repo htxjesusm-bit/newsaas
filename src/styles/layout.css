@@ -131,6 +131,7 @@
 @media (max-width: 720px) {
   :root { --bottomnav-h: 60px; }
   .topbar__company { display: none; }
+  .shell--map .bottomnav { display: none; }
   .topbar__search span { display: none; }
   .topbar__search { flex: none; width: 38px; padding: 0; height: 38px; justify-content: center; background: none; border: 0; color: var(--on-dark); }
   .topbar__spacer { flex: 1; }
@@ -148,21 +149,11 @@
 .sync-pill--offline { color: var(--warning); background: var(--warning-bg); border-color: transparent; }
 .sync-pill--error { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
 @media (max-width: 640px) { .sync-pill { display: none; } }
-.trial-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--info-border, var(--border)); background: var(--info-bg); color: var(--info); white-space: nowrap; text-decoration: none; }
-.trial-pill:hover { filter: brightness(1.08); }
-.trial-pill--soon { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border, var(--border)); }
-.trial-reminder { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--warning-border, var(--border)); background: var(--warning-bg); color: var(--text); border-radius: 10px; font-size: 13px; }
-.trial-reminder p { margin: 0; flex: 1 1 280px; }
-.trial-reminder > svg { color: var(--warning); flex: none; }
-.shell--map .trial-reminder { position: absolute; z-index: 40; top: 8px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .shell--map .page { position: relative; }
-.trial-ended { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.trial-ended p { margin: 0; }
-.trial-ended__list { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13px; }
 
 /* Ractify AI dock in the top bar: one branded control (research page + assistant), not two loose buttons. */
-.ai-dock { display: inline-flex; align-items: stretch; height: 40px; flex: none; border-radius: 12px; padding: 1px;
-  background: linear-gradient(120deg, var(--brand-red, #d9232a), #7c3aed 55%, var(--brand-blue, #2563eb));
+.ai-dock { display: inline-flex; align-items: stretch; height: 48px; flex: none; border-radius: 12px; padding: 1px;
+  background: var(--brand);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 6px 22px -8px rgba(217, 35, 42, .55); }
 .ai-dock > * { display: inline-flex; align-items: center; gap: 9px; border: 0; color: #fff; text-decoration: none; cursor: pointer;
   background: #0d0d12; font: inherit; transition: background .15s ease; }
@@ -177,7 +168,8 @@
 .ai-dock__text small { font-size: 11px; color: rgba(255, 255, 255, .6); }
 @media (max-width: 1100px) { .ai-dock__text small { display: none; } }
 @media (max-width: 720px) {
-  .ai-dock { height: 38px; }
+  .ai-dock { height: 48px; }
+  .ai-dock > * { min-width: 44px; justify-content: center; }
   .ai-dock__main { padding: 0 6px; }
   .ai-dock__text, .ai-dock__label { display: none; }
   .ai-dock__ask { padding: 0 10px; }
@@ -191,7 +183,7 @@
 .cookie-banner a { color: #fff; text-decoration: underline; }
 .cookie-banner__icon { color: #d9232a; flex: none; }
 .cookie-banner__actions { display: flex; gap: 8px; flex: none; }
-.cookie-banner__btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .2); background: transparent; color: #fff; font: 600 13.5px/1 inherit; cursor: pointer; }
+.cookie-banner__btn { min-height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .2); background: transparent; color: #fff; font: 600 14px/1.3 var(--font); cursor: pointer; }
 .cookie-banner__btn:hover { background: rgba(255, 255, 255, .08); }
 .cookie-banner__btn--primary { background: #d9232a; border-color: #d9232a; }
 .cookie-banner__btn--primary:hover { background: #b81d23; }

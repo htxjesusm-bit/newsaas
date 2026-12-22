@@ -1,4 +1,3 @@
-import { TrialBadge } from '@/features/billing/TrialContext';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -38,18 +37,17 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
       <div className="topbar__spacer" />
 
-      <TrialBadge />
 
       {isLocal
         ? <span className="demo-pill" title="Automated-test workspace: nothing is saved">Test workspace · not saved</span>
         : <span className={`sync-pill sync-pill--${sync.status}`} role="status" aria-live="polite" title={sync.message}>
-            {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Save problem'}
+            {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Unable to save'}
           </span>}
 
       <div className="ai-dock" role="group" aria-label="Ractify AI tools">
         <Link className="ai-dock__main" to="/ai" aria-label="Ractify AI">
           <span className="ai-dock__spark" aria-hidden><AiMark size={16} /></span>
-          <span className="ai-dock__text"><b>Ractify AI</b><small>Research any area</small></span>
+          <span className="ai-dock__text"><b>Ractify AI</b><small>Research a site</small></span>
         </Link>
         <button type="button" className="ai-dock__ask" onClick={onAssistant} aria-label="Assistant" title="Ask the assistant about your map records">
           <MessageSquareText size={17} aria-hidden /><span className="ai-dock__label">Ask</span>
@@ -71,7 +69,7 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
               <strong>Notifications</strong>
               <button className="link-btn" disabled={unread === 0} onClick={() => setRead(new Set(notifications.map((n) => n.id)))}>Mark all read</button>
             </div>
-            {notifications.length === 0 && <p className="empty">You’re all caught up.</p>}
+            {notifications.length === 0 && <p className="empty">No new notifications.</p>}
             <ul>
               {notifications.map((n) => (
                 <li key={n.id} className={read.has(n.id) ? 'notif__item is-read' : 'notif__item'}>

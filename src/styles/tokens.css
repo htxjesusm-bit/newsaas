@@ -6,11 +6,11 @@
   --surface: #141417;
   --surface-2: #1c1c21;
   --border: #2a2a31;
-  --border-strong: #3a3a43;  /* edges of inputs and segmented controls */
+  --border-strong: #55555e;  /* edges of inputs and segmented controls */
   --fill: #26262c;  /* neutral chips, tracks and hover */
   --text: #f4f4f5;
   --text-2: #b4b4bd;
-  --text-3: #92929d;
+  --text-3: #a7a7b1;
   --navy: #000000;  /* sidebar and dark surfaces: the logo's black */
   --navy-2: #141416;
   --brand: #d9232a;  /* primary accent: the logo's red (white text passes AA); override with VITE_BRAND_COLOR */
@@ -24,13 +24,14 @@
   --warning: #fbbf24; --warning-bg: rgba(245, 158, 11, .16);
   --danger: #f87171; --danger-bg: rgba(229, 38, 42, .16); --danger-solid: #c4161c;
   --info: #7aa7ec; --info-bg: rgba(47, 111, 208, .18);  /* the logo's blue, lightened for text */
-  --radius: 10px;
+  --radius: 12px;
+  --action-height: 48px;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .3);
   --on-dark: #d4d4d8;
   --on-dark-2: #a1a1aa;
   --on-dark-3: #71717a;
   --topbar-h: 56px;    /* black top bar: brand, company, search, account */
-  --mainnav-h: 44px;   /* section row (desktop) */
+  --mainnav-h: 48px;   /* section row (desktop) */
   --appbar-h: calc(var(--topbar-h) + var(--mainnav-h));
   --bottomnav-h: 0px;  /* phone tab bar */
 }

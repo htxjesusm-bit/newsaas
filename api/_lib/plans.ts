@@ -25,7 +25,7 @@ export function parsePlan(plan: unknown, interval: unknown): { plan: PlanKey; in
 
 export function requirePriceId(plan: PlanKey, interval: Interval): string {
   const id = priceIdFor(plan, interval);
-  if (!id) throw new HttpError(503, `This plan is not available yet (missing ${envNameFor(plan, interval)}).`);
+  if (!id) throw new HttpError(503, `This billing period is unavailable. Select another option or contact support.`);
   return id;
 }
 
@@ -37,4 +37,5 @@ export function planForPrice(priceId: string): { plan: PlanKey; interval: Interv
   return null;
 }
 
-export const ACTIVE_STATUSES = ['active', 'trialing', 'past_due'] as const;
+// Keep the original end date of existing Stripe agreements. Checkout never defers payment.
+export const ACTIVE_STATUSES = ['active', 'trialing'] as const;

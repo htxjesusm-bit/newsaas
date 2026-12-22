@@ -61,9 +61,10 @@ export function UndergroundDemo() {
           {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
         </div>
         <div className="lp-ug__top">
+          <span className="lp-model-label">Sample site · 3D model</span>
           <div role="status">
-            {state === 'loading' && <p className="lp-ug__note">Loading 3D…</p>}
-            {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser, so this is a still picture.</p>}
+            {state === 'loading' && <p className="lp-ug__note">Loading 3D model…</p>}
+            {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser. Showing a static preview.</p>}
             {item && <p className="lp-ug__info" style={{ ['--k' as string]: item.color }}><b>{item.label}</b> <i>{item.depth}</i><span>{item.about}</span></p>}
           </div>
         </div>
@@ -83,11 +84,11 @@ export function UndergroundDemo() {
       </div>
       <div className="lp-wrap lp-stage__bar">
         <div>
-          <h1 id="underground-title">Explore Ractify’s Capabilities</h1>
-          <p>See underground infrastructure in 3D with Ractify's utility intelligence map.</p>
+          <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
+          <p>Compare planned routes with utility records and flag potential conflicts before crews mobilize.</p>
         </div>
         <div className="lp-stage__cta">
-          <Link to={signedIn ? '/mapping' : '/signup'} className="lp-btn lp-btn--red">Explore Ractify <ArrowRight size={18} aria-hidden /></Link>
+          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch map' : 'View plans'} <ArrowRight size={18} aria-hidden /></Link>
           {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
         </div>
       </div>

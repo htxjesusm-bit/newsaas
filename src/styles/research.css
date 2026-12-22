@@ -79,3 +79,6 @@
 .rsx-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
 .rsx-checks li.is-ok::before { content: '✓ '; color: var(--success); font-weight: 700; }
 .rsx-checks li.is-bad::before { content: '✕ '; color: var(--danger); font-weight: 700; }
+.rsx-modes button { min-height: 38px; font-size: 13px; }
+.rsx-form input { min-height: 44px; font-size: 16px; }
+.rsx-foot { font-size: 12px; }

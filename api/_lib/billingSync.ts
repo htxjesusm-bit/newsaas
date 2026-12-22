@@ -35,15 +35,26 @@ export function planOfPrice(price: Stripe.Price): { plan: string | null; interva
  * replaces a different active one.
  */
 export async function syncSubscription(subscriptionId: string, eventCreated = Math.floor(Date.now() / 1000)) {
-  const sub = await getStripe().subscriptions.retrieve(subscriptionId, { expand: ['items.data.price.product'] });
+  const sub = await getStripe().subscriptions.retrieve(subscriptionId, { expand: ['items.data.price.product', 'latest_invoice'] });
   const customerId = idOf(sub.customer) as string;
   const companyId = await companyForCustomer(customerId, sub.metadata?.company_id);
   if (!companyId) throw new Error(`No company for customer ${customerId}`);
   const { data: existing, error: readError } = await db().from('subscriptions').select('stripe_subscription_id, status, event_created').eq('company_id', companyId).maybeSingle();
   if (readError) throw readError;
+  // Stripe can mark a subscription active while payment is pending. Never activate a new
+  // workspace on a redirect, an open invoice or a zero-dollar first invoice.
+  const invoice = sub.latest_invoice;
+  const same = existing?.stripe_subscription_id === sub.id;
+  const previouslyActive = same && existing?.status === 'active';
+  const settled = invoice && typeof invoice !== 'string' && invoice.status === 'paid'
+    && (invoice.amount_paid > 0 || previouslyActive);
+  let status = sub.status;
+  if (status === 'active' && !settled) status = previouslyActive ? 'past_due' : 'incomplete';
+  if (status === 'trialing' && !(same && existing?.status === 'trialing')) status = 'incomplete';
+  if (status === 'active' && !sub.items.data[0]?.current_period_end && !previouslyActive) status = 'incomplete';
   if (existing) {
     if (existing.stripe_subscription_id === sub.id && Number(existing.event_created) > eventCreated) return;
-    if (existing.stripe_subscription_id !== sub.id && isActive(existing.status as string) && !isActive(sub.status)) return;
+    if (existing.stripe_subscription_id !== sub.id && isActive(existing.status as string) && !isActive(status)) return;
   }
   const item = sub.items.data[0];
   const mapped = item ? planOfPrice(item.price) : null;
@@ -52,7 +63,7 @@ export async function syncSubscription(subscriptionId: string, eventCreated = Ma
     company_id: companyId,
     stripe_subscription_id: sub.id,
     stripe_customer_id: customerId,
-    status: sub.status,
+    status,
     plan: mapped?.plan ?? null,
     billing_interval: mapped?.interval ?? null,
     price_id: item?.price.id ?? null,

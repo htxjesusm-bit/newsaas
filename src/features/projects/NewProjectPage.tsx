@@ -17,11 +17,11 @@ export function NewProjectPage() {
   const navigate = useNavigate();
   const [files, setFiles] = useState<Pending[]>([]);
 
+  const uploader = useUploader('documents');
   if (!can('projects.manage')) {
-    return <div className="stack"><Card title="You can’t create projects">Your role does not include project management. Ask an administrator for access. <Link className="link" to="/projects">Back to projects</Link></Card></div>;
+    return <div className="stack"><Card title="You can’t create projects">Your role does not include project management. Ask an administrator for access. <Link className="link" to="/mapping">Back to map</Link></Card></div>;
   }
 
-  const uploader = useUploader('documents');
   const submit = async (v: ProjectFormValues) => {
     const f = projectFieldsFromValues(v);
     const id = uid('pj');
@@ -39,18 +39,18 @@ export function NewProjectPage() {
       team: [{ id: uid('tm'), staffId: f.managerId, name: data.staff.find((s) => s.id === f.managerId)?.name ?? '', role: 'Project Manager' }],
       activity: [{ id, at: now, by: user.name, text: 'Project created.' }],
     });
-    navigate(`/projects/${id}`);
+    navigate(`/mapping?project=${encodeURIComponent(id)}`);
   };
 
   return (
     <div className="stack">
       <header className="page-head">
-        <p className="eyebrow"><Link to="/projects" className="link">Projects</Link> / New</p>
-        <h1>Create a Project</h1>
-        <p className="lede">Start with the basics. A standard readiness checklist is added for you to edit.</p>
+        <p className="eyebrow"><Link to="/mapping" className="link">Map</Link> / Projects</p>
+        <h1>Create project</h1>
+        <p className="lede">Enter the site and schedule details. Saving opens the project on the map.</p>
       </header>
       <Card>
-        <ProjectForm initial={emptyValues} submitLabel={uploader.busy ? 'Uploading files…' : 'Create project'} disabled={uploader.busy} onSubmit={(v) => void submit(v)}>
+        <ProjectForm initial={emptyValues} submitLabel={uploader.busy ? 'Uploading files…' : 'Save project'} disabled={uploader.busy} onSubmit={(v) => void submit(v)}>
           {uploader.error && <p className="notice notice--warn" role="alert">{uploader.error}</p>}
           <section className="form__docs">
             <h3>Project documents <span className="sub">(optional)</span></h3>

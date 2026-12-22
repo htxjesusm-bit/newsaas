@@ -68,7 +68,7 @@ let subs: Record<string, Row>, invoices: Record<string, Row>, charge: Row, dispu
 const fn = { update: vi.fn(), create: vi.fn(), expire: vi.fn(), newCustomer: vi.fn(), portal: vi.fn(), product: vi.fn() };
 
 const sub = (id: string, over: Row = {}, price: Row = { id: 'price_s', recurring: { interval: 'month' }, product: 'prod_s' }) =>
-  ({ id, customer: 'cus_1', status: 'active', metadata: {}, cancel_at_period_end: false, items: { data: [{ id: 'si_1', price, current_period_end: 1_900_000_000 }] }, ...over });
+  ({ id, customer: 'cus_1', status: 'active', latest_invoice: { status: 'paid', amount_paid: 15000 }, metadata: {}, cancel_at_period_end: false, items: { data: [{ id: 'si_1', price, current_period_end: 1_900_000_000 }] }, ...over });
 const invoice = (id: string, over: Row = {}) => ({ id, customer: 'cus_1', status: 'paid', amount_paid: 15000, amount_due: 15000, currency: 'usd', created: 1_800_000_000, lines: { data: [] }, ...over });
 const row = (t: string, i = 0) => h.tables[t]?.[i] as Row;
 
@@ -197,7 +197,8 @@ describe('checkout', () => {
   });
   it('sends the plan price for the caller\'s own company and grants nothing yet', async () => {
     expect(await buy()).toMatchObject({ status: 200, body: { url: 'https://checkout.test/new' } });
-    expect(fn.create.mock.calls[0][0]).toMatchObject({ customer: 'cus_1', line_items: [{ price: 'price_s', quantity: 1 }], client_reference_id: 'co_1' });
+    expect(fn.create.mock.calls[0][0].subscription_data).toEqual({ metadata: { company_id: 'co_1' } });
+    expect(fn.create.mock.calls[0][0]).toMatchObject({ payment_method_collection: 'always', customer: 'cus_1', line_items: [{ price: 'price_s', quantity: 1 }], client_reference_id: 'co_1' });
     expect((await call(status, { companyId: 'co_1' })).body).toMatchObject({ hasAccess: false });
   });
   it('is refused to other companies, to non-billing roles and without sign-in', async () => {
@@ -229,14 +230,20 @@ describe('checkout', () => {
   });
 });
 
-describe('free trial', () => {
-  it('ends the free trial now when there is no subscription, and refuses without a trial', async () => {
-    expect((await call(cancel, { companyId: 'co_1', endTrial: true })).status).toBe(409);
-    Object.assign(h.tables.companies[0], { trial_started_at: new Date(Date.now() - 86400_000).toISOString(), trial_ends_at: new Date(Date.now() + 5 * 86400_000).toISOString() });
-    expect((await call(status, { companyId: 'co_1' })).body).toMatchObject({ hasAccess: true, access: 'trial' });
-    expect((await call(cancel, { companyId: 'co_1', endTrial: true })).status).toBe(200);
-    expect((await call(status, { companyId: 'co_1' })).body).toMatchObject({ hasAccess: false });
-    expect((await call(cancel, { companyId: 'co_1', endTrial: true }, 'vic')).status).toBe(403);
+describe('payment confirmation', () => {
+  it.each([null, { status: 'open', amount_paid: 0 }, { status: 'paid', amount_paid: 0 }])('denies access without a settled first payment (%j)', async (latest_invoice) => {
+    subs.sub_1 = sub('sub_1', { latest_invoice });
+    await send('checkout.session.completed', { mode: 'subscription', subscription: 'sub_1' });
+    expect((await call(status, { companyId: 'co_1' })).body.hasAccess).toBe(false);
+    invoices.in_1 = invoice('in_1', { parent: { subscription_details: { subscription: 'sub_1' } } });
+    subs.sub_1.latest_invoice = invoices.in_1;
+    await send('invoice.paid', invoices.in_1);
+    expect((await call(status, { companyId: 'co_1' })).body.hasAccess).toBe(true);
+  });
+  it('rejects new subscriptions with deferred billing', async () => {
+    subs.sub_1 = sub('sub_1', { status: 'trialing' });
+    await send('customer.subscription.created', subs.sub_1);
+    expect((await call(status, { companyId: 'co_1' })).body.hasAccess).toBe(false);
   });
 });
 

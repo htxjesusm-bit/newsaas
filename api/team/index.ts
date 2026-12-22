@@ -1,4 +1,4 @@
-import { appUrl, db, handler, rateLimit, requireMember } from '../_lib/db.js';
+import { appUrl, db, handler, rateLimit, requireActiveSubscription, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
 import { currentSubscription, seatsUsed } from '../_lib/customer.js';
 import { PLAN_SEATS } from '../_lib/plans.js';
@@ -17,6 +17,7 @@ export default handler(['GET', 'POST', 'PATCH', 'DELETE'], async (req) => {
   const m = await requireMember(req, q.companyId);
   if (!ADMINS.includes(m.role)) throw new HttpError(403, 'Only owners and admins can manage the team.');
 
+  await requireActiveSubscription(m.companyId, m.userId);
   if (req.method === 'GET') {
     const { data, error } = await db().from('company_members').select('user_id, role').eq('company_id', m.companyId);
     if (error) throw new HttpError(500, 'Could not load the team.');
@@ -55,7 +56,7 @@ export default handler(['GET', 'POST', 'PATCH', 'DELETE'], async (req) => {
     // New addresses get an email whose link lets them choose a password (/reset-password?invited=1). Existing accounts see the invitation the next time they sign in.
     // The outcome is not reported, so this endpoint cannot be used to discover who has an account.
     await db().auth.admin.inviteUserByEmail(email, { redirectTo: `${appUrl(req)}/reset-password?invited=1` }).catch(() => undefined);
-    return { ok: true, message: 'Invitation created. New users receive an email; people who already have an account will see it when they sign in.' };
+    return { ok: true, message: 'Invitation created. New users receive an email. Existing users can accept when they sign in.' };
   }
 
   if (req.method === 'DELETE' && typeof body.invitationId === 'string') {

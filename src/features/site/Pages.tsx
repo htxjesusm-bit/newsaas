@@ -4,7 +4,7 @@ import {
   ArrowRight, Check, ClipboardCheck, FileLock2, History, KeyRound, Lock, Mail, Plus, Radar, Route, CreditCard, ShieldCheck, HardHat, Users,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
-import { LandingLayout, Pill, useMeta, useReveal, type Accent } from '@/features/landing/LandingLayout';
+import { LandingLayout, Pill, useMeta, type Accent } from '@/features/landing/LandingLayout';
 import { IndustryArt } from '@/features/landing/visuals';
 import { ContactForm } from '@/features/landing/ContactForm';
 import { FAQ, FEATURES } from './content';
@@ -14,7 +14,6 @@ const ACCENTS: Accent[] = ['red', 'blue', 'green'];
 /** Dark marketing page frame: same header, footer and look as the landing page. */
 export function MarketingPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   useMeta(`${title} | Ractify`, description);
-  useReveal();
   return <LandingLayout>{children}</LandingLayout>;
 }
 
@@ -35,7 +34,7 @@ export function PageHero({ color = 'red', label, title, lede, children }: { colo
 }
 
 /** Closing call to action shared by the inner pages. */
-export function CtaBand({ title = "Explore Ractify’s capabilities", text = 'Create your company workspace in minutes and start mapping.' }: { title?: string; text?: string }) {
+export function CtaBand({ title = "Plan your next project with Ractify", text = 'Compare team sizes, support and billing options before you subscribe.' }: { title?: string; text?: string }) {
   return (
     <section className="lp-section">
       <div className="lp-wrap">
@@ -47,7 +46,7 @@ export function CtaBand({ title = "Explore Ractify’s capabilities", text = 'Cr
             <p style={{ fontSize: 18 }}>{text}</p>
           </div>
           <div className="lp-final__ctas">
-            <Link to="/signup" className="lp-btn lp-btn--red">Start your workspace <ArrowRight size={18} aria-hidden /></Link>
+            <Link to="/pricing" className="lp-btn lp-btn--red">View plans <ArrowRight size={18} aria-hidden /></Link>
           </div>
         </div>
       </div>
@@ -58,7 +57,7 @@ export function CtaBand({ title = "Explore Ractify’s capabilities", text = 'Cr
 export function FeaturesPage() {
   return (
     <MarketingPage title="Features" description="The Ractify map and Ractify AI: underground utility records, GIS layers, design screening and AI infrastructure search.">
-      <PageHero label="Features" title="One map for everything underground." lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
+      <PageHero label="Features" title="Utility mapping and site research" lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
       <section className="lp-section" style={{ paddingTop: 0 }}>
         <div className="lp-wrap lp-grid lp-grid--2">
           {FEATURES.map((f, i) => {
@@ -84,20 +83,20 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
   {
     id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic',
     pitch: 'Plan, build and document fiber routes end to end.',
-    text: 'See what is already in the ground along a route, from the first proposed bore to the as-built.',
+    text: 'Compare proposed bores with mapped utilities and document changes in the field.',
     points: [
       'Fiber routes, bore paths, conduit, handholes, vaults and cabinets on one layered map',
       'Screen proposed bores against recorded utilities before crews mobilize',
-      'Underground utilities drawn in 3D at their recorded or typical depth',
+      '3D views distinguish recorded depths from estimates',
     ],
     crews: ['Splicing and testing teams', 'Aerial construction crews'],
   },
   {
     id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications',
-    pitch: 'Know what is in the ground before you build.',
-    text: 'Research any area across the US: power, gas, water, sewer and telecom records on one map.',
+    pitch: 'Review recorded utilities before construction.',
+    text: 'Compare available power, gas, water, sewer and telecom records. Coverage varies by location.',
     points: [
-      'Utility records for any US location, with Ractify AI search across GIS sources',
+      'Nationwide map navigation with local records where available',
       'Ractify AI answers who serves an area and what is recorded there, with sources',
       'Seven roles, from owner to read-only viewer, so office, engineering and field each see the right things',
     ],
@@ -106,7 +105,7 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
   {
     id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction',
     pitch: "Dig with a clearer picture of what's already there.",
-    text: 'Bring the records you have about the ground into one place, labeled by how far each one can be trusted, and see them in 2D or 3D below the real terrain.',
+    text: 'Review source records, position confidence and recorded depths in 2D and 3D. Request 811 locates and verify positions in the field before excavation.',
     points: [
       'Recorded utilities marked proposed, recorded, field-verified, estimated, outdated or unknown',
       'Design screening flags bores and trenches that cross or run close to recorded utilities',
@@ -126,7 +125,7 @@ export function SolutionsPage() {
   ];
   return (
     <MarketingPage title="Solutions" description="Ractify for fiber optic, telecommunications and underground construction contractors.">
-      <PageHero color="green" label="Solutions" title="Built for the crews who work underground." lede="From a single boring crew to a multi-crew outside-plant contractor working for carriers, utilities and municipalities.">
+      <PageHero color="green" label="Solutions" title="Infrastructure planning for contractors" lede="Review potential crossings, plan fiber routes and share field observations across engineering and construction teams.">
         <nav className="lp-jump" aria-label="Industries" data-reveal>
           {INDUSTRIES.map((s) => <a key={s.id} href={`#${s.id}`} className={`lp-${s.c}`}><span className="lp-dot" />{s.title}</a>)}
         </nav>
@@ -144,7 +143,7 @@ export function SolutionsPage() {
               <div className="lp-ind__art lp-ind__art--lg"><IndustryArt color={s.c} /></div>
               <h3><s.icon size={20} color="var(--c)" aria-hidden />Who it helps</h3>
               <ul className="lp-checks">{s.crews.map((p) => <li key={p}><Users size={17} aria-hidden />{p}</li>)}</ul>
-              <Link to="/signup" className="lp-more">Start your workspace <ArrowRight size={16} aria-hidden /></Link>
+              <Link to="/pricing" className="lp-more">View plans <ArrowRight size={16} aria-hidden /></Link>
             </div>
           </div>
         </section>
@@ -181,7 +180,7 @@ export function FaqList({ items }: { items: { q: string; a: string }[] }) {
 export function FaqPage() {
   return (
     <MarketingPage title="FAQ" description="Answers about Ractify: who it is for, mapping and 811, offline field use, data separation, billing, the AI assistant and where records come from.">
-      <PageHero color="blue" label="FAQ" title="Frequently asked questions" lede="Short, straight answers about how Ractify works." />
+      <PageHero color="blue" label="FAQ" title="Frequently asked questions" lede="Learn about utility coverage, field verification, workspace access and billing." />
       <section className="lp-section" style={{ paddingTop: 0 }}><div className="lp-wrap"><FaqList items={FAQ} /></div></section>
       <CtaBand />
     </MarketingPage>
@@ -201,8 +200,8 @@ export function ContactPage() {
             <img className="lp-final__mark" src="/logo-mark.svg" alt="" aria-hidden width={520} height={520} />
             <div style={{ position: 'relative', zIndex: 1 }}>
               <Pill>Contact</Pill>
-              <h1>Talk to us</h1>
-              <p style={{ fontSize: 18 }}>Questions about fit, pricing, onboarding or bringing in your existing records? Send a message and a person will reply.</p>
+              <h1>Contact Ractify</h1>
+              <p style={{ fontSize: 18 }}>Contact our team about subscription options, onboarding or importing existing utility records.</p>
               {rows.length > 0 && (
                 <ul className="lp-sec-list" style={{ marginTop: 24 }}>
                   {rows.map((r) => <li key={r.label}><span className="lp-ico lp-red"><Mail size={18} aria-hidden /></span><div><b>{r.label}</b><a href={`mailto:${r.email}`} className="lp-link">{r.email}</a></div></li>)}
@@ -230,7 +229,7 @@ export function SecurityPage() {
   ];
   return (
     <MarketingPage title="Security" description="How Ractify protects your company's data: database-level isolation, roles, private file storage, secure sign-in, Stripe payments and an audit trail.">
-      <PageHero color="green" label="Security" title="How we protect your company's data." lede="Security is built into the database and the sign-in itself, not bolted on afterwards." />
+      <PageHero color="green" label="Security" title="How we protect your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
       <section className="lp-section" style={{ paddingTop: 0 }}>
         <div className="lp-wrap lp-grid lp-grid--3">
           {items.map(([Icon, t, d, c], i) => (

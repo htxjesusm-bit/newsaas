@@ -46,10 +46,10 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   }
 
   return (
-    <AuthLayout title="Set up your company" subtitle={`Welcome, ${user.name}. This creates your private workspace, and you become its owner.`} footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
+    <AuthLayout title="Set up your company" subtitle={`Join an existing team or create a company workspace. New workspaces require a paid plan.`} footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
       <section className="stack-sm">
         <h2 className="h3">Joining Your Employer’s Workspace?</h2>
-        <PendingInvitations onAccepted={onDone} emptyText="No invitations for your email yet. If your company uses this software, ask its owner or administrator to invite this email address. Otherwise, create your own workspace below." />
+        <PendingInvitations onAccepted={onDone} emptyText="No pending invitations. Ask your administrator to invite you if your company already uses Ractify." />
       </section>
       <hr className="divider" />
       <form onSubmit={submit} className="form" noValidate>

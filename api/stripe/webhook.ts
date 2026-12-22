@@ -26,14 +26,19 @@ async function handle(event: Stripe.Event) {
     case 'customer.subscription.resumed':
       return syncSubscription(event.data.object.id, event.created);
     case 'checkout.session.completed':
+    case 'checkout.session.async_payment_failed':
     case 'checkout.session.async_payment_succeeded': {
       const s = event.data.object;
       const id = s.mode === 'subscription' ? idOf(s.subscription) : undefined;
       return id ? syncSubscription(id, event.created) : undefined;
     }
     case 'invoice.payment_failed':
-      return event.data.object.id ? syncInvoice(event.data.object.id, true) : undefined;
-    case 'invoice.paid':
+    case 'invoice.paid': {
+      const invoice = event.data.object;
+      if (invoice.id) await syncInvoice(invoice.id, event.type === 'invoice.payment_failed');
+      const id = idOf(invoice.parent?.subscription_details?.subscription);
+      return id ? syncSubscription(id, event.created) : undefined;
+    }
     case 'invoice.finalized':
     case 'invoice.voided':
     case 'invoice.marked_uncollectible':

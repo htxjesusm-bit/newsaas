@@ -81,6 +81,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   const q = req.method === 'GET' ? req.query : (req.body ?? {});
   const m = await requireMember(req, q.companyId);
   const company = await companySettings(m.companyId);
+  if (req.method !== 'POST' && !company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   // On by default for every company (2026-12-21); an owner or admin can turn it off in Ractify AI → AI setup.
   const enabled = company.settings?.aiAssistant !== false;
 

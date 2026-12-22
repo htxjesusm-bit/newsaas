@@ -40,14 +40,14 @@ test('the 3D model opens the page: first in view, with the introduction and the 
   const first = page.locator('main section').first();
   await expect(first).toHaveAttribute('id', 'underground');
   await expect(page.locator('h1')).toHaveCount(1);
-  await expect(page.getByRole('heading', { level: 1, name: 'Explore Ractify’s Capabilities' })).toBeInViewport({ ratio: 1 });
-  const cta = first.getByRole('link', { name: 'Explore Ractify' });
+  await expect(page.getByRole('heading', { level: 1, name: 'AI-powered underground infrastructure intelligence.' })).toBeInViewport({ ratio: 1 });
+  const cta = first.getByRole('link', { name: 'View plans' });
   await expect(cta).toBeInViewport({ ratio: 1 });
   // Sign in is always in sight: in the header, or beside the button where the header folds into a menu.
   await expect(page.getByRole('link', { name: 'Sign in' }).locator('visible=true').first()).toBeInViewport();
   const share = await page.evaluate(() => document.querySelector('.lp-ug')!.getBoundingClientRect().height / innerHeight);
   expect(share).toBeGreaterThan(0.45);
-  await cta.click(); await expect(page).toHaveURL(/\/signup$/);
+  await cta.click(); await expect(page).toHaveURL(/\/pricing$/);
 });
 
 test('without WebGL a still picture of the model takes its place, and utilities can still be read about @mobile', async ({ page }) => {

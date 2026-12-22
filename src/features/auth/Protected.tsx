@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -11,8 +11,6 @@ import { BootScreen } from '@/components/ui/BrandMark';
 export const NEXT_KEY = 'app.next';
 import { SessionProvider, useSession } from '@/core/company/SessionProvider';
 import { api, type StatusResponse } from '@/features/billing/client';
-import { TrialProvider } from '@/features/billing/TrialContext';
-import { formatTrialEnd } from '@/features/billing/trial';
 import { AuthLayout } from './AuthLayout';
 import { CheckEmail } from './VerifyEmail';
 
@@ -30,76 +28,56 @@ export function RequireAuth() {
   return <SessionProvider><SubscriptionGate /></SessionProvider>;
 }
 
-const OPEN_PATHS = ['/billing', '/account'];
-
-/**
- * UX gate only. The authoritative check is server-side: billing state is written solely by the
- * Stripe webhook, trial dates only by the database, and /api routes call requireActiveSubscription() on every
- * request. Status is asked for again every 30 minutes and when the window regains focus, so an ending trial or a new
- * subscription shows without a reload. In the local test workspace (`local`) nothing waits for the answer and a
- * missing billing service simply means no trial information.
- */
+// Remount the check after billing returns or the active company changes.
 function SubscriptionGate({ local = false }: { local?: boolean }) {
-  const { company, role } = useSession();
+  const { company } = useSession();
   const { pathname } = useLocation();
-  const [state, setState] = useState<{ s: 'loading' } | { s: 'ok'; status: StatusResponse | null } | { s: 'blocked'; status: StatusResponse } | { s: 'error'; message: string }>(local ? { s: 'ok', status: null } : { s: 'loading' });
-  const [offsetMs, setOffset] = useState(0);
-
-  const load = useCallback((quiet = false) => {
-    if (!quiet && !local) setState({ s: 'loading' });
-    const sent = Date.now();
-    api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(company.id)}`)
-      .then((status) => {
-        if (!status || typeof status.hasAccess !== 'boolean') throw new Error('No billing status.');
-        if (status.serverNow) setOffset(Date.parse(status.serverNow) - (sent + Date.now()) / 2);
-        setState(status.hasAccess ? { s: 'ok', status } : { s: 'blocked', status });
-      })
-      .catch((e: Error) => { if (local) setState({ s: 'ok', status: null }); else if (!quiet) setState({ s: 'error', message: e.message }); });
-  }, [company.id, local]);
-  useEffect(() => load(), [load]);
-  useEffect(() => {
-    const t = setInterval(() => load(true), 30 * 60_000);
-    const f = () => { if (document.visibilityState === 'visible') load(true); };
-    document.addEventListener('visibilitychange', f);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
-  }, [load]);
-
-  const manage = role === 'owner' || role === 'admin';
-  const status = state.s === 'ok' || state.s === 'blocked' ? state.status : null;
-  const ctx = { status, offsetMs, refresh: () => load(true), companyId: company.id, canManage: manage };
-  if (OPEN_PATHS.some((p) => pathname.startsWith(p))) return <TrialProvider value={ctx}><Outlet /></TrialProvider>;
-  if (state.s === 'loading') return <BootScreen>Checking subscription…</BootScreen>;
-  if (state.s === 'error') return <AuthLayout title="We couldn’t verify your subscription"><p className="notice notice--warn" role="alert">{state.message}</p><Button onClick={() => load()}>Try again</Button></AuthLayout>;
-  if (state.s === 'blocked') {
-    const sub = state.status.subscription;
-    const trial = state.status.trial;
-    if (trial?.status === 'expired' && !(sub && ['active', 'trialing', 'past_due'].includes(sub.status))) return <TrialEnded endsAt={trial.endsAt} startedAt={trial.startedAt} manage={manage} reference={state.status.server} />;
-    return (
-      <AuthLayout title={sub ? 'Your subscription is not active' : `Activate ${company.name}`} subtitle={sub ? `Status: ${sub.status.replace('_', ' ')}.` : 'Choose a plan to unlock your workspace.'}>
-        {manage ? <ButtonLink to={localStorage.getItem(NEXT_KEY) ?? '/billing'} variant="primary">{sub ? 'Fix billing' : 'Choose a plan'}</ButtonLink> : <p className="notice">Ask your company owner or administrator to activate the subscription.</p>}
-        <ButtonLink to="/account">Account settings</ButtonLink>
-        <p className="sub" style={{ marginTop: 16, fontSize: 12 }}>Reference: {state.status.server ?? 'unknown'}{state.status.accessCheckError ? ` · check failed: ${state.status.accessCheckError}` : ''}</p>
-      </AuthLayout>
-    );
-  }
-  return <TrialProvider value={ctx}><Outlet /></TrialProvider>;
+  if (/^\/(billing|account)\/?$/.test(pathname)) return <Outlet />;
+  return <WorkspaceAccess key={company.id} local={local} />;
 }
 
-/** Shown when the 7-day trial is over: what happened, that nothing was lost, and how to continue. */
-function TrialEnded({ endsAt, startedAt, manage, reference }: { endsAt: string; startedAt: string; manage: boolean; reference?: string }) {
-  const { company } = useSession();
+function WorkspaceAccess({ local }: { local: boolean }) {
+  const { company, role } = useSession();
+  const [status, setStatus] = useState<StatusResponse | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let disposed = false;
+    let pending = false;
+    const check = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await api<StatusResponse>(`/api/billing/status?companyId=${encodeURIComponent(company.id)}&accessOnly=1`);
+        if (typeof result?.hasAccess !== 'boolean') throw new Error();
+        if (!disposed) { setStatus(result); setError(false); }
+      } catch {
+        if (!disposed && !local) setError(true);
+      } finally { pending = false; }
+    };
+    void check();
+    const timer = setInterval(check, 5 * 60_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [company.id, local, attempt]);
+
+  if (error) return <AuthLayout title="We couldn’t verify your subscription" subtitle="Check your connection and try again.">
+    <Button variant="primary" onClick={() => { setError(false); retry((n) => n + 1); }}>Try again</Button>
+    <ButtonLink to="/billing">Open billing</ButtonLink>
+  </AuthLayout>;
+  if (!status) return local ? <Outlet /> : <BootScreen>Checking subscription…</BootScreen>;
+  if (status.hasAccess) return <Outlet />;
+
+  const manage = (role === 'owner' || role === 'admin') && status.canManage;
+  const next = localStorage.getItem(NEXT_KEY);
+  const selected = next?.startsWith('/billing?plan=') ? next : null;
+  if (manage && selected && !status.subscription) return <Navigate replace to={selected} />;
   return (
-    <AuthLayout title="Your free trial has ended" subtitle={`The 7-day free trial for ${company.name} ended on ${formatTrialEnd(new Date(endsAt))}.`}>
-      <div className="trial-ended">
-        <p>Everything is kept: your account, company settings, saved map views, filters, projects and records. Nothing has been deleted. Choose a plan and you pick up exactly where you left off.</p>
-        <ul className="trial-ended__list">
-          <li>Trial started {new Date(startedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</li>
-          <li>Account status: Trial expired</li>
-        </ul>
-      </div>
-      {manage ? <ButtonLink to="/billing" variant="primary">Choose a plan</ButtonLink> : <p className="notice">Ask your company owner or an administrator to choose a plan.</p>}
+    <AuthLayout title="Subscription required" subtitle={`An active subscription is required to open the map and Ractify AI for ${company.name}.`}>
+      {manage ? <ButtonLink to="/billing" variant="primary">{status.subscription ? 'Review billing' : 'Select your plan'}</ButtonLink>
+        : <p className="notice">Ask your company owner or administrator to activate the subscription.</p>}
       <ButtonLink to="/account">Account settings</ButtonLink>
-      <p className="sub" style={{ marginTop: 16, fontSize: 12 }}>Reference: {reference ?? 'unknown'}</p>
     </AuthLayout>
   );
 }

@@ -11,8 +11,10 @@ import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
 
 const NAV = [
-  { id: 'pricing', label: 'Pricing', page: '/pricing' },
+  { id: 'features', label: 'Features', page: '/features' },
   { id: 'solutions', label: 'Solutions', page: '/solutions' },
+  { id: 'pricing', label: 'Pricing', page: '/pricing' },
+  { id: 'contact', label: 'Contact', page: '/contact' },
 ];
 
 export type Accent = 'red' | 'blue' | 'green';
@@ -39,62 +41,14 @@ export function Pill({ color = 'red', children }: { color?: Accent; children: Re
   return <span className={`lp-pill lp-${color}`}><span className="lp-dot" aria-hidden />{children}</span>;
 }
 
-/** Adds .is-in to [data-reveal] elements as they scroll into view (fade-up). Reduced motion shows them at once. */
-export function useReveal(dep?: unknown) {
-  useEffect(() => {
-    const els = Array.from(document.querySelectorAll<HTMLElement>('.lp [data-reveal]:not(.is-in)'));
-    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      els.forEach((e) => e.classList.add('is-in')); return;
-    }
-    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
-      if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
-    }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [dep]);
-}
-
-/** Section id currently in view, for highlighting the header link. */
-function useScrollSpy(enabled: boolean) {
-  const [active, setActive] = useState<string | null>(null);
-  useEffect(() => {
-    if (!enabled || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver((entries) => {
-      const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-      const left = entries.filter((e) => !e.isIntersecting).map((e) => e.target.id);
-      setActive((was) => vis?.target.id ?? (was && left.includes(was) ? null : was));
-    }, { rootMargin: '-40% 0px -50% 0px', threshold: [0, 0.25, 0.5] });
-    NAV.forEach((n) => { const el = document.getElementById(n.id); if (el) io.observe(el); });
-    return () => io.disconnect();
-  }, [enabled]);
-  return active;
-}
-
-/** Vertical dashed "network line" that runs between sections, in the next section's color. */
-export function Connector({ color }: { color: Accent }) {
-  const stroke = { red: '#E3262B', blue: '#2B6FD6', green: '#2FB35A' }[color];
-  return (
-    <div className="lp-connector" aria-hidden>
-      <svg viewBox="0 0 4 96" preserveAspectRatio="none">
-        <line x1="2" y1="0" x2="2" y2="96" stroke={stroke} strokeWidth="2" strokeDasharray="6 10" className="lp-flow lp-flow--slow" opacity=".8" />
-      </svg>
-    </div>
-  );
-}
-
 export function LandingLayout({ children, home = false }: { children: ReactNode; home?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const { status } = useAuth();
   const { pathname } = useLocation();
-  const active = useScrollSpy(home);
   const signedIn = status === 'signed_in';
   // On other pages the section links go back to the landing page.
   const href = (id: string) => (home ? `#${id}` : `/home#${id}`);
-  // Header links: sections on the landing page; elsewhere, their own pages.
-  const navHref = (n: (typeof NAV)[number]) => (home ? href(n.id) : n.page);
-  const isActive = (n: (typeof NAV)[number]) => (home ? active === n.id : n.page === pathname);
-
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 12);
     on(); window.addEventListener('scroll', on, { passive: true });
@@ -120,15 +74,15 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
       <header className={`lp-header${scrolled ? ' is-scrolled' : ''}`}>
         <div className="lp-wrap lp-header__in">
           <Link to={signedIn ? '/home' : '/'} className="lp-brand lp-brand--logo" aria-label="Home">
-            <img src="/logo-symbol.svg" alt="" width={442} height={497} />
+            <img src="/logo-symbol.svg" alt="" width={442} height={497} /><span>Ractify</span>
           </Link>
           <nav className="lp-nav" aria-label="Main">
-            {NAV.map((n) => <NavA key={n.id} href={navHref(n)} className={isActive(n) ? 'is-active' : undefined} aria-current={isActive(n) ? (home ? 'true' : 'page') : undefined}>{n.label}</NavA>)}
+            {NAV.map((n) => <NavA key={n.id} href={n.page} className={pathname === n.page ? 'is-active' : undefined} aria-current={pathname === n.page ? 'page' : undefined}>{n.label}</NavA>)}
           </nav>
           <div className="lp-header__cta">
-            {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--pill">Open app</Link> : <>
+            {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--pill">Launch map</Link> : <>
               <Link to="/signin" className="lp-signin">Sign in</Link>
-              <Link to="/signup" className="lp-btn lp-btn--red lp-btn--pill">Sign up</Link>
+              <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--pill">Get started</Link>
             </>}
           </div>
           <button type="button" className="lp-burger" aria-expanded={open} aria-controls="lp-menu" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((o) => !o)}>
@@ -136,10 +90,10 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
           </button>
         </div>
         <div id="lp-menu" className={`lp-menu${open ? ' is-open' : ''}`}>
-          {NAV.map((n) => <NavA key={n.id} href={navHref(n)} onClick={() => setOpen(false)}>{n.label}</NavA>)}
-          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Open app</Link> : <>
+          {NAV.map((n) => <NavA key={n.id} href={n.page} onClick={() => setOpen(false)}>{n.label}</NavA>)}
+          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Launch map</Link> : <>
             <Link to="/signin">Sign in</Link>
-            <Link to="/signup" className="lp-btn lp-btn--red lp-btn--block">Sign up</Link>
+            <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--block">Get started</Link>
           </>}
         </div>
       </header>
@@ -150,8 +104,8 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         <div className="lp-wrap">
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
-              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><img src="/logo-symbol.svg" alt="" width={442} height={497} /></Link>
-              <p className="lp-footer__tag">Underground infrastructure in 3D.</p>
+              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><img src="/logo-symbol.svg" alt="" width={442} height={497} /><span>Ractify</span></Link>
+              <p className="lp-footer__tag">AI-powered underground infrastructure intelligence.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
             <div><h4>Company</h4><ul><li><NavA href={href('about')}>About</NavA></li><li><Link to="/contact">Contact</Link></li><li><Link to="/security">Security</Link></li></ul></div>
@@ -159,7 +113,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
             <div><h4>Legal</h4><ul><li><Link to="/privacy">Privacy Policy</Link></li><li><Link to="/terms">Terms of Service</Link></li><li><Link to="/refund-policy">Refund Policy</Link></li><li><Link to="/cookie-policy">Cookie Policy</Link></li><li><Link to="/acceptable-use">Acceptable Use</Link></li><li><Link to="/data-deletion">Data deletion request</Link></li></ul></div>
           </div>
           <div className="lp-footer__bottom">
-            <span>© 2026 All rights reserved.</span>
+            <span>© 2026 Ractify. All rights reserved.</span>
             <span>Always call 811 before you dig.</span>
           </div>
         </div>

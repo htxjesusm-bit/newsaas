@@ -13,7 +13,7 @@
 .lp-auth .lp-auth__back { color: var(--lp-body); }
 .lp-auth .lp-auth__back:hover { color: var(--lp-h); }
 .lp-auth__main { flex: 1; display: grid; place-items: center; padding: 24px 24px 72px; }
-.lp-auth__col { width: min(440px, 100%); display: grid; gap: 28px; animation: lp-auth-in .35s ease both; }
+.lp-auth__col { width: min(440px, 100%); display: grid; gap: 28px; min-width: 0; }
 .lp-auth__col--wide { width: min(520px, 100%); }
 .lp-auth__col--wide .lp-auth__head { text-align: center; }
 @keyframes lp-auth-in { from { opacity: 0; transform: translateY(8px); } }
@@ -27,7 +27,7 @@
 .lp-auth .field { gap: 7px; }
 .lp-auth .field__label { font-size: 14px; font-weight: 500; color: var(--lp-h); }
 .lp-auth .field__hint, .lp-auth .field__error { font-size: 13px; line-height: 1.45; }
-.lp-auth :is(.field, .pw) :is(input, select) { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--lp-border-2); border-radius: 10px; background-color: var(--input); color: var(--lp-h); font: 400 16px/1.2 var(--lp-font); transition: border-color .2s ease, box-shadow .2s ease; }
+.lp-auth :is(.field, .pw) :is(input, select) { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid #51515c; border-radius: 9px; background-color: var(--input); color: var(--lp-h); font: 400 16px/1.2 var(--lp-font); transition: border-color .2s ease, box-shadow .2s ease; }
 .lp-auth :is(.field, .pw) :is(input, select):hover { border-color: rgba(255, 255, 255, .28); }
 .lp-auth :is(.field, .pw) :is(input, select):focus-visible { outline: none; border-radius: 10px; border-color: var(--lp-red-hi); box-shadow: 0 0 0 3px rgba(227, 38, 43, .28); }
 .lp-auth .field:has(.field__error) :is(input, select) { border-color: var(--danger); }
@@ -44,9 +44,9 @@
 .lp-auth .link { color: var(--lp-h); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .3); text-underline-offset: 4px; transition: text-decoration-color .2s ease; background: none; border: 0; padding: 0; cursor: pointer; }
 .lp-auth .link:hover { text-decoration-color: var(--lp-red-hi); }
 .lp-auth .link--center { justify-self: center; font-size: 14px; font-weight: 500; }
-.lp-auth .btn { justify-content: center; width: 100%; height: 48px; padding: 0 22px; border-radius: 10px; font: 600 15px/1 var(--lp-font); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, background .2s ease, border-color .2s ease; }
+.lp-auth .btn { justify-content: center; width: 100%; min-height: 52px; padding: 10px 22px; border-radius: 10px; font: 600 15px/1 var(--lp-font); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, background .2s ease, border-color .2s ease; }
 .lp-auth .btn--primary { color: #fff; box-shadow: 0 8px 28px -6px var(--lp-red-glow); }
-.lp-auth .btn--primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px -6px var(--lp-red-glow); }
+.lp-auth .btn--primary:hover:not(:disabled) { background: #b91721; }
 .lp-auth .btn--secondary:hover:not(:disabled) { border-color: rgba(255, 255, 255, .3); }
 .lp-auth .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
 .lp-auth .notice { padding: 12px 14px; border: 1px solid rgba(91, 147, 236, .35); border-radius: 10px; background: rgba(43, 111, 214, .1); color: var(--lp-h); font-size: 14px; line-height: 1.5; }

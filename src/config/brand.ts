@@ -17,7 +17,7 @@ const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : ''
 
 export const BRAND = {
   name: clean(env.VITE_BRAND_NAME) || 'Ractify',
-  tagline: clean(env.VITE_BRAND_TAGLINE) || 'Underground utility maps, records and projects for contractors',
+  tagline: clean(env.VITE_BRAND_TAGLINE) || 'AI-powered underground infrastructure intelligence.',
   logoUrl: clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg',
   /** The logo alone, no background square: for dark surfaces and the loading screen. */
   markUrl: clean(env.VITE_BRAND_LOGO_URL) || '/logo-mark.svg',

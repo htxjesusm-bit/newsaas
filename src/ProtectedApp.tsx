@@ -11,6 +11,7 @@ import { AccountSettings } from '@/features/auth/AccountSettings';
 import { Billing } from '@/features/billing/Billing';
 import { SectionPlaceholder } from '@/features/sections/SectionPlaceholder';
 
+const NewProject = lazy(() => import('@/features/projects/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
 const DataOps = lazy(() => import('@/features/dataops/DataOps'));
 const ResearchPage = lazy(() => import('@/features/research/ResearchPage').then((m) => ({ default: m.ResearchPage })));
 const MappingPage = lazy(() => import('@/features/mapping/MappingPage').then((m) => ({ default: m.MappingPage })));
@@ -30,6 +31,7 @@ export default function ProtectedApp() {
             <Route path="data-ops" element={<Page><DataOps /></Page>} />
             <Route index element={<Navigate to="/mapping" replace />} />
             <Route path="mapping" element={<Page><MappingPage /></Page>} />
+            <Route path="projects/new" element={<Page><NewProject /></Page>} />
             {/* Removed modules: old links land on the map. */}
             <Route path="projects/*" element={<Navigate to="/mapping" replace />} />
             <Route path="fiber/*" element={<Navigate to="/mapping" replace />} />

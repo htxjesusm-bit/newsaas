@@ -11,7 +11,7 @@
  */
 export type PlanKey = 'starter' | 'professional' | 'business';
 
-/** Annual billing charges this many months for twelve (10 = two months free). Keep in sync with the Stripe setup script. */
+/** Annual billing charges this many months for twelve. Keep in sync with the Stripe setup script. */
 export const ANNUAL_MONTHS_CHARGED = 10;
 
 export interface Plan {
@@ -27,20 +27,20 @@ export interface Plan {
 
 export const PLANS: Plan[] = [
   {
-    key: 'starter', name: 'Starter', tagline: 'Know more. Plan smarter.', listMonthly: 150, seats: 3,
-    blurb: 'For smaller contractors who need clear visibility into their infrastructure and projects.',
+    key: 'starter', name: 'Starter', tagline: 'For a single crew', listMonthly: 150, seats: 3,
+    blurb: 'Map utility records and plan work in one shared workspace.',
     features: [
       'Up to 3 team members',
-      'Every module included, unlimited projects',
+      'Unlimited projects and full map access',
       'Underground utility records with confidence labels',
       'Design screening against recorded utilities',
       'Project mapping, documents and activity history',
-      'Optional AI assistant that cites your records',
+      'Ractify AI with source references',
     ],
   },
   {
-    key: 'professional', name: 'Professional', tagline: 'See deeper. Work smarter.', listMonthly: 300, seats: 10, highlight: true,
-    blurb: 'For growing contractors running several crews and projects at the same time.',
+    key: 'professional', name: 'Professional', tagline: 'For multiple crews', listMonthly: 300, seats: 10, highlight: true,
+    blurb: 'Coordinate office and field teams across active projects.',
     features: [
       'Up to 10 team members',
       'Everything in Starter',
@@ -50,8 +50,8 @@ export const PLANS: Plan[] = [
   },
   {
     // The key stays 'business' (saved subscriptions and STRIPE_PRICE_BUSINESS_* use it); customers see "Enterprise".
-    key: 'business', name: 'Enterprise', tagline: 'Total visibility. Greater control.', listMonthly: 600, seats: 25,
-    blurb: 'For established operations that need company-wide visibility and a faster response from us.',
+    key: 'business', name: 'Enterprise', tagline: 'For larger operations', listMonthly: 600, seats: 25,
+    blurb: 'Coordinate work across divisions with priority support.',
     features: [
       'Up to 25 team members',
       'Everything in Professional',
@@ -74,15 +74,15 @@ export const COMPARISON: { group: string; rows: { label: string; values: [Cell, 
     { label: 'Mapping & GIS: routes, structures, as-built progress', values: [true, true, true] },
     { label: 'Underground utility records with confidence labels', values: [true, true, true] },
     { label: 'Design screening against recorded utilities', values: [true, true, true] },
-    { label: 'Fiber records, splicing & strand tracing', values: [true, true, true] },
-    { label: 'Readiness checks: permits, rights-of-way, 811 locates', values: [true, true, true] },
+    { label: 'Fiber routes, conduit and structures', values: [true, true, true] },
+    { label: 'Map layers, utility filters and project boundaries', values: [true, true, true] },
   ] },
   { group: 'Operations', rows: [
-    { label: 'Field work orders & daily reports, offline capable', values: [true, true, true] },
-    { label: 'Material inventory, requests & allocations', values: [true, true, true] },
+    { label: 'Field captures, photos and location notes', values: [true, true, true] },
+    { label: 'Drawing, distance and area measurements', values: [true, true, true] },
   ] },
   { group: 'Insight & AI', rows: [
-    { label: 'Smart checks that show the rule and numbers behind each alert', values: [true, true, true] },
+    { label: 'Potential conflict locations and screening distances', values: [true, true, true] },
     { label: 'Optional AI assistant with cited sources', values: [true, true, true] },
     { label: 'AI infrastructure search with cited sources', values: [true, true, true] },
     { label: 'Audit trail of changes', values: [true, true, true] },

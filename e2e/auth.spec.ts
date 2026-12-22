@@ -51,7 +51,7 @@ test('sign in: design, links, wrong password, success and staying signed in @mob
   const calls = await fakeSupabase(page);
   await page.goto('/signin');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to your workspace');
-  await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup');
+  await expect(page.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/pricing');
   await expect(page.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
   await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/home');
   await noSideScroll(page); await shot(page, `signin-${info.project.name}`);

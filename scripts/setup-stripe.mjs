@@ -25,7 +25,7 @@ import Stripe from 'stripe';
 const APP_URL = 'https://ractify.com';
 const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated',
   'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed',
-  'checkout.session.async_payment_succeeded', 'invoice.paid', 'invoice.payment_failed', 'invoice.finalized', 'invoice.voided',
+  'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'invoice.paid', 'invoice.payment_failed', 'invoice.finalized', 'invoice.voided',
   'invoice.marked_uncollectible', 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed', 'radar.early_fraud_warning.created'];
 
 const args = process.argv.slice(2);
@@ -226,4 +226,4 @@ for (const [name, value] of Object.entries(env)) {
 }
 // Old prices stop being sold once Vercel points at the new ones; existing subscriptions keep theirs.
 for (const id of retired) await stripe(`prices/${id}`, [['active', 'false']]);
-console.log('\nDone. Tell Claude "done" so it can redeploy and test checkout.');
+console.log('\nStripe configuration saved. Redeploy and verify checkout.');

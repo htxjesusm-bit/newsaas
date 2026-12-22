@@ -2,7 +2,7 @@ import { ImageryDetect } from './ImageryDetect';
 import { Depth3DView } from './Depth3DView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Telescope } from 'lucide-react';
+import { Telescope, FolderPlus } from 'lucide-react';
 import { AiMark } from '@/components/ui/AiMark';
 import { resultPoints, takeFromMap, UTILITY_LAYERS, type AgentAction, type ResearchResult } from '@/core/ai/research';
 import { ResearchChat } from '@/features/research/ResearchChat';
@@ -59,6 +59,11 @@ import { ConflictDetail, ConflictsPanel, FiltersPanel, LayersPanel, LimitsPanel,
 type PanelId = 'layers' | 'filters' | 'asset' | 'conflicts' | 'analyze' | 'tools' | 'capture' | 'review' | 'import' | 'sources' | 'drawings' | 'ai' | 'research' | 'views' | 'info';
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 
+const PANEL_ACTIONS: Partial<Record<PanelId, string>> = {
+  layers: 'Map layers', filters: 'Utility filters', asset: 'Utility details', analyze: 'Analyze utilities',
+  conflicts: 'Identify potential conflicts', ai: 'Ractify AI', tools: 'Draw and measure', capture: 'Capture field records',
+};
+
 const RAIL: { id: PanelId; label: string; icon: typeof Layers }[] = [
   { id: 'layers', label: 'Layers', icon: Layers }, { id: 'filters', label: 'Filters', icon: SlidersHorizontal }, { id: 'asset', label: 'Details', icon: MapPin },
   { id: 'conflicts', label: 'Conflicts', icon: AlertTriangle }, { id: 'analyze', label: 'Analyze', icon: Radar }, { id: 'ai', label: 'AI', icon: AiMark }, { id: 'research', label: 'Research', icon: Telescope }, { id: 'capture', label: 'Capture', icon: Camera },
@@ -82,7 +87,7 @@ function useStored<T>(key: string, init: T): [T, (v: T) => void] {
 }
 
 export function MappingPage() {
-  const { data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture, deleteCapture, recordImport, removeImport, sync } = useSession();
+  const { can, data, company, role, user, update, addFeature, addFeatures, updateFeature, addCapture, updateCapture, deleteCapture, recordImport, removeImport, sync } = useSession();
   const [params, setParams] = useSearchParams();
   const map = useRef<MapHandle>(null);
   const projectId = params.get('project') ?? 'all';
@@ -561,6 +566,7 @@ export function MappingPage() {
             {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </>}
+        {can('projects.manage') && <Link to="/projects/new" className="btn btn--primary btn--md gisx__new" aria-label="Create project" title="Create project"><FolderPlus size={20} aria-hidden /><span>Create project</span></Link>}
       </header>
 
       <div className="gisx__body">
@@ -569,8 +575,8 @@ export function MappingPage() {
           {rail.map(({ id, label, icon: Icon }) => {
             const badge = id === 'conflicts' ? conflicts.filter((c) => c.severity === 'high').length : id === 'review' ? pendingReview : id === 'filters' ? activeFilterCount(filters) : 0;
             return (
-              <button key={id} className={`gisx__railbtn${panel === id ? ' is-on' : ''}`} aria-pressed={panel === id} onClick={() => setPanel(panel === id ? null : id)} title={label}>
-                <Icon size={18} /><span>{label}</span>{badge > 0 && <i className={`gisx__badge${id === 'conflicts' ? ' is-red' : ''}`}>{badge}</i>}
+              <button key={id} className={`gisx__railbtn${panel === id ? ' is-on' : ''}`} aria-pressed={panel === id} onClick={() => setPanel(panel === id ? null : id)} title={PANEL_ACTIONS[id] ?? label}>
+                <Icon size={21} /><span>{label}</span>{badge > 0 && <i className={`gisx__badge${id === 'conflicts' ? ' is-red' : ''}`}>{badge}</i>}
               </button>
             );
           })}
@@ -605,7 +611,7 @@ export function MappingPage() {
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
                 : property ? <PropertyPanel p={property} nearest={nearest} loading={refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'))} failed={failedServices} threeD={threeD} can3D={closeUp}
                     onToggle3D={() => { setThreeD(!threeD); setCutaway(false); leave3D(); }} onSelect={selectFeature} onZoom={() => map.current?.flyTo(property.at, 19)} />
-                : <div className="gempty-state"><MapPin size={28} /><p>Click any house, building or piece of land to see its utilities, or select a line or structure to see its details.</p></div>)}
+                : <div className="gempty-state"><MapPin size={28} /><p>Select a property to review nearby records, or choose a mapped line or structure to inspect its source, depth and position confidence.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={listedConflicts} area={area ? { total: conflicts.length, clear: clearArea } : undefined} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
               {panel === 'analyze' && <AnalysisPanel areaRun={areaRun} tool={tool} setTool={pickTool} area={areaControl} selected={selected} shown={drawn} loaded={refFeatures.length ? [...scoped, ...refFeatures] : scoped}
                 onResult={setAnalysis} onSelect={(id) => { const f = [...all, ...refFeatures].find((x) => x.id === id); if (f) zoomTo(f); setSel({ kind: 'feature', id }); }} onFit={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
@@ -643,7 +649,7 @@ export function MappingPage() {
 
           <div className="gisx__top">
           <div className="gisx__chips">
-            <span className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} role="button" tabIndex={0} onClick={() => open('conflicts')} onKeyDown={(e) => e.key === 'Enter' && open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</span>
+            <button type="button" title="Identify potential conflicts" className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} onClick={() => open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</button>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
             {research && <button className="gisx__chip is-violet" onClick={() => setResearch(null)} title="Remove the research results from the map">{research.results.length} research result{research.results.length === 1 ? '' : 's'} on map <X size={12} /></button>}
             {threeD && <span className="gisx__chip is-blue" role="status" title="Every utility is drawn in 3D. Underground pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher; a depth without a unit is read as feet, and its details say so). Manholes and inlets with a depth on record are drawn down to it. Banded pipes have no depth on record and are drawn at a typical depth for their type; overhead lines at a typical height; lines whose record does not say whether they are underground are drawn just under the surface. Pale structures have a typical size, not a recorded one. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
@@ -684,7 +690,7 @@ export function MappingPage() {
             {(bearing !== 0 || (pitch !== 0 && threeD)) && <button className="gisx__tool" onClick={() => map.current?.resetNorth()} title="Reset north and tilt"><Compass size={16} style={{ transform: `rotate(${-bearing}deg)` }} /><span>North</span></button>}
             <button className={`gisx__tool${tool.mode.startsWith('measure') ? ' is-on' : ''}`} onClick={() => { setTool(tool.mode === 'measure_distance' ? { mode: 'none' } : { mode: 'measure_distance', points: [] }); open('tools'); }} title="Measure distance"><Ruler size={16} /><span>Measure</span></button>
           </div>
-          {sync.status === 'error' && <div className="gisx__empty" role="alert"><p>The map could not save or load changes. Reload the page; if this continues, check the connection.</p></div>}
+          {sync.status === 'error' && <div className="gisx__empty" role="alert"><p>Map changes could not sync. Check your connection and reload the page.</p></div>}
           {import.meta.env.DEV && localTestMode && inScope.length === 0 && (
             <div className="gisx__devcard">
               {import.meta.env.DEV && localTestMode && (

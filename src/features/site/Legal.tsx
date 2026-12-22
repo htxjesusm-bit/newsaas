@@ -5,12 +5,12 @@ import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
 export type LegalKind = 'terms' | 'privacy' | 'refund' | 'cookies' | 'acceptable-use';
 
 /**
- * Ractify's published policies (2026-12-21). They describe how the service actually works: Supabase (accounts and
+ * Ractify's published policies (2026-12-22). They describe how the service actually works: Supabase (accounts and
  * data), Vercel (hosting), Stripe (payments), OpenAI and Anthropic (Ractify AI), Esri, Mapbox and OpenStreetMap (map
  * tiles and search), and browser storage only (no analytics or advertising cookies). Keep them true when the service
  * changes, and have them reviewed by a qualified attorney.
  */
-export const LEGAL_UPDATED = 'December 21, 2026';
+export const LEGAL_UPDATED = 'December 22, 2026';
 const NAME = BRAND.name;
 const OPERATOR = BRAND.legalEntity;
 const contact = <>through our <Link className="link" to="/contact">contact form</Link>{BRAND.supportEmail ? <> or at <a className="link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></> : null}</>;
@@ -23,7 +23,7 @@ const DOCS: Record<LegalKind, { title: string; intro: string; sections: Section[
     sections: [
       ['1. Accepting these Terms', `By creating an account or using the Service you accept these Terms and our Privacy Policy. If you use the Service for a company, you confirm that you may accept these Terms for that company, and "you" includes the company. You must be at least 18 years old.`],
       ['2. Accounts and workspaces', 'Each company has its own workspace. The owner is responsible for the people they invite, the roles they give them and everything done under the workspace. Keep your password secure and tell us promptly about any unauthorized use.'],
-      ['3. Free trial', 'New workspaces receive one 7-day free trial, one per person. No payment details are needed for the trial. When it ends, the workspace is locked until a plan is chosen; your data is kept.'],
+      ['3. Workspace access', 'New customers must select a paid plan. Access to the map, Ractify AI and workspace records begins after payment and subscription status are verified. Creating an account alone does not activate a plan.'],
       ['4. Subscriptions and payment', <>Paid plans are billed in advance, monthly or annually, and renew automatically until cancelled. Payments are processed by Stripe, which may act as the reseller of your purchase and collect applicable sales tax. Prices are shown on the <Link className="link" to="/pricing">Pricing page</Link>; we will give at least 30 days’ notice of a price change, which applies from your next renewal. Upgrades are charged at once for the rest of the period. If a payment fails, access may be suspended until it is paid.</>],
       ['5. Cancellation and refunds', <>You can cancel at any time from the Billing page. A cancellation takes effect at the end of the period already paid for, and you keep access until then. Refunds are described in our <Link className="link" to="/refund-policy">Refund Policy</Link>.</>],
       ['6. Your data', 'You own the data you put into the Service. You give us permission to host, process and display it only to provide, secure and support the Service. You can export your map records at any time. After a workspace is closed we delete its data as described in the Privacy Policy.'],
@@ -74,8 +74,8 @@ const DOCS: Record<LegalKind, { title: string; intro: string; sections: Section[
     title: 'Refund Policy',
     intro: `This policy explains when ${NAME} subscription payments are refunded.`,
     sections: [
-      ['Free trial first', 'Every new workspace starts with a 7-day free trial without payment details, so you can try the Service before paying anything.'],
-      ['Cancelling', 'You can cancel at any time from the Billing page. Cancelling stops the next renewal; you keep access until the end of the period already paid for. If you cancel while a new subscription is still in its free trial, you are not charged.'],
+      ['Payment and activation', 'Review your plan, billing period and total in Stripe Checkout before paying. Your subscription begins after payment is confirmed.'],
+      ['Cancelling', 'You can cancel at any time from the Billing page. Cancellation stops the next renewal. Access continues through the paid period.'],
       ['Monthly plans', 'Monthly payments are not refunded for partial months or unused time.'],
       ['Annual plans', 'If you cancel within 14 days of your first annual payment, you may ask for a full refund. After 14 days, annual payments are not refunded for the unused part of the year, and access continues until the year ends.'],
       ['Billing mistakes', 'Duplicate charges, charges after a confirmed cancellation and other billing errors are always refunded in full. Tell us within 60 days of the charge.'],

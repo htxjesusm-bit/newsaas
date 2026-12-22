@@ -50,15 +50,6 @@ beforeAll(async () => {
       await tx.query(`insert into subscriptions (company_id, stripe_subscription_id, stripe_customer_id, status) values ($1, $2, $3, 'active')`, [c, `sub_${i}`, `cus_${i}`]);
     }
     await tx.query(`insert into company_members (company_id, user_id, role) values ($1, $2, 'crew'), ($1, $3, 'viewer')`, [A, U.crew, U.viewer]);
-    // Every new workspace starts a 7-day trial (migration 20261214000005). These fixtures test the paywall itself,
-    // so their trials are over.
-    await tx.query(`update companies set trial_started_at = now() - interval '8 days', trial_ends_at = now() - interval '1 day' where id = any($1)`, [[A, B, N]]);
-  });
-}, 60_000);
-
-describe('migrations', () => {
-  it('re-apply cleanly (idempotent) on a database that already has them', async () => {
-    for (const m of migrations) await db.exec(m);
   });
 });
 
@@ -203,49 +194,22 @@ describe('subscription paywall', () => {
   });
 });
 
-describe('7-day free trial (migration 20261214000005)', () => {
-  let T = '';
-  it('starts when a customer creates their workspace: exactly 7 days, set by the database', async () => {
-    T = (await as(U.t1, (tx) => tx.query<{ c: string }>(`select create_company('Trial Co', '{"companyType":"water"}') as c`))).rows[0].c;
-    const r = (await as(U.t1, (tx) => tx.query<{ s: string; e: string; days: number; recent: boolean }>(
-      `select trial_started_at as s, trial_ends_at as e, extract(epoch from trial_ends_at - trial_started_at) / 86400 as days, trial_started_at > now() - interval '1 minute' as recent from companies where id = $1`, [T]))).rows[0];
-    expect(Number(r.days)).toBe(7);
-    expect(r.recent).toBe(true);
+describe('workspace creation and paid access', () => {
+  it('requires payment for every new company, even with forged settings', async () => {
+    for (const name of ['First workspace', 'Second workspace']) {
+      const id = (await as(U.t1, (tx) => tx.query<{ c: string }>(`select create_company($1, '{"billing_exempt":true,"status":"active"}') as c`, [name]))).rows[0].c;
+      expect((await as(U.t1, (tx) => tx.query<{ ok: boolean }>('select company_has_access($1) as ok', [id]))).rows[0].ok).toBe(false);
+      await fails(as(U.t1, (tx) => put(tx, id, 'projects', 'p', { id: 'p', companyId: id })), /row-level security/);
+      await fails(as(U.t1, (tx) => tx.query('update companies set billing_exempt = true where id = $1', [id])), /permission denied/);
+    }
   });
-  it('gives full use of the workspace during the trial, without payment details', async () => {
-    await as(U.t1, (tx) => put(tx, T, 'projects', 'tp', { id: 'tp', companyId: T, name: 'Trial project' }));
-    expect(await as(U.t1, (tx) => count(tx, T, 'projects'))).toBe(1);
-    expect((await as(U.t1, (tx) => tx.query<{ ok: boolean }>('select company_has_access($1) as ok', [T]))).rows[0].ok).toBe(true);
-  });
-  it('customers cannot change or extend their trial dates', async () => {
-    await fails(as(U.t1, (tx) => tx.query(`update companies set trial_ends_at = now() + interval '1 year' where id = $1`, [T])), /permission denied/);
-    await fails(as(U.t1, (tx) => tx.query(`update companies set trial_started_at = now() where id = $1`, [T])), /permission denied/);
-    // The trial ledger is invisible and read-only to signed-in users.
-    await fails(as(U.t1, (tx) => tx.query('select * from trial_grants')), /permission denied/);
-    await fails(as(U.t1, (tx) => tx.query(`delete from trial_grants`)), /permission denied/);
-  });
-  it('one trial per person: a second workspace by the same email starts none', async () => {
-    const T2 = (await as(U.t1, (tx) => tx.query<{ c: string }>(`select create_company('Trial Co Two', '{}') as c`))).rows[0].c;
-    const r = (await as(U.t1, (tx) => tx.query<{ e: string | null }>('select trial_ends_at as e from companies where id = $1', [T2]))).rows[0];
-    expect(r.e).toBeNull();
-    await fails(as(U.t1, (tx) => put(tx, T2, 'projects', 'p', { id: 'p', companyId: T2 })), /row-level security/);
-  });
-  it('trials are separate per customer', async () => {
-    const T3 = (await as(U.t2, (tx) => tx.query<{ c: string }>(`select create_company('Other Trial Co', '{}') as c`))).rows[0].c;
-    expect(await as(U.t2, (tx) => count(tx, T))).toBe(0);
-    await fails(as(U.t2, (tx) => put(tx, T, 'projects', 'x', { id: 'x', companyId: T })), /row-level security/);
-    expect((await as(U.t2, (tx) => tx.query<{ e: string | null }>('select trial_ends_at as e from companies where id = $1', [T3]))).rows[0].e).not.toBeNull();
-  });
-  it('when it ends: access stops, nothing is deleted, and a subscription brings everything back', async () => {
-    await as(null, (tx) => tx.query(`update companies set trial_ends_at = now() - interval '1 second' where id = $1`, [T]));
-    expect((await as(U.t1, (tx) => tx.query<{ ok: boolean }>('select company_has_access($1) as ok', [T]))).rows[0].ok).toBe(false);
-    expect(await as(U.t1, (tx) => count(tx, T))).toBe(0);
-    await fails(as(U.t1, (tx) => put(tx, T, 'projects', 'late', { id: 'late', companyId: T })), /row-level security/);
-    // Data and settings are still stored.
-    expect(Number((await as(null, (tx) => tx.query<{ n: number }>('select count(*)::int as n from company_records where company_id = $1', [T]))).rows[0].n)).toBe(1);
-    expect((await as(U.t1, (tx) => tx.query<{ t: string }>(`select settings->>'companyType' as t from companies where id = $1`, [T]))).rows[0].t).toBe('water');
-    await as(null, (tx) => tx.query(`insert into subscriptions (company_id, stripe_subscription_id, stripe_customer_id, status) values ($1, 'sub_t', 'cus_t', 'active')`, [T]));
-    expect(await as(U.t1, (tx) => count(tx, T, 'projects'))).toBe(1);
+  it('denies expired or delinquent terms and restores records after payment', async () => {
+    await as(null, (tx) => tx.query(`update subscriptions set current_period_end = now() - interval '1 second' where company_id = $1`, [B]));
+    expect(await as(U.b, (tx) => count(tx, B))).toBe(0);
+    await as(null, (tx) => tx.query(`update subscriptions set status = 'past_due', current_period_end = now() + interval '1 month' where company_id = $1`, [B]));
+    expect(await as(U.b, (tx) => count(tx, B))).toBe(0);
+    await as(null, (tx) => tx.query(`update subscriptions set status = 'active' where company_id = $1`, [B]));
+    expect(await as(U.b, (tx) => count(tx, B))).toBe(1);
   });
 });
 

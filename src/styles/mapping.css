@@ -400,3 +400,46 @@
 .gprop__list li > i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 3px; border: 1px solid var(--border-strong); }
 .gprop__list li > div { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .gprop__list .glink { justify-self: start; text-align: left; }
+
+/* Field controls share the map's existing rail and collapsible panel. */
+.gisx__bar { padding: 6px 12px; }
+.gisx__bar .gsearch__bar { min-height: 52px; padding: 1px 2px 1px 12px; border-color: var(--border-strong); }
+.gisx__bar .gsearch__bar:focus-within { border-color: var(--brand-red); }
+.gsearch__bar input { min-height: 46px; font-size: 16px; }
+.gsearch__addr { min-height: var(--action-height); padding-inline: 14px; font-size: 14px; font-weight: 600; color: white; background: var(--brand); }
+.gsearch__addr:disabled { opacity: 1; color: var(--text-2); background: var(--fill); }
+.gsearch__addr:hover:enabled { background: var(--brand-hover); }
+.gsearch__list button, .gisx__proj { min-height: var(--action-height); }
+.gisx__railbtn { min-height: 52px; flex: none; justify-content: center; font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 4px 2px; }
+.gisx__railbtn.is-on { background: var(--brand-50); box-shadow: inset 3px 0 var(--brand-red); }
+.gisx__railbtn:focus-visible, .seg__btn:focus-visible { outline-offset: -3px; }
+.gisx__tool { min-height: var(--action-height); min-width: 48px; justify-content: center; font-size: 13px; font-weight: 600; border-color: #52525b; background: #141417f5; box-shadow: var(--shadow); }
+.gisx__tool.is-on { background: #901921; border-color: #ff8387; }
+.gisx__tool svg { width: 18px; height: 18px; }
+.gisx__pbody .btn--primary, .rsx-form .btn--primary { min-height: var(--action-height); }
+.gisx__pbtns .gicon { min-width: 40px; min-height: 38px; }
+.gisx__pbody .gsub { font-size: 13px; line-height: 1.5; }
+@media (min-width: 761px) {
+  .gisx__rail { width: 76px; }
+  .gisx__tools { max-height: calc(100% - 244px); overflow-y: auto; }
+  .gisx__tool { flex: none; }
+  .gisx__new { margin-left: auto; }
+}
+@media (max-width: 1000px) {
+  .gisx__bar .gisx__new { width: 48px; padding: 0; flex: none; }
+  .gisx__new span, .gsearch__addr span { display: none; }
+  .gsearch__addr { width: 48px; justify-content: center; padding: 0; }
+}
+@media (max-width: 760px) {
+  .gisx__bar { gap: 6px; padding: 5px 8px; }
+  .gisx__bar .gsearch { flex: 1 1 0; }
+  .gisx__new { order: 1; }
+  .gisx__proj { flex-basis: 100%; }
+  .gisx__rail { height: 62px; }
+  .gisx__railbtn { min-width: 64px; }
+  .gisx__railbtn.is-on { box-shadow: inset 0 3px var(--brand-red); }
+  .gisx__tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
+  .gisx__tool { flex: none; padding: 6px 9px; }
+  .gisx__tools > :first-child { margin-left: auto; }
+  .gisx__top { max-height: min(35%, 150px); overflow-y: auto; }
+}

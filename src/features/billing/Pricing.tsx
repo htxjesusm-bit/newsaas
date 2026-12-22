@@ -4,16 +4,16 @@ import { ArrowRight, Check, ClipboardList, Eye, Layers, Minus, Route } from 'luc
 import { ANNUAL_MONTHS_CHARGED, COMPARISON, PLANS, type Plan } from '@/config/plans';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { FEATURES } from '@/features/site/content';
-import { CtaBand, FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
+import { FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
 import { Pill } from '@/features/landing/LandingLayout';
 import { api, money, type Interval, type PlansResponse } from './client';
 
 /** Business value, stated without promises: no guaranteed savings, no capability the product lacks. */
 const VALUE = [
   { icon: Route, title: 'Better-informed excavation planning', text: 'See recorded utilities, bore paths and structures on one map, each labeled by how far it can be trusted, and screen designs against recorded utilities before crews mobilize. It supports 811 locates and potholing; it never replaces them.' },
-  { icon: Layers, title: 'Less time hunting for records', text: 'Permits, locate tickets, as-builts, splice records, test results and photos stay with the project they belong to, so research starts in one place instead of inboxes and shared drives.' },
-  { icon: Eye, title: 'Every project in view', text: 'Readiness, schedule and field production for every active job on one dashboard, with smart checks that show the rule and the numbers behind each alert.' },
-  { icon: ClipboardList, title: 'Documented as it happens', text: 'Work orders, daily reports, field captures and as-built positions, so the work is documented while it happens rather than reconstructed afterwards.' },
+  { icon: Layers, title: 'Faster record review', text: 'Permits, locate tickets, as-builts, splice records, test results and photos stay with the project they belong to, so research starts in one place instead of inboxes and shared drives.' },
+  { icon: Eye, title: 'Review potential conflicts', text: 'Compare planned bores and trenches with mapped lines to identify crossings that need field verification.' },
+  { icon: ClipboardList, title: 'Field documentation', text: 'Save field observations, photos and recorded positions with the project while the crew is on site.' },
 ];
 
 const BILLING_FAQ = [
@@ -47,13 +47,13 @@ export function Pricing() {
 
   return (
     <MarketingPage title="Pricing" description="Ractify plans for fiber, telecom and underground construction contractors: Starter, Professional and Enterprise. Every plan includes every module.">
-      <PageHero label="Pricing" title="Infrastructure intelligence, priced for the work ahead." lede="Every plan includes the complete platform: mapping and GIS, underground records, AI infrastructure search, fiber and field records. Choose the plan that fits the size of your team.">
+      <PageHero label="Pricing" title="Select your plan" lede="Every plan includes 2D and 3D mapping, utility records, conflict screening and Ractify AI. Choose your team size and billing period.">
         <div style={{ display: 'flex', justifyContent: 'center' }} data-reveal>
           <div className="lp-toggle" role="radiogroup" aria-label="Billing period">
             {(['month', 'year'] as const).map((i) => (
               <button key={i} type="button" role="radio" aria-checked={interval === i} onClick={() => setInterval(i)}>
                 {i === 'month' ? 'Monthly' : 'Annual'}
-                {i === 'year' && maxSavingPct > 0 && <span className="lp-save">{12 - ANNUAL_MONTHS_CHARGED} months free</span>}
+                {i === 'year' && maxSavingPct > 0 && <span className="lp-save">Save up to {maxSavingPct}%</span>}
               </button>
             ))}
           </div>
@@ -76,17 +76,17 @@ export function Pricing() {
                 </p>
                 <p className="lp-price__blurb">{p.blurb}</p>
                 <ul className="lp-checks lp-green">{p.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-                <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Choose {p.name} <ArrowRight size={16} aria-hidden /></Link>
+                <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Select {p.name} <ArrowRight size={16} aria-hidden /></Link>
               </article>
             );
           })}
         </div>
-        <p className="lp-price__foot">Prices in US dollars, excluding applicable taxes. Payments are processed securely by Stripe. Change or cancel anytime from your Billing page.</p>
+        <p className="lp-price__foot">Prices are in USD before applicable taxes. Stripe processes payment at checkout. Plans renew automatically until canceled. Manage your subscription in Billing.</p>
       </PageHero>
 
       <section className="lp-section lp-blue" aria-labelledby="modules-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">The complete platform, from first locate to as-built.</h2></div>
+          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">Mapping and research in every plan.</h2></div>
           <div className="lp-grid lp-grid--4">
             {FEATURES.map((f, i) => (
               <Link key={f.id} to={`/features#${f.id}`} className={`lp-card lp-module lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal style={{ ['--d' as string]: `${(i % 4) * 0.06}s` }}>
@@ -100,7 +100,7 @@ export function Pricing() {
 
       <section className="lp-section lp-green lp-glow-bg" aria-labelledby="value-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="green">Why contractors invest</Pill><h2 id="value-title">Know more before you dig. Run every job with the full picture.</h2></div>
+          <div className="lp-head" data-reveal><Pill color="green">Why contractors invest</Pill><h2 id="value-title">Plan work before crews mobilize.</h2></div>
           <div className="lp-grid lp-grid--2">
             {VALUE.map((v, i) => (
               <article key={v.title} className={`lp-card lp-benefit lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal>
@@ -113,7 +113,7 @@ export function Pricing() {
 
       <section className="lp-section lp-red" aria-labelledby="compare">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill>Compare plans</Pill><h2 id="compare">Every capability, side by side.</h2></div>
+          <div className="lp-head" data-reveal><Pill>Compare plans</Pill><h2 id="compare">Compare team limits and features.</h2></div>
           <div className="lp-compare-wrap" tabIndex={0} aria-label="Plan comparison table, scrolls sideways on small screens" data-reveal>
             <table className="lp-compare">
               <thead>
@@ -152,7 +152,7 @@ export function Pricing() {
         </div>
       </section>
 
-      <CtaBand title="Running a multi-division or prime-contractor operation?" text="Talk with us about custom user limits, deployment requirements, integrations with your existing systems and dedicated onboarding for your teams." />
+      <section className="lp-section lp-head"><h2>Need more than 25 team members?</h2><Link className="lp-btn lp-btn--red" to="/contact">Contact sales <ArrowRight size={18} aria-hidden /></Link></section>
     </MarketingPage>
   );
 }
