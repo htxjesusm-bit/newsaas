@@ -210,6 +210,23 @@ describe('worker', () => {
     expect(await runWorker(failing as never, { probe_sources: ran }, 60_000)).toMatchObject({ done: 0, busy: true });
     expect(ran).toHaveBeenCalledTimes(1);
   });
+  it('stops a job in the middle when an answer takes too long, and says what it asked', async () => {
+    let t = 1_000_000, asked = 0; const clock = vi.spyOn(Date, 'now').mockImplementation(() => t), info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      let claims = 0;
+      const base = fakeDb({ rpc: (fn: string) => (fn === 'gis_claim_jobs' ? (claims++ ? [] : [job({ kind: 'sweep_homes' })]) : null), select: (table) => { if (table === 'public_gis_sources') t += ++asked === 4 ? SLOW_DB_MS + 500 : 50; return []; } });
+      const r = await runWorker(base, { sweep_homes: async (_job, ctx) => {
+        while (Date.now() < ctx.deadline) await ctx.db.from('public_gis_sources').select('layer_id').in('layer_id', ['a']);
+        return { status: 'continue', payload: { next: asked } };
+      } }, 240_000);
+      expect(asked).toBe(4); // the fourth answer was slow: nothing more is asked
+      expect(r).toMatchObject({ continued: 1, busy: true });
+      expect(claims).toBe(1);
+      expect(base.updates[0].patch).toMatchObject({ status: 'queued', payload: { next: 4 } }); // it goes on from there next time
+      expect(r.db['public_gis_sources select']).toEqual([4, 150 + SLOW_DB_MS + 500, SLOW_DB_MS + 500]); // times asked, total and longest wait
+      expect(String(info.mock.calls[0]?.[0])).toContain('public_gis_sources select');
+    } finally { clock.mockRestore(); info.mockRestore(); }
+  });
   it('accepts only the database token or the cron secret', async () => {
     const token = 'a'.repeat(64);
     const db = fakeDb({ select: (t) => (t === 'gis_worker_config' ? { token } : null) });

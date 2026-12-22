@@ -29,7 +29,8 @@ export async function areasToCheck(fresh: number[][]): Promise<string[]> {
   return [...first, ...COUNTY_ROWS.filter((r) => r[7]).map((r) => `county:${r[0]}`), ...later];
 }
 
-export async function sweepNeighborhoods(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function sweepNeighborhoods(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const cycle = String(job.payload.cycle ?? INVENTORY_ON);
   // Layers found since the last finished sweep (the map serves them before anyone reviews them, so review is not waited
   // for). Local layers only: a statewide one would send every area round again for little. Kept with the job, so the
@@ -54,11 +55,11 @@ export async function sweepNeighborhoods(job: Job, { db, deadline }: JobContext)
     done++;
   };
   while (next < list.length) {
-    if (Date.now() > deadline - 60_000) return left();
+    if (Date.now() > ctx.deadline - 60_000) return left();
     const id = list[next];
     if (id.startsWith('county:')) {
       const hoods = await hoodsOfCounty(id.slice(7));
-      for (; inside < hoods.length; inside++) { if (Date.now() > deadline - 60_000) return left(); try { await check(hoods[inside]); } catch { failed++; } }
+      for (; inside < hoods.length; inside++) { if (Date.now() > ctx.deadline - 60_000) return left(); try { await check(hoods[inside]); } catch { failed++; } }
       inside = 0;
     } else try { const h = await hoodById(id); if (h) await check(h); } catch { failed++; }
     next++;

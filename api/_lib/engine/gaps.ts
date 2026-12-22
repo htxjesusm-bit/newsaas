@@ -58,7 +58,8 @@ export function localServices(results: { url?: string; title?: string; owner?: s
   });
 }
 
-export async function sweepLandGaps(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function sweepLandGaps(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const cycle = String(job.payload.cycle ?? cycleOf());
   const [{ GRID }, { US_ROWS }, { COUNTIES }] = await Promise.all([import('../usGrid.data.js'), import('../usCatalog.data.js'), import('../usCoverage.data.js')]);
   const names = new Map(COUNTIES.map((c) => [c[0], c[1]])), states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
@@ -70,7 +71,7 @@ export async function sweepLandGaps(job: Job, { db, deadline }: JobContext): Pro
   for (const c of list) {
     const key = `gap:${cycle}:${c.id}`;
     if (done.has(key)) continue;
-    if (Date.now() > deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
+    if (Date.now() > ctx.deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
     const found: ReturnType<typeof localServices> = []; let total = 0;
     const abbr = FIPS[c.id.slice(0, 2)] ?? '';
     for (let start = 1; start > 0 && start <= 201;) {

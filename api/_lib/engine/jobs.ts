@@ -18,7 +18,8 @@ export interface Job { id: number; kind: JobKind; payload: Record<string, unknow
 export type JobOutcome =
   | { status: 'done'; result?: Record<string, unknown> }
   | { status: 'continue'; payload: Record<string, unknown>; result?: Record<string, unknown> };
-export interface JobContext { db: Db; deadline: number }
+/** `deadline` moves to "now" when the database slows down: long jobs read it again for every step (`ctx.deadline`). */
+export interface JobContext { db: Db; readonly deadline: number }
 export type Handler = (job: Job, ctx: JobContext) => Promise<JobOutcome>;
 
 export class RetryLater extends Error { constructor(message: string, public readonly delayMs: number) { super(message); } }
@@ -70,19 +71,39 @@ export const backoffMs = (attempt: number) => Math.min(12 * 3600_000, 2 * 60_000
 /** Taking a job needs milliseconds. A database that needs longer than this is busy, and people using the app come first. */
 export const SLOW_DB_MS = 2000;
 
+/** The database as one run sees it: every question is counted and timed, and a slow answer is reported at once. */
+function metered(db: Db, used: Record<string, [n: number, ms: number, longest: number]>, slow: (what: string, ms: number) => void): Db {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const watch = (q: any, what: string, t0: number): any => {
+    const seen: any = new Proxy(q, { get(target, prop) {
+      const v = target[prop];
+      if (typeof v !== 'function') return v;
+      if (prop === 'then') return (ok?: (r: unknown) => unknown, no?: (e: unknown) => unknown) => {
+        const note = () => { const ms = Date.now() - t0, u = (used[what] ??= [0, 0, 0]); u[0]++; u[1] += ms; u[2] = Math.max(u[2], ms); if (ms > SLOW_DB_MS) slow(what, ms); };
+        return target.then((r: unknown) => { note(); return ok ? ok(r) : r; }, (e: unknown) => { note(); if (no) return no(e); throw e; });
+      };
+      return (...a: unknown[]) => { const r = v.apply(target, a); return r === target ? seen : typeof r?.then === 'function' ? watch(r, what.includes(' ') ? what : `${what} ${String(prop)}`, t0) : r; };
+    } });
+    return seen;
+  };
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  return { from: (t) => watch(db.from(t), t, Date.now()), ...(db.rpc ? { rpc: (fn: string, args: object) => { const t0 = Date.now(); return watch(db.rpc!(fn, args), `${fn} call`, t0); } } : {}) };
+}
+
 /**
- * Runs due jobs until the time budget is spent, or until the database is slow or fails to answer (`busy`): the rest waits
- * for the next run, in 10 minutes. `concurrency` jobs run at a time; each gets the remaining time as
- * its deadline (minus a margin to write its result). Returns a short report.
+ * Runs due jobs until the time budget is spent, or until the database is slow or fails to answer (`busy`): jobs under way
+ * stop at their next step, and the rest waits for the next run, in 10 minutes. `concurrency` jobs run at a time; each gets
+ * the remaining time as its deadline (minus a margin to write its result). Returns a short report, which is also logged:
+ * what was asked of the database, how often, and how long it took.
  */
-export async function runWorker(db: Db, handlers: Partial<Record<JobKind, Handler>>, budgetMs: number, concurrency = 4) {
-  const stop = Date.now() + budgetMs;
-  const report = { done: 0, continued: 0, retried: 0, failed: 0, busy: false, kinds: {} as Record<string, number> };
+export async function runWorker(raw: Db, handlers: Partial<Record<JobKind, Handler>>, budgetMs: number, concurrency = 2) {
+  const began = Date.now(), stop = began + budgetMs;
+  const report = { done: 0, continued: 0, retried: 0, failed: 0, busy: false, kinds: {} as Record<string, number>, db: {} as Record<string, [n: number, ms: number, longest: number]> };
+  const db = metered(raw, report.db, (what, ms) => { if (!report.busy) console.warn(`[gis-worker] stopping ${Math.round((Date.now() - began) / 1000)} s into the run: ${what} took ${ms} ms`); report.busy = true; });
+  const ctx: JobContext = { db, get deadline() { return report.busy ? 0 : stop - 15_000; } };
   while (!report.busy && Date.now() < stop - 20_000) {
-    const asked = Date.now();
     const { data, error } = await db.rpc!('gis_claim_jobs', { n: concurrency, lease_seconds: Math.ceil(budgetMs / 1000) + 60 });
     if (error) { console.warn(`[gis-worker] stood down, could not claim jobs: ${error.message}`); report.busy = true; break; }
-    if (Date.now() - asked > SLOW_DB_MS) { console.warn(`[gis-worker] standing down after this batch: the database took ${Date.now() - asked} ms`); report.busy = true; }
     const jobs = (data ?? []) as Job[];
     if (!jobs.length) break;
     await Promise.all(jobs.map(async (job) => {
@@ -91,7 +112,7 @@ export async function runWorker(db: Db, handlers: Partial<Record<JobKind, Handle
       const now = new Date().toISOString();
       try {
         if (!h) throw new Error(`No handler for ${job.kind}.`);
-        const out = await h(job, { db, deadline: stop - 15_000 });
+        const out = await h(job, ctx);
         if (out.status === 'continue') {
           report.continued++;
           await db.from('gis_jobs').update({ status: 'queued', payload: out.payload, attempts: 0, locked_until: null, run_after: now, result: out.result ?? null, error: null }).eq('id', job.id);
@@ -111,6 +132,8 @@ export async function runWorker(db: Db, handlers: Partial<Record<JobKind, Handle
       }
     }));
   }
+  const heaviest = Object.entries(report.db).sort((a, b) => b[1][1] - a[1][1]).slice(0, 12);
+  console.info(`[gis-worker] ${JSON.stringify({ seconds: Math.round((Date.now() - began) / 1000), busy: report.busy, kinds: report.kinds, db: Object.fromEntries(heaviest) })}`);
   return report;
 }
 

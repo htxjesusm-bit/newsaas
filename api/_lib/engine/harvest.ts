@@ -43,7 +43,8 @@ function metaOf(s: SourceRow): LayerMeta {
 
 type EsriPage = { features?: { attributes?: Record<string, unknown>; geometry?: unknown }[]; exceededTransferLimit?: boolean; error?: { code?: number; message?: string } };
 
-export async function harvestJob(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function harvestJob(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const layerId = String(job.payload.layerId ?? '');
   const { data: s } = await db.from('public_gis_sources').select('*').eq('layer_id', layerId).maybeSingle() as { data: SourceRow | null };
   if (!s) return { status: 'done', result: { skipped: 'unknown source' } };
@@ -68,7 +69,7 @@ export async function harvestJob(job: Job, { db, deadline }: JobContext): Promis
   const shape = { id: layerId, layer: (reg?.layer ?? s.category ?? 'utility') as RefLayerId, noun: reg?.noun ?? s.inspection?.noun ?? s.meta?.noun ?? 'Utility record', symbol: reg?.symbol, fields: reg?.fields, describe: reg?.describe };
   let truncated = false;
   for (;;) {
-    if (Date.now() > deadline) return { status: 'continue', payload: { ...job.payload, layerId, lastOid: last, started, stored }, result: { stored, lastOid: last } };
+    if (Date.now() > ctx.deadline) return { status: 'continue', payload: { ...job.payload, layerId, lastOid: last, started, stored }, result: { stored, lastOid: last } };
     const q = new URLSearchParams({ where: `${oid} > ${last}`, orderByFields: `${oid} ASC`, outFields: '*', returnGeometry: 'true', outSR: '4326', resultRecordCount: String(PAGE), f: 'json' });
     let page: EsriPage;
     try { page = await fetchJson(`${s.url}/query?${q}`, {}, 30_000_000, 60_000) as EsriPage; }

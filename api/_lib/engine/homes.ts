@@ -166,7 +166,8 @@ export const quarterOf = (d = new Date()) => `${d.getUTCFullYear()}-Q${Math.floo
 type Cur = { sq: string; tile: number; totals: HomeTotals; homes: number };
 type Totals = { all: HomeTotals; states: Record<string, HomeTotals>; squares: number; withHomes: number };
 
-export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function sweepHomes(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const cycle = String(job.payload.cycle ?? quarterOf());
   const [{ GRID }, { COUNTIES }] = await Promise.all([import('../usGrid.data.js'), import('../usCoverage.data.js')]);
   const squares = squaresOf(GRID as Run[], new Map(COUNTIES.map((c) => [c[0], c[2]])));
@@ -190,7 +191,7 @@ export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promis
   };
   let done = 0;
   while (next < squares.length) {
-    if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length } };
+    if (Date.now() > ctx.deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length } };
     const s = squares[next], sq = `${s.x}:${s.y}`;
     const box: [number, number, number, number] = [s.x / 10, s.y / 10, (s.x + 1) / 10, (s.y + 1) / 10];
     if (!cur || cur.sq !== sq) cur = { sq, tile: 0, totals: emptyTotals(), homes: -1 };
@@ -199,7 +200,7 @@ export async function sweepHomes(job: Job, { db, deadline }: JobContext): Promis
     const tiles = tilesOfHomes(homes);
     // Four street tiles at a time; the square is left mid-way when time runs out and resumed at the same tile.
     while (cur.tile < tiles.length) {
-      if (Date.now() > deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length, inSquare: `${cur.tile}/${tiles.length}` } };
+      if (Date.now() > ctx.deadline - 45_000) return { status: 'continue', payload: { cycle, cur, next }, result: { cycle, done, next, of: squares.length, inSquare: `${cur.tile}/${tiles.length}` } };
       const batch = tiles.slice(cur.tile, cur.tile + 4);
       const parts = await Promise.all(batch.map(async (t) => classifyHomes(t.homes, await recordsOfTile(t.x, t.y, db).catch(() => []))));
       for (const p of parts) cur.totals = addTotals(cur.totals, p);

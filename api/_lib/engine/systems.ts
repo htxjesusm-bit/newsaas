@@ -25,7 +25,8 @@ const centredIn = (e: number[][], b: number[]) => { const x = (e[0][0] + e[1][0]
 /** Systems still to search: mains missing or below the standard, most people served first. */
 export const systemsToSearch = (rows: SystemRow[]) => rows.filter((r) => statusOf(r[5], r[3]) !== 'mapped').sort((a, b) => b[3] - a[3] || a[0].localeCompare(b[0]));
 
-export async function sweepWaterSystems(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function sweepWaterSystems(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const cycle = String(job.payload.cycle ?? quarterOf());
   const [{ WS_ROWS }, { US_ROWS }] = await Promise.all([import('../waterSystems.data.js'), import('../usCatalog.data.js')]);
   const states = new Map(US_STATES.map((s) => [s.abbr, s.name]));
@@ -36,7 +37,7 @@ export async function sweepWaterSystems(job: Job, { db, deadline }: JobContext):
   for (const s of list) {
     const key = `ws:${cycle}:${s[0]}`;
     if (done.has(key)) continue;
-    if (Date.now() > deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
+    if (Date.now() > ctx.deadline - 30_000) return { status: 'continue', payload: { cycle }, result: { cycle, searched, queued, left: list.length - done.size - searched } };
     const q = systemQuery(s[1], states.get(s[2]), s[2]);
     const found: ReturnType<typeof localServices> = []; let total = 0;
     if (q) {

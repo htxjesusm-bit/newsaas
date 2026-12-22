@@ -225,7 +225,8 @@ const completenessText = (i: Inspection) => {
 };
 
 /** inspect_layer job: a service is expanded into its layers; each layer is inspected and catalogued if it qualifies. */
-export async function inspectJob(job: Job, { db, deadline }: JobContext): Promise<JobOutcome> {
+export async function inspectJob(job: Job, ctx: JobContext): Promise<JobOutcome> {
+  const { db } = ctx;
   const url = String(job.payload.url ?? '').replace(/\/$/, '');
   if (!SERVICE_RE.test(url)) return { status: 'done', result: { skipped: 'not an ArcGIS service URL' } };
   await assertPublicHost(new URL(url).hostname);
@@ -244,7 +245,7 @@ export async function inspectJob(job: Job, { db, deadline }: JobContext): Promis
   const results: Record<string, string> = {};
   for (const lu of layerUrls) {
     if (done.has(lu) || curated.has(lu.toLowerCase())) continue;
-    if (Date.now() > deadline) return { status: 'continue', payload: { ...job.payload, done: [...done] }, result: results };
+    if (Date.now() > ctx.deadline) return { status: 'continue', payload: { ...job.payload, done: [...done] }, result: results };
     try {
       const i = await inspectLayer(lu, title);
       results[lu] = i.decision;
