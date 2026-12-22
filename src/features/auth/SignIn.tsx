@@ -6,7 +6,7 @@ import { Field } from '@/components/ui/Field';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { authConfigured } from '@/core/auth/supabase';
 import { isEmail } from '@/core/auth/passwords';
-import { AuthLayout, FormMessage, PasswordField } from './AuthLayout';
+import { AuthLayout, FormMessage, PasswordField, SelectedPlan } from './AuthLayout';
 import { NotConfigured } from './NotConfigured';
 
 export function SignIn() {
@@ -62,6 +62,7 @@ export function SignIn() {
 
   return (
     <AuthLayout title="Sign in to your workspace" subtitle="Use your work email to access Ractify." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'View plans'}</Link></>}>
+      <SelectedPlan next={planNext} />
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}

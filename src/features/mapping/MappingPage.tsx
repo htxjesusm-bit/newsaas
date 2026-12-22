@@ -584,7 +584,7 @@ export function MappingPage() {
 
         {panel && (
           <PanelSheet label={RAIL.find((x) => x.id === panel)?.label} onClose={() => setPanel(null)} aside={onMap}
-            title={panel === 'asset' ? (property && !selected && !selectedCapture ? 'Property' : selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : RAIL.find((x) => x.id === panel)?.label ?? ''}>
+            title={panel === 'asset' ? (property && !selected && !selectedCapture ? 'Property' : selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : PANEL_ACTIONS[panel] ?? RAIL.find((x) => x.id === panel)?.label ?? ''}>
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}

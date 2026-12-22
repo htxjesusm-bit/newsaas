@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, Check, Files, Cloud, Database, FileText, HardHat, Layers, Lock, Map as MapIcon,
   MapPin, Plus, Radar, Route, ShieldCheck, Smartphone, Sparkles, TriangleAlert, Users, Zap, Camera, Download, ClipboardList, KeyRound, Building2,
 } from 'lucide-react';
-import { useAuth } from '@/core/auth/AuthProvider';
-import { ANNUAL_MONTHS_CHARGED, PLANS } from '@/config/plans';
+import { PlanSelection } from '@/features/billing/PlanSelection';
 import { LandingLayout, Pill, useMeta, type Accent } from './LandingLayout';
 import { ChatDemo, IndustryArt, ProductMockup } from './visuals';
 import { CtaBand } from '@/features/site/Pages';
@@ -14,11 +13,11 @@ import { UndergroundDemo } from './UndergroundDemo';
 const TITLE = "Ractify | Artificial Maps";
 const DESCRIPTION = 'AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, review potential conflicts and plan fiber, telecom and excavation work.';
 
-function Head({ color, label, title, sub, left = false }: { color: Accent; label: string; title: string; sub?: string; left?: boolean }) {
+function Head({ id, color, label, title, sub, left = false }: { id: string; color: Accent; label: string; title: string; sub?: string; left?: boolean }) {
   return (
     <div className={`lp-head${left ? ' lp-head--left' : ''}`} data-reveal>
       <Pill color={color}>{label}</Pill>
-      <h2>{title}</h2>
+      <h2 id={id}>{title}</h2>
       {sub && <p>{sub}</p>}
     </div>
   );
@@ -53,7 +52,7 @@ function Platform() {
   return (
     <section id="platform" className="lp-section lp-blue lp-glow-bg" aria-labelledby="platform-title">
       <div className="lp-wrap">
-        <Head color="blue" label="The platform" title="Plan routes around recorded utilities." sub="Review public records alongside field observations. Coverage varies by location. Always call 811 and verify utility positions in the field before excavation." />
+        <Head id="platform-title" color="blue" label="The platform" title="Plan routes around recorded utilities." sub="Review public records alongside field observations. Coverage varies by location. Always call 811 and verify utility positions in the field before excavation." />
         <ProductMockup />
         <div className="lp-grid lp-grid--4">
           {cards.map(({ icon: Icon, title, text, c }, i) => (
@@ -70,13 +69,13 @@ function Platform() {
 function Solutions() {
   const cols: { id: string; c: Accent; icon: typeof Route; title: string; pitch: string; points: string[] }[] = [
     { id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic', pitch: 'Plan, build and document fiber routes end to end.', points: ['See existing utilities along a proposed route', 'Screen proposed bores against recorded utilities', 'Underground records in 3D at their recorded depth'] },
-    { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Know what is in the ground before you build.', points: ['Power, gas, water, sewer and telecom records on one map', 'Ractify AI answers who serves an area and what is recorded there', 'Role-based access for office, engineering and field'] },
+    { id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications', pitch: 'Check recorded utilities along the proposed route.', points: ['Power, gas, water, sewer and telecom records on one map', 'Research service providers and available records with Ractify AI', 'Role-based access for office, engineering and field'] },
     { id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction', pitch: "Dig with a clearer picture of what's already there.", points: ['Recorded utilities with position confidence', 'Field captures with photos and GPS', 'Underground utilities in 3D at their recorded depth'] },
   ];
   return (
     <section id="solutions" className="lp-section lp-green lp-glow-bg" aria-labelledby="solutions-title">
       <div className="lp-wrap">
-        <Head color="green" label="Solutions" title="Built for underground construction." sub="Coordinate fiber deployment, telecom construction and excavation from the same map." />
+        <Head id="solutions-title" color="green" label="Solutions" title="Built for underground construction." sub="Coordinate fiber deployment, telecom construction and excavation from the same map." />
         <div className="lp-grid lp-grid--3">
           {cols.map(({ id, c, icon: Icon, title, pitch, points }, i) => (
             <article key={title} className={`lp-card lp-card--top lp-ind lp-${c}`} data-reveal style={{ ['--d' as string]: `${i * 0.1}s` }}>
@@ -110,7 +109,7 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="lp-section lp-red" aria-labelledby="how-title">
       <div className="lp-wrap">
-        <Head color="red" label="How it works" title="From scattered records to a clear plan in three steps." />
+        <Head id="how-title" color="red" label="How it works" title="From address search to field verification." />
         <div className="lp-how" ref={ref}>
           <svg className="lp-how__line" viewBox="0 0 1000 4" preserveAspectRatio="none" aria-hidden>
             <defs><linearGradient id="lp-howg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1000" y2="0"><stop offset="0" stopColor="#E3262B" /><stop offset=".5" stopColor="#2B6FD6" /><stop offset="1" stopColor="#2FB35A" /></linearGradient></defs>
@@ -162,7 +161,7 @@ function WhyRactify() {
   return (
     <section className="lp-section lp-green" aria-labelledby="why-title">
       <div className="lp-wrap">
-        <Head color="green" label="Why Ractify" title="Protect project margins during planning." />
+        <Head id="why-title" color="green" label="Why Ractify" title="Protect project margins during planning." />
         <div className="lp-grid lp-grid--3">
           {items.map(({ icon: Icon, title, text, c }, i) => (
             <article key={title} className={`lp-card lp-benefit lp-${c}`} data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.08}s` }}>
@@ -209,38 +208,11 @@ function DataAndSecurity() {
 }
 
 function PricingSection() {
-  const [annual, setAnnual] = useState(false);
-  const { status } = useAuth();
-  const interval = annual ? 'year' : 'month';
-  const next = (key: string) => `/billing?plan=${key}&interval=${interval}`;
-  const choose = (key: string) => (status === 'signed_in' ? next(key) : `/signup?next=${encodeURIComponent(next(key))}`);
-  const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
   return (
     <section id="pricing" className="lp-section lp-red lp-glow-bg" aria-labelledby="pricing-title">
       <div className="lp-wrap">
-        <Head color="red" label="Pricing" title="Choose a plan for your team." sub="All plans include the map and Ractify AI. Choose the team size and support level you need." />
-        <div style={{ display: 'flex', justifyContent: 'center' }} data-reveal>
-          <div className="lp-toggle" role="radiogroup" aria-label="Billing period">
-            <button type="button" role="radio" aria-checked={!annual} onClick={() => setAnnual(false)}>Monthly</button>
-            <button type="button" role="radio" aria-checked={annual} onClick={() => setAnnual(true)}>Annual <span className="lp-save">Save two months</span></button>
-          </div>
-        </div>
-        <div className="lp-prices">
-          {PLANS.map((p, i) => {
-            const perMonth = annual ? (p.listMonthly * ANNUAL_MONTHS_CHARGED) / 12 : p.listMonthly;
-            return (
-              <article key={p.key} className={`lp-card lp-price${p.highlight ? ' lp-price--hot' : ''}`} data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}>
-                {p.highlight && <span className="lp-price__flag">Recommended</span>}
-                <h3>{p.name}</h3>
-                <p className="lp-price__tag">{p.tagline}</p>
-                <div className="lp-price__amt"><strong>{money(Math.round(perMonth * 100) / 100)}</strong><span>/ month</span></div>
-                <p className="lp-price__note">{annual ? `Billed ${money(p.listMonthly * ANNUAL_MONTHS_CHARGED)} yearly` : 'Billed monthly'} · up to {p.seats} team members</p>
-                <ul className="lp-checks lp-green">{p.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-                <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Select {p.name}</Link>
-              </article>
-            );
-          })}
-        </div>
+        <Head id="pricing-title" color="red" label="Pricing" title="Choose a plan for your team." sub="Every plan includes mapping and Ractify AI. Compare team limits and support options." />
+        <PlanSelection overview />
         <p className="lp-price__foot">Prices in USD. <Link to="/pricing">Compare every plan side by side</Link>.</p>
       </div>
     </section>
@@ -260,7 +232,7 @@ function Faq() {
   return (
     <section id="faq" className="lp-section lp-blue" aria-labelledby="faq-title">
       <div className="lp-wrap">
-        <Head color="blue" label="FAQ" title="Frequently asked questions" />
+        <Head id="faq-title" color="blue" label="FAQ" title="Frequently asked questions" />
         <div className="lp-faq">
           {FAQS.map(([q, a], i) => (
             <details key={q} data-reveal open={i === 0}>

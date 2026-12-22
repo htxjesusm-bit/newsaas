@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/Field';
 import { useAuth, friendlyAuthError } from '@/core/auth/AuthProvider';
 import { authConfigured, sb } from '@/core/auth/supabase';
 import { isEmail, passwordProblems } from '@/core/auth/passwords';
-import { AuthLayout, FormMessage, PasswordField } from './AuthLayout';
+import { AuthLayout, FormMessage, PasswordField, SelectedPlan } from './AuthLayout';
 import { NotConfigured } from './NotConfigured';
 import { CheckEmail } from './VerifyEmail';
 
@@ -62,6 +62,7 @@ export function SignUp() {
 
   return (
     <AuthLayout wide title="Create your account" subtitle="Verify your email, set up your company and complete secure checkout to activate access." footer={<>Already have an account? <Link to={next?.startsWith('/billing?') ? `/signin?next=${encodeURIComponent(next)}` : '/signin'} className="link">Sign in</Link></>}>
+      <SelectedPlan next={next} />
       <form onSubmit={submit} className="form" noValidate>
         <div className="form__grid">
           <Field label="First name" error={errors.first}><input value={f.first} onChange={(e) => set('first')(e.target.value)} autoComplete="given-name" required /></Field>

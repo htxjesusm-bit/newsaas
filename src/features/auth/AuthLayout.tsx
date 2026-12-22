@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
+import { PLANS } from '@/config/plans';
 import { BRAND } from '@/config/brand';
 import '@fontsource/space-grotesk/700.css';
 import '@/features/landing/landing.css';
@@ -15,6 +16,7 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
       <header className="lp-wrap lp-auth__top">
         <Link to="/home" className="lp-brand lp-brand--logo" aria-label="Home">
           <img className="lp-auth__mark" src={BRAND.logoUrl === '/logo.svg' ? '/logo-symbol.svg' : BRAND.logoUrl} alt="" width={36} height={40} />
+          <span>{BRAND.name}</span>
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
       </header>
@@ -28,6 +30,24 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
           {footer && <p className="lp-auth__foot">{footer}</p>}
         </div>
       </main>
+    </div>
+  );
+}
+
+/** Display only. Checkout independently resolves the Stripe price and verifies payment. */
+export function SelectedPlan({ next }: { next: string | null }) {
+  if (!next?.startsWith('/billing?')) return null;
+  const query = new URLSearchParams(next.slice('/billing?'.length));
+  const plan = PLANS.find((candidate) => candidate.key === query.get('plan'));
+  const interval = query.get('interval');
+  if (!plan || (interval !== 'year' && interval !== 'month')) return null;
+  return (
+    <div className="lp-auth__plan">
+      <div>
+        <strong>{plan.name} · {interval === 'year' ? 'Annual' : 'Monthly'}</strong>
+        <span>Up to {plan.seats} team members</span>
+      </div>
+      <Link to="/pricing">Change plan</Link>
     </div>
   );
 }

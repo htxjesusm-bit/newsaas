@@ -53,6 +53,18 @@ export function UndergroundDemo() {
 
   return (
     <section id="underground" className="lp-stage lp-red" aria-labelledby="underground-title">
+      <div className="lp-wrap lp-stage__bar">
+        <div>
+          <span className="lp-stage__brand">Ractify | Artificial Maps</span>
+          <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
+          <p>Zoom to any home or street in the United States. View available utilities in 2D or 3D and check position confidence and recorded depths. Coverage varies by location.</p>
+        </div>
+        <div className="lp-stage__cta">
+          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch map' : 'View plans'} <ArrowRight size={18} aria-hidden /></Link>
+          <Link to="/features" className="lp-stage__explore">Explore features</Link>
+          {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
+        </div>
+      </div>
       <div className="lp-ug" ref={box} data-state={state}>
         <img className="lp-ug__still" src="/underground-street.webp" alt={state === 'failed' ? 'A street cut open to show a storm sewer, a water main, a gas line and fiber conduit at different depths.' : ''} width={1600} height={900} fetchPriority="high" />
         {state !== 'failed' && <canvas ref={canvas} className="lp-ug__c" tabIndex={0} role="img" onKeyDown={key}
@@ -81,16 +93,6 @@ export function UndergroundDemo() {
       </div>
       <div className="lp-ug__legend" role="group" aria-label="Inspect a utility">
         {DEMO_ITEMS.map((i) => <button key={i.id} type="button" aria-pressed={picked === i.id} onClick={() => pick(i.id)} style={{ ['--k' as string]: i.color }}><i aria-hidden />{i.label}</button>)}
-      </div>
-      <div className="lp-wrap lp-stage__bar">
-        <div>
-          <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
-          <p>Compare planned routes with utility records and flag potential conflicts before crews mobilize.</p>
-        </div>
-        <div className="lp-stage__cta">
-          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch map' : 'View plans'} <ArrowRight size={18} aria-hidden /></Link>
-          {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
-        </div>
       </div>
     </section>
   );

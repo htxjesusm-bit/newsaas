@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { PlanSelection } from './PlanSelection';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ClipboardList, Eye, Layers, Minus, Route } from 'lucide-react';
-import { ANNUAL_MONTHS_CHARGED, COMPARISON, PLANS, type Plan } from '@/config/plans';
-import { useAuth } from '@/core/auth/AuthProvider';
+import { ANNUAL_MONTHS_CHARGED, COMPARISON, PLANS } from '@/config/plans';
 import { FEATURES } from '@/features/site/content';
 import { FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
 import { Pill } from '@/features/landing/LandingLayout';
-import { api, money, type Interval, type PlansResponse } from './client';
 
 /** Business value, stated without promises: no guaranteed savings, no capability the product lacks. */
 const VALUE = [
-  { icon: Route, title: 'Better-informed excavation planning', text: 'See recorded utilities, bore paths and structures on one map, each labeled by how far it can be trusted, and screen designs against recorded utilities before crews mobilize. It supports 811 locates and potholing; it never replaces them.' },
-  { icon: Layers, title: 'Faster record review', text: 'Permits, locate tickets, as-builts, splice records, test results and photos stay with the project they belong to, so research starts in one place instead of inboxes and shared drives.' },
+  { icon: Route, title: 'Better-informed excavation planning', text: 'Check position confidence before deciding where to investigate. Always request 811 locates and verify conditions in the field before excavation.' },
+  { icon: Layers, title: 'Faster record review', text: 'Keep permits, locate tickets, as-built drawings and test results with each project.' },
   { icon: Eye, title: 'Review potential conflicts', text: 'Compare planned bores and trenches with mapped lines to identify crossings that need field verification.' },
   { icon: ClipboardList, title: 'Field documentation', text: 'Save field observations, photos and recorded positions with the project while the crew is on site.' },
 ];
@@ -23,70 +21,17 @@ const BILLING_FAQ = [
   { q: 'How do I pay?', a: 'By card, through our payment processor Stripe. Card details are handled by Stripe and never stored on our servers. Prices are in US dollars and exclude applicable taxes.' },
 ];
 
-interface Shown { monthly: number; yearly: number; currency: string }
-
 export function Pricing() {
-  const [interval, setInterval] = useState<Interval>('month');
-  const [data, setData] = useState<PlansResponse | null>(null);
-  const { status } = useAuth();
-
-  useEffect(() => {
-    api<PlansResponse>('/api/billing/plans', { auth: false }).then(setData).catch(() => setData(null));
-  }, []);
-
-  /** Stripe's live prices when configured; otherwise the published list price (see src/config/plans.ts). */
-  const priceFor = useMemo(() => (p: Plan): Shown => {
-    const m = data?.prices[`${p.key}:month`], y = data?.prices[`${p.key}:year`];
-    if (m && y && m.currency === y.currency) return { monthly: m.amount, yearly: y.amount, currency: m.currency };
-    return { monthly: p.listMonthly * 100, yearly: p.listMonthly * ANNUAL_MONTHS_CHARGED * 100, currency: 'usd' };
-  }, [data]);
-
-  const maxSavingPct = Math.max(...PLANS.map((p) => { const s = priceFor(p); return Math.floor((1 - s.yearly / (s.monthly * 12)) * 100); }));
-  const next = (key: string) => `/billing?plan=${key}&interval=${interval}`;
-  const choose = (key: string) => (status === 'signed_in' ? next(key) : `/signup?next=${encodeURIComponent(next(key))}`);
-
   return (
     <MarketingPage title="Pricing" description="Ractify plans for fiber, telecom and underground construction contractors: Starter, Professional and Enterprise. Every plan includes every module.">
-      <PageHero label="Pricing" title="Select your plan" lede="Every plan includes 2D and 3D mapping, utility records, conflict screening and Ractify AI. Choose your team size and billing period.">
-        <div style={{ display: 'flex', justifyContent: 'center' }} data-reveal>
-          <div className="lp-toggle" role="radiogroup" aria-label="Billing period">
-            {(['month', 'year'] as const).map((i) => (
-              <button key={i} type="button" role="radio" aria-checked={interval === i} onClick={() => setInterval(i)}>
-                {i === 'month' ? 'Monthly' : 'Annual'}
-                {i === 'year' && maxSavingPct > 0 && <span className="lp-save">Save up to {maxSavingPct}%</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="lp-prices">
-          {PLANS.map((p, idx) => {
-            const s = priceFor(p);
-            const perMonth = interval === 'year' ? Math.round(s.yearly / 12) : s.monthly;
-            const saving = s.monthly * 12 - s.yearly;
-            return (
-              <article key={p.key} className={`lp-card lp-price${p.highlight ? ' lp-price--hot' : ''}`} aria-labelledby={`plan-${p.key}`} data-reveal style={{ ['--d' as string]: `${idx * 0.08}s` }}>
-                {p.highlight && <span className="lp-price__flag">Recommended</span>}
-                <h2 id={`plan-${p.key}`} className="lp-h3">{p.name}</h2>
-                <p className="lp-price__tag">{p.tagline}</p>
-                <div className="lp-price__amt"><strong>{money(perMonth, s.currency)}</strong><span>/ month</span></div>
-                <p className="lp-price__note">
-                  {interval === 'year'
-                    ? <>Billed {money(s.yearly, s.currency)} yearly{saving > 0 && <> · <strong style={{ color: '#4fd07a' }}>save {money(saving, s.currency)}</strong></>}</>
-                    : <>Billed monthly</>}
-                </p>
-                <p className="lp-price__blurb">{p.blurb}</p>
-                <ul className="lp-checks lp-green">{p.features.map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
-                <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Select {p.name} <ArrowRight size={16} aria-hidden /></Link>
-              </article>
-            );
-          })}
-        </div>
+      <PageHero label="Pricing" title="Select your plan" lede="All plans include 2D and 3D maps, utility records, conflict screening and Ractify AI.">
+        <PlanSelection />
         <p className="lp-price__foot">Prices are in USD before applicable taxes. Stripe processes payment at checkout. Plans renew automatically until canceled. Manage your subscription in Billing.</p>
       </PageHero>
 
       <section className="lp-section lp-blue" aria-labelledby="modules-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">Mapping and research in every plan.</h2></div>
+          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">Tools for planning and fieldwork.</h2></div>
           <div className="lp-grid lp-grid--4">
             {FEATURES.map((f, i) => (
               <Link key={f.id} to={`/features#${f.id}`} className={`lp-card lp-module lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal style={{ ['--d' as string]: `${(i % 4) * 0.06}s` }}>
@@ -113,7 +58,7 @@ export function Pricing() {
 
       <section className="lp-section lp-red" aria-labelledby="compare">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill>Compare plans</Pill><h2 id="compare">Compare team limits and features.</h2></div>
+          <div className="lp-head" data-reveal><Pill>Compare plans</Pill><h2 id="compare">Team limits and features</h2></div>
           <div className="lp-compare-wrap" tabIndex={0} aria-label="Plan comparison table, scrolls sideways on small screens" data-reveal>
             <table className="lp-compare">
               <thead>
