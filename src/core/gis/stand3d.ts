@@ -79,6 +79,9 @@ export function structure3d(f: GisFeature): Structure3d | null {
       note: site === 'well' ? 'Surface marker. No usable well depth on record.' : 'Service inventory location. Route and depth unavailable.' };
   }
   const kind = f.reference?.noun ?? f.name, aerial = statedPlacement(f) === 'aerial';
+  // A permit or parcel says the property has a septic system, not where its tank and drain field lie.
+  if (/^septic system \(property record\)$/i.test(kind))
+    return { m: 0, up: false, estimated: true, basis: 'marker', assumedUnit: false, note: 'This property has a septic system on record. The places of its tank and drain field are not in this record.' };
   const up = UP.find(([re]) => re.test(kind));
   if (!up && !aerial && !BY_LAYER[f.layer]?.up) { const d = structureDepth(f); if (d) return { ...d, up: false, estimated: false }; }
   const typical = up ? { ft: up[1], up: true } : aerial && f.layer !== 'pole' ? null : (() => { const d = DOWN.find(([re]) => re.test(kind)); return d && !BY_LAYER[f.layer]?.up ? { ft: d[1], up: false } : BY_LAYER[f.layer] ?? null; })();

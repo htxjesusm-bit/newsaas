@@ -6,6 +6,7 @@
  *   npx tsx scripts/scan-us-utilities.mts <candidates.json> <results.json> [0/4]
  *
  * Results are appended to <results.json>.jsonl, so an interrupted scan resumes where it stopped.
+ * --only=<urls.json> reads just these layers of the services (to read again what an earlier scan could not).
  */
 import fs from 'node:fs';
 import { assertPublicHost, fetchJson, parseLayerUrl } from '../api/_lib/publicGis.js';
@@ -13,16 +14,19 @@ import { classifyLayer, layerTile } from '../api/_lib/gisFetch.js';
 import { SOURCES } from '../api/_lib/gisRegistry.js';
 import { inspectLayer, layerIdFor } from '../api/_lib/engine/discovery.js';
 import { statesIn } from '../api/_lib/engine/states.js';
+import { areaOfRecords } from '../api/_lib/engine/strays.js';
 import { decide, officialPublisher, termsOf, SENSITIVE, TEST_HOST, NOT_FOR_PUBLIC } from '../api/_lib/usApproval.js';
 
 interface Cand { url: string; id: string; title: string; owner: string; orgId: string | null; source: string; licenseInfo: string; snippet: string }
-const [inFile, outFile, shard] = process.argv.slice(2);
+const [inFile, outFile, shard] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 // Optional third argument "0/4": this run takes one quarter of the publishers, so four runs work side by side while each
 // publisher is still asked by one run only.
 const [part, parts] = (shard ?? '0/1').split('/').map(Number);
 const hash = (t: string) => [...t].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
 const mine = (u: string) => { try { const x = new URL(u); return hash(/^services[\w-]*\.arcgis\.com$/i.test(x.hostname) ? x.pathname.split('/')[1] : x.hostname) % parts === part; } catch { return false; } };
 const assets = process.argv.includes('--assets');
+const onlyFile = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const only = onlyFile ? new Set((JSON.parse(fs.readFileSync(onlyFile, 'utf8')) as string[]).map((u) => u.toLowerCase())) : null;
 // Web maps often list dozens of unrelated basemaps and property/administrative layers.
 const utility = /sew|wastewater|storm|lateral|main(?!e)|hydrant|telecom|cable|telco|circuit|wire|tuberi|alcantar|acueduct|potable|recolecc|agua|irrig|conduit|ductbank|interconnect|splice|transform|pipe|wtr|water|valve|hydro|drain|sanit|collec|light|broadband|manhole|handhole|pull.?box|poles?|pedestal|pwr|voltage|kilo.?volt|overhead|underground|electr|transmission|distribution|feeder|natural.?gas|gas(?!tro)|fiber|fibra|fibre|power|utility|utilit|lcrr?|service.?line|lsl|cso|culvert|infra|luminaire|alumbrado|outfall|catch.?basin|public.?works|\b(ms4|its|ss|ww|sw|sd|wm|wq|oh|ug|sli|lcr|el|ftth|fttp|kv|easements?)\b/i;
 const cands = (JSON.parse(fs.readFileSync(inFile, 'utf8')) as Cand[]).filter((c) => mine(c.url) &&
@@ -85,11 +89,13 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
     const layers: J[] = [];
     // A layer whose name alone explains nothing is still read when its group or service speaks of a network: its columns may.
     for (const l of list.filter((x) => one || classifyLayer(x.name, x.about, 'line') || classifyLayer(x.name, x.about, 'point') || NETWORK.test(`${x.about} ${x.name}`)).slice(0, 400)) {
-      if (curated.has(l.url.toLowerCase())) continue;
+      if (curated.has(l.url.toLowerCase()) || (only && !only.has(l.url.toLowerCase()))) continue;
       if (SENSITIVE.test(`${l.about.split(' / ').slice(0, -1).map((g) => `${g} / `).join('')}${l.name}`)) { layers.push({ url: l.url, drop: 'names sensitive customers or a plant interior' }); continue; }
       try {
         const i = await inspectLayer(l.url, l.about);
         if (i.decision !== 'catalogued') { layers.push({ url: l.url, drop: i.reason.slice(0, 120) }); continue; }
+        // A busy server that did not count in time is asked once more, with patience.
+        i.count ??= await get(`${l.url}/query?where=1%3D1&returnCountOnly=true&f=json`, 100_000, 45_000).then((r) => (typeof r.count === 'number' ? r.count : null)).catch(() => null);
         const t = termsOf(...itemTerms, i.copyright);
         const d = decide({ publisher, terms: t.state, title: i.title, service: l.about, hasAssetFields: !!i.fieldEvidence?.length, records: i.count ?? null, noun: i.noun });
         if (!d.review) { layers.push({ url: l.url, drop: d.reason, quote: t.quote }); continue; }
@@ -99,12 +105,28 @@ async function scan(c: Cand): Promise<{ why: string; layers: J[] }> {
           const r = await get(`${l.url}/query?${new URLSearchParams({ where: '1=1', returnExtentOnly: 'true', outSR: '4326', f: 'json' })}`).catch(() => null);
           const x = r?.extent; if (x && [x.xmin, x.ymin, x.xmax, x.ymax].every(Number.isFinite)) e = [x.xmin, x.ymin, x.xmax, x.ymax];
         }
-        if (!e || !e.every(Number.isFinite)) { layers.push({ url: l.url, drop: 'area unknown' }); continue; }
+        if (!e?.every(Number.isFinite)) e = null;
         // One real record, then the map tile holding it, through the map's own code.
-        const s = await get(`${l.url}/query?${new URLSearchParams({ where: '1=1', outFields: '', returnGeometry: 'true', outSR: '4326', resultRecordCount: '25', f: 'json' })}`);
-        const pts = (s.features ?? []).map((f: J) => f.geometry?.paths?.[0]?.[0] ?? f.geometry?.points?.[0] ?? (f.geometry && [f.geometry.x, f.geometry.y])).filter((p: unknown) => Array.isArray(p) && p.every(Number.isFinite)) as number[][];
+        // Every column is asked for: many servers answer an empty list with an error, which until 2026-12-23 was read as
+        // "records outside the US" and kept 2,300 layers out (Beaverton, Bellevue, Denton). Misplaced records (0,0 or
+        // another continent) are passed over: they say nothing about where the network is.
+        const inUs = (q: number[]) => statesIn([q[0], q[1], q[0] + 1e-6, q[1] + 1e-6]).length > 0;
+        const rows = (q: Record<string, string>) => get(`${l.url}/query?${new URLSearchParams({ where: '1=1', outFields: '*', returnGeometry: 'true', outSR: '4326', f: 'json', ...q })}`);
+        const some = async (near: Record<string, string>) => {
+          let d = await rows({ resultRecordCount: '25', ...near });
+          if (/pagination/i.test(d.error?.message ?? '')) { // older servers cannot page: 25 records by their numbers
+            const ids = ((await get(`${l.url}/query?${new URLSearchParams({ where: '1=1', returnIdsOnly: 'true', f: 'json', ...near })}`, 12_000_000)).objectIds ?? []) as number[];
+            d = ids.length ? await rows({ objectIds: ids.slice(0, 25).join(',') }) : {};
+          }
+          return ((d.features ?? []) as J[]).map((f: J) => f.geometry?.paths?.[0]?.[0] ?? f.geometry?.points?.[0] ?? (f.geometry && [f.geometry.x, f.geometry.y]))
+            .filter((p: unknown) => Array.isArray(p) && p.every(Number.isFinite) && inUs(p as number[])) as number[][];
+        };
+        let pts = await some({});
+        if (!pts.length) pts = await some({ geometry: '-179,13,-64,72', geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' });
         const p = pts[Math.floor(pts.length / 2)];
-        if (!p || !statesIn([p[0], p[1], p[0] + 1e-6, p[1] + 1e-6]).length) { layers.push({ url: l.url, drop: 'records outside the US' }); continue; }
+        if (!p) { layers.push({ url: l.url, drop: 'records outside the US' }); continue; }
+        e = await areaOfRecords({ url: l.url, count: i.count ?? 0, stated: e, sample: pts, get });
+        if (!e) { layers.push({ url: l.url, drop: 'area unknown' }); continue; }
         const z = 16, n = 2 ** z, x = Math.floor(((p[0] + 180) / 360) * n), rad = (p[1] * Math.PI) / 180, y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
         const t0 = Date.now();
         const tile = await layerTile({ id: i.layerId, layer: i.category as never, noun: i.noun!, adapter: 'arcgis', url: l.url, coverage: [-180, -85, 180, 85] }, 'discovered', z, x, y, null);

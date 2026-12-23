@@ -52,9 +52,10 @@ async function spot(url: string, sq: string, id: string): Promise<number[]> {
   const [x, y] = sq.split(',').map(Number), box = [x / 10, y / 10, (x + 1) / 10, (y + 1) / 10]; let gs: G[];
   if (isSocrata(url)) gs = (await querySocrata(url, box as never, 5)).features.map((f) => f.geometry as G);
   else {
-    const r = await fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: whereOf(url, id), geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '', returnGeometry: 'true', resultRecordCount: '5', f: 'json' }) });
-    const d = await r.json() as { features?: { geometry?: G }[]; error?: { message?: string } };
-    if (d.error && /pagination/i.test(d.error.message ?? '')) throw new Error('pagination'); if (!d.features) throw new Error(d.error?.message ?? `HTTP ${r.status}`); gs = d.features.map((f) => f.geometry ?? {});
+    const ask = (few: Record<string, string>) => fetch(`${url}/query`, { method: 'POST', signal: AbortSignal.timeout(40_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: whereOf(url, id), geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'true', ...few, f: 'json' }) });
+    let r = await ask({ resultRecordCount: '5' }), d = await r.json() as { features?: { geometry?: G }[]; error?: { message?: string } };
+    if (d.error && /pagination/i.test(d.error.message ?? '')) { r = await ask({}); d = await r.json() as typeof d; } // an older server cannot page
+    if (!d.features) throw new Error(d.error?.message ?? `HTTP ${r.status}`); gs = d.features.map((f) => f.geometry ?? {});
   }
   const p = gs.map((g) => g.paths?.[0]?.[g.paths[0].length >> 1] ?? g.points?.[0] ?? (g.x === undefined ? undefined : [g.x, g.y!])).find((q) => q && Number.isFinite(q[0]) && Number.isFinite(q[1]));
   if (!p) throw new Error('no usable record in its square'); return p;

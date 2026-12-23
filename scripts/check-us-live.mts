@@ -22,7 +22,7 @@ for (const f of new Set(PLACES.map((p) => p[0].slice(0, 2)))) { const has = PLAC
 const rows: Record<string, unknown>[] = []; let i = 0;
 async function one(p: (typeof PLACES)[number]) {
   const [id] = best.get(p[0])!;
-  const q = await (await fetch(`${url.get(id)}/query`, { method: 'POST', body: new URLSearchParams({ where: '1=1', geometry: JSON.stringify({ rings: shape.get(p[0]), spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', outSR: '4326', returnGeometry: 'true', outFields: '', f: 'json' }), signal: AbortSignal.timeout(40_000) })).json() as { features?: { geometry?: { paths?: number[][][] } }[] };
+  const q = await (await fetch(`${url.get(id)}/query`, { method: 'POST', body: new URLSearchParams({ where: '1=1', geometry: JSON.stringify({ rings: shape.get(p[0]), spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', outSR: '4326', returnGeometry: 'true', outFields: '*', f: 'json' }), signal: AbortSignal.timeout(40_000) })).json() as { features?: { geometry?: { paths?: number[][][] } }[] };
   const pts = (q.features ?? []).flatMap((f) => f.geometry?.paths?.[0]?.slice(0, 1) ?? []); const at = pts[Math.floor(pts.length / 2)];
   if (!at) return { place: p[1], fips: p[0], pop: p[2], ok: false, why: 'no record returned' };
   const z = 16, k = 2 ** z, x = Math.floor(((at[0] + 180) / 360) * k), r = (at[1] * Math.PI) / 180, y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);

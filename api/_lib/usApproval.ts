@@ -8,8 +8,9 @@
  *
  * "Approved" is about the publisher and its terms. It never means a location was verified in the field.
  */
+import { septicNoun } from './septic.js';
 import { osp } from './ospAssets.js';
-import { english } from './gisFetch.js';
+import { english, headings, SAN_PLACE } from './gisFetch.js';
 import { PLACE_ORGS } from './placeOrgs.data.js';
 import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { REUSE_FORBIDDEN } from './engine/discovery.js';
@@ -63,10 +64,10 @@ const AGENCY_ACCOUNTS: Record<string, string> = {
  */
 export const SENSITIVE = /critical (customers?|needs?|users?|care|meters?|service lines?|accounts?)\b|\b(renal|dialysis|life.?support)\b|customer (data|list|info)|priority customer|treatment plant \/ |school and child ?care/i;
 /** Folders an agency marks as not for the public, even where its server answers without a login. */
-export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(private|admin|test|staging|dev|collector)\/|\/(AustinWaterNetwork|SewerTreatmentPlantWebLayerViewer|WWTP_September_2023)\//i;
+export const NOT_FOR_PUBLIC = /\/services\/(.*\/)?[^/]*(internal|inter_?office|non_?public|closed_?data|secure|confidential|restricted|consultant|contractor|staff_?only|do_?not)[^/]*\/|\/services\/(.*\/)?[^/]*_employees?\/|\/services\/(private|admin|test|staging|dev|collector)\/|\/(AustinWaterNetwork|SewerTreatmentPlantWebLayerViewer|WWTP_September_2023)\//i;
 
 /** A publisher's trial server: its records may be stale or made up for testing. */
-export const TEST_HOST = /^[\w-]*(test|staging|stage|uat|gisdev|devgis)\d*\.|^dev\d*\./i;
+export const TEST_HOST = /^[\w-]*(test|staging|stage|uat|dev|devgis)\d*\.|^test[\w-]*\./i;
 
 /** Private firms, schools and individuals re-post city data: their copies are not the official record. */
 const NOT_OFFICIAL = /\b(llc|inc|corp|corporation|ltd|consult(ing|ants?)|engineer(s|ing)|associates|university|college|school|student|esri|demonstration|tutorials?|try ?it|lab|colliers|solutions?|technologies|surveying|architects?|partners|trial|demo|training|sandbox|personal)\b/i;
@@ -442,7 +443,26 @@ export const AGENCY_ORGS: Record<string, string> = {
   RFIVcRtGL8NgS2zu: 'North Central New Mexico Economic Development District',
   XusgTLrcsuwzsI9l: 'Iowa Great Lakes Sanitary District',
   '0i8WvfNdfTbWrPkh': 'Kalispel Tribe of Indians',
+  // Listed under a person's or a consultant's name until 2026-12-23; each serves only its own area's records.
+  zuVYcGbo1L9xuj72: 'City of Mountain Home, Idaho',
+  rJ3cjDyDh65fslIZ: 'City of Opelika, Alabama',
+  '38kxXIgQnOefJPCe': 'City of Emmett, Idaho',
+  T8eS7sop5hLmgRRH: 'County of Marin, California',
+  ipyDbwUQfysOAPQq: 'Skagit County, Washington',
+  S8txlxG0iiDfM8b4: 'University of Central Florida, Utilities and Energy Services',
+  // 2026-12-23: accounts that hide their name, each placed by its records and the services beside them.
+  hCzFMACCMQgadoak: 'City of Poquoson, Virginia',
+  hijIcquGnJsR08JY: 'City of Franklin, Pennsylvania (General Authority)',
+  rgOD8zuCAvNTpZCK: 'City of Troy, New York',
+  iTSe7lvRheIWGsxW: 'Sanitation District No. 1 of Northern Kentucky',
+  Xl0cAd6WMhA7fHTz: 'City of Raymore, Missouri',
+  FF9nnOyo3BmLMQuV: 'Uwchlan Township, Pennsylvania',
+  HhZPEhljyfplj81m: 'Ohio Township, Pennsylvania',
+  C5jGehHIWwh9CwVV: 'Borough of Albion, Pennsylvania',
+  wwIvIrgBJFhMOF3W: 'City of Orting, Washington',
 };
+/** Servers whose layers credit the firm that set them up. */
+export const HOST_NAMES: Record<string, string> = { 'cityworksgispro.baltimorecountymd.gov': 'Baltimore County, Maryland', 'gisservices.cityofmesquite.com': 'City of Mesquite, Texas', 'map.pocatello.us': 'City of Pocatello, Idaho', 'gis.clark.wa.gov': 'Clark County, Washington', 'dcgis.org': 'Douglas County, Nebraska', 'gis.co.linn.or.us': 'Linn County, Oregon', 'gis.adamscounty.org': 'Hastings Utilities, Nebraska', 'arcgis.roanokecountyva.gov': 'Roanoke County, Virginia', 'gisweb3.co.wayne.in.us': 'Wayne County, Indiana', 'gis.dublin.ca.gov': 'City of Dublin, California', 'maps.wasatch.utah.gov': 'Wasatch County, Utah', 'lcgis.lakecountyohio.gov': 'Lake County, Ohio', 'maps.bcohio.gov': 'Butler County, Ohio', 'gis.cityofwoodland.org': 'City of Woodland, California', 'maps.littlerock.gov': 'City of Little Rock, Arkansas', 'gis.indy.gov': 'City of Indianapolis and Marion County, Indiana', 'gis.indot.in.gov': 'Indiana Department of Transportation', 'arcgis-web.brazoriacountytx.gov': 'Brazoria County, Texas', 'gis.randolphcountync.gov': 'Randolph County, North Carolina', 'gis.vista.gov': 'City of Vista, California', 'maps.cityofwhitefish.org': 'City of Whitefish, Montana', 'www.mymanatee.org': 'Manatee County, Florida', 'gis.hartford.gov': 'City of Hartford, Connecticut', 'salinas-gis.ci.salinas.ca.us': 'City of Salinas, California', 'portal.henrico.gov': 'Henrico County, Virginia' };
 /**
  * Whether the publisher is shown to be a government body or public utility, and by what. `strong` (web address,
  * organization name or government email) can be approved; an account name alone can only be listed as not reviewed.
@@ -452,8 +472,11 @@ export const AGENCY_ORGS: Record<string, string> = {
 const NAMED_AGENCIES = new Set(["west jordan","butte-silver bow","block island water company","port of galveston","bostonmaps","santa fe irrigation district","perkasie regional authority","milwaukie web maps","pembroke pines","massachusetts geodot","vtrans","colleton gis","accessauburn","waseca co.","statesboro gis","lakeway","canton gis online","hendersonville tn","d'iberville gis online mapping","beaverton arcgis online","west sacramento","peters creek sanitary authority","paseo del este mud1","bessemer interactive maps","alexrenew","south windsor connecticut","sunnyslope water company","northstar community services district","little rock water reclamation authority","hartsville public services","greenvilletx","washington-east washington joint authority","the jea, jacksonville fl","sweetwater authority","stamford gis","penn hills dpw","ontariotowngis","okeechobee road and bridge","maptroyny","mawssgis - arcgis online","long creek water dept","londonderry maps online","crystal clear sud","cranston ri gis","cloudcroftnm","wsdot online map center","nmdot arcgis online","new lisbon","harrah","sparta wisconsin","your grandview","stonecrest ga","soddy-daisy","southeast metro stormwater authority","sd1","mountain brook","miami beach gis","metro water recovery","marana, arizona","map pleasant hill","vancouver online maps","glendale town corporation","park city municipal corp.","ashley valley water and sewer","community water company of green valley","delta city corporation","greenville water arcgis online","capitol region watershed district","h2o america","kentucky transportation cabinet","pa_lancastertwp","papio-missouri river nrd","military installation development authority","utah inland port authority","cftod agol","klamath irrigation district","harlingen irrigation district","elephant butte irrigation district",
   "njdep bureau of gis","michigan dept. of environment, great lakes, and energy","kygovmaps","south florida water management district","nc dept. of environmental quality","georgia association of regional commissions","rancho cucamonga enterprise gis","arcgis online for maryland","oregon arcgis online","gables gis","braintree gis","oklahoma water resources board","chula vista gis","overland park gis online portal","azgeo arcgis online (ago)","nj highlands council","west tn planning","cottage grove gis","archdale planning","moa watershed management services online mapping","wisconsin dept of transportation","tulalip tribes","golden triangle planning and development district, inc.","dept. of commerce, community, & economic development","cdot arcgis online","maricopa association of governments","mile high flood district","surprise arcgis online","lincoln co tn gis","henderson ky gis","east baton rouge gis map portal","kirkland cityhub online","ohio valley regional development commission","agol for snoqualmie indian tribe","massgis - bureau of geographic information","big bear lake gis","land of sky regional council","vermont agency of natural resources","raymoregis","the woodlands gis","hawaiʻi statewide gis program","vt association of planning and development agencies hub community","vt association of planning and development agencies","northern virginia regional commission","coachella valley association of governments","community planning association of southwest idaho","regis an agency of the grand valley metro council","san diego association of governments","norristown","puyallup tribe of indians","cape coral gis","clackamas river water providers","mountainland association of governments","lcog gis online","south portland gis","davenport iowa gis maps","greene county engineers office","langford water association","belmont gis mapping online","auburn gis web services","new river valley regional gis resource","phelan pinon hills community services district","southwestern pennsylvania commission","sharegis ny","rockingham planning commission","waterbury vt","morristown hamblen gis","ohio environmental protection agency","rice creek watershed district","pioneer valley planning commission","central water association","pulaski area gis","caltrans district 11 gis","south central planning & development commission","guadalupe-blanco river authority","madison-rexburg gis","nh statewide asset data exchange system (sades)","cape cod commission","dripping springs water supply corporation","government of guam gisweb portal","northern colorado water association","american samoa government","new mexico environment department","cmpdd gis geoportal","western area water supply","washington county engineering and development services","middle peninsula planning district commission","idaho transportation department","nhdes arcgis online","southside planning district commission","minnesota pollution control agency","cleveland | gis"]);
 
+/** Accounts whose name reads like a utility's and is not: Esri's own demonstration data, and an engineering firm's project files. */
+const NOT_AN_AGENCY: Record<string, string> = { WhFnd51GeOZfyk7U: 'Esri’s demonstration account “ArcGIS for Water Utilities”', xZdfMqVvwh2IXFYz: 'an engineering firm (SGM Inc.)' };
 export function officialPublisher(p: Publisher): { official: boolean; strong: boolean; by: string } {
   const yes = (by: string, strong = true) => ({ official: true, strong, by });
+  if (p.orgId && Object.hasOwn(NOT_AN_AGENCY, p.orgId)) return { official: false, strong: false, by: NOT_AN_AGENCY[p.orgId] };
   if (p.orgId && AGENCY_ORGS[p.orgId]) return yes(AGENCY_ORGS[p.orgId]);
   if (AGENCY_HOSTS.has(p.host.toLowerCase())) return yes(`the agency’s own map server (${p.host})`);
   if (GOV_HOST.test(p.host) || (OWN_NAME_HOST.test(p.host) && !TEST_HOST.test(p.host))) return yes(`government web address (${p.host})`);
@@ -478,10 +501,28 @@ export const NO_RESALE = /(no ?one|not|never|prohibit\w*|forbid\w*|without)[^.]{
 /** Text that tells users how the data may be used: an open license, or an "as is / general reference" notice. */
 const USE_TERMS = /(creative commons|\bCC[- ]?(BY|0)\b|public domain|open (data|database|government) licen[cs]e|\bODbL\b|\bPDDL\b|no (restrictions|access and use|use limitations?)|as[- ]is|general (reference|information)|reference (only|purposes?)|informational? (use|purposes?)|planning purposes|no warrant(y|ies)|without (any )?warrant(y|ies)|not (warrant|guarantee)|makes no (warrant|claim|representation|guarantee)|disclaim|not (a )?(legal|survey|substitute)|free(ly)? (to use|available)|user assumes|at (your|their|the user.?s) own risk|not (be )?(held )?(liable|responsible))/i;
 
+/**
+ * The publisher keeps the layer for itself or a few named readers, and says so in its notes: staff, one department or one
+ * application only, not to be shared or shown to the public, passed on only by permission. Such a layer is left out even
+ * when anyone can open it. Not meant: a warranty notice that says what the data was made for ("developed for its internal
+ * purposes only, not designed for general use by the public"), which cities put on their open data too.
+ */
+export const KEPT_INSIDE = new RegExp([
+  // "For City of Fargo Use Only", "GHID use only", "for its internal purposes only", "created exclusively for the internal use of the City".
+  /\bfor (?!use\b)(?:(?!\b(?:reference|planning|information(?:al)?|general|illustrative|educational|display|public)\b)[^.;:]){2,60} use only\b|^\s*[A-Z]{2,8} use only\b|\binternal (city |town |county |staff )?(use|purposes?) only\b(?!,? and (is|are|was|were) not (designed|intended))|\b(only|solely|exclusively) for (the |its )?internal\b/,
+  /not (to )?be (publicly )?(re-?)?(shared|distributed|disseminated|released|published|transferred|provided or assigned|assigned)\b|\bdo not (publish|share|(re-?)?distribute|disseminate|release|transfer)\b|\b(shall|may|must|will) not (re-?)?(distribute|disseminate|transfer)\b|\bnot to be (copied|reproduced)\b/,
+  /\bnot (available |intended |meant |designed )?for (general |the )?(public|open) (use|dissemination|view(ing)?|access|consumption|distribution|release)|\bnot authorized for use outside\b|^\s*restricted\s*(\.|$)/,
+  /\b(for|by) [^.;]{0,70}\b(staff|employees|personnel|crews|contractors|department|division) only\b|\bfor (the )?use (by|of) [^.;]{0,60}\b(staff|employees|personnel)\b(?![^.;]{0,40}\b(public|residents|visitors|customers|citizens))/,
+  /\b(only|solely|exclusively) (be )?used by\b|\bused (only|solely|exclusively) by\b|\bonly authorized (users|personnel|staff)|\bauthorized (partners|contractors)\b|\bapplication only\b|\bstaff (web ?)?(sites?|viewers?|maps?|app(lication)?s?|to edit)\b/,
+  /\bfor ([\w’']+ ){0,3}?(internal|in-?house)( \w+)? (use|viewers?|viewing|views?|application|mapping application)s?\b(?! (by|of|and|or) )|\b(internal|in-?house) (city |county |town |staff )?use( only)?\s*([.;]|$)|\binternal (web )?view(er|s)\b|['’]s internal [\w ]{0,24}application/,
+  /distribution[^.]{0,50}\b(requires?|without)\b[^.]{0,30}(permission|approval|consent)|\bfor internal or personal use\b|data sharing agreement|\bbioterrorism act\b/,
+  /\baccess (is |are )?(restricted|limited) to\b|public access[^.]{0,50}\brestricted\b|\buse is (hereby |thereby )?restricted\b|\bsharing: ?organi[sz]ation\b/,
+].map((r) => r.source).join('|'), 'i');
+
 export type TermsState = 'allowed' | 'not_stated' | 'restricted';
 export function termsOf(...texts: (string | null | undefined)[]): { state: TermsState; quote?: string } {
   const t = texts.filter(Boolean).join(' . ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\s+/g, ' ').trim();
-  const bad = REUSE_FORBIDDEN.exec(t) ?? RESTRICTED.exec(t) ?? NO_RESALE.exec(t);
+  const bad = REUSE_FORBIDDEN.exec(t) ?? RESTRICTED.exec(t) ?? NO_RESALE.exec(t) ?? KEPT_INSIDE.exec(t);
   if (bad) return { state: 'restricted', quote: bad[0].slice(0, 160) };
   const ok = USE_TERMS.exec(t);
   return ok ? { state: 'allowed', quote: t.slice(0, 240) } : { state: 'not_stated' };
@@ -516,21 +557,24 @@ export function decide(p: { publisher: Publisher; terms: TermsState; title: stri
   return { review: 'approved', reason: o.by };
 }
 
-const words = (s: string) => ` ${s.replace(/storm/gi, (x) => (/^S/.test(x) ? 'Storm' : 'storm')).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `
+const words = (s: string) => ` ${s.replace(SAN_PLACE, 'saint').replace(/storm/gi, (x) => (/^S/.test(x) ? 'Storm' : 'storm')).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase()} `
   // "Sewerlines", "WATERMAIN", "stmmain": names written as one word say the same thing.
   .replace(/ (water|sewer|storm|stm|san|gas|fiber|force|gravity)(drains?|lines?|mains?|pipes?|valves?|meters?|man ?holes?|laterals?|hydrants?|inlets?|clean ?outs?)(?= )/g, ' $1 $2')
   // Esri's utility template writes the network as one letter: wMain, wPressurizedMain, wLateralLine.
   // "Water_Main_SD" is San Diego's water mains, not a storm drain.
   .replace(/ (water (?:mains?|lines?|valves?|hydrants?)|sewer (?:mains?|man ?holes?|laterals?)) sd /g, ' $1 ')
   .replace(/ s ?mh(?=s? )/g, ' sewer manhole').replace(/ st ?m(?:h|an ?holes?)(?=s? )/g, ' storm manhole').replace(/ ms4(?=[a-z])/g, ' ms4 ')
-  .replace(/ w (?=(mains?|pressur\w*|laterals?|service|distribution|transmission|gravity) )/g, ' water ');
+  // "SWR" is sewer, except in front of water: Butler County's Southwest Regional Water District. A lone "S" proves nothing
+  // for a manhole: Lower Providence's "LP_S_Manholes" stand on its storm pipes, Eden's "S_manholes" on its sewers.
+  .replace(/ swr (?!water)/g, ' sewer ').replace(/ s (?=(gravity|force|lift ?stations?) )/g, ' sewer ').replace(/ rec w /g, ' reclaimed water ')
+  .replace(/ w (?=(mains?|pressur\w*|laterals?|service|distribution|transmission|gravity|(system |control )?valves?|hydrants?|pump(ing)? ?stations?) )/g, ' water ');
 /** Work logs and events recorded at a place, not the asset itself. */
 const WORK_LOG = / (clean(?! ?outs? )\w*|repairs?|repaired|inspect\w*|history|historical|flush\w*|smoke|cctv|rehab\w*|work ?orders?|incidents?|maint\w*|collected|sampl\w*|testing|monitor\w*|violations?|blockages?|overflows?|sso|locates?|markers?|replace\w*|priority|condition|assessment|status|needs?|missing|edits?|notes?|lined|lining|opportunit\w*|pollution|spills?|photos?|painting|part(y|ies)|out of service|inactive|retired|removed) /;
 /** Service names that mean everything inside is out of use. */
 const OUT_OF_USE = / (history|historical|inactive|retired|removed) /;
 /** Drawing aids, surface features and filtered subsets of a network that is listed in full. */
 const NOT_ASSET = / (lidar|mapillary|dump|ditch(es)?|barriers?|contours?|topo\w*|plss|parcels?|streams?|hydrolog\w*|hydro ?\d*|surface|paths?|areas?|basins? (area|line)|watersheds?|elevation|arrows?|direction|open ?channels?|water ?courses?|open drain(s|age)?|root control|gutters?|streets?|jetting|televis\w*|permeable|pavement|pavers?|no new|presumed|restrictions?|extensions?|proposed|planned|future|possible|potential|impacts?|subway|transit|rail\w*|bridge ?lines?|water flow|bus|projects?|ponds?|basin boundar\w*|outfall areas?|rain gardens?|bio ?retention|swales?) /;
-const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (ms ?4|storm|stormwater|stormsewer|sd|sw|stm|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaimed) /;
+const SEWER = / (ss|san|sanitary|sewer|sewers|wastewater|waste water|ww|sanmain|sswr) /, STORM = / (ms ?4|storm|stormwater|stormsewer|sd|sw|stm|strm|strom|drain|drains|drainage|culverts?|inlets?|catch ?basins?|cb) /, WATER = / (water|potable|hydrants?|wtr|watermain|reclaim(ed)?|reuse) /;
 
 const ELECTRIC = / (electric\w*|elec|power ?lines?|\w*power lines?|energized|kv) /, GAS = / (gas|natural gas) /;
 /** Phone and cable companies' networks re-posted in an agency's account, and maps of where service is sold. */
@@ -590,11 +634,20 @@ export const CONFIRMED: Record<string, { layer: string; noun: string; why: strin
   'https://services3.arcgis.com/Ln79nASXXta396ZQ/arcgis/rest/services/NorthWilkesboro_TownWebMap/FeatureServer/9': { layer: 'storm', noun: 'Storm sewer', why: 'same records as the town\'s Stormwater Pipes' },
   // Outfall inspections: receiving stream, turbidity, floatables.
   'https://services3.arcgis.com/Ln79nASXXta396ZQ/arcgis/rest/services/NorthWilkesboro_TownWebMap/FeatureServer/8': { layer: 'storm', noun: 'Storm outfall', why: 'fields name the receiving stream' },
+  // Called only "Outfalls"; each of the 17,083 records is a pipe, box culvert or flume with its material. The city's inlets and storm sewers are listed from the same account.
+  'https://services.arcgis.com/g1fRTDLeMgspWrYp/arcgis/rest/services/Outfalls/FeatureServer/0': { layer: 'storm', noun: 'Storm outfall', why: 'fields give the type of drain and its material' },
+  // "Overflow" reads as an incident log; each of the 789 records is a permitted outfall, not a spill.
+  'https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Combined_Sewer_Overflow__CSO__Outfalls/FeatureServer/20': { layer: 'sewer', noun: 'Sewer outfall', why: 'fields give the permit and outfall number and the river it empties into' },
+  // Mapleton, Utah gave its hydrant layer a new number and the name "Water_Fire_Hydrants_Flushing": the same 1,189 hydrants, not a flushing schedule.
+  'https://services1.arcgis.com/BrJrVYDObuVeZdbH/arcgis/rest/services/Water_Fire_Hydrants_2/FeatureServer/0': { layer: 'water', noun: 'Fire hydrant', why: 'fields give the size, maker and address of each hydrant' },
+  // Salt Lake City withdrew "Hydrants_2020". This year's public list is called only "outputLayer": 6,893 rows for 6,823 hydrant numbers, so one row per hydrant.
+  'https://services.arcgis.com/mMBpeYj0vPFotzbe/arcgis/rest/services/Hydrants_2026_for_Dashboard_View/FeatureServer/0': { layer: 'water', noun: 'Fire hydrant', why: 'fields give the hydrant number, size, main size and maker' },
 };
 export function refineClass(l: { title: string; service: string; layer: string; noun: string; geometry: 'line' | 'point'; url?: string }): { layer: string; noun: string } | null {
   const sure = l.url ? CONFIRMED[l.url] : undefined;
   if (sure) return { layer: sure.layer, noun: sure.noun };
   if (english(l.title) !== l.title) l = { ...l, title: english(l.title) };
+  const septic = septicNoun(l.title, l.service, l.geometry); if (septic) return { layer: 'sewer', noun: septic };
   // Out of the ground, not in it yet, or a trial table: never drawn as a line in service.
   if (/ (abandon\w*|removed|under construction|delete|demo|copy ?two) /.test(`${words(l.title)}${words(l.service)}`) || /^ ?(construction|rented) /.test(words(l.title)) || / test $|hydrant ?test /.test(words(l.title))) return null;
   // Farm field tiles, sales prospects, and "waterlines" on a map of creeks.
@@ -609,7 +662,7 @@ export function refineClass(l: { title: string; service: string; layer: string; 
     return /service ?lines?|service connections?|laterals?|lcrr|lsli?\b|lead/i.test(both) && !/work|replace|request|sampl|survey|time ?slider|outreach|notif|letter/i.test(both) ? { layer: 'water', noun: l.noun } : null;
   }
   const t = words(l.title), s = words(l.service);
-  const kinds = (x: string) => [STORM.test(x) && 'storm', SEWER.test(x) && 'sewer', WATER.test(x) && !/ (ground|surface|rain) water /.test(x) && 'water'].filter(Boolean) as string[];
+  const kinds = (x: string) => [STORM.test(x) && 'storm', SEWER.test(x) && 'sewer', WATER.test(x.replace(/ (storm|waste) water(?= )/g, ' ')) && !/ (ground|surface|rain) water /.test(x) && 'water'].filter(Boolean) as string[];
   // Inside a maintenance or inspection service, only layers named as the asset itself count ("Storm Manholes").
   const asset = kinds(t).length === 1 && / (mains?|lines?|pipes?|man ?holes?|inlets?|catch ?basins?|hydrants?|valves?|clean ?outs?|laterals?) /.test(t);
   if (WORK_LOG.test(t) || OUT_OF_USE.test(s) || (WORK_LOG.test(s) && !asset) || / (lidar|contours?|topo) /.test(s) || NOT_ASSET.test(t.replace(/ street ?lights? /, ' light '))) return null;
@@ -618,7 +671,14 @@ export function refineClass(l: { title: string; service: string; layer: string; 
   const other = refineOther(t, s, l.geometry, l.layer); if (other !== undefined) return other;
   if (/ culverts? /.test(t) && !/ non culvert /.test(t)) return / (headwalls?|end ?walls?|markers?|signs?|crossings? inventory) /.test(t) ? null : { layer: 'storm', noun: 'Culvert' };
   const kind = (x: string) => (STORM.test(x) ? 'storm' : SEWER.test(x) ? 'sewer' : WATER.test(x) && !/ (ground|surface|rain) water /.test(x) ? 'water' : null);
-  const own = kind(t), net = own ?? kind(s);
+  // The nearest heading that speaks of one network decides before the service title, which often names them all.
+  // "CB" in a heading is as often a town (Cocoa Beach) as a catch basin.
+  const near = headings(l.service).map((h) => kinds(words(h).replace(/ cb (?=.* (lift|sewer|water|sanitary) )/, ' '))).find((k) => k.length === 1)?.[0] ?? null;
+  // In a map of water and sewers, valves and distribution or transmission mains are the water system's (read from 27 such layers, 2026-12-22).
+  // Force mains, vacuum and STEP systems and gravity lines are the sewer's, also beside reclaimed water.
+  const both = kinds(s.replace(/ water resources?(?= )/g, ' ')), twoIn = both.includes('water') && both.includes('sewer');
+  const shared = !twoIn ? null : / (force ?mains?|vacuum|step|gravity) /.test(t) ? 'sewer' : / valves? /.test(t) || / (dist|distribution|transmission) ?mains? /.test(t) ? 'water' : null;
+  const own = kind(t), net = own ?? near ?? shared ?? kind(s);
   if (l.geometry === 'line') {
     if (/ (trails?|kayak|canoe|routes?) /.test(t)) return null;
     // A name that says neither the network nor "pipe" (a street class, a survey line) is not shown as a main.
@@ -634,13 +694,14 @@ export function refineClass(l: { title: string; service: string; layer: string; 
     if (!net) return null;
     if (net === l.layer) return { layer: l.layer, noun: l.noun };
     // A name that fits any network ("Gravity Mains") is what its service is about, when that is one thing only.
-    const is = own ?? (kinds(s).length === 1 ? kinds(s)[0] : null);
+    const is = own ?? near ?? shared;
     return is ? { layer: is, noun: is === 'water' ? 'Water main' : is === 'sewer' ? 'Sewer main' : 'Storm sewer' } : null;
   }
   if (/ meters? /.test(t)) return net === 'water' && l.layer === 'water' && !/ (flow|rain|parking|pressure|electric|gas|station) /.test(t) ? { layer: 'water', noun: 'Water meter' } : null;
   if (/ hydrants? (\w+ )?valves? /.test(t) && !/ and /.test(t)) return { layer: 'water', noun: 'Water valve' };
   if (/ hydrants? /.test(t)) return { layer: 'water', noun: 'Fire hydrant' };
   if (/ valves? /.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
+  if (/ valves? /.test(t) && net === 'storm') return { layer: 'storm', noun: 'Storm structure' };
   if (/ (valves?|curb stops?) /.test(t)) return net === 'water' || (!own && l.layer === 'water') ? { layer: 'water', noun: 'Water valve' } : null;
   if (/ clean ?outs? /.test(t)) return net === 'storm' ? { layer: 'storm', noun: 'Storm cleanout' } : net === 'sewer' ? { layer: 'sewer', noun: 'Sewer cleanout' } : null;
   if (/ (outfalls?|discharge points?) /.test(t)) return net === 'sewer' ? { layer: 'sewer', noun: 'Sewer outfall' } : net === 'storm' ? { layer: 'storm', noun: 'Storm outfall' } : null;
@@ -686,7 +747,7 @@ const iou = (a: Area, b: Area) => {
 export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy?: (dropped: T, kept: T) => void, existing: T[] = []): T[] {
   const size = (n: number) => Math.round(Math.log(Math.max(1, n)) / Math.log(1.3)); // counts within about 15% tie
   const best = [...list].sort((a, b) => size(b.n) - size(a.n) || Number(b.review === 'approved') - Number(a.review === 'approved') || (b.lastEdit ?? '').localeCompare(a.lastEdit ?? '') || b.n - a.n);
-  const kept = new Map<string, T[]>();
+  const kept = new Map<string, T[]>(), listed = new Set(existing);
   // Incremental surveys compare new layers with the validated catalog. Re-running the
   // duplicate heuristic on shortened titles from the output can drop unrelated systems.
   for (const x of existing) {
@@ -697,6 +758,7 @@ export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy
     const k = `${x.layer}|${x.noun}|${x.geometry}`;
     const same = (kept.get(k) ?? []).find((y) => {
       if (apart?.has(`${x.id}|${y.id}`)) return false;
+      if (listed.has(y) && x.n > y.n * 1.15) return false; // 29 hydrants listed for one site kept Salt Lake City's 6,893 out
       const o = overlap(x.extent, y.extent);
       if (o <= 0.8) return false;
       if (x.n === y.n && x.n > 20) return true;
@@ -708,8 +770,30 @@ export function dropCopies<T extends Dup>(list: T[], apart?: Set<string>, onCopy
   return [...kept.values()].flat();
 }
 
+/**
+ * Pairs that look like one set of records filed under two labels ("Manholes" as sewer and as storm): the same shape type,
+ * nearly the same number of records and the same area. `dropCopies` compares only layers of one label, so these are
+ * read by hand (usDecisions.ts). A meter and the inventory record of its service line stand at the same place, and so do a
+ * hydrant and its valve: different facts, not copies.
+ */
+export function sameRecordsSuspects<T extends Dup>(list: T[]): [T, T][] {
+  const beside = (a: string, b: string) => [a, b].sort().join('|');
+  const fine = new Set([beside('Water meter', 'Water service line (inventory record)'), beside('Fire hydrant', 'Water valve')]);
+  const rows = list.filter((r) => r.n >= 12).sort((a, b) => a.geometry.localeCompare(b.geometry) || a.n - b.n), out: [T, T][] = [];
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const a = rows[i], b = rows[j];
+    if (a.geometry !== b.geometry || b.n > a.n * 1.03 + 1) break;
+    if ((a.layer === b.layer && a.noun === b.noun) || fine.has(beside(a.noun, b.noun)) || iou(a.extent, b.extent) < 0.93) continue;
+    out.push([a, b]);
+  }
+  return out;
+}
+
 /** Detections, barriers, ditches and raw exports listed before these were ruled out. */
-export const notAsset = (name: string) => /mapillary|shoreline|qa[ _\/]?qc|for[ _]review|tv[ _]observation|attributes[ _]change|pipe[ _]?candidate|txt_test|model[ _]direct[ _]inputs|grant[ _]funding|festival|data.?dump|concrete.?barrier|hydrograph(ic|y)[ _]line|wetlands?[ _](local[ _])?inventory|water[ _]?(quality[ _]?)?classification|periodicity|ephemeral|water[ _]depth[ _]line|main\.drnet|trace[ _]cp|segment[ _]scoring|(^|[^a-z])signs?([^a-z]|$)|milepoints?|mile[ _]?posts?|geometrics|historical[ _]numbering|end[ _]treatments?|fish[ _]?passage|risk[ _]category|(^|[^a-z])bridges?[ _]*(&|and|inventory|[ _]culvert)|long[ _]structures|structure_all|traffic[ _]structures|potential[ _]?culvert|level[ _]of[ _]service|model(ed)?[ _](junction|pipe)|subdivision[ _]drain|contours?([^a-z]|$)|pavement|surface[ _]flow|cross[ _]gutter|storm[ _]?sewer[ _]?background|pipe[ _]rating|(^|[^a-z])ditch(es)?([^a-z]|$)/i.test(name);
+const RULED_OUT = /mapillary|shoreline|qa[ _\/]?qc|for[ _]review|tv[ _]observation|attributes[ _]change|pipe[ _]?candidate|txt_test|model[ _]direct[ _]inputs|grant[ _]funding|festival|data.?dump|concrete.?barrier|hydrograph(ic|y)[ _]line|wetlands?[ _](local[ _])?inventory|water[ _]?(quality[ _]?)?classification|periodicity|ephemeral|water[ _]depth[ _]line|main\.drnet|trace[ _]cp|segment[ _]scoring|(^|[^a-z])signs?([^a-z]|$)|milepoints?|mile[ _]?posts?|geometrics|historical[ _]numbering|end[ _]treatments?|fish[ _]?passage|risk[ _]category|(^|[^a-z])bridges?[ _]*(&|and|inventory|[ _]culvert)|long[ _]structures|structure_all|traffic[ _]structures|potential[ _]?culvert|level[ _]of[ _]service|model(ed)?[ _](junction|pipe)|subdivision[ _]drain|contours?([^a-z]|$)|pavement|work[ _]?orders?|(^|[^a-z])owo([^a-z]|$)|bike[ _-]?share|bicycle[ _]facilit|(property|lot|building)[ _]lines?|(hydrant|pole|drain)[ _]?issues|surface[ _]flow|cross[ _]gutter|storm[ _]?sewer[ _]?background|pipe[ _]rating|(^|[^a-z])ditch(es)?([^a-z]|$)/i;
+/** Street upkeep. A drain under a sidewalk, or a hydrant on a map of snow routes, is an asset all the same. */
+const UPKEEP = /side ?walks?|snow[ _]?(route|clear|remov)/i, ASSET_WORD = /inlet|drain|pipe|hydrant|light|valve|man ?hole|sewer|water ?main|culvert|lateral/i;
+export const notAsset = (name: string): boolean => RULED_OUT.test(name) || (UPKEEP.test(name) && !ASSET_WORD.test(name));
 
 const PIPE_NAME = /pip(e|ing)|sewer|main|grav|culvert|conduit|hook ?ups?|drain ?lines?|(^| )s[dw] ?lines?|infrastructure|storm ?flow ?lines?|lateral|force|storm[ _]*(water)?[ _]*(drains?|lines?|conveyances?|leaders?)|under(ground)?|closed|french|trench ?drain|tile/i;
 const PIPE_FIELD = /diam|material|matl|pipe|invert|_inv|inv_|^inv/i;

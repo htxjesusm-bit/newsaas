@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listedId, whereOf } from './layerFilter';
+import { FEDERAL_LAND_SOURCES } from './federalLand';
+import { listedId, ONLY, whereOf } from './layerFilter';
 import { MIXED } from './mixedSystems.data';
 import { SOURCES } from './gisRegistry';
 import { layerIdFor } from './engine/discovery';
@@ -17,7 +18,9 @@ it('layers that share one table ask only for their own records', () => {
   expect(whereOf(kc(6))).toBe("NMNL_PRBL_FLOW_CODE='D'");
   expect(whereOf(kc(7))).toContain("'S'");
   expect(whereOf('https://gis.example.gov/arcgis/rest/services/Water/MapServer/1')).toBe('1=1');
-  expect(US_ROWS.filter((r) => whereOf(r[1]) !== '1=1')).toHaveLength(7); // every condition belongs to a listed layer
+  const hand = [...SOURCES, ...FEDERAL_LAND_SOURCES].flatMap((s) => s.layers.map((l) => l.url)).filter((u) => !!u);
+  const listed = new Set([...US_ROWS.map((r) => r[1]), ...hand].map((u) => u!.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '')));
+  expect(Object.keys(ONLY).filter((k) => !listed.has(k))).toEqual([]); // every condition belongs to a listed layer
 });
 
 it('a tile of many layers asks the database once and stores no record twice', async () => {

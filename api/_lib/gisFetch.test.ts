@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyLayer, classifyOsm, normalizeArcGIS, normalizeOsm, overpassTileQuery, tileBBox, validTile } from './gisFetch';
+import { classifyLayer, classifyOsm, normalizeArcGIS, normalizeOsm, overpassTileQuery, storedFor, tileBBox, validTile } from './gisFetch';
 import { LAYER_INDEX } from './gisRegistry';
 
 describe('public GIS retrieval', () => {
@@ -82,5 +82,31 @@ describe('public GIS retrieval', () => {
     expect(classifyLayer('Manhole', 'UTILITIESCOMMUNICATION_Manhole', 'point')?.layer).toBe('utility');
     expect(classifyLayer('Manhole', 'Telecom Network', 'point')?.layer).toBe('telecom');
     expect(classifyLayer('Reclaimed Water Force Main', 'Storm & Sewer System Data', 'line')).toMatchObject({ layer: 'water', noun: 'Reclaimed (non-potable) water main' });
+  });
+});
+
+describe('people named in public records', () => {
+  const facts = (attributes: Record<string, unknown>, noun = 'Storm inlet') => normalizeArcGIS({ id: 'x', layer: 'storm', noun }, [{ attributes: { OBJECTID: 1, ...attributes }, geometry: { x: -84.3, y: 40.8 } }], { oid: 'OBJECTID' })[0].a;
+  it('shows no property owner, deed holder or mailing address joined from a parcel map', () => {
+    expect(facts({ OWNNAM1: 'DOE JANE', OWNNAM2: '& JOHN', DEEDOWN: 'DOE JANE', OWNST: '12 ELM ST', OWNZIP: '45833', MAILADR1: '12 ELM ST', RIM: 812.4 })).toEqual({ RIM: '812.4' });
+    expect(facts({ Owner_Name: 'Doe, Jane', Owner_Addr: '12 Elm St', Owner_City: 'Grafton', Mail_Name: 'Doe, Jane', Mail_Addre: '12 Elm St', Material: 'Concrete' })).toEqual({ Material: 'Concrete' });
+    expect(facts({ PLUMBER: 'J. Doe', Installer: 'J. Doe', Applicant_: 'Jane Doe', LANDOWNER: 'Jane Doe', Diameter: 6 })).toEqual({ Diameter: '6' });
+  });
+  it('shows no staff member, crew or resident who adopted a drain', () => {
+    expect(facts({ LASTEDITOR: 'JDOE', LASTMODBY: 'JDOE', LASTUSER: 'JDOE', last_edite: 'JDOE', created_us: 'JDOE', editor_1: 'JDOE', EditorName: 'Jane Doe', CREW: 'A', Survey_Crew: 'JD', TECH: 'JD', STAFF: 'Jane Doe',
+      ADOPTEDBY: 'The Doe family', AdopterName: 'Jane Doe', SERVICEDBY: 'Jane', WhoVerified: 'Jane and John', REALIGNUSER: 'JDOE', ContactList: 'Jane', inspname: 'Jane', INSTALLEDBY: 'J. Doe', Cleaned_By: 'JD', LastOperatedBy: 'JD', LAST_NAME: 'Doe', 'GIS.DBO.Drains.LASTEDITOR': 'JDOE', MATERIAL: 'PVC' })).toEqual({ MATERIAL: 'PVC' });
+  });
+  it('keeps facts whose names only look alike', () => {
+    const kept = { STANDBY: 'Yes', MAINTAINEDBY: 'City', OPERATEDBY: 'County', SURVEYGRADE: 'A', DESIGNED_BY: 'City', ScrewBase: 'Yes', EASEMENTOWNERSHIP: 'Public', FacilityCarriedBy: 'Oak St', ContactVoltage: 'None', TECHNOLOGY: 'LED', OWNERSHIP: 'Public', OWNERTYPE: 'City', CREST: '12', CHANNELNAME: 'Bray', AUTHORITY: 'MUD 1', DESIGNEDBY: 'City', TOWN: 'Troy', DOWNELEV: '12' };
+    expect(facts(kept)).toEqual(kept);
+  });
+  it('takes them out of copies saved before the rule', async () => {
+    const saved = [{ layer_id: 'd-0123456789ab', truncated: false, fetched_at: new Date().toISOString(), records: [{ id: 'd-0123456789ab:1', layer: 'storm', noun: 'Storm inlet', name: 'Storm inlet 1', g: { t: 'p', c: [-84.3, 40.8] }, a: { OWNNAM1: 'DOE JANE', MAILADR1: '12 ELM ST', LASTEDITOR: 'JDOE', RIM: '812.4' } }] }];
+    const chain = { select: () => chain, in: () => chain, eq: () => chain, then: (go: (v: unknown) => void) => go({ data: saved, error: null }) }, db = { from: () => chain } as never;
+    const [z, x, y] = [15, 8712, 12345], got = await storedFor(db, [{ id: 'd-0123456789ab' }], z, x, y, false);
+    expect(got.get('d-0123456789ab')?.records[0].a).toEqual({ RIM: '812.4' });
+  });
+  it('still names the agency that owns the asset', () => {
+    expect(facts({ OWNER_NAME: 'City of Joliet', OWNEDBY: 'City', OWNER: 'Village of Grafton', MAINTBY: 'County' })).toEqual({ OWNER_NAME: 'City of Joliet', OWNEDBY: 'City', OWNER: 'Village of Grafton', MAINTBY: 'County' });
   });
 });

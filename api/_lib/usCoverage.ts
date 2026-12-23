@@ -13,7 +13,7 @@ export type AreaRow = [string, string, number, number[]?, number?, (0 | 1)?, (st
 
 /** Index in COVERAGE_KINDS, or -1 for other utilities. House connections and culverts are not mains. */
 export function kindOf(layer: string, noun: string, line: boolean): number {
-  if (layer === 'utility') return -1;
+  if (layer === 'utility' || /^septic /i.test(noun)) return -1; // a private system is not a public sewer
   if (/conduit|duct ?bank/i.test(noun) || layer === 'conduit' || layer === 'duct_bank') return line ? 10 : -1;
   // Street-level networks only: transmission lines and interstate pipelines pass through a town without serving it.
   if (layer === 'electric' || layer === 'gas') return !line || /transmission|interstate|pipeline/i.test(noun) ? -1 : layer === 'electric' ? 6 : 7;

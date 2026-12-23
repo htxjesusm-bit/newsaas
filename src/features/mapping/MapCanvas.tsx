@@ -26,6 +26,10 @@ import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
 
 // The worker file is served as its own asset so it loads in development and production builds alike.
 maplibregl.setWorkerUrl(workerUrl);
+// All pictures wait in one line, 16 at a time by default. A tilted view needs about 150 imagery and label tiles, and the few
+// elevation tiles stood behind them, so the utilities in 3D (which need the ground's height) came last. They come from
+// another server, which had nothing to do meanwhile. While the map moves the library still loads only 8 at a time.
+maplibregl.setMaxParallelImageRequests(64);
 
 export interface MapHandle {
   flyTo: (c: LatLng, zoom?: number) => void;

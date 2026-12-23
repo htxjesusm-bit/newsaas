@@ -34,4 +34,10 @@ describe('every utility in 3D', () => {
     expect(structure3d(point('pole', 'Utility pole'))).toMatchObject({ up: true });
     expect(structure3d(point('captures' as LayerId, 'Field capture'))).toBeNull();
   });
+  it('a septic permit marks the property; only a mapped tank is drawn in the ground, and septic lines draw as pipes', () => {
+    expect(structure3d(point('sewer', 'Septic system (property record)'))).toMatchObject({ basis: 'marker', m: 0 });
+    expect(structure3d(point('sewer', 'Septic tank'))).toMatchObject({ basis: 'estimated', up: false, estimated: true });
+    const pipe = { ...line('sewer'), reference: { noun: 'Septic system line' } } as unknown as GisFeature;
+    expect(drawsIn3d(pipe)).toBe(true); expect(lineVertical(pipe)!.centerZ([10])[0]).toBeLessThan(10);
+  });
 });

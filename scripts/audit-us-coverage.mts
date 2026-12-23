@@ -82,13 +82,23 @@ for (const l of layers) {
 const out = fs.createWriteStream(log, { flags: 'a' });
 /** Layers connected by hand may share one table, each with its own condition. */
 const conditions = new Map(SOURCES.flatMap((x) => x.layers).flatMap((l) => (l.where ? [[l.id, l.where] as const] : [])));
+const exacts = new Map<string, Promise<Ring[] | null>>();
+/** The Census Bureau's own outline, not simplified. */
+const exactRings = (geoid: string): Promise<Ring[] | null> => exacts.get(geoid) ?? exacts.set(geoid, (async () => {
+  const layers = geoid.length === 5 ? ['State_County/MapServer/1'] : geoid.length === 7 ? ['Places_CouSub_ConCity_SubMCD/MapServer/4', 'Places_CouSub_ConCity_SubMCD/MapServer/5'] : ['Places_CouSub_ConCity_SubMCD/MapServer/1'];
+  for (const l of layers) { const d = await get(`${TIGER}/${l}/query`, new URLSearchParams({ where: `GEOID='${geoid}'`, outFields: 'GEOID', outSR: '4326', returnGeometry: 'true', geometryPrecision: '7', f: 'json' })); const r = d.features?.[0]?.geometry?.rings as Ring[] | undefined; if (r?.length) return r; }
+  return null;
+})().catch(() => null)).get(geoid)!;
 async function count(url: string, a: Area, id: string): Promise<number> {
   if (isSocrata(url)) {
     const u = new URL(url), g = u.searchParams.get('geom')!;
     const d = await get(`${u.origin}${u.pathname}.json`.concat('?', new URLSearchParams({ $select: 'count(*) as n', $where: `intersects(${g},'POLYGON((${a.b[0]} ${a.b[1]},${a.b[2]} ${a.b[1]},${a.b[2]} ${a.b[3]},${a.b[0]} ${a.b[3]},${a.b[0]} ${a.b[1]}))')` }).toString())) as unknown as { n: string }[];
     return Number(d[0].n);
   }
-  const d = await get(`${url}/query`, new URLSearchParams({ where: conditions.get(id) ?? whereOf(url, id), geometry: JSON.stringify({ rings: a.rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
+  const ask = (rings: Ring[]) => get(`${url}/query`, new URLSearchParams({ where: conditions.get(id) ?? whereOf(url, id), geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPolygon', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', returnGeometry: 'false', f: 'json' }));
+  let d = await ask(a.rings);
+  // A simplified outline can cross itself, and servers that keep their records in a database refuse it: ask with the exact one.
+  if (typeof d.count !== 'number' && d.error?.code === 400) { const exact = await exactRings(a.id); if (exact) d = await ask(exact); }
   if (typeof d.count !== 'number') throw new Error(JSON.stringify(d.error ?? d).slice(0, 100));
   return d.count;
 }

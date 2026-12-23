@@ -1,4 +1,16 @@
-# PROJECT_STATUS (updated 2026-12-22)
+# PROJECT_STATUS (updated 2026-12-23)
+
+## The whole utility list read again (2026-12-23)
+- **Catalog:** 27,850 layers from 3,822 publishers, 174.6 million records (27,841 and 177.9 million before). 1,263 drawable layers are new, 1,221 are gone: copies, layers whose terms allow internal use only or forbid resale, and tables that are not a utility's.
+- **Wrong labels and mixed tables.** Tables that mix utilities, or mix pipes with streams, lot lines and drawing text, are now asked for the right records only. Example: Peoria AZ's "hydrants" held 61,184 water fittings, of which 11,820 are hydrants.
+- **Hand decisions that did nothing.** 287 decisions in `usDecisions.ts` named a layer by a shortened id, which the build never matched. All are full ids now and a test checks it.
+- **Privacy.** Names of property owners, staff and residents in public records are no longer passed on, also not from tiles saved earlier (`personFields.ts`).
+- **City residents in a place with a real network on the map:** water 33.5% (32.0% before), sewer 45.9% (43.5%), storm 52.1% (48.0%). 61 cities of 15,000 or more lost a network, mostly because their terms do not allow this use (Lawrence KS, for example).
+- **Terms:** 12,912 of 12,960 services read and usable; 48 did not answer (Newport Beach, Wenatchee, Newnan, The Woodlands and others). One new layer (Huntington NY) waits until its terms can be read.
+- **Land:** 77,068 of 118,889 squares hold a record (76,769 before).
+- **Drawing:** all 26,905 layers that answered draw every sampled record in 2D and 3D; 144 did not answer.
+- **Tests:** 729 unit tests, both type checks and the production build pass, and all map browser tests (the long 3D test once timed out on a click and passed alone). Four of `e2e/smoke.spec.ts` fail (lines 31, 66, 100, 162), and fail the same way on the code before this change: three expect older website wording, one expects `/projects/new` to lead to the map. Not looked into yet.
+- **Not done:** the neighborhood figures on `/data-ops` are still those of 2026-12-22. 1,134 counties need measuring again; about 150 are finished and saved in `.coverage-work/w1223`, and the steps are in `.coverage-work/handover/NEXT.md`. This changes statistics only, not the map.
 
 ## Endless loading screen (2026-12-22)
 

@@ -27,11 +27,11 @@ console.log(dated.length, 'dated,', todo.length, 'to check');
 await Promise.all(Array.from({ length: 60 }, async () => {
   for (let d = todo[at++]; d; d = todo[at++]) {
     const pts = (await Promise.all([0.02, 0.2, 0.4, 0.6, 0.8, 0.97].map(async (s) => {
-      const g = (await ask(d.url, { outFields: '', returnGeometry: 'true', outSR: '4326', resultRecordCount: '1', resultOffset: String(Math.floor(s * d.n)) })).features?.[0]?.geometry, path = g?.paths?.[0] as number[][] | undefined;
+      const g = (await ask(d.url, { outFields: '*', returnGeometry: 'true', outSR: '4326', resultRecordCount: '1', resultOffset: String(Math.floor(s * d.n)) })).features?.[0]?.geometry, path = g?.paths?.[0] as number[][] | undefined;
       return path?.length ? path[Math.floor(path.length / 2)] : g?.points?.[0] ?? (typeof g?.x === 'number' ? [g.x, g.y] : null);
     }))).filter(Boolean) as number[][];
     if (pts.length < Math.min(3, d.n)) { // a server that cannot page: its first records, spread out
-      const fs6 = ((await ask(d.url, { outFields: '', returnGeometry: 'true', outSR: '4326', maxAllowableOffset: '0.0001', geometryPrecision: '5' }, 1)).features ?? []) as J[];
+      const fs6 = ((await ask(d.url, { outFields: '*', returnGeometry: 'true', outSR: '4326', maxAllowableOffset: '0.0001', geometryPrecision: '5' }, 1)).features ?? []) as J[];
       for (let i = 0; i < 6 && fs6.length; i++) { const g = fs6[Math.floor(((i + 0.5) / 6) * fs6.length)].geometry, q = g?.paths?.[0]?.[0] ?? g?.points?.[0] ?? (typeof g?.x === 'number' ? [g.x, g.y] : null); if (q) pts.push(q as number[]); }
     }
     if (pts.length < Math.min(3, d.n)) continue; // no answer: asked again next time

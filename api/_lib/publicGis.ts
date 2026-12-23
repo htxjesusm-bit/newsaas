@@ -13,6 +13,7 @@
  */
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { withoutPeople } from './personFields.js';
 import { HttpError } from './stripe.js';
 
 export type BBox = [number, number, number, number]; // west, south, east, north (WGS 84)
@@ -106,7 +107,7 @@ export function esriToGeoJSON(g: EsriGeom | null | undefined): GeoJSON.Geometry 
   return null;
 }
 
-const cleanProps = (a: Record<string, unknown> | null | undefined) => Object.fromEntries(Object.entries(a ?? {}).filter(([k, v]) => v !== null && v !== '' && !/^(shape|objectid|globalid|shape__|st_length|st_area)/i.test(k)).slice(0, 40).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]));
+const cleanProps = (a: Record<string, unknown> | null | undefined) => Object.fromEntries(withoutPeople(Object.keys(a ?? {})).map((k) => [k, a![k]] as const).filter(([k, v]) => v !== null && v !== '' && !/^(shape|objectid|globalid|shape__|st_length|st_area)/i.test(k)).slice(0, 40).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]));
 
 /** Queries one ArcGIS layer inside a bbox, paging up to MAX_FEATURES. */
 export async function queryArcGIS(layer: string, bbox: BBox, where = '1=1', outFields = '*'): Promise<{ features: GeoJSON.Feature[]; truncated: boolean }> {

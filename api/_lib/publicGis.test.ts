@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esriToGeoJSON, isPrivateAddress, osmKind, overpassToGeoJSON, parseBBox, parseLayerUrl } from './publicGis';
+import { esriToGeoJSON, geojsonInBox, isPrivateAddress, osmKind, overpassToGeoJSON, parseBBox, parseLayerUrl } from './publicGis';
 
 describe('public GIS requests', () => {
   it('accepts only small WGS 84 areas', () => {
@@ -32,6 +32,11 @@ describe('public GIS requests', () => {
     expect(esriToGeoJSON(null)).toBeNull();
   });
 
+  it('passes on no names of staff or property owners from a layer connected by link', () => {
+    const at = (properties: Record<string, unknown>) => geojsonInBox({ type: 'FeatureCollection', features: [{ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [-97.7, 30.3] } }] }, [-97.8, 30.2, -97.6, 30.4]).features[0].properties;
+    expect(at({ DIAMETER: 8, OWNEDBY: 'City', LASTEDITOR: 'jane', INSPECTOR: 'Jane Roe' })).toEqual({ DIAMETER: '8', OWNEDBY: 'City' });
+    expect(at({ MATERIAL: 'PVC', OWNER: 'Jane Roe', OWNER_ADDRESS: '1 Main St' })).toEqual({ MATERIAL: 'PVC' });
+  });
   it('describes OpenStreetMap ways honestly (overhead vs underground)', () => {
     expect(osmKind({ power: 'line' })).toBe('Power line (overhead)');
     expect(osmKind({ power: 'cable', location: 'underground' })).toBe('Power cable (underground)');

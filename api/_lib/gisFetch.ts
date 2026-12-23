@@ -3,6 +3,7 @@
  * to compact records, a shared cache (memory, plus the public_gis_tiles table when the migration is applied), and
  * area-based discovery of further public ArcGIS layers.
  */
+import { septicNoun } from './septic.js';
 import { createHash } from 'node:crypto';
 import { HttpError } from './stripe.js';
 import { assertPublicHost, fetchJson } from './publicGis.js';
@@ -17,6 +18,7 @@ import { mergeLines, simplify } from './generalize.js';
 import { catalogLayersFor } from './engine/serve.js';
 import { snapshotTile } from './usSnapshots.js';
 import { inventoryFields } from './inventoryFields.js';
+import { withoutPeople } from './personFields.js';
 import { balanced, usLayersFor } from './usCatalog.js';
 import { OPEN_DRAIN, openDrain } from './openDrain.js';
 import { LAYER_INDEX, SOURCES, overviewZoomOf, type BBox, type RefLayer, type RefLayerId, type RefSource } from './gisRegistry.js';
@@ -114,7 +116,7 @@ const MAX_FACTS = 40;
 function factKeys(a: Record<string, unknown>, noun: string): string[] {
   // An inventory address is a location only. Publishers use arbitrary column names for household data.
   if (noun === 'Water service line (inventory record)') return [];
-  const keys = Object.keys(a).filter((k) => !NOT_SHOWN.test(k) && (noun !== 'Water meter' || METER_FACT.test(k)));
+  const keys = withoutPeople(Object.keys(a)).filter((k) => !NOT_SHOWN.test(k) && (noun !== 'Water meter' || METER_FACT.test(k)));
   if (keys.length <= 25) return keys;
   const keep = new Set(keys.filter((k) => KEY_FACT.test(k)).slice(0, MAX_FACTS));
   for (const k of keys) { if (keep.size >= 25) break; keep.add(k); }
@@ -291,6 +293,11 @@ const dbCacheFault = () => { dbCacheOffUntil = Date.now() + 60_000; };
 const cacheIdOf = (layer: { id: string; url?: string }, ov: boolean) => `${layer.id}${ov ? '@ov' : ''}${hasFilter(layer.url, layer.id) ? '@only' : ''}`;
 
 const dbGet = async (db: Db | null, key: string, z: number, x: number, y: number) => (await storedTiles(db, [key], z, x, y)).get(key) ?? null;
+/** A copy saved before a column was ruled out still holds it: the rule applies to what is read back as well. */
+function checked(r: RefRecord): RefRecord {
+  const keys = Object.keys(r.a ?? {}), keep = withoutPeople(keys);
+  return keep.length === keys.length ? r : { ...r, a: Object.fromEntries(keep.map((k) => [k, r.a[k]])) };
+}
 /** Stored copies of many layers in one tile, read together: one question to the database, not one per layer. */
 async function storedTiles(db: Db | null, keys: string[], z: number, x: number, y: number): Promise<Map<string, CacheRow>> {
   const out = new Map<string, CacheRow>();
@@ -302,7 +309,7 @@ async function storedTiles(db: Db | null, keys: string[], z: number, x: number, 
     if (error) { dbCacheFault(); return out; }
     for (const d of data ?? []) {
       const at = Date.parse(d.fetched_at);
-      if (Array.isArray(d.records) && Number.isFinite(at)) out.set(d.layer_id, { records: d.records, truncated: d.truncated, fetchedAt: d.fetched_at, at });
+      if (Array.isArray(d.records) && Number.isFinite(at)) out.set(d.layer_id, { records: d.layer_id.startsWith('d-') ? d.records.map(checked) : d.records, truncated: d.truncated, fetchedAt: d.fetched_at, at });
     }
   } catch { dbCacheFault(); }
   return out;
@@ -464,8 +471,13 @@ const OWNER_DISTRICT = /^.*?\bdistrict'?s?\b(?!.*\b(boundar|limit|area|zone)\w*)
 
 /** A layer name as words: "wsWater_Main" is "water water main", "ssManhole" is "sanitary sewer manhole". The short
  * prefixes are the usual GIS codes for each network (ss and san sanitary, ws and wtr water, sd and stm storm). */
-const CODES: Record<string, string> = { ss: 'sanitary sewer', san: 'sanitary sewer', sswr: 'sanitary sewer', ws: 'water', wtr: 'water', sd: 'storm', stm: 'storm' };
-export const spelled = (name: string) => {
+const CODES: Record<string, string> = { ss: 'sanitary sewer', san: 'sanitary sewer', sswr: 'sanitary sewer', swr: 'sewer', ws: 'water', wtr: 'water', recw: 'reclaimed water', sd: 'storm', stm: 'storm', strm: 'storm' };
+/** Towns, not sanitary sewers: "San Ysidro Water Lines", "San_Benito_Mains". */
+export const SAN_PLACE = /\bsan(?=[ _]?(ysidro|benito|juan|francisco|diego|jose|antonio|mateo|luis|marcos|bernardino|clemente|bruno|carlos|rafael|ramon|leandro|gabriel|dimas|fernando|jacinto|joaquin|angelo|marino|elijo|miguel|saba|felipe|patricio|pedro|anselmo|pablo|lorenzo|simeon|martin|geronimo|ildefonso|manuel|tan|elizario|augustine|jon|xavier|andreas)\b)/gi;
+export const spelled = (full: string) => {
+  // A database path in front ("Utilities.SDE.swr_manholes") is not part of the name.
+  const name = full.replace(/^(?:[\w$"\\]+\.){1,2}(?=[A-Za-z]\w*$)/, '').replace(SAN_PLACE, 'saint');
+  if (/^w[ _](?=(system |control )?valves?\b|hydrants?\b|pump ?stations?\b)/i.test(name)) return `water ${name.slice(2).toLowerCase()}`;
   // Esri's own water utility template: wMain, wPressurizedMain, wLateralLine; swMain, swGravityMain, swCulvert.
   const esri = /^(?:.*\.)?(w|sw)(?=[A-Z][a-z])/.exec(name);
   if (esri) return `${esri[1] === 'w' ? 'water' : 'storm'} ${name.slice(esri[0].length).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase()}`.trim();
@@ -483,6 +495,7 @@ export const english = (name: string) => SPANISH.find(([re]) => re.test(name.nor
 /** Classifies a layer from its name and service title; null when it is not a buried or overhead utility network. */
 export function classifyLayer(name: string, service: string, geometry: 'line' | 'point', fields: string[] = []): { layer: RefLayerId; noun: string } | null {
   name = english(name);
+  const septic = septicNoun(name, service, geometry); if (septic) return { layer: 'sewer', noun: septic };
   if (geometry === 'line' && openDrain(name, service)) return { layer: 'storm', noun: OPEN_DRAIN };
   // A catch basin is a storm inlet; any other "basin" is a drainage area.
   const plain = (t: string) => t.replace(/catch[ _-]?basins?/gi, 'inlet');
@@ -497,8 +510,9 @@ export function classifyLayer(name: string, service: string, geometry: 'line' | 
     const c = classifyText(spelled(name), geometry);
     return c && c.layer !== 'utility' ? c : null;
   }
-  // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), and only then the service title,
-  // without catalog category words such as "Utilities & Communication" that say nothing about the network.
+  // The layer's own name decides first, then its field names (e.g. DRAINAGE_ID), then the headings over it, the nearest
+  // first: "Water Distribution / PWBaseMap Sewer" holds water valves. The service title comes last (it often names every
+  // network), without catalog category words such as "Utilities & Communication" that say nothing about the network.
   // Lead and Copper Rule service line inventories (required of every community water system): water service lines,
   // one record per connection, known by their name or by the rule's own columns.
   const LCRR_FIELD = /^(ever_?lead|lead_?connector|lead_?solder|gooseneck|(util|cust|sys|pws|private|public)_?(side_?)?(mat(erial)?|matl)|lsl_?\w*|sl_?(mat(erial)?|class(ification)?|category))$/i;
@@ -508,9 +522,14 @@ export function classifyLayer(name: string, service: string, geometry: 'line' | 
   if (own && own.layer !== 'utility') return own;
   const byFields = fields.length ? classifyText(`${name} ${fields.join(' ')}`.toLowerCase().replace(/_/g, ' '), geometry) : null;
   if (byFields && byFields.layer !== 'utility') return byFields;
-  const svc = service.replace(/utilit(y|ies)\s*(and|&|_)?\s*communications?/gi, ' ').replace(/_/g, ' ');
-  return classifyText(`${name} ${svc}`.toLowerCase(), geometry) ?? byFields ?? own;
+  const under = (text: string) => classifyText(`${name} ${text.replace(/utilit(y|ies)\s*(and|&|_)?\s*communications?/gi, ' ').replace(/_/g, ' ')}`.toLowerCase(), geometry);
+  for (const h of headings(service)) if (oneNetwork(h)) { const c = under(h); if (c && c.layer !== 'utility') return c; }
+  return under(service) ?? byFields ?? own;
 }
+/** The headings over a layer, the nearest first, and the title of its service last. */
+export const headings = (service: string): string[] => { const p = service.split(' / '), title = p.pop()!; return [...p.reverse(), title]; };
+/** Whether a heading speaks of one network only: "Water and Sewer" does not say which one a layer called "Valves" is in. */
+const oneNetwork = (h: string) => [/storm|drain/i, /sewer|sanitary|waste ?water/i, /(?<!storm ?|waste ?)water|potable/i].filter((re) => re.test(h.replace(/_/g, ' '))).length === 1;
 
 function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerId; noun: string } | null {
   // Common GIS abbreviations in layer names (Denver UTIL_SANMAIN_L, UTIL_STMMAIN_L; SS_MAINS, SD_PIPES).
@@ -527,6 +546,7 @@ function classifyText(t: string, geometry: 'line' | 'point'): { layer: RefLayerI
     if (/culvert/.test(t)) return { layer: 'storm', noun: 'Culvert' };
     if (/\bmeters?\b|watermeter/.test(t) && net === 'water' && !/flow ?meter|parking|rain|stream/.test(t)) return { layer: 'water', noun: 'Water meter' };
     if (/valve/.test(t) && net === 'sewer') return { layer: 'sewer', noun: 'Sewer valve' };
+    if (/valve/.test(t) && net === 'storm') return { layer: 'storm', noun: 'Storm structure' };
     if (/structures?\b|junction/.test(t) && net && net !== 'water') return { layer: net, noun: net === 'storm' ? 'Storm structure' : 'Sewer structure' };
     if (/valve/.test(t) && /water/.test(t)) return { layer: 'water', noun: 'Water valve' };
     if (/street ?lights?|light ?poles?|luminaire/.test(t)) return { layer: 'pole', noun: 'Street light' };
@@ -574,9 +594,12 @@ const officialCovers = (cell: BBox, layer: RefLayerId) => {
   const cx = (cell[0] + cell[2]) / 2, cy = (cell[1] + cell[3]) / 2;
   return CITY_SOURCES.some((s) => s.layers.some((l) => l.layer === layer && l.coverage[0] <= cx && l.coverage[2] >= cx && l.coverage[1] <= cy && l.coverage[3] >= cy));
 };
-/** The registry source's own agency: its box also holds other cities (Stafford inside Houston's), whose layers are theirs alone. */
-export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'owner'>) =>
-  CITY_SOURCES.some((s) => s.name.test(l.owner ?? '') && s.layers.some((x) => x.layer === l.layer && intersects(x.coverage, cell)));
+/** What a layer shows, without the detail that sources word differently: gravity and force mains are both sewer mains. */
+const assetKind = (noun: string) => noun.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/\b(gravity|force) /g, ' ').replace(/^\s*fiber\b.*/, 'fiber').replace(/\s+/g, ' ').trim();
+/** The registry source's own agency: its box also holds other cities (Stafford inside Houston's), whose layers are theirs
+ * alone. Only the kinds that source shows are left to it: Houston's valves, laterals, ditches and outfalls come from the list. */
+export const officialOwns = (cell: BBox, l: Pick<DiscoveredLayer, 'layer' | 'noun' | 'owner'>) =>
+  CITY_SOURCES.some((s) => s.name.test(l.owner ?? '') && s.layers.some((x) => x.layer === l.layer && assetKind(x.noun) === assetKind(l.noun) && intersects(x.coverage, cell)));
 /** Publishers already in the registry (host, or ArcGIS Online organization): per utility: their other copies would duplicate records. */
 const publisherKey = (u: string) => { const x = new URL(u); const org = x.pathname.split('/')[1]; return x.hostname.startsWith('services') && x.hostname.endsWith('.arcgis.com') ? `${x.hostname}/${org}` : x.hostname; };
 const curatedPublishers = new Set(SOURCES.filter((s) => s.class === 'official_record').flatMap((s) => s.layers.flatMap((l) => (l.url && l.noun !== 'Water service line (inventory record)' ? [`${publisherKey(l.url)}|${l.layer}`] : []))));

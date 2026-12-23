@@ -27,8 +27,12 @@ await Promise.all(Array.from({ length: 40 }, async () => {
     const q = list[qi++]; let fails = 0;
     for (let p = q.shift(); p; p = q.shift()) {
       const pts: [number, number][] = [];
+      let ids: number[] | null = null; // an older server cannot page: its records are asked for by number
       for (const at of [0.02, 0.2, 0.4, 0.6, 0.8, 0.97]) {
-        const d = await ask(p.from, { outFields: '', returnGeometry: 'true', outSR: '4326', resultRecordCount: '1', resultOffset: String(Math.floor(at * p.n)) });
+        const one = { outFields: '*', returnGeometry: 'true', outSR: '4326' };
+        let d = ids ? {} : await ask(p.from, { ...one, resultRecordCount: '1', resultOffset: String(Math.floor(at * p.n)) });
+        if (!ids && /pagination/i.test(d.error?.message ?? '')) ids = (await ask(p.from, { returnIdsOnly: 'true' })).objectIds ?? [];
+        if (ids?.length) d = await ask(p.from, { ...one, objectIds: String(ids[Math.floor(at * ids.length)]) });
         if (d.error) break;
         const g = d.features?.[0]?.geometry, path = g?.paths?.[0] as [number, number][] | undefined;
         const c = path?.length ? path[Math.floor(path.length / 2)] : g?.points?.[0] ?? (typeof g?.x === 'number' ? [g.x, g.y] : null);

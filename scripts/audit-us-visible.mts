@@ -48,7 +48,7 @@ const get = async (url: string) => {
 async function sample(url: string, ext: number[]): Promise<[number, number] | null> {
   const [cx, cy] = center(ext);
   for (const d of [0.01, 0.05, 0.25, 2]) {
-    const q = new URLSearchParams({ where: '1=1', geometry: [cx - d, cy - d, cx + d, cy + d].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outSR: '4326', returnGeometry: 'true', outFields: '', resultRecordCount: '1', f: 'json' });
+    const q = new URLSearchParams({ where: '1=1', geometry: [cx - d, cy - d, cx + d, cy + d].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outSR: '4326', returnGeometry: 'true', outFields: '*', resultRecordCount: '1', f: 'json' });
     const j = await get(`${url}/query?${q}`).catch(() => null);
     const g = j?.features?.[0]?.geometry;
     if (!g) continue;
