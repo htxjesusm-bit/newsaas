@@ -1,0 +1,21 @@
+import { ESTIMATE_NOTE, isHomeLine } from '@/core/gis/estimatedPipes';
+import { pathLengthM } from '@/core/gis/geo';
+import type { GisFeature } from '@/core/gis/types';
+
+/** What an estimated pipe is and is not. It has no publisher, size, material or depth, so none is shown. */
+export function EstimateDetail({ f, onZoom }: { f: GisFeature; onZoom: (f: GisFeature) => void }) {
+  const service = isHomeLine(f), own = /private/i.test(f.name), ft = f.geometry.kind === 'line' ? Math.round(pathLengthM(f.geometry.path) * 3.28084) : 0;
+  return (
+    <div className="gstack" data-testid="estimate-detail">
+      <h3 className="gh">{f.name}</h3>
+      <p className="gwarn" role="note">{ESTIMATE_NOTE}</p>
+      <p className="gsub">{own
+        ? `No public ${f.layer} main is known near this home, so it probably has its own ${f.layer === 'water' ? 'well' : 'septic system'}. This short line only says that. Where it lies on the property is unknown.`
+        : service
+        ? 'No published record shows how this home is connected. The line runs straight from the building to the nearest main, and the real one may be somewhere else.'
+        : `No published record shows a ${f.layer === 'storm' ? 'storm drain' : `${f.layer} main`} along this street. The line follows the street, and the real pipe may be on the other side, on another street, or not there at all.${f.layer === 'storm' ? ' Storm drains are the least certain: where real ones are published, only about half of these estimates have one nearby.' : ''}`}</p>
+      <dl className="gfacts"><div><dt>Drawn length</dt><dd>{ft.toLocaleString('en-US')} ft</dd></div><div><dt>Size, material, depth</dt><dd>Unknown</dd></div><div><dt>Laid out from</dt><dd>US Census streets, FEMA buildings, {own ? 'areas without a public system' : f.layer === 'water' ? 'EPA water service areas and town limits' : 'Census urban areas and towns'}</dd></div></dl>
+      <div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => onZoom(f)}>Zoom to it</button></div>
+    </div>
+  );
+}

@@ -306,3 +306,12 @@ python3 scripts/build-texas-wells.py WORK YYYY-MM-DD
 ```
 
 The 28 live public water service inventories in `texasWater.ts` reported 713,007 records. Each request selects only the object ID and geometry. An inventory marker supplies no pipe route or depth. The nine additional El Campo and Roanoke layers reported 14,330 records. Counts may overlap across publishers. Grid squares cover areas of 0.1° by 0.1°, so a record can fall in a square that spans two states.
+
+## Estimated pipes (2026-12-23)
+
+Where no publisher's record exists, the map lays out likely water, sewer and storm lines from public domain data: Census TIGER streets, FEMA USA Structures homes, EPA water service areas, and Census urban areas and places. `api/_lib/estimateTile.ts` answers one zoom 16 tile (action `estimate`: streets, homes and zones, no lines); `src/core/gis/estimatedPipes.ts` lays out the lines in the browser once the published records of that tile have loaded.
+
+- **Mains** run along each street in a zone. A published main within 30 m takes the place of its estimate.
+- **Homes** are joined to the nearest main within 120 m (a published one within 45 m outside the zones). A home with none gets a short private well or septic line; its place on the property is unknown.
+- **Never a record.** Ids start with `est:`, `confidence` is `estimated`, and there is no `reference`. They stay out of `SOURCES`, coverage and neighborhood figures, conflicts, exports, status chips and AI context. Keep it that way.
+- **Checks** (work folder `.coverage-work`): `est-counties.mts` and `est-gaps.mts` (every county), `est-hoods.mts` (neighborhoods without published pipes, by county), `est-accuracy.mts` (distance to published mains).

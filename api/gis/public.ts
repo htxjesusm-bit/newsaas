@@ -8,6 +8,7 @@ import { cellOf, discoverCell, tileSources, validTile, type TileResult } from '.
 import { propertyAt } from '../_lib/property.js';
 import { ownersAt } from '../_lib/utilityOwners.js';
 import { tileAction } from '../_lib/tileAction.js';
+import { estimateTile } from '../_lib/estimateTile.js';
 import { detectInBox, imageryStatus } from '../_lib/imagery.js';
 import { opsAction } from '../_lib/engine/ops.js';
 import { documentAction } from '../_lib/engine/documents.js';
@@ -30,6 +31,7 @@ const CATALOG = {
  *   { action: 'catalog' }                                   registry of connected and unconnected sources
  *   { action: 'tile', z, x, y, layers: [ids], discovered?, overview? } records of those layers in one map tile;
  *                                                            overview: simplified lines for a zoomed-out view
+ *   { action: 'estimate', z, x, y }                         streets and homes of a tile, for laying out estimated pipes (no records)
  *   { action: 'discover', at: [lat, lng] }                  further public layers found for the area
  *   { action: 'owners', at: [lat, lng] }                    water, electric and gas companies serving a point
  *   { action: 'property', at: [lat, lng], near? }           the building and address there, and who serves it
@@ -64,7 +66,7 @@ export default handler(['POST', 'GET'], async (req, res) => {
   if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
   if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
   const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; near?: unknown; overview?: unknown; stream?: unknown };
-  const viewing = body.action === 'catalog' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'property' || body.action === 'imagery_detect';
+  const viewing = body.action === 'catalog' || body.action === 'estimate' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'property' || body.action === 'imagery_detect';
   const t0 = performance.now();
   let m: Awaited<ReturnType<typeof requireViewer>>;
   if (viewing) m = await requireViewer(req, body.companyId);
@@ -119,6 +121,11 @@ export default handler(['POST', 'GET'], async (req, res) => {
     res.setHeader('Server-Timing', `auth;dur=${authMs.toFixed(0)}, tile;dur=${(performance.now() - t0 - authMs).toFixed(0)}`);
     log(out.z, out.overview, out.layers, out.results);
     return { z: out.z, x: out.x, y: out.y, results: out.results };
+  }
+  if (body.action === 'estimate') {
+    rateLimit(`gis-estimate:${m.userId}`, 2000, 3600_000);
+    const [z, x, y] = validTile(body.z, body.x, body.y);
+    return { tile: await estimateTile(z, x, y) };
   }
   if (body.action === 'owners') {
     rateLimit(`gis-owners:${m.userId}`, 900, 3600_000);

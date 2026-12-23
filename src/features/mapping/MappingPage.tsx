@@ -38,6 +38,8 @@ import { imageCorners } from '@/core/gis/georef';
 import type { GisDocument } from '@/core/gis/types';
 import { AiPanel } from './AiPanel';
 import { useReferenceData, type MapView } from './useReferenceData';
+import { useEstimates } from './useEstimates';
+import { EstimateDetail } from './EstimateDetail';
 import { api } from '@/features/billing/client';
 import { UtilityOwners } from './UtilityOwners';
 import { PropertyPanel, type PropertyState } from './PropertyPanel';
@@ -233,6 +235,11 @@ export function MappingPage() {
   const drawn = useMemo(() => (refShown.length ? [...visible, ...refShown] : visible), [visible, refShown]);
   const refLoading = refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'));
   const here = useMemo(() => (statusOn && view ? areaStatus(refFeatures.length ? [...visible, ...refFeatures] : visible, view.bounds, systemsAt.key === centerKey ? systemsAt.systems : null, refLoading, refPrefs.auto ? [...ref.status, ...(ref.searchFailed ? ['water', 'storm'].map((layer) => ({ layer, state: 'error', title: 'Search for public sources', line: true })) : [])] : [{ layer: 'water', state: 'off', title: '', line: true }, { layer: 'storm', state: 'off', title: '', line: true }]) : null), [statusOn, view, visible, refFeatures, systemsAt, centerKey, refLoading, refPrefs.auto, ref.status, ref.searchFailed]);
+  // Estimated pipes where no record exists. Drawn only: never part of `drawn`, the counts, conflicts, exports or AI answers.
+  const [estimatesOn, setEstimatesOn] = useStored<boolean>(`gis.estimates.${company.id}`, true);
+  const settled = useMemo(() => { const busy = (l: string) => ref.discovering || !ref.catalog || ref.status.some((st) => st.layer === l && st.line && st.state === 'loading'); return { water: !busy('water'), sewer: !busy('sewer'), storm: !busy('storm') }; }, [ref.discovering, ref.catalog, ref.status]);
+  const estimates = useEstimates(company.id, view, estimatesOn && refPrefs.auto && closeUp, compareAll, settled);
+  const estimatesShown = useMemo(() => estimates.features.filter((f) => on.has(f.layer) && levelAtLeast(level, LAYER_BY_ID[f.layer]?.minLevel ?? 'field')), [estimates.features, on, level]);
   const hereText = here ? areaStatusText(here, systemsAt.key === centerKey ? systemsAt.served : []) : null;
   // 3D only: utilities turned off above the map, or everything but one record.
   const kinds3D = useMemo(() => {
@@ -241,7 +248,7 @@ export function MappingPage() {
       const pointLabels: Partial<Record<UtilityKind, string>> = {
         water: 'Water sites', sewer: 'Sewer structures', storm: 'Stormwater structures', electric: 'Electric structures',
       };
-      for (const f of drawn) {
+      for (const f of estimatesShown.length ? [...drawn, ...estimatesShown] : drawn) {
         const k = utilityKindOf(f);
         if (!k) continue;
         if (f.geometry.kind === 'line') kinds.set(k, UTILITY_KINDS[k].plural);
@@ -249,8 +256,8 @@ export function MappingPage() {
       }
     }
     return kinds;
-  }, [drawn, threeD, hiddenKinds]);
-  const onCanvas = useMemo(() => (!(threeD && alone) && !hiddenKinds.size ? drawn : drawn.filter((f) => { if (threeD && alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); })), [drawn, threeD, alone, hiddenKinds]);
+  }, [drawn, estimatesShown, threeD, hiddenKinds]);
+  const onCanvas = useMemo(() => { const every = estimatesShown.length ? [...drawn, ...estimatesShown] : drawn; return !(threeD && alone) && !hiddenKinds.size ? every : every.filter((f) => { if (threeD && alone) return f.id === alone; const k = utilityKindOf(f); return !k || !hiddenKinds.has(k); }); }, [drawn, estimatesShown, threeD, alone, hiddenKinds]);
   const conflictsAll = useMemo(() => analyzeConflicts(refFeatures.length ? [...scoped, ...refFeatures] : scoped, settings), [scoped, refFeatures, settings]);
   const conflicts = useMemo(() => conflictsAll.filter((c) => matchConflict(c, filters)), [conflictsAll, filters]);
   const captures = useMemo(() => data.gis.captures.filter((c) => (projectId === 'all' || !c.projectId || c.projectId === projectId)), [data.gis.captures, projectId]);
@@ -317,6 +324,7 @@ export function MappingPage() {
   if (selectedRefLive) keptRef.current = selectedRefLive;
   const selectedRef = sel?.kind === 'feature' && !selectedOwn ? selectedRefLive ?? (keptRef.current?.id === sel.id ? keptRef.current : undefined) : undefined;
   const selected = selectedOwn ?? selectedRef;
+  const selectedEstimate = sel?.kind === 'feature' && !selected ? estimates.features.find((f) => f.id === sel.id) : undefined;
   const selectedCapture = sel?.kind === 'capture' ? data.gis.captures.find((c) => c.id === sel.id) : undefined;
   const selectedConflict = sel?.kind === 'conflict' ? conflictsAll.find((c) => c.id === sel.id) : undefined;
   const pendingReview = data.gis.captures.filter((c) => (c.review ?? 'pending') === 'pending').length;
@@ -535,6 +543,9 @@ export function MappingPage() {
   const askAi = (q: string, at?: LatLng) => { setAiFocus(at); setAiPending(q); open('ai'); };
   const draft = tool.mode === 'none' ? (picking === 'path' && capDraft.path?.length ? { points: capDraft.path, closed: false } : null) : { points: tool.points, closed: (tool.mode === 'draw' && isClosed(tool.layer)) || (tool.mode === 'reshape' && tool.kind === 'polygon') };
   const capturePickedPreview = useMemo(() => (capDraft.position && !picking ? [{ id: 'draft', companyId: company.id, type: 'gps' as const, at: '', by: 'You (not saved)', note: '', position: capDraft.position, review: 'pending' as const }] : []), [capDraft.position, picking, company.id]);
+  // The same lists until something in them changes: a new list redraws the whole map, which is slow in 3D.
+  const capturesDrawn = useMemo(() => [...shownCaptures, ...capturePickedPreview], [shownCaptures, capturePickedPreview]);
+  const conflictsDrawn = useMemo(() => (showConflicts ? conflicts : []), [showConflicts, conflicts]);
 
   // Outlining by drag: the area selection itself, or a polygon record being drawn (until it has its outline).
   const outlining = tool.mode === 'draw' && isClosed(tool.layer) && tool.points.length === 0;
@@ -584,7 +595,7 @@ export function MappingPage() {
 
         {panel && (
           <PanelSheet label={RAIL.find((x) => x.id === panel)?.label} onClose={() => setPanel(null)} aside={onMap}
-            title={panel === 'asset' ? (property && !selected && !selectedCapture ? 'Property' : selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : PANEL_ACTIONS[panel] ?? RAIL.find((x) => x.id === panel)?.label ?? ''}>
+            title={panel === 'asset' ? (selectedEstimate ? 'Estimated pipe' : property && !selected && !selectedCapture ? 'Property' : selectedCapture ? 'Field record' : selected && utilityKindOf(selected) ? 'Utility details' : 'Asset details') : panel === 'info' ? 'Help and safety' : PANEL_ACTIONS[panel] ?? RAIL.find((x) => x.id === panel)?.label ?? ''}>
               {panel === 'layers' && <LayersPanel base={base} setBase={setBase} level={level} setLevel={setLevel} on={on} toggle={(l) => setOn((s) => { const n = new Set(s); if (n.has(l)) n.delete(l); else n.add(l); return n; })}
                 setGroup={(ids, v) => setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} opacity={opacity} setOpacity={(l, v) => setOpacityMap((o) => ({ ...o, [l]: v }))}
                 colorMode={colorMode} setColorMode={setColorMode} showConflicts={showConflicts} setShowConflicts={setShowConflicts} counts={counts}
@@ -595,13 +606,16 @@ export function MappingPage() {
               </LayersPanel>}
               {panel === 'layers' && <PublicDataSection enabled={refPrefs.auto} setEnabled={(v) => setRefPrefs({ ...refPrefs, auto: v })} catalog={ref.catalog} catalogError={ref.catalogError} status={ref.status} discovering={ref.discovering}
                 folded={ref.folded} hidden={refHidden} toggleHidden={(id) => setRefPrefs({ ...refPrefs, hidden: refHidden.has(id) ? refPrefs.hidden.filter((x) => x !== id) : [...refPrefs.hidden, id] })} />}
+              {panel === 'layers' && <section className="gstack grefsec" aria-label="Estimated pipes"><div className="ghead-row"><h4 className="gh">Estimated pipes</h4>
+                <label className="grow-row"><input type="checkbox" checked={estimatesOn} onChange={(e) => setEstimatesOn(e.target.checked)} /> <span>Show estimated pipes</span></label></div>
+                <p className="gsub">Dotted, lighter lines show where water, sewer and storm pipes are likely, on streets with no published record. They are laid out from the street map, are not utility records and are not counted as such. Call 811 before digging.</p></section>}
               {panel === 'layers' && <UtilityOwners companyId={company.id} center={view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : null} zoom={view?.zoom ?? 0} />}
               {panel === 'layers' && <ImageryDetect companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} onResult={setDetected} />}
               {panel === 'layers' && closeUp && <section className="gstack grefsec" aria-label="3D depth view"><h4 className="gh">Underground in 3D</h4><p className="gsub">Underground assets in this view at their recorded depth, or at a typical depth for their type (marked estimated).</p><div className="gbtns"><button className="btn btn--secondary btn--sm" onClick={() => setDepthBox(map.current?.bounds() ?? null)}><Box size={14} /> Open 3D depth view</button></div></section>}
               {depthBox && <Depth3DView features={[...drawn, ...refShown]} bounds={depthBox} onClose={() => setDepthBox(null)} />}
               {panel === 'filters' && <FiltersPanel f={filters} set={setFilters} projects={activeProjects} projectId={projectId} setProject={(id) => setParams(id === 'all' ? {} : { project: id })} sources={choices.sources} crews={choices.crews.map((id) => ({ id, name: data.crews.find((c) => c.id === id)?.crew ?? id }))} />}
               {panel === 'asset' && property && selected && <button className="glink" onClick={() => setSel(undefined)}>← Back to {property.property?.building ? 'the building' : 'this spot'}</button>}
-              {panel === 'asset' && (selected?.reference
+              {panel === 'asset' && (selectedEstimate ? <EstimateDetail f={selectedEstimate} onZoom={zoomTo} /> : selected?.reference
                 ? <ReferenceDetail key={selected.id} f={selected} onZoom={zoomTo} onAsk={(q) => askAi(q)} projects={activeProjects} canCopy={canEdit} others={compareAll} onSelect={selectFeature}
                     coverage={ref.catalog?.sources.flatMap((s) => s.layers).find((l) => l.id === selected.reference!.layerId)?.coverage}
                     onCopy={(pid) => { const id = addFeature(copyForCompany(selected, pid, user.name), `Copied from public record ${selected.name} (${selected.reference!.provider}), retrieved ${selected.reference!.retrievedAt.slice(0, 10)}.`); selectFeature(id); say('Copy saved to company records, marked unverified with its public source.'); }} />
@@ -643,7 +657,7 @@ export function MappingPage() {
         )}
 
         <div className="gisx__map">
-          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom, street) => setView({ bounds, zoom, street })} captures={[...shownCaptures, ...capturePickedPreview]} conflicts={showConflicts ? conflicts : []} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} property={propertyDrawn} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
+          <MapCanvas ref={map} initialView={initialView} features={onCanvas} onPickStack={setStack} onViewChange={(bounds, zoom, street) => setView({ bounds, zoom, street })} captures={capturesDrawn} conflicts={conflictsDrawn} base={base} colorMode={colorMode} opacity={opacity} overlays={overlays} drawingImages={drawingImages} analysis={analysis} research={research} onResearchPick={(id) => { setResearch((x) => (x ? { ...x, focusId: id } : x)); setPanel('research'); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); }} groupRank={groupRank} onCloseUp={onCloseUp} property={propertyDrawn} dragArea={dragArea} onAreaDrag={setDragM2} onAreaDrawn={onAreaDrawn} area={area} threeD={threeD} cutaway={cutaway} onUnderground={setUgStats} structures={compareAll}
             selectedId={sel?.kind !== 'conflict' ? sel?.id : undefined} selectedConflictId={selectedConflict?.id} highlightIds={highlightIds} showProgress={on.has('progress')}
             draft={draft} picking={!!picking || georefArmed} onDraftMove={tool.mode === 'reshape' ? (i, p) => setTool((t) => (t.mode === 'reshape' ? { ...t, points: t.points.map((x, j) => (j === i ? p : x)) } : t)) : undefined} onPick={onPick} onMapClick={onMapClick} onContextMenu={(at, s) => setMenu({ at, ...s })} onRotate={(b, p) => { setBearing(b); setPitch(p); }} />
 
@@ -665,6 +679,8 @@ export function MappingPage() {
               <span className={`gisx__chip gisx__chip--solid${here.storm.state === 'mapped' ? ' is-green' : ''}`} role="status" title={hereText.stormTip} aria-label={hereText.stormTip} data-testid="storm-status" data-state={here.storm.state}>{hereText.storm}</span>
             </>}
             {refShown.length > 0 && <button className="gisx__chip" onClick={() => open('layers')} title="Utilities visible on the map now (published records: read-only, not field verified)">{refShown.length.toLocaleString()} {refShown.length === 1 ? 'utility' : 'utilities'} in view</button>}
+            {estimatesShown.length > 0 && <button className="gisx__chip is-amber" data-testid="estimate-chip" onClick={() => open('layers')} title="Dotted lines are laid out from the street map where no record is published. They are not utility records. Call 811 before digging.">Dotted pipes are estimated, not records</button>}
+            {estimates.own > 0 && <span className="gisx__chip" data-testid="own-systems" title="These homes lie outside a public water service area, or outside every urban area and town, so a short line for their own well or septic system is drawn instead of a street pipe. Its place on the property is unknown.">{estimates.own} home{estimates.own === 1 ? '' : 's'} here may use a well or septic system</span>}
             {notDrawn.length > 0 && <button className="gisx__chip is-red" onClick={() => open('layers')} title="Open Layers to see which records and why">{notDrawn.length} record{notDrawn.length > 1 ? 's' : ''} not drawn: bad coordinates</button>}
             {activeFilterCount(filters) > 0 && <button className="gisx__chip is-blue" onClick={() => setFilters(EMPTY_FILTERS)}>{activeFilterCount(filters)} filter{activeFilterCount(filters) > 1 ? 's' : ''} · clear</button>}
             {aiHighlight.size > 0 && <button className="gisx__chip is-blue" onClick={() => setAiHighlight(new Set())}><AiMark size={12} /> {aiHighlight.size} from AI answer · clear</button>}

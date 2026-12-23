@@ -11,7 +11,7 @@ export const utilitiesVisible = isCloseUp;
 /** Map style layers that hold utilities, structures, construction, field records and conflict markers. */
 export const UTILITY_STYLE_LAYERS = [
   'poly-fill', 'poly-case', 'poly-line', 'line-hl', 'line-sel', 'line-sel2', 'line-casing', 'line-solid', 'line-dash', 'line-dot', 'line-dashdot', 'line-aerial',
-  'line-util', 'line-hit', 'actual', 'clusters', 'pins', 'line-label', 'warn',
+  'line-util', 'line-hit', 'actual', 'structs', 'struct-pins', 'clusters', 'pins', 'line-label', 'warn',
 ] as const;
 /** Georeferenced utility drawings follow the same rule; their layers are added later, one per drawing. */
 export const isUtilityStyleLayer = (id: string) => (UTILITY_STYLE_LAYERS as readonly string[]).includes(id) || id.startsWith('dwg-');

@@ -1,0 +1,73 @@
+/**
+ * What the estimated pipes of one street-level tile are laid out from (src/core/gis/estimatedPipes.ts): Census TIGER
+ * streets, homes from FEMA's USA Structures, EPA water service areas, and Census urban areas, cities, towns and villages,
+ * all public domain.
+ * No utility record is read or returned here, and nothing is written to the database that sign-in uses: finished
+ * tiles are kept in this server's memory only.
+ */
+import type { EstimateTile, HomeSpot, StreetPiece } from '../../src/core/gis/estimatedPipes.js';
+import { homesIn } from './engine/homes.js';
+import { tileBBox } from './gisFetch.js';
+import { fetchJson } from './publicGis.js';
+import { TIGER_URL } from './roadCheck.js';
+import { HttpError } from './stripe.js';
+import { EPA_WATER_SYSTEMS } from './waterSystems.js';
+
+const URBAN = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Urban/MapServer/0';
+/** Incorporated cities, towns and villages, and settled places without a government of their own. The Census calls only
+ * places of about 5,000 people "urban"; smaller towns mostly have sewers and drains too. */
+const PLACES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer';
+/** Secondary and local roads. Motorways and ramps (S1100, S1630) carry no street mains. */
+const ROAD_LAYERS = [6, 8], STREETS = "MTFCC IN ('S1200','S1400','S1640','S1740')";
+/** About 110 m: mains and homes near the edge see the streets just outside it. */
+const PAD = 0.001;
+type Box = [number, number, number, number];
+type Ring = [number, number][];
+interface Area { rings: Ring[] }
+
+export async function areaQuery(url: string, box: Box, where: string, fields: string, more: Record<string, string> = {}): Promise<{ attributes: Record<string, unknown>; geometry?: { rings?: Ring[]; paths?: Ring[] } }[]> {
+  const q = new URLSearchParams({ where, geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: fields, returnGeometry: 'true', geometryPrecision: '6', f: 'json', ...more });
+  const d = await fetchJson(`${url}/query?${q}`, {}, 15_000_000, 20_000, 1) as { features?: never[]; error?: { message?: string } };
+  if (!Array.isArray(d.features)) throw new Error(d.error?.message ?? 'No answer.');
+  return d.features;
+}
+/** Even-odd over every ring, so holes count as outside. */
+export function insideAreas([x, y]: [number, number], areas: Area[]): boolean {
+  return areas.some(({ rings }) => { let on = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; });
+}
+/** A street cut where it enters or leaves a zone (judged at the middle of each segment). */
+export function zoned(path: Ring, name: string | undefined, water: Area[], urban: Area[]): StreetPiece[] {
+  const out: StreetPiece[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const mid: [number, number] = [(path[i - 1][0] + path[i][0]) / 2, (path[i - 1][1] + path[i][1]) / 2], w = insideAreas(mid, water), u = insideAreas(mid, urban), last = out[out.length - 1];
+    if (last && last.w === w && last.u === u) last.c.push(path[i]); else out.push({ c: [path[i - 1], path[i]], w, u, ...(name ? { n: name } : {}) });
+  }
+  return out.filter((p) => p.w || p.u);
+}
+
+const kept = new Map<string, Promise<EstimateTile>>(), MOST = 400;
+export function estimateTile(z: number, x: number, y: number): Promise<EstimateTile> {
+  if (z !== 16) throw new HttpError(400, 'Estimates are made at zoom 16.');
+  const key = `${z}/${x}/${y}`, had = kept.get(key);
+  if (had) return had;
+  const p = build(key, tileBBox(z, x, y) as Box);
+  kept.set(key, p); p.catch(() => kept.delete(key));
+  if (kept.size > MOST) kept.delete(kept.keys().next().value!);
+  return p;
+}
+async function build(key: string, bbox: Box): Promise<EstimateTile> {
+  const wide: Box = [bbox[0] - PAD, bbox[1] - PAD, bbox[2] + PAD, bbox[3] + PAD], coarse = { maxAllowableOffset: '0.0002', geometryPrecision: '5' };
+  const asked = Promise.all([
+    Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, wide, STREETS, 'NAME'))),
+    homesIn(bbox),
+    areaQuery(EPA_WATER_SYSTEMS, wide, '1=1', 'PWSID', coarse),
+    Promise.all([`${PLACES}/4`, `${PLACES}/5`, URBAN].map((u) => areaQuery(u, wide, '1=1', 'NAME', coarse))),
+  ]);
+  const [roads, homes, water, [towns, settled, urban]] = await asked.catch(() => { throw new HttpError(503, 'The public street map did not answer. Try again in a moment.'); });
+  const rings = (fs: typeof water): Area[] => fs.flatMap((f) => (f.geometry?.rings ? [{ rings: f.geometry.rings }] : []));
+  // EPA's map of water service areas has gaps. A town with its own government is taken to have water mains as well.
+  const w = [...rings(water), ...rings(towns)], u = [...rings(towns), ...rings(settled), ...rings(urban)];
+  const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u)));
+  const spots: HomeSpot[] = homes.filter((h) => h.lng >= bbox[0] && h.lng < bbox[2] && h.lat >= bbox[1] && h.lat < bbox[3]).map((h) => { const c: [number, number] = [h.lng, h.lat]; return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
+  return { key, bbox, streets, homes: spots };
+}

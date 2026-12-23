@@ -54,7 +54,7 @@ type Ug = { snapshot: () => { pipes: P[]; structures: S[] }; pickAll: (p: { x: n
 type MapLike = { jumpTo: (o: object) => void; getLayer: (id: string) => { implementation?: Ug } | undefined; getSource: (id: string) => { getData?: () => Promise<{ features: { properties: Record<string, unknown> }[] }> } | undefined };
 type W = { __ractifyMap?: MapLike };
 const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).first().evaluate((b: HTMLButtonElement) => b.click(), undefined, { timeout: 60_000 });
-const flat = (page: Page) => page.evaluate(async () => { const m = (window as unknown as W).__ractifyMap!; const ids: string[] = []; for (const s of ['lines', 'points']) ids.push(...(await m.getSource(s)!.getData!()).features.map((f) => String(f.properties.id))); return ids; });
+const flat = (page: Page) => page.evaluate(async () => { const m = (window as unknown as W).__ractifyMap!; const ids: string[] = []; for (const s of ['lines', 'points', 'structs']) ids.push(...(await m.getSource(s)!.getData!()).features.map((f) => String(f.properties.id))); return ids; });
 const snap = (page: Page) => page.evaluate(() => (window as unknown as W).__ractifyMap!.getLayer('underground-3d')?.implementation?.snapshot() ?? { pipes: [], structures: [] });
 const ref = (c: Cat) => `ref:t-${c.id}:1`;
 
@@ -77,6 +77,10 @@ test('every utility category: 2D, 3D under the terrain, selectable, source shown
 
   // 2D: each category is on the map.
   for (const c of CATS) await expect.poll(async () => (await flat(page)).includes(ref(c)), { timeout: 60_000, message: `${c.noun} in 2D` }).toBe(true);
+
+  // A published structure is a small dot, and still opens on a click, in 2D and (below) in 3D.
+  const clickSpot = (id: string) => page.evaluate((c) => { const m = (window as unknown as { __ractifyMap: { project: (c: number[]) => { x: number; y: number } } }).__ractifyMap, p = m.project(c), cv = document.querySelector('.map-canvas canvas') as HTMLCanvasElement, r = cv.getBoundingClientRect(); for (const t of ['mousedown', 'mouseup', 'click']) cv.dispatchEvent(new MouseEvent(t, { clientX: r.left + p.x, clientY: r.top + p.y, bubbles: true, cancelable: true, button: 0, view: window })); }, spot(CATS.findIndex((c) => c.id === id)));
+  await expect(async () => { await clickSpot('valve'); await expect(page.locator('.gisx__panel')).toContainText('Water valve', { timeout: 3_000 }); }).toPass({ timeout: 30_000 });
 
   // 3D: each category is there, where its record allows.
   await press(page, '3D');
@@ -113,6 +117,8 @@ test('every utility category: 2D, 3D under the terrain, selectable, source shown
     expect(hit, `${c.noun} can be picked`).not.toBeNull();
     expect(hit, c.noun).toMatch(c.basis === 'record_depth' ? /ft deep/ : c.basis === 'estimated' ? /Depth not on record/ : c.basis === 'overhead' ? /Overhead on record/ : /Placement and depth not on record/);
   }
+  await clickSpot('inlet');
+  await expect(page.locator('.gisx__panel')).toContainText('Storm inlet', { timeout: 30_000 });
   // Its source and attributes, from a click in 3D.
   for (const id of ['water-trans', 'phone']) {
     const c = CATS.find((x) => x.id === id)!;

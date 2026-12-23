@@ -20,6 +20,7 @@ import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/type
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
 import { isUtilityStyleLayer, utilitiesVisible } from '@/config/mapVisibility';
+import { ESTIMATE_NOTE, isEstimate, isHomeLine } from '@/core/gis/estimatedPipes';
 import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
 import { SCALE_BAR_PX } from '@/config/mapScale';
 import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
@@ -212,6 +213,8 @@ const GLYPHS = `${window.location.origin}/fonts/{fontstack}/{range}.pbf`;
 const GLYPH_OK = /[^\u0000-\u04ff\u2000-\u20ff]/g;
 /** Utility names appear from this zoom (street level), where there is room to read them along the line. */
 export const LABEL_MIN_ZOOM = 16;
+/** From this zoom published structures are lettered pins instead of dots. */
+const STRUCT_PIN_ZOOM = 19.5;
 
 /** Room around the United States when the map shows all of it. */
 const US_PADDING = 24;
@@ -346,6 +349,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addSource('labels', { type: 'geojson', data: EMPTY });
       m.addSource('actual', { type: 'geojson', data: EMPTY });
       m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 16 });
+      m.addSource('structs', { type: 'geojson', data: EMPTY });
       m.addSource('warn', { type: 'geojson', data: EMPTY });
       m.addSource('draft', { type: 'geojson', data: EMPTY });
       m.addSource('area', { type: 'geojson', data: EMPTY });
@@ -353,6 +357,8 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'poly-case', type: 'line', source: 'polys', paint: { 'line-color': ['get', 'casing'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 18, 3], 'line-opacity': ['*', 0.4, ['get', 'op']] } });
       m.addLayer({ id: 'poly-line', type: 'line', source: 'polys', paint: { 'line-color': ['case', ['get', 'sel'], SEL, ['get', 'color']], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'sel'], 2.2, 1], 18, ['case', ['get', 'sel'], 3.5, 1.8]], 'line-opacity': ['get', 'op'], 'line-dasharray': [3, 2] } });
       const sortKey: maplibregl.DataDrivenPropertyValueSpecification<number> = ['get', 'z'];
+      // Pipes come first: published manholes, hydrants, valves and poles are small dots under them, and lettered pins only very close in.
+      m.addLayer({ id: 'structs', type: 'circle', source: 'structs', maxzoom: STRUCT_PIN_ZOOM, paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.8, 19, 3.6], 'circle-opacity': ['*', 0.7, ['get', 'op']], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 0.7, 'circle-stroke-opacity': ['*', 0.7, ['get', 'op']] } });
       m.addLayer({ id: 'line-hl', type: 'line', source: 'lines', filter: ['==', ['get', 'hl'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': HL, 'line-width': widthExpr(6), 'line-opacity': 0.5 } });
       // Selection: dark outer and white inner halo, visible on light, dark and imagery basemaps alike.
       m.addLayer({ id: 'line-sel', type: 'line', source: 'lines', filter: ['==', ['get', 'sel'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111114', 'line-width': widthExpr(8), 'line-opacity': 0.65 } });
@@ -365,6 +371,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'line-util', type: 'line', source: 'lines', minzoom: 17, filter: ['all', ['==', ['get', 'util'], true], ['==', ['get', 'dash'], 'solid']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 0.5, 20, 1.2], 'line-opacity': ['*', 0.75, ['get', 'op']] } });
       m.addLayer({ id: 'line-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 } });
       m.addLayer({ id: 'actual', type: 'line', source: 'actual', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2db35a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 18, 3.4], 'line-opacity': 0.95 } });
+      m.addLayer({ id: 'struct-pins', type: 'symbol', source: 'structs', minzoom: STRUCT_PIN_ZOOM, layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-size': 0.62 }, paint: { 'icon-opacity': ['get', 'op'] } });
       m.addLayer({ id: 'clusters', type: 'symbol', source: 'points', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.62, 16, 0.75] } });
       m.addLayer({ id: 'pins', type: 'symbol', source: 'points', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 0.66, 19, 0.85], 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] }, paint: { 'icon-opacity': ['get', 'op'] } });
       // Utility names: once per line, at the middle of its length, turned along the line there and kept upright. Names
@@ -409,7 +416,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     });
 
     const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'gis-tip', offset: 12 });
-    const interactive = ['pins', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'rs-pt', 'rs-line', 'rs-fill'];
+    const interactive = ['pins', 'struct-pins', 'structs', 'line-hit', 'poly-fill', 'warn', 'clusters', 'actual', 'rs-pt', 'rs-line', 'rs-fill'];
     // A finger covers more of the map than a mouse pointer does.
     const reach = window.matchMedia?.('(pointer: coarse)').matches ? 16 : 6;
     /** 3D: surface records at the point (manhole, hydrant and valve markers stand over the pipes), then the pipes. */
@@ -417,7 +424,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       if (!ug.current) return [];
       const below = ug.current.pickAll(pt, reach);
       const above: UndergroundHit[] = [];
-      for (const h of m.getLayer('pins') ? m.queryRenderedFeatures(pt, { layers: ['pins'] }) : []) {
+      for (const h of m.getLayer('pins') ? m.queryRenderedFeatures(pt, { layers: ['pins', 'struct-pins', 'structs'] }) : []) {
         const own = h.properties?.pick ? JSON.parse(String(h.properties.pick)) as Pick : undefined;
         const id = own ? (own.kind === 'feature' ? own.id : '') : String(h.properties?.id);
         const f = refById.current.get(id) ?? (id ? cb.current.features.find((x) => x.id === id) : undefined);
@@ -464,7 +471,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
         m.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: z + 0.5 });
         return;
       }
-      const order = ['rs-pt', 'rs-line', 'warn', 'pins', 'line-hit', 'actual', 'rs-fill', 'poly-fill'];
+      const order = ['rs-pt', 'rs-line', 'warn', 'pins', 'struct-pins', 'structs', 'line-hit', 'actual', 'rs-fill', 'poly-fill'];
       const h = hits.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id))[0];
       if (h?.layer.id.startsWith('rs-')) cb.current.onResearchPick?.(String(h.properties.rid));
       else if (h?.properties?.pick) cb.current.onPick(JSON.parse(String(h.properties.pick)));
@@ -650,7 +657,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const features = street ? props.features : [], captures = street ? props.captures : [], conflicts = street ? props.conflicts : [];
     const op = (layer: string) => opacity[layer] ?? 1;
     const dark = BASEMAPS.find((b) => b.id === props.base)?.dark ?? false;
-    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: (LabelSpot & { make: () => GeoJSON.Feature })[] = [], pts: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [];
+    const polys: GeoJSON.Feature[] = [], lines: GeoJSON.Feature[] = [], labels: (LabelSpot & { make: () => GeoJSON.Feature })[] = [], pts: GeoJSON.Feature[] = [], structs: GeoJSON.Feature[] = [], actual: GeoJSON.Feature[] = [];
     refById.current = new Map();
     for (const f of features) {
       if (geometryProblem(f.geometry)) continue; // reported in the Layers panel; never drawn at a wrong place
@@ -660,21 +667,22 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const def = LAYER_BY_ID[f.layer];
       const sel = f.id === selectedId;
       if (f.reference) refById.current.set(f.id, f);
-      const tip = f.reference ? undefined : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${VERIFICATION[verificationStatus(f).status].label} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
+      const guess = isEstimate(f);
+      const tip = f.reference ? undefined : guess ? `<b>${esc(f.name)}</b><br>${ESTIMATE_NOTE}` : `<b>${esc(f.name)}</b><br>${esc(def?.noun ?? '')} · ${VERIFICATION[verificationStatus(f).status].label} · ${CONFIDENCE[f.confidence].label}${f.quality ? ` · ${f.quality.level}` : ''}${f.constructionStatus ? ` · ${CONSTRUCTION[f.constructionStatus].label}` : ''}`;
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub, dash: fiberDash(f) ?? publicDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f) * pipeWidth(f), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (guess ? 0.8 : pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (guess ? 0.85 : pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub && !guess, dash: fiberDash(f) ?? publicDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f) * pipeWidth(f) * (guess ? (isHomeLine(f) ? 0.55 : 0.9) : 1), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';
-        pts.push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${f.symbol ?? def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
+        (pub && !sel && !props0.hl ? structs : pts).push({ type: 'Feature', properties: { ...props0, icon: `pin|${props0.color}|${ring}|${f.symbol ?? def?.symbol ?? '•'}|${sel ? 1 : 0}` }, geometry: { type: 'Point', coordinates: lngLat(g.at) } });
       } else if (g.kind === 'polygon') {
         polys.push({ type: 'Feature', properties: props0, geometry: { type: 'Polygon', coordinates: [[...g.ring, g.ring[0]].map(lngLat)] } });
       } else {
         const lineOp = showProgress && f.actual ? props0.op * 0.55 : props0.op;
         lines.push({ type: 'Feature', properties: { ...props0, op: lineOp }, geometry: { type: 'LineString', coordinates: g.path.map(lngLat) } });
-        const lbl = lineName(f);
+        const lbl = guess && isHomeLine(f) ? undefined : lineName(f);
         const anchor = lbl ? labelAnchor(g.path) : null;
         if (lbl && anchor) labels.push({ at: anchor.at, z: props0.z, lengthM: pathLengthM(g.path), make: () => ({ type: 'Feature', properties: { lbl, rot: anchor.rot, z: props0.z, op: lineOp, lcolor: mix(color, dark ? '#ffffff' : '#000000', dark ? 0.45 : 0.3), lhalo: dark ? '#0b0b0d' : '#ffffff' }, geometry: { type: 'Point', coordinates: lngLat(anchor.at) } }) });
         if (showProgress && f.actual && f.actual.length > 1) actual.push({ type: 'Feature', properties: { tip: `<b>${esc(f.name)}</b><br>As-built path (field recorded)`, pick: props0.pick }, geometry: { type: 'LineString', coordinates: f.actual.map(lngLat) } });
@@ -695,6 +703,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     (m.getSource('labels') as GeoJSONSource).setData({ type: 'FeatureCollection', features: thinLabels(labels).map((l) => l.make()) });
     (m.getSource('actual') as GeoJSONSource).setData({ type: 'FeatureCollection', features: actual });
     (m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: pts });
+    (m.getSource('structs') as GeoJSONSource).setData({ type: 'FeatureCollection', features: structs });
     (m.getSource('warn') as GeoJSONSource).setData({ type: 'FeatureCollection', features: warn });
   }, [ready, props.features, props.captures, props.conflicts, props.colorMode, props.opacity, props.selectedId, props.selectedConflictId, props.highlightIds, props.showProgress, props.groupRank, props.base, props.threeD, street]);
 

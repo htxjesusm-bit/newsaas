@@ -1,5 +1,16 @@
 # PROJECT_STATUS (updated 2026-12-23)
 
+## Estimated pipes on every street and at every home (2026-12-23)
+- **Owner's decision:** water, storm and sewer pipes in every county, street and home of the US, towns included. This replaces the earlier rule that no route is ever drawn from streets. What stays: an estimate is never shown, counted or described as a record.
+- **What it does.** Where no record is published, dotted, lighter lines run along each street (sewer in the middle, water and storm to the sides), and each home gets a water and a sewer line to the nearest main, a published one first. A published main within 30 m takes the place of its estimate. In 3D they are banded, at a typical depth.
+- **Where.** Water inside EPA water service areas and incorporated towns (EPA's map has gaps). Sewer and storm in Census urban areas and all cities, towns and villages. A home with no main near it gets a short "private well line" and "private septic line" instead, labeled that its place on the property is unknown. Rural roads without a served area get no street main.
+- **How near they come** (30 neighborhoods with a complete published network): 89% of published water and sewer mains lie within 15 m of an estimate (median 4.9 and 2.2 m), storm 78%. The other way round, 80 to 89% of water and sewer estimates have a real main within 15 m, but only 38% of storm estimates (48% within 30 m).
+- **Checked in every county** (2026-12-23, samples, not every street): all 3,222 county equivalents were tried with live data and all of them get pipes. 3,220 have an estimated water main in the places looked at. The two without are Kalawao HI (6 homes, private lines only) and Glasscock TX (homes outside every water service area get private well lines; sewer and storm are drawn).
+- **Neighborhoods with no published water, sewer or storm pipe:** 90,600 of 241,618, in 2,672 counties. The emptiest ones in each of these counties were looked at: 4,253 neighborhoods, 171,168 homes. No home and no served street was left without a pipe. About 600 lines are not drawn because the main runs right at the house. In 300 counties the ones looked at held no homes. The other neighborhoods follow the same rules but were not opened one by one.
+- **Kept apart on purpose:** not in `SOURCES`, coverage figures, conflicts, exports, status chips or AI answers. Code: `src/core/gis/estimatedPipes.ts`, `api/_lib/estimateTile.ts` (action `estimate`, nothing written to the database), `useEstimates.ts`, `EstimateDetail.tsx`. Switch: Layers, "Show estimated pipes".
+- **Published manholes, hydrants, valves and poles** are small dots under the pipes until very close in.
+- **To do by the owner:** have the new sentence in Terms section 7 checked by an attorney.
+
 ## The whole utility list read again (2026-12-23)
 - **Catalog:** 27,850 layers from 3,822 publishers, 174.6 million records (27,841 and 177.9 million before). 1,263 drawable layers are new, 1,221 are gone: copies, layers whose terms allow internal use only or forbid resale, and tables that are not a utility's.
 - **Wrong labels and mixed tables.** Tables that mix utilities, or mix pipes with streams, lot lines and drawing text, are now asked for the right records only. Example: Peoria AZ's "hydrants" held 61,184 water fittings, of which 11,820 are hydrants.
@@ -30,7 +41,7 @@
 - **Neighborhoods with a main along at least 80% of their streets** (of 241,618): water 15.0%, sewer 14.9%, storm 3.2%, electric 9.4%, telecom 0.9%, gas 0.5%. Water, storm and sewer together: 2,291. All six: none.
 - **By street length** (every Census-listed road, rural ones included; border roads count twice): water 7.0%, electric 6.0%, sewer 5.3%, storm 4.6%, telecom 1.1%, gas 0.4%.
 - **City residents living in a place with at least some records:** water 78.0% (76.6% before), sewer 72.7% (70.7%), storm 86.1% (85.3%), gas mains 23.0% (22.7%). This does not mean their street is mapped.
-- **Every street is not reachable from public records.** Utilities withhold most gas, and many cities withhold water and sewer. The rest needs data from the utilities themselves. No route is ever guessed or drawn from streets.
+- **Every street is not reachable from public records.** Utilities withhold most gas, and many cities withhold water and sewer. The rest needs data from the utilities themselves (since 2026-12-23 the map fills these streets with estimated pipes, labeled as such).
 - **No record of any utility:** 10,327 neighborhoods (11,233 before). Blocked by a silent publisher: 8,838.
 - **Checks:** of 2,083 new layers sampled, all but one silent one drew every sampled record in 2D and 3D. Unit tests 625, database tests 30, map browser tests 10, all passing.
 - **Searched without new pipes:** all of Socrata (1,341 datasets matching pipe terms; every US pipe network there is already in). California's gas companies publish only shaded census tracts under SB 1221; the gas lines themselves were filed as confidential.
