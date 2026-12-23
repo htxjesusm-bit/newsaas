@@ -1,12 +1,13 @@
 /**
  * What the estimated pipes of one street-level tile are laid out from (src/core/gis/estimatedPipes.ts): Census TIGER
- * streets, homes from FEMA's USA Structures, EPA water service areas, and Census urban areas, cities, towns and villages,
+ * streets, buildings from FEMA's USA Structures, addresses from the US DOT's National Address Database where FEMA has no
+ * building, EPA water service areas, and Census urban areas, cities, towns and villages,
  * all public domain.
  * No utility record is read or returned here, and nothing is written to the database that sign-in uses: finished
  * tiles are kept in this server's memory only.
  */
 import type { EstimateTile, HomeSpot, StreetPiece } from '../../src/core/gis/estimatedPipes.js';
-import { homesIn } from './engine/homes.js';
+import { STRUCTURES } from './engine/homes.js';
 import { tileBBox } from './gisFetch.js';
 import { fetchJson } from './publicGis.js';
 import { TIGER_URL } from './roadCheck.js';
@@ -30,6 +31,36 @@ export async function areaQuery(url: string, box: Box, where: string, fields: st
   const d = await fetchJson(`${url}/query?${q}`, {}, 15_000_000, 20_000, 1) as { features?: never[]; error?: { message?: string } };
   if (!Array.isArray(d.features)) throw new Error(d.error?.message ?? 'No answer.');
   return d.features;
+}
+/** The federal work of 17 U.S.C. § 105: free to reuse. It covers most states, not all, and holds homes FEMA's imagery missed. */
+const ADDRESSES = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0';
+type Row = Record<string, unknown>;
+async function rowsIn(url: string, box: Box, where: string, fields: string, most: number): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let at = 0; at < most; at += 2000) {
+    const q = new URLSearchParams({ where, geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: fields, returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: String(at), resultRecordCount: '2000', f: 'json' });
+    const d = await fetchJson(`${url}/query?${q}`, {}, 15_000_000, 20_000, 1) as { features?: { attributes: Row }[]; error?: { message?: string } };
+    if (!Array.isArray(d.features)) throw new Error(d.error?.message ?? 'No answer.');
+    out.push(...d.features.map((f) => f.attributes)); if (d.features.length < 2000) break;
+  }
+  return out;
+}
+/** Barns and utility sheds are left out; shops, schools and churches have water and sewer like homes do. */
+const BUILDINGS = "OCC_CLS NOT IN ('Agriculture','Utility and Misc') AND (OUTBLDG IS NULL OR OUTBLDG<>'Y')";
+/** An address this near a building (more for a large one) is that building's own; closer addresses are one spot. */
+const OWN_M = 40, SAME_M = 12;
+/** Every building, and every address that has no building near it. */
+export function spotsOf(buildings: Row[], addresses: Row[]): [number, number][] {
+  const out: { at: [number, number]; r: number }[] = [];
+  const add = (lng: unknown, lat: unknown, r: number, near: boolean) => {
+    const x = Number(lng), y = Number(lat); if (!Number.isFinite(x) || !Number.isFinite(y) || (!x && !y)) return;
+    const kx = 111_320 * Math.cos((y * Math.PI) / 180);
+    if (near && out.some((o) => Math.hypot((o.at[0] - x) * kx, (o.at[1] - y) * 110_540) < o.r)) return;
+    out.push({ at: [x, y], r });
+  };
+  for (const b of buildings) add(b.LONGITUDE, b.LATITUDE, Math.max(OWN_M, Math.sqrt(Number(b.SQMETERS) || 0)), false);
+  for (const a of addresses) if (!/vacant|open|land|lot\b/i.test(String(a.Addr_Type ?? ''))) add(a.Longitude, a.Latitude, SAME_M, true);
+  return out.map((o) => o.at);
 }
 /** Even-odd over every ring, so holes count as outside. */
 export function insideAreas([x, y]: [number, number], areas: Area[]): boolean {
@@ -59,15 +90,17 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const wide: Box = [bbox[0] - PAD, bbox[1] - PAD, bbox[2] + PAD, bbox[3] + PAD], coarse = { maxAllowableOffset: '0.0002', geometryPrecision: '5' };
   const asked = Promise.all([
     Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, wide, STREETS, 'NAME'))),
-    homesIn(bbox),
+    rowsIn(STRUCTURES, bbox, BUILDINGS, 'LATITUDE,LONGITUDE,SQMETERS', 20_000),
     areaQuery(EPA_WATER_SYSTEMS, wide, '1=1', 'PWSID', coarse),
     Promise.all([`${PLACES}/4`, `${PLACES}/5`, URBAN].map((u) => areaQuery(u, wide, '1=1', 'NAME', coarse))),
   ]);
-  const [roads, homes, water, [towns, settled, urban]] = await asked.catch(() => { throw new HttpError(503, 'The public street map did not answer. Try again in a moment.'); });
+  // Addresses only add to the buildings: without them the tile is still good.
+  const extra = rowsIn(ADDRESSES, bbox, '1=1', 'Longitude,Latitude,Addr_Type', 4000).catch(() => []);
+  const [roads, buildings, water, [towns, settled, urban]] = await asked.catch(() => { throw new HttpError(503, 'The public street map did not answer. Try again in a moment.'); });
   const rings = (fs: typeof water): Area[] => fs.flatMap((f) => (f.geometry?.rings ? [{ rings: f.geometry.rings }] : []));
   // EPA's map of water service areas has gaps. A town with its own government is taken to have water mains as well.
   const w = [...rings(water), ...rings(towns)], u = [...rings(towns), ...rings(settled), ...rings(urban)];
   const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u)));
-  const spots: HomeSpot[] = homes.filter((h) => h.lng >= bbox[0] && h.lng < bbox[2] && h.lat >= bbox[1] && h.lat < bbox[3]).map((h) => { const c: [number, number] = [h.lng, h.lat]; return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
+  const spots: HomeSpot[] = spotsOf(buildings, await extra).filter((c) => c[0] >= bbox[0] && c[0] < bbox[2] && c[1] >= bbox[1] && c[1] < bbox[3]).map((c) => { return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
   return { key, bbox, streets, homes: spots };
 }

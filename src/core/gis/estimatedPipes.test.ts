@@ -43,6 +43,12 @@ describe('estimated pipes', () => {
       const [a] = f.geometry.kind === 'line' ? f.geometry.path : []; expect(Math.hypot((a[0] - lat - 0.0002) * 110_540, (a[1] + 95.798) * 96_600)).toBeGreaterThan(4.8);
     }
   });
+  it('runs a building\'s water and sewer lines side by side, never one over the other', () => {
+    for (const dx of [0, 0.0001]) for (const f of [0.0002, -0.0003]) {
+      const out = estimatePipes(tile({ homes: [{ c: [-95.798 + dx, lat + f], w: true, u: true }] }), [], ready).filter(isHomeLine), start = (l: string) => { const g = out.find((x) => x.layer === l)!.geometry; return g.kind === 'line' ? g.path[0] : [0, 0]; };
+      const [a, b] = [start('water'), start('sewer')]; expect(Math.hypot((a[0] - b[0]) * 110_540, (a[1] - b[1]) * 96_600)).toBeGreaterThan(3);
+    }
+  });
   it('keeps the same side whichever way the street was drawn, and ends at the tile edge', () => {
     const y = (c: [number, number][]) => { const f = estimatePipes(tile({ homes: [], streets: [{ c, w: true, u: false }] }), [], ready)[0]; return f.geometry.kind === 'line' ? f.geometry.path : []; };
     const a = y([[-95.801, lat], [-95.795, lat]]), b = y([[-95.795, lat], [-95.801, lat]]);

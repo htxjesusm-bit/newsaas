@@ -47,6 +47,36 @@ async function requireAdmin(req: VercelRequest) {
   return user;
 }
 
+/** Every evidence class the store allows (gis migration 20261214000002). */
+const EVIDENCE = ['official_record', 'digitized_drawing', 'customer_record', 'field_collected', 'independently_verified', 'ai_inferred', 'unverified_observation'] as const;
+
+/**
+ * The totals of the overview. The database function gis_ops_summary counted every stored record five times over and ran
+ * into the time limit as the tables grew. Sources are counted here; jobs by their indexes; stored records, which run to
+ * millions, by the database's own running estimate, which is instant and close.
+ */
+async function opsSummary(d: ReturnType<typeof db>) {
+  type S = { review_status: string; status: string | null; last_harvest_at: string | null; license_status: string | null; states: string[] | null; category: string | null };
+  const day = new Date(Date.now() - 864e5).toISOString(), week = new Date(Date.now() - 7 * 864e5).toISOString();
+  const jobs = () => d.from('gis_jobs').select('id', { count: 'exact', head: true }), stored = () => d.from('public_gis_features').select('*', { count: 'planned', head: true });
+  const num = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message || 'a count did not finish'); return r.count ?? 0; };
+  const [src, queued, running, failed24h, done24h, last, total, removed, changedLast7d] = await Promise.all([
+    allRows<S>((a, b) => d.from('public_gis_sources').select('review_status, status, last_harvest_at, license_status, states, category').order('layer_id').range(a, b)),
+    num(jobs().eq('status', 'queued')), num(jobs().eq('status', 'running')), num(jobs().eq('status', 'failed').gt('finished_at', day)), num(jobs().eq('status', 'done').gt('finished_at', day)),
+    d.from('gis_jobs').select('finished_at').not('finished_at', 'is', null).order('finished_at', { ascending: false }).limit(1),
+    num(stored()), num(stored().not('removed_at', 'is', null)), num(stored().gt('processed_at', week).gt('version', 1)),
+  ]);
+  const by = async (column: string, values: readonly string[]) => Object.fromEntries((await Promise.all(values.map(async (v) => [v, await num(stored().is('removed_at', null).eq(column, v))] as const))).filter(([, k]) => k > 1));
+  const n = (f: (s: S) => unknown) => src.reduce((k, s) => k + (f(s) ? 1 : 0), 0), byState: Record<string, number> = {}, byCategory: Record<string, number> = {};
+  for (const s of src) if (s.review_status !== 'rejected') { for (const x of s.states ?? []) byState[x] = (byState[x] ?? 0) + 1; const c = s.category ?? 'unclassified'; byCategory[c] = (byCategory[c] ?? 0) + 1; }
+  return {
+    sources: { total: src.length, approved: n((s) => s.review_status === 'approved'), pending: n((s) => s.review_status === 'pending'), rejected: n((s) => s.review_status === 'rejected'), disabled: n((s) => s.review_status === 'disabled'),
+      active: n((s) => s.review_status === 'approved' && (s.status === 'ok' || s.status === 'degraded')), down: n((s) => s.status === 'down'), harvested: n((s) => s.last_harvest_at), licenseUnreviewed: n((s) => s.license_status === 'unreviewed'), licenseRestricted: n((s) => s.license_status === 'restricted') },
+    byState, byCategory, features: { total, removed, changedLast7d }, featuresByCategory: await by('category', Object.keys(byCategory)), featuresByEvidence: await by('evidence_class', EVIDENCE),
+    jobs: { queued, running, failed24h, done24h, lastFinished: (last.data as { finished_at: string }[] | null)?.[0]?.finished_at ?? null },
+  };
+}
+
 export async function opsAction(req: VercelRequest, body: Record<string, unknown>) {
   const action = String(body.action);
   if (action === 'ops_me') {
@@ -60,7 +90,7 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
 
   if (action === 'ops_summary') {
     const [{ data: summary, error }, approved, { data: recent }, { data: failed }] = await Promise.all([
-      d.rpc('gis_ops_summary'),
+      opsSummary(d).then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: e })),
       allRows<{ states: string[] | null; category: string }>((a, b) => d.from('public_gis_sources').select('states, category').eq('review_status', 'approved').order('layer_id').range(a, b)),
       d.from('gis_jobs').select('id, kind, status, dedupe_key, payload, attempts, error, result, created_by, created_at, started_at, finished_at').order('id', { ascending: false }).limit(25),
       d.from('gis_jobs').select('id, kind, dedupe_key, attempts, error, finished_at, payload').eq('status', 'failed').order('finished_at', { ascending: false }).limit(25),

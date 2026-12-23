@@ -92,7 +92,7 @@ function Overview() {
       <section className="kpis" aria-label="Totals">
         <Kpi label="Discovered sources" value={n(x.sources.total)} note={`${n(x.sources.pending)} awaiting review · ${n(x.sources.rejected)} rejected`} />
         <Kpi label="Active sources" value={n(x.sources.active)} note={`${n(x.sources.approved)} approved · ${n(x.sources.down)} down`} tone={x.sources.down ? 'warning' : undefined} />
-        <Kpi label="Stored records" value={n(x.features.total)} note={`${n(x.features.changedLast7d)} changed in 7 days · ${n(x.features.removed)} removed by publishers`} />
+        <Kpi label="Stored records" value={`about ${n(x.features.total)}`} note={`${n(x.features.changedLast7d)} changed in 7 days · ${n(x.features.removed)} removed by publishers`} />
         <Kpi label="Failed jobs (24 h)" value={n(x.jobs.failed24h)} note={`${n(x.jobs.queued)} queued · ${n(x.jobs.running)} running · ${n(x.jobs.done24h)} done`} tone={x.jobs.failed24h ? 'danger' : 'success'} />
         <Kpi label="States searched" value={`${s.statesSearched} / ${s.statesTotal}`} note={`${s.worker.termsPerState} search terms per state`} />
         <Kpi label="Licenses to review" value={n(x.sources.licenseUnreviewed)} note={`${n(x.sources.licenseRestricted)} restricted`} tone={x.sources.licenseUnreviewed ? 'warning' : undefined} />
@@ -110,8 +110,8 @@ function Overview() {
       <div className="grid grid--two">
         <Card title="Sources by state">{top(x.byState, 20).length ? <BarList rows={top(x.byState, 20)} /> : <p className="empty">No states yet.</p>}</Card>
         <Card title="Sources by utility type">{top(x.byCategory).length ? <BarList rows={top(x.byCategory)} /> : <p className="empty">None yet.</p>}</Card>
-        <Card title="Stored records by utility type">{top(x.featuresByCategory).length ? <BarList rows={top(x.featuresByCategory)} /> : <p className="empty">Nothing collected yet.</p>}</Card>
-        <Card title="Stored records by evidence">{top(x.featuresByEvidence).length ? <BarList rows={top(x.featuresByEvidence).map(([k, v]) => [k.replace(/_/g, ' '), v])} /> : <p className="empty">Nothing collected yet.</p>}</Card>
+        <Card title="Stored records by utility type (approximate)">{top(x.featuresByCategory).length ? <BarList rows={top(x.featuresByCategory)} /> : <p className="empty">Nothing collected yet.</p>}</Card>
+        <Card title="Stored records by evidence (approximate)">{top(x.featuresByEvidence).length ? <BarList rows={top(x.featuresByEvidence).map(([k, v]) => [k.replace(/_/g, ' '), v])} /> : <p className="empty">Nothing collected yet.</p>}</Card>
       </div>
       <Card title="Failed jobs" flush>{s.failed.length ? <JobTable jobs={s.failed} onChanged={load} /> : <p className="empty">No failed jobs.</p>}</Card>
       <Card title="Recent activity" flush>{s.recent.length ? <JobTable jobs={s.recent} onChanged={load} /> : <p className="empty">No jobs have run yet.</p>}</Card>

@@ -45,6 +45,21 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
 }
 
 /**
+ * Reads a long filtered list in one walk over the table: each page starts after the last id of the one before. With row
+ * numbers instead (`allRows`), every page reads the table again from the top.
+ */
+export async function allById<T extends { id: number }>(page: (after: number) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>, max = 200_000): Promise<T[]> {
+  const out: T[] = [];
+  while (out.length < max) {
+    const { data, error } = await page(out.length ? out[out.length - 1].id : 0);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as T[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
+/**
  * Works through a long list over many runs. The job keeps its place (`next`) with a mark of the list it belongs to; a list
  * that has changed since is walked from the top. Finished items are skipped: 100 at a time are looked up by their exact
  * keys, which the job table has an index for. Asking for every key that starts a certain way reads the whole table, and

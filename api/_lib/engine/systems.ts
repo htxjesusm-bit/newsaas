@@ -11,7 +11,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allById, allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { localServices } from './gaps.js';
 import { quarterOf } from './homes.js';
@@ -62,14 +62,14 @@ export async function systemsProgress(db: Db) {
   const { WS_ROWS, WS_STATES, WS_AS_OF } = await import('../waterSystems.data.js');
   const cycle = quarterOf();
   const list = systemsToSearch(WS_ROWS);
-  type R = { payload: { system: string; name: string; st: string; pop: number }; result: { local: number; queued: number }; finished_at: string };
-  const [rows, srcs, insp] = await Promise.all([
-    allRows<R>((a, b) => db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'ws_system').like('dedupe_key', `ws:${cycle}:%`).order('id', { ascending: false }).range(a, b)),
+  type R = { id: number; payload: { system: string; name: string; st: string; pop: number }; result: { local: number; queued: number }; finished_at: string };
+  const [walked, srcs, insp] = await Promise.all([
+    allById<R>((after) => db.from('gis_jobs').select('id, payload, result, finished_at').eq('kind', 'ws_system').like('dedupe_key', `ws:${cycle}:%`).gt('id', after).order('id').limit(1000)),
     allRows<{ review_status: string }>((a, b) => db.from('public_gis_sources').select('review_status').eq('discovered_via', 'water_system').order('layer_id').range(a, b)),
-    allRows<{ status: string }>((a, b) => db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'water_system').order('id').range(a, b)),
+    allById<{ id: number; status: string }>((after) => db.from('gis_jobs').select('id, status').eq('kind', 'inspect_layer').eq('created_by', 'water_system').gt('id', after).order('id').limit(1000)),
   ]);
   const count = <T,>(xs: T[], f: (x: T) => string) => xs.reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
-  const r = rows;
+  const r = walked.reverse(); // newest first
   return {
     asOf: WS_AS_OF, states: WS_STATES, totals: stateTotals(WS_ROWS),
     largestMissing: list.slice(0, 40).map((s) => ({ id: s[0], name: s[1], st: s[2], pop: s[3], mains: s[5], status: statusOf(s[5], s[3]), modeled: !!s[7] })),

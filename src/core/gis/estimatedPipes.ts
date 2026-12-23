@@ -29,6 +29,8 @@ const PRIVATE_NOUN: Record<'water' | 'sewer', string> = { water: 'Private well l
 const PRIVATE_M = 14;
 /** Lines start about at the wall, not in the middle of the home, so a click on the home still opens the home. */
 const WALL_M = 7;
+/** A building's water line runs this far to one side of its middle and its sewer line to the other, so both can be seen. */
+const APART_M = 2;
 /** A recorded main this near a street stands for that street (the same distance the coverage figures use). */
 export const COVERED_M = 30;
 /** A home this near a main is taken to be joined to it; outside the served areas only a recorded main counts, and nearer. */
@@ -144,8 +146,9 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
     if (!ready[kind]) continue;
     for (const h of tile.homes) {
       const p = to(h.c); if (services[kind].find(p, SERVED_M)) continue;
-      const q: P = kind === 'water' ? p : [p[0] + 1.5, p[1] + 1.5]; // side by side, not on top of each other
-      const m = (kind === 'water' ? h.w : h.u) ? all[kind].find(q, REACH_M) : mains[kind].find(q, OUTSIDE_REACH_M);
+      const find = (at: P, more = 0) => ((kind === 'water' ? h.w : h.u) ? all[kind].find(at, REACH_M + more) : mains[kind].find(at, OUTSIDE_REACH_M + more));
+      const near = find(p), side = kind === 'water' ? -APART_M : APART_M;
+      const q: P = near && near.d > 1 ? [p[0] - ((near.at[1] - p[1]) / near.d) * side, p[1] + ((near.at[0] - p[0]) / near.d) * side] : p, m = near && near.d > 1 ? find(q, APART_M) : near;
       if (!m) put(kind, PRIVATE_NOUN[kind], [WALL_M, WALL_M + PRIVATE_M].map((d): P => [q[0], q[1] + (kind === 'water' ? d : -d)]));
       else if (m.d > 1) { const k = Math.min(WALL_M / m.d, 0.5); put(kind, SERVICE_NOUN[kind], [[q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k], m.at]); }
     }
