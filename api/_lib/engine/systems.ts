@@ -11,7 +11,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allById, allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, byKeys, enqueueOnce, inspectionsBy, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { localServices } from './gaps.js';
 import { quarterOf } from './homes.js';
@@ -62,20 +62,20 @@ export async function systemsProgress(db: Db) {
   const { WS_ROWS, WS_STATES, WS_AS_OF } = await import('../waterSystems.data.js');
   const cycle = quarterOf();
   const list = systemsToSearch(WS_ROWS);
-  type R = { id: number; payload: { system: string; name: string; st: string; pop: number }; result: { local: number; queued: number }; finished_at: string };
-  const [walked, srcs, insp] = await Promise.all([
-    allById<R>((after) => db.from('gis_jobs').select('id, payload, result, finished_at').eq('kind', 'ws_system').like('dedupe_key', `ws:${cycle}:%`).gt('id', after).order('id').limit(1000)),
+  type R = { payload: { system: string; name: string; st: string; pop: number }; result: { local: number; queued: number }; finished_at: string };
+  const [all, srcs] = await Promise.all([
+    byKeys<R>(db, 'payload, result, finished_at', list.map((s) => `ws:${cycle}:${s[0]}`)),
     allRows<{ review_status: string }>((a, b) => db.from('public_gis_sources').select('review_status').eq('discovered_via', 'water_system').order('layer_id').range(a, b)),
-    allById<{ id: number; status: string }>((after) => db.from('gis_jobs').select('id, status').eq('kind', 'inspect_layer').eq('created_by', 'water_system').gt('id', after).order('id').limit(1000)),
   ]);
   const count = <T,>(xs: T[], f: (x: T) => string) => xs.reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
-  const r = walked.reverse(); // newest first
+  const queued = all.reduce((s, x) => s + (x.result?.queued ?? 0), 0), seen = new Set<string>();
+  const r = all.filter((x) => !seen.has(x.payload.system) && seen.add(x.payload.system)); // the last search of each
   return {
     asOf: WS_AS_OF, states: WS_STATES, totals: stateTotals(WS_ROWS),
     largestMissing: list.slice(0, 40).map((s) => ({ id: s[0], name: s[1], st: s[2], pop: s[3], mains: s[5], status: statusOf(s[5], s[3]), modeled: !!s[7] })),
     search: {
-      cycle, systems: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued: r.reduce((s, x) => s + (x.result?.queued ?? 0), 0),
-      lastAt: r[0]?.finished_at ?? null, inspections: count(insp, (x) => x.status), layers: count(srcs, (x) => x.review_status),
+      cycle, systems: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued,
+      lastAt: r[0]?.finished_at ?? null, inspections: await inspectionsBy(db, 'water_system', queued), layers: count(srcs, (x) => x.review_status),
       recent: r.slice(0, 15).map((x) => ({ name: x.payload.name, st: x.payload.st, pop: x.payload.pop, found: x.result?.local ?? 0, queued: x.result?.queued ?? 0, at: x.finished_at })),
     },
   };

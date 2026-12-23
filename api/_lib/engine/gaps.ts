@@ -11,7 +11,7 @@
 import { fetchJson } from '../publicGis.js';
 import { SOURCES } from '../gisRegistry.js';
 import type { Db } from '../gisStore.js';
-import { allRows, enqueueOnce, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
+import { allRows, byKeys, enqueueOnce, inspectionsBy, RetryLater, walkList, type Job, type JobContext, type JobOutcome } from './jobs.js';
 import { layerIdFor } from './discovery.js';
 import { US_STATES } from './states.js';
 import { FIPS } from '../usCoverage.js';
@@ -98,16 +98,16 @@ export async function gapProgress(db: Db) {
   const { shortAreas } = await import('../neighborhoods.js');
   const list = gapCounties(GRID as Run[], shortAreas());
   type R = { payload: { county: string }; result: { matched: number; local: number; queued: number }; finished_at: string };
-  const [rows, srcs, insp] = await Promise.all([
-    allRows<R>((a, b) => db.from('gis_jobs').select('payload, result, finished_at').eq('kind', 'gap_county').like('dedupe_key', `gap:${cycle}:%`).order('id', { ascending: false }).range(a, b)),
+  const [all, srcs] = await Promise.all([
+    byKeys<R>(db, 'payload, result, finished_at', list.map((c) => `gap:${cycle}:${c.id}`)),
     allRows<{ review_status: string }>((a, b) => db.from('public_gis_sources').select('review_status').eq('discovered_via', 'land_gap').order('layer_id').range(a, b)),
-    allRows<{ status: string }>((a, b) => db.from('gis_jobs').select('status').eq('kind', 'inspect_layer').eq('created_by', 'land_gap').order('id').range(a, b)),
   ]);
   const count = <T,>(xs: T[], f: (x: T) => string) => xs.reduce((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {} as Record<string, number>);
-  const r = rows;
+  const queued = all.reduce((s, x) => s + (x.result?.queued ?? 0), 0), seen = new Set<string>();
+  const r = all.filter((x) => !seen.has(x.payload.county) && seen.add(x.payload.county)); // the last search of each county
   return {
-    cycle, counties: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued: r.reduce((s, x) => s + (x.result?.queued ?? 0), 0),
-    lastAt: r[0]?.finished_at ?? null, inspections: count(insp, (x) => x.status), layers: count(srcs, (x) => x.review_status),
+    cycle, counties: list.length, searched: r.length, servicesFound: r.reduce((s, x) => s + (x.result?.local ?? 0), 0), queued,
+    lastAt: r[0]?.finished_at ?? null, inspections: await inspectionsBy(db, 'land_gap', queued), layers: count(srcs, (x) => x.review_status),
     recent: r.slice(0, 15).map((x) => ({ county: x.payload.county, found: x.result?.local ?? 0, queued: x.result?.queued ?? 0, at: x.finished_at })),
   };
 }

@@ -17,8 +17,8 @@ import { WaterSystems } from './WaterSystems';
 type Dict = Record<string, number>;
 interface Summary {
   summary: {
-    sources: Dict; byState: Dict; byCategory: Dict; features: Dict; featuresByCategory: Dict; featuresByEvidence: Dict;
-    jobs: { queued: number; running: number; failed24h: number; done24h: number; lastFinished: string | null }; matches: Dict | null;
+    sources: Dict; byState: Dict; byCategory: Dict; features: { total: number | null; removed: number | null; changedLast7d: number | null }; featuresByCategory: Dict; featuresByEvidence: Dict;
+    jobs: { queued: number | null; running: number | null; failed24h: number | null; done24h: number | null; lastFinished: string | null }; matches: Dict | null;
   };
   gaps: { state: string; name: string; missing: string[] }[];
   recent: Job[]; failed: Job[]; statesSearched: number; statesTotal: number;
@@ -40,6 +40,8 @@ const LICENSE: Record<string, string> = { unreviewed: 'Not reviewed', public_dom
 const RELATION: Record<string, string> = { same_asset_probable: 'Probably the same asset', partial_overlap: 'Partial overlap', parallel_nearby: 'Parallel, close', attribute_conflict: 'Same place, attributes disagree' };
 const CATEGORIES = ['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'pole', 'handhole', 'utility'];
 const n = (v: unknown) => formatNumber(Number(v ?? 0));
+/** A count the database did not finish is unknown, not zero. */
+const counted = (v: number | null) => (v === null ? 'unknown' : n(v));
 
 export default function DataOps() {
   const [me, setMe] = useState<{ admin: boolean; setupNeeded?: string } | null>(null);
@@ -92,8 +94,8 @@ function Overview() {
       <section className="kpis" aria-label="Totals">
         <Kpi label="Discovered sources" value={n(x.sources.total)} note={`${n(x.sources.pending)} awaiting review · ${n(x.sources.rejected)} rejected`} />
         <Kpi label="Active sources" value={n(x.sources.active)} note={`${n(x.sources.approved)} approved · ${n(x.sources.down)} down`} tone={x.sources.down ? 'warning' : undefined} />
-        <Kpi label="Stored records" value={`about ${n(x.features.total)}`} note={`${n(x.features.changedLast7d)} changed in 7 days · ${n(x.features.removed)} removed by publishers`} />
-        <Kpi label="Failed jobs (24 h)" value={n(x.jobs.failed24h)} note={`${n(x.jobs.queued)} queued · ${n(x.jobs.running)} running · ${n(x.jobs.done24h)} done`} tone={x.jobs.failed24h ? 'danger' : 'success'} />
+        <Kpi label="Stored records" value={x.features.total === null ? 'unknown' : `about ${n(x.features.total)}`} note={`${counted(x.features.changedLast7d)} changed in 7 days · ${counted(x.features.removed)} removed by publishers`} />
+        <Kpi label="Failed jobs (24 h)" value={counted(x.jobs.failed24h)} note={`${counted(x.jobs.queued)} queued · ${counted(x.jobs.running)} running · ${counted(x.jobs.done24h)} done`} tone={x.jobs.failed24h ? 'danger' : 'success'} />
         <Kpi label="States searched" value={`${s.statesSearched} / ${s.statesTotal}`} note={`${s.worker.termsPerState} search terms per state`} />
         <Kpi label="Licenses to review" value={n(x.sources.licenseUnreviewed)} note={`${n(x.sources.licenseRestricted)} restricted`} tone={x.sources.licenseUnreviewed ? 'warning' : undefined} />
       </section>

@@ -28,7 +28,7 @@ import { HttpError } from '../stripe.js';
 import { ENGINE_TERMS } from './discovery.js';
 import { queueDiscovery } from './discovery.js';
 import { harvestable, type SourceRow } from './harvest.js';
-import { allRows, enqueue, logAdminAction, type JobKind } from './jobs.js';
+import { enqueue, logAdminAction, type JobKind } from './jobs.js';
 import { STATE_INDEX, US_STATES } from './states.js';
 import { workerTick } from './worker.js';
 import { coverageReport } from '../usCoverage.js';
@@ -50,27 +50,40 @@ async function requireAdmin(req: VercelRequest) {
 /** Every evidence class the store allows (gis migration 20261214000002). */
 const EVIDENCE = ['official_record', 'digitized_drawing', 'customer_record', 'field_collected', 'independently_verified', 'ai_inferred', 'unverified_observation'] as const;
 
+/** Every source, each page starting after the last id of the one before: row numbers would read the list again from the top every time. */
+async function allSources<T extends { layer_id: string }>(d: ReturnType<typeof db>, columns: string): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const { data, error } = await d.from('public_gis_sources').select(columns).gt('layer_id', out.length ? out[out.length - 1].layer_id : '').order('layer_id').limit(1000);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as unknown as T[]));
+    if ((data ?? []).length < 1000) return out;
+  }
+}
+
 /**
  * The totals of the overview. The database function gis_ops_summary counted every stored record five times over and ran
- * into the time limit as the tables grew. Sources are counted here; jobs by their indexes; stored records, which run to
- * millions, by the database's own running estimate, which is instant and close.
+ * into the time limit as the tables grew. Sources are counted here. Jobs are counted by their indexes, exactly up to 1,000
+ * and estimated above. Stored records run to millions and use the database's own running estimate.
  */
 async function opsSummary(d: ReturnType<typeof db>) {
-  type S = { review_status: string; status: string | null; last_harvest_at: string | null; license_status: string | null; states: string[] | null; category: string | null };
+  type S = { layer_id: string; review_status: string; status: string | null; last_harvest_at: string | null; license_status: string | null; states: string[] | null; category: string | null };
   const day = new Date(Date.now() - 864e5).toISOString(), week = new Date(Date.now() - 7 * 864e5).toISOString();
-  const jobs = () => d.from('gis_jobs').select('id', { count: 'exact', head: true }), stored = () => d.from('public_gis_features').select('*', { count: 'planned', head: true });
-  const num = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message || 'a count did not finish'); return r.count ?? 0; };
+  const jobs = () => d.from('gis_jobs').select('id', { count: 'estimated', head: true }), stored = () => d.from('public_gis_features').select('layer_id', { count: 'planned', head: true });
+  // No rows are asked for, only the count. A count that does not finish is shown as unknown and never takes the page with it.
+  type Counted = PromiseLike<{ count: number | null; error: unknown }>;
+  const num = async (q: { limit: (n: number) => Counted }) => { const r = await q.limit(0); return r.error ? null : r.count; };
   const [src, queued, running, failed24h, done24h, last, total, removed, changedLast7d] = await Promise.all([
-    allRows<S>((a, b) => d.from('public_gis_sources').select('review_status, status, last_harvest_at, license_status, states, category').order('layer_id').range(a, b)),
+    allSources<S>(d, 'layer_id, review_status, status, last_harvest_at, license_status, states, category'),
     num(jobs().eq('status', 'queued')), num(jobs().eq('status', 'running')), num(jobs().eq('status', 'failed').gt('finished_at', day)), num(jobs().eq('status', 'done').gt('finished_at', day)),
     d.from('gis_jobs').select('finished_at').not('finished_at', 'is', null).order('finished_at', { ascending: false }).limit(1),
     num(stored()), num(stored().not('removed_at', 'is', null)), num(stored().gt('processed_at', week).gt('version', 1)),
   ]);
-  const by = async (column: string, values: readonly string[]) => Object.fromEntries((await Promise.all(values.map(async (v) => [v, await num(stored().is('removed_at', null).eq(column, v))] as const))).filter(([, k]) => k > 1));
+  const by = async (column: string, values: readonly string[]) => Object.fromEntries((await Promise.all(values.map(async (v) => [v, await num(stored().is('removed_at', null).eq(column, v))] as const))).filter(([, k]) => (k ?? 0) > 1));
   const n = (f: (s: S) => unknown) => src.reduce((k, s) => k + (f(s) ? 1 : 0), 0), byState: Record<string, number> = {}, byCategory: Record<string, number> = {};
   for (const s of src) if (s.review_status !== 'rejected') { for (const x of s.states ?? []) byState[x] = (byState[x] ?? 0) + 1; const c = s.category ?? 'unclassified'; byCategory[c] = (byCategory[c] ?? 0) + 1; }
   return {
-    sources: { total: src.length, approved: n((s) => s.review_status === 'approved'), pending: n((s) => s.review_status === 'pending'), rejected: n((s) => s.review_status === 'rejected'), disabled: n((s) => s.review_status === 'disabled'),
+    src, sources: { total: src.length, approved: n((s) => s.review_status === 'approved'), pending: n((s) => s.review_status === 'pending'), rejected: n((s) => s.review_status === 'rejected'), disabled: n((s) => s.review_status === 'disabled'),
       active: n((s) => s.review_status === 'approved' && (s.status === 'ok' || s.status === 'degraded')), down: n((s) => s.status === 'down'), harvested: n((s) => s.last_harvest_at), licenseUnreviewed: n((s) => s.license_status === 'unreviewed'), licenseRestricted: n((s) => s.license_status === 'restricted') },
     byState, byCategory, features: { total, removed, changedLast7d }, featuresByCategory: await by('category', Object.keys(byCategory)), featuresByEvidence: await by('evidence_class', EVIDENCE),
     jobs: { queued, running, failed24h, done24h, lastFinished: (last.data as { finished_at: string }[] | null)?.[0]?.finished_at ?? null },
@@ -89,13 +102,12 @@ export async function opsAction(req: VercelRequest, body: Record<string, unknown
   const d = db();
 
   if (action === 'ops_summary') {
-    const [{ data: summary, error }, approved, { data: recent }, { data: failed }] = await Promise.all([
-      opsSummary(d).then((data) => ({ data, error: null }), (e: Error) => ({ data: null, error: e })),
-      allRows<{ states: string[] | null; category: string }>((a, b) => d.from('public_gis_sources').select('states, category').eq('review_status', 'approved').order('layer_id').range(a, b)),
+    const [{ src, ...summary }, { data: recent }, { data: failed }] = await Promise.all([
+      opsSummary(d).catch((e: Error) => { throw new HttpError(500, `Summary failed: ${e.message}`); }),
       d.from('gis_jobs').select('id, kind, status, dedupe_key, payload, attempts, error, result, created_by, created_at, started_at, finished_at').order('id', { ascending: false }).limit(25),
       d.from('gis_jobs').select('id, kind, dedupe_key, attempts, error, finished_at, payload').eq('status', 'failed').order('finished_at', { ascending: false }).limit(25),
     ]);
-    if (error) throw new HttpError(500, `Summary failed: ${error.message}`);
+    const approved = src.filter((s) => s.review_status === 'approved');
     // Coverage gaps: priority utility types with no approved source in a state. National registry sources (EIA,
     // HIFLD) cover transmission only and do not fill these gaps.
     const have = new Set<string>();

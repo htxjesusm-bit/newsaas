@@ -4,7 +4,7 @@ import { inspectLayer, layerIdFor } from './discovery';
 import { geojsonRecords, harvestable, harvestJob } from './harvest';
 import { sweepHomes } from './homes';
 import { sweepLandGaps } from './gaps';
-import { backoffMs, enqueueOnce, runWorker, RetryLater, SLOW_DB_MS, walkList, type Job } from './jobs';
+import { backoffMs, byKeys, enqueueOnce, runWorker, RetryLater, SLOW_DB_MS, walkList, type Job } from './jobs';
 import { storeRowToRecord } from './serve';
 import { statesAt, statesIn, US_STATES } from './states';
 import { sweepWaterSystems } from './systems';
@@ -251,6 +251,13 @@ describe('sweeps keep their place without reading the whole job table', () => {
   const list = Array.from({ length: 250 }, (_, i) => `k${i}`), later = () => Date.now() + 60_000;
   const walkJob = (payload: Record<string, unknown> = {}): Job => ({ id: 1, kind: 'sweep_land_gaps', payload, attempts: 1, max_attempts: 4 });
 
+  it('reads finished searches by exact key, every one of them, even when an answer is cut at 1,000 rows', async () => {
+    const rows = list.flatMap((k, i) => Array.from({ length: i % 25 }, (_, t) => ({ k, finished_at: `2026-12-${String(1 + t).padStart(2, '0')}` })));
+    const db = { from: () => ({ select: () => ({ in: async (_c: string, keys: string[]) => ({ data: rows.filter((r) => keys.includes(r.k)).slice(0, 1000), error: null }) }) }) } as never;
+    const got = await byKeys<{ k: string; finished_at: string }>(db, 'k, finished_at', list);
+    expect(got.length).toBe(rows.length);
+    expect(got[0].finished_at).toBe('2026-12-24'); // newest first
+  });
   it('walks a long list in order, skipping what is finished, 100 keys a question', async () => {
     const { asked, db } = keyed((k) => Number(k.slice(1)) < 120), seen: string[] = [];
     expect(await walkList(walkJob(), { db, deadline: later() }, list, (k) => k, 0, async (k) => { seen.push(k); })).toBeNull();

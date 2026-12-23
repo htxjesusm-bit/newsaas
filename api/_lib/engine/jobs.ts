@@ -45,18 +45,32 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
 }
 
 /**
- * Reads a long filtered list in one walk over the table: each page starts after the last id of the one before. With row
- * numbers instead (`allRows`), every page reads the table again from the top.
+ * Reads the finished searches with these exact keys, newest first: 100 keys a question, 6 questions at a time. The job
+ * table has an index for the key; asking for every key that starts a certain way reads the whole table, which runs into
+ * the database's time limit. An answer cut at 1,000 rows (an item searched many times) is asked for again in halves.
  */
-export async function allById<T extends { id: number }>(page: (after: number) => PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }>, max = 200_000): Promise<T[]> {
-  const out: T[] = [];
-  while (out.length < max) {
-    const { data, error } = await page(out.length ? out[out.length - 1].id : 0);
-    if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as T[]));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
+export async function byKeys<T extends { finished_at: string }>(db: Db, columns: string, keys: string[]): Promise<T[]> {
+  const out: T[] = [], parts: string[][] = [];
+  for (let i = 0; i < keys.length; i += 100) parts.push(keys.slice(i, i + 100));
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let part = parts.pop(); part; part = parts.pop()) {
+      const { data, error } = await db.from('gis_jobs').select(columns).in('dedupe_key', part);
+      if (error) throw new Error(error.message);
+      if ((data ?? []).length >= 1000 && part.length > 1) parts.push(part.slice(0, part.length >> 1), part.slice(part.length >> 1));
+      else out.push(...((data ?? []) as unknown as T[]));
+    }
+  }));
+  return out.sort((a, b) => (b.finished_at ?? '').localeCompare(a.finished_at ?? ''));
+}
+
+/** The inspections a search asked for, by outcome. Counted by status first: the job table has an index for that, and none for who asked. */
+export async function inspectionsBy(db: Db, by: string, asked: number): Promise<{ queued: number; failed: number; done: number }> {
+  const [queued, failed] = await Promise.all([['queued', 'running'], ['failed']].map(async (status) => {
+    const { count, error } = await db.from('gis_jobs').select('id', { count: 'exact', head: true }).in('status', status).eq('kind', 'inspect_layer').eq('created_by', by);
+    if (error) throw new Error(error.message || 'the inspections were not counted');
+    return count ?? 0;
+  }));
+  return { queued, failed, done: Math.max(0, asked - queued - failed) };
 }
 
 /**
