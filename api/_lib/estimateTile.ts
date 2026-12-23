@@ -35,13 +35,15 @@ export async function areaQuery(url: string, box: Box, where: string, fields: st
 /** The federal work of 17 U.S.C. § 105: free to reuse. It covers most states, not all, and holds homes FEMA's imagery missed. */
 const ADDRESSES = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0';
 type Row = Record<string, unknown>;
-async function rowsIn(url: string, box: Box, where: string, fields: string, most: number): Promise<Row[]> {
+/** Over 11,000 of FEMA's buildings, most in Iowa and Kentucky, hold metres in LATITUDE and LONGITUDE. The centre of the outline is right for all. */
+export const placed = (f: { attributes: Row; centroid?: { x: number; y: number } }): Row => (f.centroid ? { ...f.attributes, LONGITUDE: f.centroid.x, LATITUDE: f.centroid.y } : f.attributes);
+async function rowsIn(url: string, box: Box, where: string, fields: string, most: number, more: Record<string, string> = {}): Promise<Row[]> {
   const out: Row[] = [];
   for (let at = 0; at < most; at += 2000) {
-    const q = new URLSearchParams({ where, geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: fields, returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: String(at), resultRecordCount: '2000', f: 'json' });
-    const d = await fetchJson(`${url}/query?${q}`, {}, 15_000_000, 20_000, 1) as { features?: { attributes: Row }[]; error?: { message?: string } };
+    const q = new URLSearchParams({ where, geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: fields, returnGeometry: 'false', ...more, orderByFields: 'OBJECTID', resultOffset: String(at), resultRecordCount: '2000', f: 'json' });
+    const d = await fetchJson(`${url}/query?${q}`, {}, 15_000_000, 20_000, 1) as { features?: { attributes: Row; centroid?: { x: number; y: number } }[]; error?: { message?: string } };
     if (!Array.isArray(d.features)) throw new Error(d.error?.message ?? 'No answer.');
-    out.push(...d.features.map((f) => f.attributes)); if (d.features.length < 2000) break;
+    out.push(...d.features.map(placed)); if (d.features.length < 2000) break;
   }
   return out;
 }
@@ -90,7 +92,7 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const wide: Box = [bbox[0] - PAD, bbox[1] - PAD, bbox[2] + PAD, bbox[3] + PAD], coarse = { maxAllowableOffset: '0.0002', geometryPrecision: '5' };
   const asked = Promise.all([
     Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, wide, STREETS, 'NAME'))),
-    rowsIn(STRUCTURES, bbox, BUILDINGS, 'LATITUDE,LONGITUDE,SQMETERS', 20_000),
+    rowsIn(STRUCTURES, bbox, BUILDINGS, 'LATITUDE,LONGITUDE,SQMETERS', 20_000, { returnCentroid: 'true', outSR: '4326' }),
     areaQuery(EPA_WATER_SYSTEMS, wide, '1=1', 'PWSID', coarse),
     Promise.all([`${PLACES}/4`, `${PLACES}/5`, URBAN].map((u) => areaQuery(u, wide, '1=1', 'NAME', coarse))),
   ]);

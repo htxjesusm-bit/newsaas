@@ -116,10 +116,10 @@ export function squaresOf(grid: Run[], population: Map<string, number>): { x: nu
 export async function homesIn(box: [number, number, number, number], max = 100_000): Promise<Home[]> {
   const out: Home[] = [];
   for (let offset = 0; offset < max; offset += 2000) {
-    const q = new URLSearchParams({ where: "OCC_CLS='Residential' AND (OUTBLDG IS NULL OR OUTBLDG<>'Y')", geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'LATITUDE,LONGITUDE,PROP_ADDR', returnGeometry: 'false', resultOffset: String(offset), resultRecordCount: '2000', orderByFields: 'OBJECTID', f: 'json' });
-    const d = await fetchJson(`${STRUCTURES}/query?${q}`, {}, 20_000_000, 30_000, 1) as { features?: { attributes: Record<string, unknown> }[]; exceededTransferLimit?: boolean; error?: { message?: string } };
+    const q = new URLSearchParams({ where: "OCC_CLS='Residential' AND (OUTBLDG IS NULL OR OUTBLDG<>'Y')", geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'LATITUDE,LONGITUDE,PROP_ADDR', returnGeometry: 'false', returnCentroid: 'true', outSR: '4326', resultOffset: String(offset), resultRecordCount: '2000', orderByFields: 'OBJECTID', f: 'json' });
+    const d = await fetchJson(`${STRUCTURES}/query?${q}`, {}, 20_000_000, 30_000, 1) as { features?: { attributes: Record<string, unknown>; centroid?: { x: number; y: number } }[]; exceededTransferLimit?: boolean; error?: { message?: string } };
     if (!Array.isArray(d.features)) throw new Error(d.error?.message ?? 'USA Structures did not answer');
-    for (const f of d.features) { const a = f.attributes, lat = Number(a.LATITUDE), lng = Number(a.LONGITUDE); if (Number.isFinite(lat) && Number.isFinite(lng)) out.push({ lat, lng, addr: String(a.PROP_ADDR ?? '') }); }
+    for (const f of d.features) { const a = f.attributes, lat = Number(f.centroid?.y ?? a.LATITUDE), lng = Number(f.centroid?.x ?? a.LONGITUDE); /* some rows hold metres in LATITUDE */ if (Number.isFinite(lat) && Number.isFinite(lng)) out.push({ lat, lng, addr: String(a.PROP_ADDR ?? '') }); }
     if (!d.exceededTransferLimit && d.features.length < 2000) break;
   }
   return out;

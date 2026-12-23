@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insideAreas, spotsOf, zoned } from './estimateTile';
+import { insideAreas, placed, spotsOf, zoned } from './estimateTile';
 
 const sq = (a: number, b: number): [number, number][] => [[a, a], [b, a], [b, b], [a, b], [a, a]];
 describe('zones for estimated pipes', () => {
@@ -11,6 +11,11 @@ describe('zones for estimated pipes', () => {
     const m = 1 / 110_540, b = [{ LONGITUDE: -91.5, LATITUDE: 36.7, SQMETERS: 150 }, { LONGITUDE: -91.5, LATITUDE: 36.7 + 300 * m, SQMETERS: 10_000 }];
     const at = (n: number, t = 'Residential') => ({ Longitude: -91.5, Latitude: 36.7 + n * m, Addr_Type: t });
     expect(spotsOf(b, [at(20), at(220), at(120), at(125), at(150), at(160, 'Vacant'), { Longitude: null, Latitude: null }]).map((c) => Math.round((c[1] - 36.7) / m))).toEqual([0, 300, 120, 150]);
+  });
+  it('places a building listed in metres by the centre of its outline', () => {
+    const b = placed({ attributes: { LONGITUDE: 414770.7, LATITUDE: 2120600.5, SQMETERS: 150 }, centroid: { x: -91.2, y: 42.2 } });
+    expect(spotsOf([b], [])).toEqual([[-91.2, 42.2]]);
+    expect(placed({ attributes: { LONGITUDE: -91.2, LATITUDE: 42.2 } })).toEqual({ LONGITUDE: -91.2, LATITUDE: 42.2 });
   });
   it('cuts a street at the edge of a zone and leaves out the part in none', () => {
     const p = zoned([[1, 1], [3, 1], [13, 1], [15, 1], [30, 1], [32, 1]], 'Main St', [{ rings: [sq(0, 10)] }], [{ rings: [sq(0, 20)] }]);
