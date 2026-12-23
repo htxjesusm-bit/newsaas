@@ -174,6 +174,7 @@ export async function checkSources(db: Db | null, discoveredLimit = 40): Promise
     } catch { /* registry only */ }
   }
   let osmDone: Promise<Probe> | null = null;
+  const rows: Record<string, unknown>[] = [];
   const out = await Promise.all(jobs.map(async (j) => {
     const registry = j.kind === 'registry' ? LAYER_INDEX.get(j.layerId) : undefined;
     const r: Probe = registry?.adapter === 'snapshot' ? await probeSnapshot(j.layerId, registry.source.crs)
@@ -182,18 +183,19 @@ export async function checkSources(db: Db | null, discoveredLimit = 40): Promise
     const h: SourceHealth = { layerId: j.layerId, status: r.status, lastChecked: r.lastChecked, lastOk: r.lastOk ?? prev?.lastOk, lastError: r.lastError, lastEdit: r.lastEdit ?? prev?.lastEdit, recordCount: r.recordCount ?? prev?.recordCount, crs: r.crs ?? prev?.crs, failures: r.status === 'down' ? (prev?.failures ?? 0) + 1 : 0 };
     if (h.status === 'down') console.error(`[public-gis] source down: ${j.layerId} (${j.url ?? 'overpass'}): ${h.lastError} — ${h.failures} check(s) in a row`);
     health.set(j.layerId, h);
-    if (db && !off()) {
-      const extra = r;
-      const row = {
-        layer_id: j.layerId, source_id: j.sourceId, kind: j.kind, url: j.url ?? null, title: j.title ?? null, provider: j.provider ?? null, category: j.category ?? null,
-        crs: h.crs ?? null, license: j.license ?? null, attribution: j.attribution ?? extra.copyright ?? null, last_edit: h.lastEdit ?? null, status: h.status,
-        last_checked: h.lastChecked, last_ok: h.lastOk ?? null, last_error: h.lastError ?? null, consecutive_failures: h.failures, record_count: h.recordCount ?? null,
-        ...(extra.extent ? { extent: extra.extent } : {}), updated_at: new Date().toISOString(),
-      };
-      try { const { error } = await db.from('public_gis_sources').upsert(row); if (error) pause(error.message); } catch (e) { pause(e); }
-    }
+    rows.push({
+      layer_id: j.layerId, source_id: j.sourceId, kind: j.kind, url: j.url ?? null, title: j.title ?? null, provider: j.provider ?? null, category: j.category ?? null,
+      crs: h.crs ?? null, license: j.license ?? null, attribution: j.attribution ?? r.copyright ?? null, last_edit: h.lastEdit ?? null, status: h.status,
+      last_checked: h.lastChecked, last_ok: h.lastOk ?? null, last_error: h.lastError ?? null, consecutive_failures: h.failures, record_count: h.recordCount ?? null,
+      ...(r.extent ? { extent: r.extent } : {}), updated_at: new Date().toISOString(),
+    });
     return h;
   }));
+  // One write after the other, 100 sources at a time: 227 single writes at one moment made sign-in wait. Sources whose
+  // area was not stated go apart, since rows written together share their columns and the stored area would be emptied.
+  for (const same of [rows.filter((r) => 'extent' in r), rows.filter((r) => !('extent' in r))]) for (let i = 0; db && !off() && i < same.length; i += 100) {
+    try { const { error } = await db.from('public_gis_sources').upsert(same.slice(i, i + 100)); if (error) pause(error.message); } catch (e) { pause(e); }
+  }
   return out;
 }
 

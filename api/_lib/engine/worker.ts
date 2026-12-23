@@ -9,7 +9,7 @@ import { checkSources, type Db } from '../gisStore.js';
 import { conflateJob } from './conflate.js';
 import { discoverDataGov, discoverState, inspectJob, queueDiscovery } from './discovery.js';
 import { quarterOf, sweepHomes } from './homes.js';
-import { sweepNeighborhoods } from './hoodSweep.js';
+import { hoodWeek, sweepNeighborhoods } from './hoodSweep.js';
 import { cycleOf, sweepLandGaps } from './gaps.js';
 import { harvestJob } from './harvest.js';
 import { sweepWaterSystems } from './systems.js';
@@ -87,7 +87,7 @@ export async function workerTick(db: Db, budgetMs = WORKER_BUDGET_MS) {
   // Utility by utility, every quarter: each water system without mapped mains is searched for under its own name.
   await enqueueOnce(db, 'sweep_water_systems', `ws:${quarterOf()}`, { cycle: quarterOf() }, { priority: 7, by: 'schedule' });
   // Every neighborhood: areas a publisher did not answer for, and areas that newly approved layers reach, every week.
-  const week = `${cycle}-${Math.floor(new Date().getUTCDate() / 7)}`;
+  const week = hoodWeek(new Date());
   await enqueueOnce(db, 'sweep_neighborhoods', `hoods:${week}`, { cycle: week }, { priority: 7, by: 'schedule' });
   return runWorker(db, HANDLERS, budgetMs);
 }

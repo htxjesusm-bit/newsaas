@@ -29,6 +29,11 @@ export async function areasToCheck(fresh: number[][]): Promise<string[]> {
   return [...first, ...COUNTY_ROWS.filter((r) => r[7]).map((r) => `county:${r[0]}`), ...later];
 }
 
+/** The name of a week's sweep (`hoods:<week>`): the scheduler queues one a week, four or five a month. */
+export const hoodWeek = (d: Date) => `${d.toISOString().slice(0, 7)}-${Math.floor(d.getUTCDate() / 7)}`;
+/** The sweeps since the inventory was written, by name. */
+const weeksSince = (from: number) => { const names = new Set<string>(); for (let t = from; t < Date.now() + 86_400_000; t += 86_400_000) names.add(`hoods:${hoodWeek(new Date(Math.min(t, Date.now())))}`); return [...names].slice(-100); };
+
 export async function sweepNeighborhoods(job: Job, ctx: JobContext): Promise<JobOutcome> {
   const { db } = ctx;
   const cycle = String(job.payload.cycle ?? INVENTORY_ON);
@@ -38,8 +43,9 @@ export async function sweepNeighborhoods(job: Job, ctx: JobContext): Promise<Job
   let fresh = job.payload.on === INVENTORY_ON ? job.payload.fresh as number[][] | undefined : undefined;
   const same = !!fresh;
   if (!fresh) {
-    const { data: last } = await db.from('gis_jobs').select('created_at').eq('kind', 'sweep_neighborhoods').eq('status', 'done').order('id', { ascending: false }).limit(1);
-    const since = [`${INVENTORY_ON}T00:00:00Z`, (last?.[0] as { created_at: string } | undefined)?.created_at ?? ''].sort().pop()!;
+    // By exact name, which the job table has an index for. Asked for "the newest of this kind" it reads itself through.
+    const from = `${INVENTORY_ON}T00:00:00Z`, { data: ended } = await db.from('gis_jobs').select('created_at').in('dedupe_key', weeksSince(Date.parse(from))).eq('status', 'done');
+    const since = [from, ...((ended ?? []) as { created_at: string }[]).map((r) => r.created_at)].sort().pop()!;
     const found = await allRows<{ extent: number[] | null }>((a, b) => db.from('public_gis_sources').select('extent').eq('kind', 'discovered').in('review_status', ['approved', 'pending']).gte('created_at', since).order('layer_id').range(a, b));
     fresh = found.flatMap(({ extent: e }) => (Array.isArray(e) && e.length === 4 && e[2] - e[0] < 2 && e[3] - e[1] < 2 ? [e.map((v) => Math.round(v * 1e3) / 1e3)] : []));
   }

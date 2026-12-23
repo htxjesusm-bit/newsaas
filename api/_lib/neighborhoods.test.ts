@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areasOf, cellText, COUNTY_ROWS, INVENTORY_ON, KINDS, neighborhoodReport, parseArea, statusOf, STATUSES } from './neighborhoods';
-import { lineOf, sweepNeighborhoods } from './engine/hoodSweep';
+import { hoodWeek, lineOf, sweepNeighborhoods } from './engine/hoodSweep';
 import { allRows } from './engine/jobs';
 import type { HoodResult } from './engine/neighborhoods';
 import { FIPS } from './usCoverage';
@@ -71,6 +71,20 @@ describe('the worker', () => {
     const { db } = fakeDb([{ extent: [-180, 15, -179, 16], created_at: '2999-01-01' }]);
     const r = await sweepNeighborhoods({ payload: { cycle: 'w', on: INVENTORY_ON, next: 0, inside: 0, fresh: [[-87, 32, -86, 33]] } } as never, { db, deadline: Date.now() } as never) as { status: string; payload: Record<string, unknown>; result: { of: number } };
     if (r.result.of) { expect(r.status).toBe('continue'); expect(r.payload).toMatchObject({ on: INVENTORY_ON, next: 0, inside: 0, fresh: [[-87, 32, -86, 33]] }); } else expect(r.status).toBe('done');
+  });
+  // Without an index on the kind, "the newest finished sweep" read the whole job table: 9 to 14 seconds (2026-12-23).
+  it('looks for the last finished sweep by its exact names', async () => {
+    const asked: [string, string, unknown][] = [];
+    const from = (table: string) => {
+      const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'in', 'gte', 'order', 'limit', 'range']) q[m] = (k: string, v: unknown) => { asked.push([`${table} ${m}`, k, v]); return q; };
+      q.then = (f: (v: unknown) => unknown) => Promise.resolve({ data: table === 'gis_jobs' ? [{ created_at: '2027-02-01T00:00:00Z' }, { created_at: '2027-02-09T00:00:00Z' }] : [], error: null }).then(f);
+      return q;
+    };
+    await sweepNeighborhoods({ payload: { cycle: 'w' } } as never, { db: { from } as never, deadline: Date.now() } as never);
+    const names = asked.find(([what, k]) => what === 'gis_jobs in' && k === 'dedupe_key')?.[2] as string[];
+    expect(names).toContain(`hoods:${hoodWeek(new Date())}`); expect(names).toContain(`hoods:${hoodWeek(new Date(`${INVENTORY_ON}T12:00:00Z`))}`);
+    expect(asked.some(([what, k]) => what === 'gis_jobs eq' && k === 'kind')).toBe(false);
+    expect(asked.find(([what, k]) => what === 'public_gis_sources gte' && k === 'created_at')?.[2]).toBe('2027-02-09T00:00:00Z'); // the newest of them
   });
 });
 

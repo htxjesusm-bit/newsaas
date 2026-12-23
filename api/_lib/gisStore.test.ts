@@ -45,6 +45,31 @@ describe('public GIS store', () => {
     expect(lastEditOf('coh-water-main')).toBe(Date.parse('2025-02-06T00:00:00Z'));
   });
 
+  // 227 single writes at one moment kept sign-in waiting for up to 11 seconds each (2026-12-23).
+  it('stores what the health job found in a few writes, one after the other, and keeps an area it was not told again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async (url: string) => {
+      const u = String(url);
+      if (u.includes('returnCountOnly')) return Response.json({ count: 5 });
+      if (u.includes('resultRecordCount=1')) return Response.json({ features: [{ attributes: { OBJECTID: 1 } }] });
+      if (u.includes('interpreter')) return Response.json({ elements: [] });
+      const wkid = u.includes('wHydrant') ? 4326 : 2278;
+      return Response.json({ name: 'Layer', extent: { xmin: -96, ymin: 29, xmax: -95, ymax: 30, spatialReference: { wkid } } });
+    });
+    const writes: Record<string, unknown>[][] = []; let open = 0, most = 0;
+    const q: Record<string, unknown> = {}; for (const m of ['select', 'eq', 'order', 'limit']) q[m] = () => q;
+    q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok);
+    q.upsert = async (rows: Record<string, unknown>[]) => { most = Math.max(most, ++open); await new Promise((r) => { setTimeout(r, 1); }); open--; writes.push([rows].flat()); return { error: null }; };
+    const res = await checkSources({ from: () => q, rpc: async () => ({ data: null, error: null }) } as never);
+    expect(new Set(writes.flat().map((r) => r.layer_id)).size).toBe(res.length);
+    expect(writes.length).toBeLessThanOrEqual(6);
+    expect(most).toBe(1);
+    // Rows written together name the same columns: a missing one would be stored as empty.
+    for (const w of writes) expect(new Set(w.map((r) => Object.keys(r).sort().join())).size).toBe(1);
+    expect(writes.flat().filter((r) => 'extent' in r).length).toBeGreaterThan(0);
+    expect(writes.flat().every((r) => !('extent' in r) || Array.isArray(r.extent))).toBe(true);
+  });
+
   it('refreshes a cached tile once the publisher has edited the layer since (incremental update)', async () => {
     let calls = 0;
     vi.stubGlobal('fetch', async () => { calls++; return Response.json({ features: [{ attributes: { OBJECTID: calls }, geometry: { paths: [[[-95.37, 29.76], [-95.369, 29.761]]] } }] }); });
