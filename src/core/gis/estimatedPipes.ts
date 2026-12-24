@@ -13,9 +13,9 @@
  * areas, cities, towns and villages. Mains and storm drains elsewhere are the possible ones.
  */
 import type { GisFeature, LatLng } from './types';
-import { ESTIMATE_VERSION, LIMITS, localMetres, Near, nearestOn, Surroundings, type Block, type HomeSpot, type Limits, type P, type Reason, type StreetPiece } from './serviceLines';
+import { ESTIMATE_VERSION, LIMITS, localMetres, Near, nearestOn, Surroundings, type Block, type HomeSpot, type Limits, type P, type Reason, type StreetPiece } from './serviceLines.js';
 
-export type { Block, HomeSpot, StreetPiece } from './serviceLines';
+export type { Block, HomeSpot, StreetPiece } from './serviceLines.js';
 export type EstimateKind = 'water' | 'sewer' | 'storm';
 /** `reach`: metres around the tile for which every road and building is included. `parcels`: lot outlines, where a source has them. */
 export interface EstimateTile { v: number; key: string; bbox: [number, number, number, number]; reach: number; streets: StreetPiece[]; blocks: Block[]; homes: HomeSpot[]; parcels?: [number, number][][] }
