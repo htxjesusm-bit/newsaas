@@ -8,7 +8,7 @@
  *   private   a home with no main of its kind near it: a short line for its own well or septic system, which such homes
  *             mostly have. Only that it is likely there is meant; its place on the property is unknown
  *
- * Water is laid out only inside a community water system's service area (EPA) or an incorporated town, sewer and storm only in Census urban
+ * Water is laid out only inside a community water system's service area (EPA), a Census urban area or a town, sewer and storm only in Census urban
  * areas, cities, towns and villages. Elsewhere homes mostly have a well and a septic system, and a street main would be wrong.
  */
 import type { GisFeature, LatLng } from './types';

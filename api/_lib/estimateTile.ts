@@ -100,8 +100,9 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const extra = rowsIn(ADDRESSES, bbox, '1=1', 'Longitude,Latitude,Addr_Type', 4000).catch(() => []);
   const [roads, buildings, water, [towns, settled, urban]] = await asked.catch(() => { throw new HttpError(503, 'The public street map did not answer. Try again in a moment.'); });
   const rings = (fs: typeof water): Area[] => fs.flatMap((f) => (f.geometry?.rings ? [{ rings: f.geometry.rings }] : []));
-  // EPA's map of water service areas has gaps. A town with its own government is taken to have water mains as well.
-  const w = [...rings(water), ...rings(towns)], u = [...rings(towns), ...rings(settled), ...rings(urban)];
+  // EPA's map of water service areas has gaps, such as thousands of streets around Houston. Every place that is taken to
+  // have sewers (towns, settled places, urban areas) is taken to have water mains as well.
+  const u = [...rings(towns), ...rings(settled), ...rings(urban)], w = [...rings(water), ...u];
   const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u)));
   const spots: HomeSpot[] = spotsOf(buildings, await extra).filter((c) => c[0] >= bbox[0] && c[0] < bbox[2] && c[1] >= bbox[1] && c[1] < bbox[3]).map((c) => { return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
   return { key, bbox, streets, homes: spots };
