@@ -11,7 +11,7 @@
  * When any of this fails no line is drawn: there is no second choice of street. Everything is measured in metres on a
  * plane laid at the tile itself, true to about one part in a thousand from Hawaii to northern Alaska.
  */
-import { likeStreet, sameStreet } from './streetNames';
+import { likeStreet, sameStreet } from './streetNames.js';
 
 export type P = [number, number]; // metres, x east and y north
 type Ring = [number, number][]; // [lng, lat]
