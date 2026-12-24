@@ -23,8 +23,8 @@ const PLACES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Pl
 const ROAD_LAYERS = [6, 8], STREETS = "MTFCC IN ('S1200','S1400','S1500','S1640','S1740')", TRAIL = 'S1500';
 /** About 110 m: mains and homes near the edge see the streets just outside it. */
 const PAD = 0.001;
-/** About 2 km: a home finds its street this far away. */
-const FAR = 0.02;
+/** About 2 km: a home finds its street this far away. Where there is none, about 11 km is tried (cabins, ranches). */
+const FAR = [0.02, 0.1], KY = 110_540;
 type Box = [number, number, number, number];
 type Ring = [number, number][];
 interface Area { rings: Ring[] }
@@ -133,11 +133,16 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const seen = new Set<string>();
   const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => unseen(p as [number, number][], seen)).flatMap((p) => (r.attributes.MTFCC === TRAIL ? zoned(p, String(r.attributes.NAME ?? '') || undefined, [], []) : zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u))));
   const spots: HomeSpot[] = spotsOf(buildings, await extra).filter((c) => c[0] >= bbox[0] && c[0] < bbox[2] && c[1] >= bbox[1] && c[1] < bbox[3]).map((c) => { return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
-  const kx = 111_320 * Math.cos((bbox[1] * Math.PI) / 180), dx = (FAR * 110_540) / kx, around: Box = [bbox[0] - dx, bbox[1] - FAR, bbox[2] + dx, bbox[3] + FAR];
+  const kx = 111_320 * Math.cos((bbox[1] * Math.PI) / 180);
   // A little less than the map's own reach, because the mains run up to 4 m beside the middle of the street.
-  const lost = spots.filter((h) => nearestStreet(h.c, streets.map((s) => s.c), kx).d > REACH_M - 10);
+  let lost = spots.filter((h) => nearestStreet(h.c, streets.map((s) => s.c), kx).d > REACH_M - 10);
   // Homes at the end of a long drive: the nearest street, further out.
-  const wider = lost.length ? await Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, around, STREETS, 'NAME', { maxAllowableOffset: '0.00005' }))).then((r) => r.flat().flatMap((f) => f.geometry?.paths ?? [])).catch(() => []) : [];
-  for (const h of lost) { const n = nearestStreet(h.c, wider, kx); if (n.d < FAR * 110_540 && n.at) h.t = [Number(n.at[0].toFixed(6)), Number(n.at[1].toFixed(6))]; }
+  for (const far of FAR) {
+    if (!lost.length) break;
+    const dx = (far * KY) / kx, around: Box = [bbox[0] - dx, bbox[1] - far, bbox[2] + dx, bbox[3] + far];
+    const wider = await Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, around, STREETS, 'NAME', { maxAllowableOffset: far > 0.05 ? '0.0005' : '0.00005' }))).then((r) => r.flat().flatMap((f) => f.geometry?.paths ?? [])).catch(() => []);
+    for (const h of lost) { const n = nearestStreet(h.c, wider, kx); if (n.d < far * KY && n.at) h.t = [Number(n.at[0].toFixed(6)), Number(n.at[1].toFixed(6))]; }
+    lost = lost.filter((h) => !h.t);
+  }
   return { key, bbox, streets, homes: spots };
 }

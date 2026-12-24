@@ -4,7 +4,8 @@
  * (own request, own ids, own style), are not counted in any coverage figure, and give way to every real record.
  *
  *   mains     along each street: sewer in the middle, water to one side, storm to the other
- *   services  from each home to the nearest main of its kind, a recorded one before an estimated one
+ *   services  from each home to the nearest main of its kind, a recorded one before an estimated one. The owner wants a storm
+ *             line at every home too: most homes drain over the ground, so it is never called more than possible
  *   possible  mains and home lines where no public system is known. The owner wants a pipe in the street for every house;
  *             homes there mostly have a well and a septic system, so these are never called more than possible
  *   private   a home with no street for kilometres around: a short line for its own well or septic system. Only that it is
@@ -26,13 +27,13 @@ export const ESTIMATE_NOTE = 'Estimated from the street layout. Not a utility re
 /** Metres to the right of the street's own direction (west to east, or south to north). */
 const SIDE: Record<EstimateKind, number> = { water: 4, sewer: 0, storm: -4 };
 const NOUN: Record<EstimateKind, string> = { water: 'Water main', sewer: 'Sewer main', storm: 'Storm drain' };
-const SERVICE_NOUN: Record<'water' | 'sewer', string> = { water: 'Water service line', sewer: 'Sewer lateral' };
+const SERVICE_NOUN: Record<EstimateKind, string> = { water: 'Water service line', sewer: 'Sewer lateral', storm: 'Storm drain service line' };
 const PRIVATE_NOUN: Record<'water' | 'sewer', string> = { water: 'Private well line', sewer: 'Private septic line' };
 /** Drawn length of a private line: well to one side of the home, septic system to the other. */
 const PRIVATE_M = 14;
 /** Lines start about at the wall, not in the middle of the home, so a click on the home still opens the home. */
 const WALL_M = 7;
-/** A building's water line runs this far to one side of its middle and its sewer line to the other, so both can be seen. */
+/** A building's water line runs this far to one side of its middle and its sewer line to the other, with its storm line between them, so all can be seen. */
 const APART_M = 2;
 /** A recorded main this near a street stands for that street (the same distance the coverage figures use). */
 export const COVERED_M = 30;
@@ -127,13 +128,13 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
   const [w, s, e, n] = tile.bbox, lng0 = (w + e) / 2, lat0 = (s + n) / 2, kx = kxAt(lat0);
   const to = ([lng, lat]: [number, number]): P => [(lng - lng0) * kx, (lat - lat0) * KY], back = ([x, y]: P): LatLng => [lat0 + y / KY, lng0 + x / kx];
   const a = to([w, s]), b = to([e, n]), box: [number, number, number, number] = [a[0], a[1], b[0], b[1]];
-  const mains = { water: new Near(40), sewer: new Near(40), storm: new Near(40) }, services = { water: new Near(40), sewer: new Near(40) }, all = { water: new Near(40), sewer: new Near(40) };
+  const mains = { water: new Near(40), sewer: new Near(40), storm: new Near(40) }, services = { water: new Near(40), sewer: new Near(40) }, all = { water: new Near(40), sewer: new Near(40), storm: new Near(40) };
   for (const f of records) {
     if (f.geometry.kind !== 'line' || (f.layer !== 'water' && f.layer !== 'sewer' && f.layer !== 'storm') || f.id.startsWith('est:')) continue;
     const what = `${f.reference?.noun ?? ''} ${f.name}`; if (PASSING.test(what)) continue;
     const path = f.geometry.path.map(([lat, lng]) => to([lng, lat]));
     if (f.layer !== 'storm' && SERVICE.test(what)) services[f.layer].add(path);
-    else { mains[f.layer].add(path); if (f.layer !== 'storm') all[f.layer].add(path); }
+    else { mains[f.layer].add(path); all[f.layer].add(path); }
   }
   const out: GisFeature[] = [];
   const put = (kind: EstimateKind, noun: string, path: P[], known = true) => out.push(feature(`est:${kind}:${tile.key}:${out.length}`, kind, known ? `Estimated ${noun.toLowerCase()}` : `Possible ${noun.toLowerCase()}`, path.map(back)));
@@ -142,22 +143,22 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
     for (const st of tile.streets) {
       const known = kind === 'water' ? st.w : st.u; if (st.c.length < 2) continue;
       const line = offsetPath(directed(st.c.map(to)), SIDE[kind]); if (line.length < 2) continue;
-      for (const free of uncovered(line, mains[kind])) { if (kind !== 'storm') all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own, known); }
+      for (const free of uncovered(line, mains[kind])) { all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own, known); }
     }
   }
-  for (const kind of ['water', 'sewer'] as const) {
+  for (const kind of ['water', 'sewer', 'storm'] as const) {
     if (!ready[kind]) continue;
     for (const h of tile.homes) {
-      const p = to(h.c); if (services[kind].find(p, SERVED_M)) continue;
-      const known = kind === 'water' ? h.w : h.u, far = h.t && to(h.t);
+      const p = to(h.c); if (kind !== 'storm' && services[kind].find(p, SERVED_M)) continue;
+      const known = kind === 'water' ? h.w : kind === 'sewer' && h.u, far = h.t && to(h.t);
       const find = (at: P, more = 0) => all[kind].find(at, REACH_M + more) ?? (far ? { at: far, d: Math.hypot(at[0] - far[0], at[1] - far[1]) } : null);
-      const near = find(p), side = kind === 'water' ? -APART_M : APART_M;
+      const near = find(p), side = kind === 'water' ? -APART_M : kind === 'sewer' ? APART_M : 0;
       const q: P = near && near.d > 1 ? [p[0] - ((near.at[1] - p[1]) / near.d) * side, p[1] + ((near.at[0] - p[0]) / near.d) * side] : p, m = near && near.d > 1 ? find(q, APART_M) : near;
-      if (!m) put(kind, PRIVATE_NOUN[kind], [WALL_M, WALL_M + PRIVATE_M].map((d): P => [q[0], q[1] + (kind === 'water' ? d : -d)]));
+      if (!m) { if (kind !== 'storm') put(kind, PRIVATE_NOUN[kind], [WALL_M, WALL_M + PRIVATE_M].map((d): P => [q[0], q[1] + (kind === 'water' ? d : -d)])); }
       else {
         // A main right under the building: a short line from the wall to it, water to one side and sewer to the other.
         const k = m.d > 1 ? Math.min(WALL_M / m.d, 0.5) : 0, from: P = k ? [q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k] : [m.at[0] + Math.sign(side) * WALL_M, m.at[1] + WALL_M];
-        put(kind, SERVICE_NOUN[kind], [from, m.at], known || !!mains[kind].find(m.at, 1));
+        put(kind, SERVICE_NOUN[kind], [from, m.at], known || (kind !== 'storm' && !!mains[kind].find(m.at, 1)));
       }
     }
   }
