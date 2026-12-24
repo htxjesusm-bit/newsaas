@@ -20,7 +20,7 @@ import type { FieldCapture, Geometry, GisFeature, LatLng } from '@/core/gis/type
 import { CONFIDENCE, CONSTRUCTION, LAYER_BY_ID, QUALITY } from '@/core/gis/meta';
 import type { Conflict } from '@/core/gis/conflicts';
 import { isUtilityStyleLayer, utilitiesVisible } from '@/config/mapVisibility';
-import { ESTIMATE_NOTE, isEstimate, isHomeLine } from '@/core/gis/estimatedPipes';
+import { ESTIMATE_NOTE, isEstimate, isHomeLine, isPossible } from '@/core/gis/estimatedPipes';
 import { keepOnMap, MAX_PITCH, minZoomFor } from './cameraLimits';
 import { SCALE_BAR_PX } from '@/config/mapScale';
 import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
@@ -672,7 +672,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       const color = colorFor(f, colorMode);
       // Public reference records sit under company records, slightly faded, without the white core of owner records.
       const pub = !!f.reference;
-      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (guess ? 0.8 : pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (guess ? 0.85 : pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub && !guess, dash: fiberDash(f) ?? publicDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f) * pipeWidth(f) * (guess ? (isHomeLine(f) ? 0.55 : 0.9) : 1), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
+      const props0 = { id: f.id, layer: f.layer, color, casing: casingFor(color, dark), z: (props.groupRank?.[def?.group ?? ''] ?? ORDER[def?.category ?? 'fiber'] ?? 2) + (sel ? 100 : 0) - (guess ? 0.8 : pub ? 0.5 : 0), sel, hl: highlightIds?.has(f.id) ?? false, op: op(f.layer) * (guess ? (isPossible(f) ? 0.55 : 0.85) : pub ? 0.82 : 0.95), util: !!def?.thirdParty && !pub && !guess, dash: fiberDash(f) ?? publicDash(f) ?? DASH[f.confidence] ?? 'solid', wm: fiberWidth(f) * pipeWidth(f) * (guess ? (isHomeLine(f) ? 0.55 : 0.9) : 1), tip, pick: pub ? undefined : JSON.stringify({ kind: 'feature', id: f.id }) };
       const g = f.geometry;
       if (g.kind === 'point') {
         const ring = colorMode === 'layer' ? CONFIDENCE[f.confidence].color : '#18181b';

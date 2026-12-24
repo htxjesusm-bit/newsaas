@@ -5,18 +5,21 @@
  *
  *   mains     along each street: sewer in the middle, water to one side, storm to the other
  *   services  from each home to the nearest main of its kind, a recorded one before an estimated one
- *   private   a home with no main of its kind near it: a short line for its own well or septic system, which such homes
- *             mostly have. Only that it is likely there is meant; its place on the property is unknown
+ *   possible  mains and home lines where no public system is known. The owner wants a pipe in the street for every house;
+ *             homes there mostly have a well and a septic system, so these are never called more than possible
+ *   private   a home with no street for kilometres around: a short line for its own well or septic system. Only that it is
+ *             likely there is meant; its place on the property is unknown
  *
  * Water is laid out only inside a community water system's service area (EPA), a Census urban area or a town, sewer and storm only in Census urban
- * areas, cities, towns and villages. Elsewhere homes mostly have a well and a septic system, and a street main would be wrong.
+ * areas, cities, towns and villages. Water and sewer mains elsewhere are the possible ones; storm drains are not drawn there.
  */
 import type { GisFeature, LatLng } from './types';
 
 export type EstimateKind = 'water' | 'sewer' | 'storm';
 /** A piece of street in one zone: [lng, lat] points, inside a water service area, inside an urban area or town. */
 export interface StreetPiece { c: [number, number][]; w: boolean; u: boolean; n?: string }
-export interface HomeSpot { c: [number, number]; w: boolean; u: boolean }
+/** `t`: for a home far from every street, the nearest point of one. */
+export interface HomeSpot { c: [number, number]; w: boolean; u: boolean; t?: [number, number] }
 export interface EstimateTile { key: string; bbox: [number, number, number, number]; streets: StreetPiece[]; homes: HomeSpot[] }
 
 export const ESTIMATE_NOTE = 'Estimated from the street layout. Not a utility record. Call 811 before digging.';
@@ -33,8 +36,8 @@ const WALL_M = 7;
 const APART_M = 2;
 /** A recorded main this near a street stands for that street (the same distance the coverage figures use). */
 export const COVERED_M = 30;
-/** A home this near a main is taken to be joined to it; outside the served areas only a recorded main counts, and nearer. */
-const REACH_M = 120, OUTSIDE_REACH_M = 45;
+/** A home this near a main is taken to be joined to it. */
+export const REACH_M = 120;
 /** A recorded service line ending this near a home is that home's own. */
 const SERVED_M = 20;
 const STEP_M = 10, SHORTEST_M = 20;
@@ -133,37 +136,40 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
     else { mains[f.layer].add(path); if (f.layer !== 'storm') all[f.layer].add(path); }
   }
   const out: GisFeature[] = [];
-  const put = (kind: EstimateKind, noun: string, path: P[]) => out.push(feature(`est:${kind}:${tile.key}:${out.length}`, kind, noun, path.map(back)));
+  const put = (kind: EstimateKind, noun: string, path: P[], known = true) => out.push(feature(`est:${kind}:${tile.key}:${out.length}`, kind, known ? `Estimated ${noun.toLowerCase()}` : `Possible ${noun.toLowerCase()}`, path.map(back)));
   for (const kind of ['sewer', 'water', 'storm'] as const) {
     if (!ready[kind]) continue;
     for (const st of tile.streets) {
-      if (!(kind === 'water' ? st.w : st.u) || st.c.length < 2) continue;
+      const known = kind === 'water' ? st.w : st.u; if ((!known && kind === 'storm') || st.c.length < 2) continue;
       const line = offsetPath(directed(st.c.map(to)), SIDE[kind]); if (line.length < 2) continue;
-      for (const free of uncovered(line, mains[kind])) { if (kind !== 'storm') all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own); }
+      for (const free of uncovered(line, mains[kind])) { if (kind !== 'storm') all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own, known); }
     }
   }
   for (const kind of ['water', 'sewer'] as const) {
     if (!ready[kind]) continue;
     for (const h of tile.homes) {
       const p = to(h.c); if (services[kind].find(p, SERVED_M)) continue;
-      const find = (at: P, more = 0) => ((kind === 'water' ? h.w : h.u) ? all[kind].find(at, REACH_M + more) : mains[kind].find(at, OUTSIDE_REACH_M + more));
+      const known = kind === 'water' ? h.w : h.u, far = h.t && to(h.t);
+      const find = (at: P, more = 0) => all[kind].find(at, REACH_M + more) ?? (far ? { at: far, d: Math.hypot(at[0] - far[0], at[1] - far[1]) } : null);
       const near = find(p), side = kind === 'water' ? -APART_M : APART_M;
       const q: P = near && near.d > 1 ? [p[0] - ((near.at[1] - p[1]) / near.d) * side, p[1] + ((near.at[0] - p[0]) / near.d) * side] : p, m = near && near.d > 1 ? find(q, APART_M) : near;
       if (!m) put(kind, PRIVATE_NOUN[kind], [WALL_M, WALL_M + PRIVATE_M].map((d): P => [q[0], q[1] + (kind === 'water' ? d : -d)]));
-      else if (m.d > 1) { const k = Math.min(WALL_M / m.d, 0.5); put(kind, SERVICE_NOUN[kind], [[q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k], m.at]); }
+      else if (m.d > 1) { const k = Math.min(WALL_M / m.d, 0.5); put(kind, SERVICE_NOUN[kind], [[q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k], m.at], known || !!mains[kind].find(m.at, 1)); }
     }
   }
   return out;
 }
 
-function feature(id: string, kind: EstimateKind, noun: string, path: LatLng[]): GisFeature {
+function feature(id: string, kind: EstimateKind, name: string, path: LatLng[]): GisFeature {
   return {
-    id, companyId: '', layer: kind, name: `Estimated ${noun.toLowerCase()}`, label: `Estimated ${noun.toLowerCase()}`, confidence: 'estimated',
+    id, companyId: '', layer: kind, name, label: name, confidence: 'estimated',
     source: 'Ractify estimate from the street layout', status: ESTIMATE_NOTE, geometry: { kind: 'line', path }, details: { Basis: ESTIMATE_NOTE },
     connectedTo: [], documents: [], history: [], thirdParty: true,
   };
 }
 /** A line of one home (to a main, or to its own well or septic system), not a main in the street. */
 export const isHomeLine = (f: Pick<GisFeature, 'name'>) => /service line|lateral|private/i.test(f.name);
+/** A pipe drawn where no public system is known. */
+export const isPossible = (f: Pick<GisFeature, 'name'>) => /^possible /i.test(f.name);
 /** An estimated pipe: never a record, whatever else it carries. */
 export const isEstimate = (f: Pick<GisFeature, 'id'>) => f.id.startsWith('est:');

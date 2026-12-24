@@ -6,7 +6,7 @@
  * No utility record is read or returned here, and nothing is written to the database that sign-in uses: finished
  * tiles are kept in this server's memory only.
  */
-import type { EstimateTile, HomeSpot, StreetPiece } from '../../src/core/gis/estimatedPipes.js';
+import { REACH_M, type EstimateTile, type HomeSpot, type StreetPiece } from '../../src/core/gis/estimatedPipes.js';
 import { STRUCTURES } from './engine/homes.js';
 import { tileBBox } from './gisFetch.js';
 import { fetchJson } from './publicGis.js';
@@ -22,6 +22,8 @@ const PLACES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Pl
 const ROAD_LAYERS = [6, 8], STREETS = "MTFCC IN ('S1200','S1400','S1640','S1740')";
 /** About 110 m: mains and homes near the edge see the streets just outside it. */
 const PAD = 0.001;
+/** About 2 km: a home finds its street this far away, and a road with no building this near stays empty. */
+const FAR = 0.02;
 type Box = [number, number, number, number];
 type Ring = [number, number][];
 interface Area { rings: Ring[] }
@@ -68,14 +70,25 @@ export function spotsOf(buildings: Row[], addresses: Row[]): [number, number][] 
 export function insideAreas([x, y]: [number, number], areas: Area[]): boolean {
   return areas.some(({ rings }) => { let on = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; });
 }
-/** A street cut where it enters or leaves a zone (judged at the middle of each segment). */
+/** A street cut where it enters or leaves a zone (judged at the middle of each segment). The parts in no zone are kept: they get the possible mains. */
 export function zoned(path: Ring, name: string | undefined, water: Area[], urban: Area[]): StreetPiece[] {
   const out: StreetPiece[] = [];
   for (let i = 1; i < path.length; i++) {
     const mid: [number, number] = [(path[i - 1][0] + path[i][0]) / 2, (path[i - 1][1] + path[i][1]) / 2], w = insideAreas(mid, water), u = insideAreas(mid, urban), last = out[out.length - 1];
     if (last && last.w === w && last.u === u) last.c.push(path[i]); else out.push({ c: [path[i - 1], path[i]], w, u, ...(name ? { n: name } : {}) });
   }
-  return out.filter((p) => p.w || p.u);
+  return out;
+}
+
+/** The nearest point of any path, in metres. */
+export function nearestStreet([x, y]: [number, number], paths: Ring[], kx: number): { d: number; at?: [number, number] } {
+  let best: { d: number; at?: [number, number] } = { d: Infinity };
+  for (const p of paths) for (let i = 1; i < p.length; i++) {
+    const ax = (p[i - 1][0] - x) * kx, ay = (p[i - 1][1] - y) * 110_540, dx = (p[i][0] - p[i - 1][0]) * kx, dy = (p[i][1] - p[i - 1][1]) * 110_540, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best.d) best = { d, at: [p[i - 1][0] + t * (p[i][0] - p[i - 1][0]), p[i - 1][1] + t * (p[i][1] - p[i - 1][1])] };
+  }
+  return best;
 }
 
 const kept = new Map<string, Promise<EstimateTile>>(), MOST = 400;
@@ -105,5 +118,15 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const u = [...rings(towns), ...rings(settled), ...rings(urban)], w = [...rings(water), ...u];
   const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u)));
   const spots: HomeSpot[] = spotsOf(buildings, await extra).filter((c) => c[0] >= bbox[0] && c[0] < bbox[2] && c[1] >= bbox[1] && c[1] < bbox[3]).map((c) => { return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
-  return { key, bbox, streets, homes: spots };
+  const kx = 111_320 * Math.cos((bbox[1] * Math.PI) / 180), dx = (FAR * 110_540) / kx, around: Box = [bbox[0] - dx, bbox[1] - FAR, bbox[2] + dx, bbox[3] + FAR];
+  // A little less than the map's own reach, because the mains run up to 4 m beside the middle of the street.
+  const lost = spots.filter((h) => nearestStreet(h.c, streets.map((s) => s.c), kx).d > REACH_M - 10), open = streets.some((s) => !s.w || !s.u);
+  const [wider, anyone] = await Promise.all([
+    // Homes at the end of a long drive: the nearest street, further out.
+    lost.length ? Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, around, STREETS, 'NAME', { maxAllowableOffset: '0.00005' }))).then((r) => r.flat().flatMap((f) => f.geometry?.paths ?? [])).catch(() => []) : [],
+    // Roads outside every zone, with no building in this tile: is there one near enough to be served from here?
+    spots.length || !open ? true : fetchJson(`${STRUCTURES}/query?${new URLSearchParams({ where: BUILDINGS, geometry: around.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`, {}, 1e5, 20_000, 1).then((d) => Number((d as { count?: number }).count ?? 1) > 0, () => true),
+  ]);
+  for (const h of lost) { const n = nearestStreet(h.c, wider, kx); if (n.d < FAR * 110_540 && n.at) h.t = [Number(n.at[0].toFixed(6)), Number(n.at[1].toFixed(6))]; }
+  return { key, bbox, streets: anyone ? streets : streets.filter((s) => s.w || s.u), homes: spots };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipPath, ESTIMATE_NOTE, estimatePipes, isEstimate, isHomeLine, offsetPath, type EstimateTile } from './estimatedPipes';
+import { clipPath, ESTIMATE_NOTE, estimatePipes, isEstimate, isHomeLine, isPossible, offsetPath, type EstimateTile } from './estimatedPipes';
 import type { GisFeature, LatLng } from './types';
 
 const lat = 29.785, d = 0.002, ready = { water: true, sewer: true, storm: true };
@@ -27,12 +27,19 @@ describe('estimated pipes', () => {
     expect(names(estimatePipes(tile(), [record('water', 'Aqueduct', [[lat, -95.802], [lat, -95.794]])], ready))).toContain('Estimated water main');
     expect(names(estimatePipes(tile(), [record('water', 'Water service line', [[lat, -95.798], [lat + 0.0002, -95.798]])], ready))).not.toContain('Estimated water service line');
   });
-  it('gives a home outside every served area its own well and septic line, no street main, and draws nothing before records are in', () => {
+  it('gives a home outside every served area possible mains in its street and joins it to them, no storm drain, and draws nothing before records are in', () => {
     const rural = tile({ streets: [{ c: [[-95.801, lat], [-95.795, lat]], w: false, u: false }], homes: [{ c: [-95.798, lat + 0.0002], w: false, u: false }] });
-    expect(names(estimatePipes(rural, [], ready))).toEqual(['Estimated private septic line', 'Estimated private well line']);
+    const out = estimatePipes(rural, [], ready); expect(names(out)).toEqual(['Possible sewer lateral', 'Possible sewer main', 'Possible water main', 'Possible water service line']);
+    for (const f of out) { expect(isPossible(f)).toBe(true); expect(isEstimate(f)).toBe(true); expect(f.status).toBe(ESTIMATE_NOTE); }
     // A recorded main beside such a home is taken as its supply.
-    expect(names(estimatePipes(rural, [record('water', 'Water main', [[lat, -95.802], [lat, -95.794]])], ready))).toEqual(['Estimated private septic line', 'Estimated water service line']);
+    expect(names(estimatePipes(rural, [record('water', 'Water main', [[lat, -95.802], [lat, -95.794]])], ready))).toEqual(['Estimated water service line', 'Possible sewer lateral', 'Possible sewer main']);
     expect(estimatePipes(tile(), [], { water: false, sewer: false, storm: false })).toEqual([]);
+  });
+  it('joins a home at the end of a long drive to its street, and gives one with no street for kilometres a private line', () => {
+    const far = (t?: [number, number]) => estimatePipes(tile({ streets: [], homes: [{ c: [-95.798, lat], w: false, u: false, ...(t ? { t } : {}) }] }), [], ready);
+    const joined = far([-95.79, lat + 0.003]); expect(names(joined)).toEqual(['Possible sewer lateral', 'Possible water service line']);
+    for (const f of joined) { const g = f.geometry; expect(g.kind === 'line' && g.path[1][0]).toBeCloseTo(lat + 0.003, 6); expect(g.kind === 'line' && g.path[1][1]).toBeCloseTo(-95.79, 6); }
+    expect(names(far())).toEqual(['Estimated private septic line', 'Estimated private well line']);
   });
   it('leaves no home without water and sewer, however far it is from a street', () => {
     const homes = [0.0002, 0.0009, 0.0018].flatMap((dy) => [true, false].map((z) => ({ c: [-95.798, lat + dy] as [number, number], w: z, u: z })));
