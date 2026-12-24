@@ -335,7 +335,7 @@ export function MappingPage() {
   // Opening view, known before the map exists (undefined: the United States). A project or traced assets still move
   // the map once their records are placed (below).
   /** ?at=lat,lng opens the map on one place (links from the neighborhood inventory). */
-  const [linked] = useState<{ c: LatLng; z: number } | null>(() => { const p = (params.get('at') ?? '').split(',').map(Number); return p.length === 2 && params.get('at') && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180 ? { c: [p[0], p[1]], z: 17 } : null; });
+  const [linked] = useState<{ c: LatLng; z: number } | null>(() => { const p = (params.get('at') ?? '').split(',').map(Number); return p.length === 2 && params.get('at') && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180 ? { c: [p[0], p[1]], z: 18 } : null; });
   const [initialView] = useState<{ c: LatLng; z: number } | undefined>(() => {
     if (projectId !== 'all' || highlightParam) return undefined;
     if (linked) return linked;
