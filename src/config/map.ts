@@ -11,6 +11,8 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
 
 export interface TileSource {
   url: string; attribution: string; maxZoom: number; tileSize?: number; zoomOffset?: number;
+  /** The closest zoom the source has pictures for, when the map goes closer (the default imagery then takes over, see imageryTiles.ts). */
+  nativeZoom?: number;
   /** Transparent label/road layers drawn over the base (place names and streets on imagery and gray canvases). */
   overlays?: { url: string; maxZoom: number }[];
 }
@@ -26,13 +28,20 @@ const publicTiles = (url: string, attribution: string, maxZoom = 19): TileSource
 const custom = (k: string) => str((env as Record<string, unknown>)[`VITE_MAP_${k}_URL`]);
 const customAttr = (k: string) => str((env as Record<string, unknown>)[`VITE_MAP_${k}_ATTRIBUTION`]);
 
-export type BaseMapId = 'street' | 'satellite' | 'aerial' | 'terrain' | 'dark' | 'light';
+export type BaseMapId = 'street' | 'satellite' | 'clarity' | 'aerial' | 'terrain' | 'dark' | 'light';
 export const BASEMAPS: { id: BaseMapId; label: string; dark: boolean }[] = [
-  { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'aerial', label: 'USGS aerial', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
+  { id: 'street', label: 'Streets', dark: false }, { id: 'satellite', label: 'Satellite', dark: true }, { id: 'clarity', label: 'Archive', dark: true }, { id: 'aerial', label: 'USGS aerial', dark: true }, { id: 'terrain', label: 'Terrain', dark: false },
   { id: 'light', label: 'Light', dark: false }, { id: 'dark', label: 'Dark', dark: true },
 ];
 /** Opens on satellite imagery with road and place labels, where utilities read against what is on the ground. */
 export const DEFAULT_BASEMAP: BaseMapId = 'satellite';
+
+/** Pictures of the ground from different days and cameras: where one is cloudy or hazy, another is often clear. */
+export const IMAGERY: { id: BaseMapId; label: string; about: string }[] = [
+  { id: 'satellite', label: 'Satellite', about: 'The default pictures.' },
+  { id: 'clarity', label: 'Archive', about: 'Older Esri pictures, chosen for being clear.' },
+  { id: 'aerial', label: 'USGS aerial', about: 'Government photos, for street level. Closer in, Satellite is shown.' },
+];
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const esri = (service: string) => `${ESRI}/${service}/MapServer/tile/{z}/{y}/{x}`;
@@ -40,18 +49,28 @@ const ESRI_ATTR = 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors';
 // Labels and roads for imagery; place labels for the gray canvases (the canvases themselves have no text).
 const HYBRID = [{ url: esri('Reference/World_Transportation'), maxZoom: 19 }, { url: esri('Reference/World_Boundaries_and_Places'), maxZoom: 19 }];
 
+const LABELS_ATTR = `Labels © ${ESRI_ATTR}`;
+const WORLD_ATTR = 'Powered by Esri · Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
+/** `blankTile=false`: where there is no picture this close, "not found" and not a gray "Map data not yet available" square. */
+const photo = (url: string) => `${url}?blankTile=false`;
+/** Credit of a source whose gaps the default imagery fills. */
+const filled = (own: string) => `${own} · Where it has none: ${token ? '© Mapbox © Maxar' : custom('SATELLITE') ? customAttr('SATELLITE') || 'Custom imagery' : WORLD_ATTR} · ${LABELS_ATTR}`;
+
+/** Esri World Imagery (Clarity): older pictures from Esri's archive, picked for being clear. Esri retires it in March 2028. */
+const CLARITY: TileSource = { url: photo('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'), attribution: filled('Archive imagery: Esri World Imagery (Clarity)'), maxZoom: 19, overlays: HYBRID };
 /** USGS National Map imagery (mostly USDA NAIP aerial photos, US only): public domain. Capture dates vary by state
- * (typically 1–3 years old); the service does not report a date per tile. */
-const USGS_AERIAL: TileSource = { url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', attribution: 'USGS The National Map: orthoimagery (USDA NAIP), public domain; capture dates vary by state', maxZoom: 19, overlays: HYBRID };
+ * (typically 1–3 years old); the service does not report a date per tile. It has pictures to zoom 16 only. */
+const USGS_AERIAL: TileSource = { url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', attribution: filled('Aerial: USDA, USGS The National Map: Orthoimagery, public domain; capture dates vary by state'), maxZoom: 19, nativeZoom: 16, overlays: HYBRID };
 
 /** Basemap tiles. Mapbox when VITE_MAPBOX_TOKEN is set; otherwise custom URLs, then public evaluation servers. */
 export const TILES: Record<BaseMapId, TileSource> = token
-  ? { aerial: USGS_AERIAL, street: mapbox('streets-v12'), satellite: mapbox('satellite-streets-v12'), terrain: mapbox('outdoors-v12'), dark: mapbox('dark-v11'), light: mapbox('light-v11') }
+  ? { aerial: USGS_AERIAL, clarity: CLARITY, street: mapbox('streets-v12'), satellite: mapbox('satellite-streets-v12'), terrain: mapbox('outdoors-v12'), dark: mapbox('dark-v11'), light: mapbox('light-v11') }
   : {
       street: custom('STREET') ? publicTiles(custom('STREET'), customAttr('STREET')) : publicTiles(esri('World_Street_Map'), `© ${ESRI_ATTR}`),
       satellite: custom('SATELLITE') ? publicTiles(custom('SATELLITE'), customAttr('SATELLITE'))
-        : { ...publicTiles(esri('World_Imagery'), `Imagery © Esri, Maxar, Earthstar Geographics · Labels © ${ESRI_ATTR}`), overlays: HYBRID },
+        : { ...publicTiles(photo(esri('World_Imagery')), `${WORLD_ATTR} · ${LABELS_ATTR}`), overlays: HYBRID },
       aerial: USGS_AERIAL,
+      clarity: CLARITY,
       terrain: custom('TERRAIN') ? publicTiles(custom('TERRAIN'), customAttr('TERRAIN')) : publicTiles(esri('World_Topo_Map'), `© ${ESRI_ATTR}`),
       // The gray canvases have real detail to zoom 16; closer in, tiles are enlarged (softer) under sharp labels.
       dark: custom('DARK') ? publicTiles(custom('DARK'), customAttr('DARK'))

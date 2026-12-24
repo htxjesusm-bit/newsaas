@@ -267,7 +267,7 @@ export interface GisDocument {
 }
 
 export type ViewLevel = 'simple' | 'field' | 'engineering';
-export type BaseMap = 'street' | 'satellite' | 'aerial' | 'terrain' | 'dark' | 'light';
+export type BaseMap = 'street' | 'satellite' | 'clarity' | 'aerial' | 'terrain' | 'dark' | 'light';
 
 export interface SavedMapView {
   id: ID;

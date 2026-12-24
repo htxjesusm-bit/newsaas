@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/features/billing/client';
 import { estimatePipes, type EstimateKind, type EstimateTile } from '@/core/gis/estimatedPipes';
+import { ESTIMATE_VERSION } from '@/core/gis/serviceLines';
 import { intersects, tileBBox, tilesFor } from '@/core/gis/reference';
 import type { GisFeature } from '@/core/gis/types';
 import type { MapView } from './useReferenceData';
@@ -40,8 +41,8 @@ export function useEstimates(companyId: string, view: MapView | null, enabled: b
           const { x, y } = want[i++], k = `${Z}/${x}/${y}`, on = latest.current;
           if (!on?.street || !intersects(tileBBox(Z, x, y), on.bounds)) { pending.current.delete(k); continue; }
           try {
-            const r = await api<{ tile: EstimateTile }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'estimate', z: Z, x, y } });
-            if (!Array.isArray(r?.tile?.streets) || !Array.isArray(r.tile.homes)) throw new Error('Unexpected answer.');
+            const r = await api<{ tile: EstimateTile }>('/api/gis/public', { method: 'POST', body: { companyId, action: 'estimate', v: ESTIMATE_VERSION, z: Z, x, y } });
+            if (r?.tile?.v !== ESTIMATE_VERSION || !Array.isArray(r.tile.streets) || !Array.isArray(r.tile.homes) || !Array.isArray(r.tile.blocks)) throw new Error('Unexpected answer.');
             tiles.current.set(k, r.tile); failed.current.delete(k); show.current();
             if (tiles.current.size > KEEP) tiles.current.delete(tiles.current.keys().next().value!);
           } catch { failed.current.set(k, Date.now()); }

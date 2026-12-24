@@ -7,7 +7,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { utilityColor } from '@/core/gis/utilityKind';
 import { labelAnchor } from '@/core/gis/labels';
-import { BASEMAPS, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
+import { BASEMAPS, DEFAULT_BASEMAP, IMAGERY, PITCH_3D, TERRAIN, TILES, US_BOUNDS, type BaseMapId, type TileSource } from '@/config/map';
+import { imageryTile, imageryUrl, SCHEME } from './imageryTiles';
 import proj4 from 'proj4';
 import { geometryProblem, pathLengthM, polygonAreaM2 } from '@/core/gis/geo';
 import { thinLabels, type LabelSpot } from './labelThinning';
@@ -27,6 +28,7 @@ import { boxRing, freehandRing, MIN_DRAG_PX, type Px } from '@/core/gis/area';
 
 // The worker file is served as its own asset so it loads in development and production builds alike.
 maplibregl.setWorkerUrl(workerUrl);
+maplibregl.addProtocol(SCHEME, async ({ url }, stop) => ({ data: await imageryTile(url, stop.signal) }));
 // All pictures wait in one line, 16 at a time by default. A tilted view needs about 150 imagery and label tiles, and the few
 // elevation tiles stood behind them, so the utilities in 3D (which need the ground's height) came last. They come from
 // another server, which had nothing to do meanwhile. While the map moves the library still loads only 8 at a time.
@@ -192,9 +194,10 @@ function drawImage(id: string): { width: number; height: number; data: Uint8Clam
 }
 
 /** Raster basemap sources and layers: the base tiles, then any transparent label/road overlays. */
-function baseParts(t: TileSource) {
+function baseParts(id: BaseMapId) {
+  const t: TileSource = TILES[id], url = id !== DEFAULT_BASEMAP && IMAGERY.some((i) => i.id === id) ? imageryUrl(id) : t.url;
   const sources: StyleSpecification['sources'] = {
-    base: { type: 'raster', tiles: [t.url.replace('{s}', 'a')], tileSize: t.tileSize ?? 256, maxzoom: t.maxZoom, attribution: t.attribution },
+    base: { type: 'raster', tiles: [url.replace('{s}', 'a')], tileSize: t.tileSize ?? 256, maxzoom: t.maxZoom, attribution: t.attribution },
   };
   const layers: maplibregl.LayerSpecification[] = [{ id: 'base', type: 'raster', source: 'base' }];
   (t.overlays ?? []).forEach((o, i) => {
@@ -220,7 +223,7 @@ const STRUCT_PIN_ZOOM = 19.5;
 const US_PADDING = 24;
 
 function baseStyle(base: BaseMapId): StyleSpecification {
-  const { sources, layers } = baseParts(TILES[base]);
+  const { sources, layers } = baseParts(base);
   return { version: 8, glyphs: GLYPHS, sources, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8e6e1' } }, ...layers] };
 }
 
@@ -345,7 +348,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     const showUtilities = (on: boolean) => { for (const l of m.getStyle()?.layers ?? []) if (isUtilityStyleLayer(l.id)) m.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none'); };
     m.on('load', () => {
       m.addSource('polys', { type: 'geojson', data: EMPTY });
-      m.addSource('lines', { type: 'geojson', data: EMPTY });
+      m.addSource('lines', { type: 'geojson', data: EMPTY, attribution: '© OpenStreetMap contributors' }); // the streets the estimated pipes follow
       m.addSource('labels', { type: 'geojson', data: EMPTY });
       m.addSource('actual', { type: 'geojson', data: EMPTY });
       m.addSource('points', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 16 });
@@ -558,7 +561,7 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
     if (!m || !ready) return;
     for (const l of m.getStyle().layers.filter((x) => x.id === 'base' || x.id.startsWith('base-ov'))) m.removeLayer(l.id);
     for (const id of Object.keys(m.getStyle().sources).filter((x) => x === 'base' || x.startsWith('base-ov'))) m.removeSource(id);
-    const { sources, layers } = baseParts(TILES[props.base]);
+    const { sources, layers } = baseParts(props.base);
     for (const [id, src] of Object.entries(sources)) m.addSource(id, src);
     // Under the 3D hill shading when it is on, so the shading lies over the imagery.
     const before = m.getLayer(HILL) ? HILL : 'poly-fill';

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
-import { BASEMAPS, type BaseMapId } from '@/config/map';
+import { BASEMAPS, IMAGERY, type BaseMapId } from '@/config/map';
 import { CATEGORY_LABEL, CONSTRUCTION, CONSTRUCTION_ORDER, LAYERS, LEVELS, QUALITY_ORDER, SAFETY_NOTICE, levelAtLeast, type LayerDef } from '@/core/gis/meta';
 import { DEFAULT_SETTINGS, KIND_LABEL, SEVERITY_LABEL, type Conflict, type ConflictSettings, type Severity } from '@/core/gis/conflicts';
 import { EMPTY_FILTERS, activeFilterCount, type MapFilters } from '@/core/gis/filters';
@@ -36,7 +36,8 @@ export function LayersPanel({ base, setBase, level, setLevel, on, toggle, setGro
     <div className="gstack">
       <section>
         <h4 className="gh">Basemap</h4>
-        <div className="gbase">{BASEMAPS.map((b) => <button key={b.id} className={`gbase__opt gbase__opt--${b.id}${base === b.id ? ' is-on' : ''}`} aria-pressed={base === b.id} onClick={() => setBase(b.id)}><i aria-hidden /> {b.label}</button>)}</div>
+        <div className="gbase">{BASEMAPS.map((b) => <button key={b.id} className={`gbase__opt gbase__opt--${b.id}${base === b.id ? ' is-on' : ''}`} aria-pressed={base === b.id} title={IMAGERY.find((i) => i.id === b.id)?.about} onClick={() => setBase(b.id)}><i aria-hidden /> {b.label}</button>)}</div>
+        {IMAGERY.some((i) => i.id === base) && <p className="gsub">Clouds or haze here? Try another picture: {IMAGERY.filter((i) => i.id !== base).map((i) => i.label).join(' or ')}.</p>}
       </section>
       <section>
         <h4 className="gh">Detail level</h4>

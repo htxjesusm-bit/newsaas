@@ -1,4 +1,16 @@
-# PROJECT_STATUS (updated 2026-12-23)
+# PROJECT_STATUS (updated 2026-12-24)
+
+## Service lines follow the street a house fronts; imagery choice (2026-12-24)
+- **Live since 2026-12-24, approved by the owner.** Lines are laid out on request and stored nowhere, so deploying is the nationwide change. No batch run is needed. An open page must be reloaded once.
+- **Why the owner still saw wrong lines:** the live site ran 6ab10ae, which had none of these rules. Nothing was cached.
+- **Cause (lines):** a house was joined to the nearest main of any street within 120 m, else to a street point up to about 11 km off, and Census streets lack most private and park lanes. No main in the fronted road, or no known public service, now means no line. Rules: `docs/DATA_ENGINE.md`, "Estimated pipes".
+- **An earlier claim was too good:** "0 of 13,713 lines cross a building" held only against FEMA's outlines. Against OpenStreetMap's and Microsoft's buildings about 100 did. All three maps are used now, and every line is tested again just before it is drawn.
+- **Strict check, 21 areas:** 3,961 of 16,329 lines wrong in the live version; 0 of 12,362 now.
+- **Every county checked:** 6,397 neighborhoods in all 3,222 counties, 214,100 buildings, 451,631 lines, live data: none crosses another building or another road. It found faults the 21 areas had not: buildings drawn twice, a fake OpenStreetMap road from New York to Utah, FEMA outlines off the globe. The other 235,000 neighborhoods follow the same rules but were not opened.
+- **54 more real layers, 264,495 records** (27,904 layers, 174.8 million records): water, sewer and storm of Jacksonville NC; storm of Aurora CO, Mill Creek WA, North Fayette PA; water of Westminster MD; Bowie MD valves, manholes and force mains; Manitowoc WI and others. Found by asking 7,447 services again: all that failed in earlier scans, and all published or changed since 2026-12-19. Coverage figures and zoomed-out pictures were not remeasured.
+- **Real records cannot be made:** an estimate becomes a record only when the utility publishes or hands over its map. The regional sewer atlas around Pittsburgh (3 Rivers Wet Weather) is given out on request only.
+- **Cause (clouds):** they are in Esri's World Imagery pictures (3 of 245 random towns have clear cloud cover), not in our layers. Added: Archive source, gaps filled from the default, corrected credits, choice remembered. The default is unchanged until the owner picks one.
+- **Licence, open:** Esri asks for an account and access token; the live map uses its pictures without one.
 
 ## Estimated pipes on every street and at every home (2026-12-23)
 - **Owner's decision:** water, storm and sewer pipes in every county, street and home of the US, towns included. This replaces the earlier rule that no route is ever drawn from streets. What stays: an estimate is never shown, counted or described as a record.

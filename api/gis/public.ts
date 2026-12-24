@@ -9,6 +9,7 @@ import { propertyAt } from '../_lib/property.js';
 import { ownersAt } from '../_lib/utilityOwners.js';
 import { tileAction } from '../_lib/tileAction.js';
 import { estimateTile } from '../_lib/estimateTile.js';
+import { ESTIMATE_VERSION } from '../../src/core/gis/serviceLines.js';
 import { detectInBox, imageryStatus } from '../_lib/imagery.js';
 import { opsAction } from '../_lib/engine/ops.js';
 import { documentAction } from '../_lib/engine/documents.js';
@@ -31,7 +32,7 @@ const CATALOG = {
  *   { action: 'catalog' }                                   registry of connected and unconnected sources
  *   { action: 'tile', z, x, y, layers: [ids], discovered?, overview? } records of those layers in one map tile;
  *                                                            overview: simplified lines for a zoomed-out view
- *   { action: 'estimate', z, x, y }                         streets and homes of a tile, for laying out estimated pipes (no records)
+ *   { action: 'estimate', v, z, x, y }                      streets, buildings and homes of a tile, for laying out estimated pipes (no records)
  *   { action: 'discover', at: [lat, lng] }                  further public layers found for the area
  *   { action: 'owners', at: [lat, lng] }                    water, electric and gas companies serving a point
  *   { action: 'property', at: [lat, lng], near? }           the building and address there, and who serves it
@@ -125,6 +126,8 @@ export default handler(['POST', 'GET'], async (req, res) => {
   if (body.action === 'estimate') {
     rateLimit(`gis-estimate:${m.userId}`, 2000, 3600_000);
     const [z, x, y] = validTile(body.z, body.x, body.y);
+    // A page opened before the lines were last changed would lay them out the old way: it gets none until it is reloaded.
+    if ((body as { v?: unknown }).v !== ESTIMATE_VERSION) throw new HttpError(409, 'Reload the page to see the estimated pipes.');
     return { tile: await estimateTile(z, x, y) };
   }
   if (body.action === 'owners') {

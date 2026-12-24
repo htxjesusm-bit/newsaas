@@ -1,3 +1,4 @@
+import { ESTIMATE_VERSION } from '../src/core/gis/serviceLines';
 import { expect, test, type Page } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 
@@ -36,7 +37,11 @@ async function setup(page: Page, water: boolean, slowEast = false) {
     if (b.action === 'owners') return r.fulfill({ json: { owners: [] } });
     if (b.action === 'property') return r.fulfill({ json: { property: { at: b.at, building: null, address: '1 Test St', addressSource: 'USA Structures' }, owners: [] } });
     const [w, s, e, n] = b.z ? box(b.z, b.x, b.y) : [0, 0, 0, 0], y = 29.76;
-    if (b.action === 'estimate') return r.fulfill({ json: { tile: { key: `${b.z}/${b.x}/${b.y}`, bbox: [w, s, e, n], streets: s < y && n > y ? [{ c: [[w - 0.001, y], [e + 0.001, y]], w: true, u: true }] : [], homes: s < y && n > y ? [0.2, 0.4, 0.6, 0.8].map((k, i) => ({ c: [w + (e - w) * k, y + 0.0002], w: i !== 3, u: i !== 3 })) : [] } } });
+    if (b.action === 'estimate') {
+      const here = s < y && n > y, homes = here ? [0.2, 0.4, 0.6, 0.8].map((k, i) => ({ c: [w + (e - w) * k, y + 0.0002], b: i, w: i !== 3, u: i !== 3 })) : [], a = 0.00005; // each house has its outline: without one it gets no line
+      const blocks = homes.map(({ c: [x, v] }) => ({ home: true, r: [[x - a, v - a], [x - a, v + a], [x + a, v + a], [x + a, v - a], [x - a, v - a]] }));
+      return r.fulfill({ json: { tile: { v: ESTIMATE_VERSION, reach: 150, blocks, key: `${b.z}/${b.x}/${b.y}`, bbox: [w, s, e, n], streets: here ? [{ id: 1, c: [[w - 0.001, y], [e + 0.001, y]], w: true, u: true }] : [], homes } } });
+    }
     if (b.action === 'tile' && slowEast && w > AT[1] + 0.002) return; // never answers
     if (b.action === 'tile') return r.fulfill({ json: { z: b.z, x: b.x, y: b.y, results: Object.fromEntries((b.layers as string[]).map((id) => [id, { truncated: false, fetchedAt: '2026-12-23T10:00:00Z', records: water && id === 'tc-water' && s < y && n > y ? [{ id: `${id}:${b.x}`, layer: 'water', noun: 'Water main', name: 'WM-1', g: { t: 'l', c: [[w, y], [e, y]] }, a: {} }] : [] }])) } });
     return r.fulfill({ status: 400, json: {} });

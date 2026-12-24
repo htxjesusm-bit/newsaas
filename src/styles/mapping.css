@@ -171,6 +171,8 @@
 .gbase__opt--dark i { background: linear-gradient(135deg, #1f2023, #0d0e10 60%, #2b2c30); }
 .gbase__opt--street i { background: linear-gradient(135deg, #f2efe9, #dfe8d4 45%, #fff 46%, #fff 52%, #cfe3f1 53%); }
 .gbase__opt--satellite i { background: linear-gradient(135deg, #2c3b24, #4a5a35 40%, #6b6b4f 70%, #3d4a2a); }
+.gbase__opt--clarity i { background: linear-gradient(135deg, #3d4f36, #6d7a4e 40%, #8a8568 70%, #55643f); }
+.gbase__opt--aerial i { background: linear-gradient(135deg, #46543a, #7f8a5c 45%, #a39a78 70%, #5f6b46); }
 .gbase__opt--terrain i { background: linear-gradient(135deg, #e8e2c8, #c8d8a8 50%, #b8c49a); }
 .gbase__opt--light i { background: linear-gradient(135deg, #fafafa, #ececec 60%, #f6f6f6); }
 .gbase__opt.is-on { border-color: var(--g-red); color: #fff; }
