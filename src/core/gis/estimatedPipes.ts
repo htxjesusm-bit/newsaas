@@ -46,8 +46,9 @@ const STEP_M = 10, SHORTEST_M = 20;
 type P = [number, number]; // metres, x east and y north
 const KY = 110_540, kxAt = (lat: number) => 111_320 * Math.cos((lat * Math.PI) / 180);
 
-/** The path turned west to east (or south to north), so neighbouring tiles put a pipe on the same side of a street. */
-const directed = (p: P[]): P[] => { const a = p[0], b = p[p.length - 1], dx = b[0] - a[0], dy = b[1] - a[1]; return (Math.abs(dx) > Math.abs(dy) ? dx < 0 : dy < 0) ? [...p].reverse() : p; };
+/** The street turned west to east (or south to north), so neighbouring tiles put a pipe on the same side of it. Told from its
+ *  own coordinates, not the tile's metres: rounding there turned streets at exactly 45 degrees one way in one tile and the other in the next. */
+const directed = (c: [number, number][]): [number, number][] => { const a = c[0], b = c[c.length - 1], dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180) * (111_320 / KY), dy = b[1] - a[1]; return (Math.abs(dx) > Math.abs(dy) ? dx < 0 : dy < 0) ? [...c].reverse() : c; };
 
 export function offsetPath(path: P[], d: number): P[] {
   const p = path.filter((x, i) => !i || Math.hypot(x[0] - path[i - 1][0], x[1] - path[i - 1][1]) > 0.05);
@@ -155,7 +156,7 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
     if (!ready[kind]) continue;
     for (const st of tile.streets) {
       const known = kind === 'water' ? st.w : st.u; if (st.c.length < 2) continue;
-      const line = offsetPath(directed(st.c.map(to)), SIDE[kind]); if (line.length < 2) continue;
+      const line = offsetPath(directed(st.c).map(to), SIDE[kind]); if (line.length < 2) continue;
       for (const free of uncovered(line, mains[kind])) { all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own, known); }
     }
   }

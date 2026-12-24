@@ -65,6 +65,14 @@ describe('estimated pipes', () => {
       expect(gap('water', 'sewer')).toBeGreaterThan(3); expect(gap('water', 'storm')).toBeGreaterThan(1.5); expect(gap('sewer', 'storm')).toBeGreaterThan(1.5);
     }
   });
+  it('keeps a street at 45 degrees on the same side in neighbouring tiles', () => {
+    const k = 110_540 / (111_320 * Math.cos((lat * Math.PI) / 180));
+    for (let q = 0; q < 200; q++) {
+      const len = 0.004 + q * 0.00001, c: [number, number][] = [[-95.8 + len * k, lat - 0.002], [-95.8, lat - 0.002 + len]], mid = lat - 0.002 + len / 2;
+      const side = (bbox: EstimateTile['bbox']) => { const w = estimatePipes({ key: 'k', bbox, streets: [{ c, w: true, u: true }], homes: [] }, [], ready).find((f) => f.name === 'Estimated water main')!.geometry; if (w.kind !== 'line') return 0; const [y, x] = w.path[0], t = (y - c[0][1]) / (c[1][1] - c[0][1]); return Math.sign(x - (c[0][0] + t * (c[1][0] - c[0][0]))); };
+      expect(side([-95.81, lat - 0.01, -95.79, mid])).toBe(side([-95.81, mid, -95.79, lat + 0.01]));
+    }
+  });
   it('keeps the same side whichever way the street was drawn, and ends at the tile edge', () => {
     const y = (c: [number, number][]) => { const f = estimatePipes(tile({ homes: [], streets: [{ c, w: true, u: false }] }), [], ready)[0]; return f.geometry.kind === 'line' ? f.geometry.path : []; };
     const a = y([[-95.801, lat], [-95.795, lat]]), b = y([[-95.795, lat], [-95.801, lat]]);
