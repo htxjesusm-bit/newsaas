@@ -68,25 +68,37 @@ const nearestOn = (p: P, a: P, b: P): { at: P; d: number } => {
 };
 /** Segments filed by square, so each question looks only at what is near. */
 class Near {
-  private cells = new Map<string, [P, P][]>();
-  constructor(private size: number) {}
+  private cells = new Map<number, [P, P][]>();
+  /** `box`: only pieces that touch it are kept; a long road runs through many tiles, and each needs only its own stretch. */
+  constructor(private size: number, private box?: [number, number, number, number]) {}
+  private key = (x: number, y: number) => (x + 1_000_000) * 4_000_000 + y + 1_000_000;
+  get empty() { return !this.cells.size; }
   add(path: P[]) {
+    const s = this.size, c = this.box;
     for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1], b = path[i], s = this.size;
-      for (let x = Math.floor(Math.min(a[0], b[0]) / s); x <= Math.floor(Math.max(a[0], b[0]) / s); x++) for (let y = Math.floor(Math.min(a[1], b[1]) / s); y <= Math.floor(Math.max(a[1], b[1]) / s); y++) {
-        const k = `${x},${y}`, l = this.cells.get(k); if (l) l.push([a, b]); else this.cells.set(k, [[a, b]]);
+      const a = path[i - 1], b = path[i], w = Math.min(a[0], b[0]), e = Math.max(a[0], b[0]), so = Math.min(a[1], b[1]), n = Math.max(a[1], b[1]);
+      if (c && (e < c[0] || w > c[2] || n < c[1] || so > c[3])) continue;
+      for (let x = Math.floor(w / s); x <= Math.floor(e / s); x++) for (let y = Math.floor(so / s); y <= Math.floor(n / s); y++) {
+        const k = this.key(x, y), l = this.cells.get(k); if (l) l.push([a, b]); else this.cells.set(k, [[a, b]]);
       }
     }
   }
+  /** The nearest point within `max`, looked for from the middle outwards. */
   find(p: P, max: number): { at: P; d: number } | null {
-    let best: { at: P; d: number } | null = null; const s = this.size, r = Math.ceil(max / s), cx = Math.floor(p[0] / s), cy = Math.floor(p[1] / s);
-    for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (const [a, b] of this.cells.get(`${x},${y}`) ?? []) { const n = nearestOn(p, a, b); if (n.d <= max && (!best || n.d < best.d)) best = n; }
+    let best: { at: P; d: number } | null = null; const s = this.size, far = Math.ceil(max / s), cx = Math.floor(p[0] / s), cy = Math.floor(p[1] / s);
+    for (let r = 0; r <= far; r++) {
+      if (best && best.d <= (r - 1) * s) break;
+      for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y += r && Math.abs(x - cx) !== r ? 2 * r : 1) {
+        const l = this.cells.get(this.key(x, y)); if (l) for (const [a, b] of l) { const n = nearestOn(p, a, b); if (n.d <= max && (!best || n.d < best.d)) best = n; }
+      }
+    }
     return best;
   }
 }
 
 /** The stretches of a path with no recorded main beside them. */
 function uncovered(path: P[], has: Near): P[][] {
+  if (has.empty) return [path];
   const pts: P[] = [path[0]];
   for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP_M)); for (let k = 1; k <= n; k++) pts.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
   const free = pts.map((p) => !has.find(p, COVERED_M));
@@ -128,7 +140,8 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
   const [w, s, e, n] = tile.bbox, lng0 = (w + e) / 2, lat0 = (s + n) / 2, kx = kxAt(lat0);
   const to = ([lng, lat]: [number, number]): P => [(lng - lng0) * kx, (lat - lat0) * KY], back = ([x, y]: P): LatLng => [lat0 + y / KY, lng0 + x / kx];
   const a = to([w, s]), b = to([e, n]), box: [number, number, number, number] = [a[0], a[1], b[0], b[1]];
-  const mains = { water: new Near(40), sewer: new Near(40), storm: new Near(40) }, services = { water: new Near(40), sewer: new Near(40) }, all = { water: new Near(40), sewer: new Near(40), storm: new Near(40) };
+  const mains = { water: new Near(40), sewer: new Near(40), storm: new Near(40) }, services = { water: new Near(40), sewer: new Near(40) }, edge = REACH_M + 2 * APART_M, around: typeof box = [box[0] - edge, box[1] - edge, box[2] + edge, box[3] + edge];
+  const all = { water: new Near(40, around), sewer: new Near(40, around), storm: new Near(40, around) };
   for (const f of records) {
     if (f.geometry.kind !== 'line' || (f.layer !== 'water' && f.layer !== 'sewer' && f.layer !== 'storm') || f.id.startsWith('est:')) continue;
     const what = `${f.reference?.noun ?? ''} ${f.name}`; if (PASSING.test(what)) continue;
