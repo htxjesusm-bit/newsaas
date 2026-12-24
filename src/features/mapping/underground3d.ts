@@ -32,6 +32,7 @@ import { heldUnderGround, BASIS_LABEL, type PipeVertical } from '@/core/gis/vert
 import { waterPoint } from '@/core/gis/waterPoints';
 import { drawsIn3d, lineVertical, structure3d, type Structure3d } from '@/core/gis/stand3d';
 import { FT_PER_M } from '@/core/gis/depth';
+import { isPossible } from '@/core/gis/estimatedPipes';
 import type { GisFeature, LatLng } from '@/core/gis/types';
 
 export const UNDERGROUND_LAYER = 'underground-3d';
@@ -278,6 +279,7 @@ export class UndergroundLayer implements maplibregl.CustomLayerInterface {
       const { z, heldM } = above ? { z: v.centerZ(g), heldM: 0 } : heldUnderGround(v.centerZ(g), g, v.diameterM);
       const shown = heldM > 0.01 ? { ...v, note: `${v.note}. The recorded height reaches the ground surface of the terrain model on part of this pipe, so that part is drawn up to ${(heldM * FT_PER_M).toFixed(1)} ft lower, just under the ground` } : v;
       const color = new THREE.Color(this.opts.colorOf(f));
+      if (isPossible(f)) color.lerp(new THREE.Color(0x9a9a9a), 0.5); // greyer where no public system is known, as it is fainter in 2D
       let run: number[] = [];
       const flush = () => {
         if (run.length >= 2) {
