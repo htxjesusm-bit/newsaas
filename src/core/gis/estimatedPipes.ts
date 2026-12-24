@@ -11,7 +11,7 @@
  *             likely there is meant; its place on the property is unknown
  *
  * Water is laid out only inside a community water system's service area (EPA), a Census urban area or a town, sewer and storm only in Census urban
- * areas, cities, towns and villages. Water and sewer mains elsewhere are the possible ones; storm drains are not drawn there.
+ * areas, cities, towns and villages. Mains and storm drains elsewhere are the possible ones.
  */
 import type { GisFeature, LatLng } from './types';
 
@@ -140,7 +140,7 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
   for (const kind of ['sewer', 'water', 'storm'] as const) {
     if (!ready[kind]) continue;
     for (const st of tile.streets) {
-      const known = kind === 'water' ? st.w : st.u; if ((!known && kind === 'storm') || st.c.length < 2) continue;
+      const known = kind === 'water' ? st.w : st.u; if (st.c.length < 2) continue;
       const line = offsetPath(directed(st.c.map(to)), SIDE[kind]); if (line.length < 2) continue;
       for (const free of uncovered(line, mains[kind])) { if (kind !== 'storm') all[kind].add(free); for (const own of clipPath(free, box)) put(kind, NOUN[kind], own, known); }
     }
@@ -154,7 +154,11 @@ export function estimatePipes(tile: EstimateTile, records: GisFeature[], ready: 
       const near = find(p), side = kind === 'water' ? -APART_M : APART_M;
       const q: P = near && near.d > 1 ? [p[0] - ((near.at[1] - p[1]) / near.d) * side, p[1] + ((near.at[0] - p[0]) / near.d) * side] : p, m = near && near.d > 1 ? find(q, APART_M) : near;
       if (!m) put(kind, PRIVATE_NOUN[kind], [WALL_M, WALL_M + PRIVATE_M].map((d): P => [q[0], q[1] + (kind === 'water' ? d : -d)]));
-      else if (m.d > 1) { const k = Math.min(WALL_M / m.d, 0.5); put(kind, SERVICE_NOUN[kind], [[q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k], m.at], known || !!mains[kind].find(m.at, 1)); }
+      else {
+        // A main right under the building: a short line from the wall to it, water to one side and sewer to the other.
+        const k = m.d > 1 ? Math.min(WALL_M / m.d, 0.5) : 0, from: P = k ? [q[0] + (m.at[0] - q[0]) * k, q[1] + (m.at[1] - q[1]) * k] : [m.at[0] + Math.sign(side) * WALL_M, m.at[1] + WALL_M];
+        put(kind, SERVICE_NOUN[kind], [from, m.at], known || !!mains[kind].find(m.at, 1));
+      }
     }
   }
   return out;

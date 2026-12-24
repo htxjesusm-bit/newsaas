@@ -11,6 +11,8 @@ export function EstimateDetail({ f, onZoom }: { f: GisFeature; onZoom: (f: GisFe
       <p className="gwarn" role="note">{ESTIMATE_NOTE}</p>
       <p className="gsub">{own
         ? `No public ${f.layer} main is known near this building, so it probably has its own ${f.layer === 'water' ? 'well' : 'septic system'}. This short line only says that. Where it lies on the property is unknown.`
+        : possible && f.layer === 'storm'
+        ? 'No public storm drain system is known here, so this pipe may well not exist. Roads in such places mostly drain into ditches beside them. The line only shows where a storm drain would run if there is one.'
         : possible
         ? `No public ${f.layer} system is known here, so this pipe may well not exist. Buildings in such places mostly have their own ${f.layer === 'water' ? 'well' : 'septic system'}. The line only shows where a ${service ? 'connection' : 'main'} would run if there is one.`
         : service

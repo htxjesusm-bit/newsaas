@@ -18,11 +18,12 @@ const URBAN = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Urb
 /** Incorporated cities, towns and villages, and settled places without a government of their own. The Census calls only
  * places of about 5,000 people "urban"; smaller towns mostly have sewers and drains too. */
 const PLACES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer';
-/** Secondary and local roads. Motorways and ramps (S1100, S1630) carry no street mains. */
-const ROAD_LAYERS = [6, 8], STREETS = "MTFCC IN ('S1200','S1400','S1640','S1740')";
+/** Secondary and local roads. Motorways and ramps (S1100, S1630) carry no street mains. Unpaved trails (S1500) never get
+ * more than possible ones. */
+const ROAD_LAYERS = [6, 8], STREETS = "MTFCC IN ('S1200','S1400','S1500','S1640','S1740')", TRAIL = 'S1500';
 /** About 110 m: mains and homes near the edge see the streets just outside it. */
 const PAD = 0.001;
-/** About 2 km: a home finds its street this far away, and a road with no building this near stays empty. */
+/** About 2 km: a home finds its street this far away. */
 const FAR = 0.02;
 type Box = [number, number, number, number];
 type Ring = [number, number][];
@@ -101,10 +102,23 @@ export function estimateTile(z: number, x: number, y: number): Promise<EstimateT
   if (kept.size > MOST) kept.delete(kept.keys().next().value!);
   return p;
 }
+/** The parts of a road not seen yet: Census lists a road once for each of its names, and its pipes must be drawn once. */
+export function unseen(path: [number, number][], seen: Set<string>): [number, number][][] {
+  const out: [number, number][][] = []; let run: [number, number][] = [];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1].join(), b = path[i].join(), k = a < b ? `${a};${b}` : `${b};${a}`;
+    if (a === b) continue;
+    if (seen.has(k)) { if (run.length > 1) out.push(run); run = []; continue; }
+    seen.add(k); if (run.length) run.push(path[i]); else run = [path[i - 1], path[i]];
+  }
+  if (run.length > 1) out.push(run);
+  return out;
+}
+
 async function build(key: string, bbox: Box): Promise<EstimateTile> {
   const wide: Box = [bbox[0] - PAD, bbox[1] - PAD, bbox[2] + PAD, bbox[3] + PAD], coarse = { maxAllowableOffset: '0.0002', geometryPrecision: '5' };
   const asked = Promise.all([
-    Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, wide, STREETS, 'NAME'))),
+    Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, wide, STREETS, 'NAME,MTFCC'))),
     rowsIn(STRUCTURES, bbox, BUILDINGS, 'LATITUDE,LONGITUDE,SQMETERS', 20_000, { returnCentroid: 'true', outSR: '4326' }),
     areaQuery(EPA_WATER_SYSTEMS, wide, '1=1', 'PWSID', coarse),
     Promise.all([`${PLACES}/4`, `${PLACES}/5`, URBAN].map((u) => areaQuery(u, wide, '1=1', 'NAME', coarse))),
@@ -116,17 +130,14 @@ async function build(key: string, bbox: Box): Promise<EstimateTile> {
   // EPA's map of water service areas has gaps, such as thousands of streets around Houston. Every place that is taken to
   // have sewers (towns, settled places, urban areas) is taken to have water mains as well.
   const u = [...rings(towns), ...rings(settled), ...rings(urban)], w = [...rings(water), ...u];
-  const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u)));
+  const seen = new Set<string>();
+  const streets = roads.flat().flatMap((r) => (r.geometry?.paths ?? []).flatMap((p) => unseen(p as [number, number][], seen)).flatMap((p) => (r.attributes.MTFCC === TRAIL ? zoned(p, String(r.attributes.NAME ?? '') || undefined, [], []) : zoned(p, String(r.attributes.NAME ?? '') || undefined, w, u))));
   const spots: HomeSpot[] = spotsOf(buildings, await extra).filter((c) => c[0] >= bbox[0] && c[0] < bbox[2] && c[1] >= bbox[1] && c[1] < bbox[3]).map((c) => { return { c, w: insideAreas(c, w), u: insideAreas(c, u) }; });
   const kx = 111_320 * Math.cos((bbox[1] * Math.PI) / 180), dx = (FAR * 110_540) / kx, around: Box = [bbox[0] - dx, bbox[1] - FAR, bbox[2] + dx, bbox[3] + FAR];
   // A little less than the map's own reach, because the mains run up to 4 m beside the middle of the street.
-  const lost = spots.filter((h) => nearestStreet(h.c, streets.map((s) => s.c), kx).d > REACH_M - 10), open = streets.some((s) => !s.w || !s.u);
-  const [wider, anyone] = await Promise.all([
-    // Homes at the end of a long drive: the nearest street, further out.
-    lost.length ? Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, around, STREETS, 'NAME', { maxAllowableOffset: '0.00005' }))).then((r) => r.flat().flatMap((f) => f.geometry?.paths ?? [])).catch(() => []) : [],
-    // Roads outside every zone, with no building in this tile: is there one near enough to be served from here?
-    spots.length || !open ? true : fetchJson(`${STRUCTURES}/query?${new URLSearchParams({ where: BUILDINGS, geometry: around.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true', f: 'json' })}`, {}, 1e5, 20_000, 1).then((d) => Number((d as { count?: number }).count ?? 1) > 0, () => true),
-  ]);
+  const lost = spots.filter((h) => nearestStreet(h.c, streets.map((s) => s.c), kx).d > REACH_M - 10);
+  // Homes at the end of a long drive: the nearest street, further out.
+  const wider = lost.length ? await Promise.all(ROAD_LAYERS.map((l) => areaQuery(`${TIGER_URL}/${l}`, around, STREETS, 'NAME', { maxAllowableOffset: '0.00005' }))).then((r) => r.flat().flatMap((f) => f.geometry?.paths ?? [])).catch(() => []) : [];
   for (const h of lost) { const n = nearestStreet(h.c, wider, kx); if (n.d < FAR * 110_540 && n.at) h.t = [Number(n.at[0].toFixed(6)), Number(n.at[1].toFixed(6))]; }
-  return { key, bbox, streets: anyone ? streets : streets.filter((s) => s.w || s.u), homes: spots };
+  return { key, bbox, streets, homes: spots };
 }
