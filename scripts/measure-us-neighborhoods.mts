@@ -110,14 +110,17 @@ async function countOf(l: Layer, b: number[]): Promise<number> {
 /** `by` is the record number field: pages are only complete when asked for in its order (without one, servers repeat some records and leave others out). */
 /** Hosted layers give five times their usual page when asked (maxRecordCountFactor); the few that refuse are listed here. */
 const small = new Set<string>();
+/** Many cities' own servers refuse a question for no fields at all ("Failed to execute query"): these are asked for every field. */
+const whole = new Set<string>();
 async function ask(l: Layer, b: number[], offset = 0, by?: string): Promise<Part> {
   if (held.has(l.id)) return { features: inBox(held.get(l.id)!, b).map(([x, y]) => ({ geometry: { x, y } })), more: false };
   const big = /\/\/services[\w-]*\.arcgis\.com\//i.test(l.url) && !small.has(l.id);
   requests++;
   if (isSocrata(l.url)) { const d = await querySocrata(l.url, b as never, 50_000); return { features: d.features as Part['features'], more: d.truncated }; }
-  const r = await fetch(`${l.url}/query`, { method: 'POST', signal: AbortSignal.timeout(45_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: l.where, geometry: b.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true', outFields: by ?? '', ...(by ? { orderByFields: by } : {}), geometryPrecision: '6', ...(l.line ? { maxAllowableOffset: '0.00002' } : {}), ...(offset ? { resultOffset: String(offset) } : {}), ...(big ? { maxRecordCountFactor: '5' } : {}), f: 'json' }) });
+  const r = await fetch(`${l.url}/query`, { method: 'POST', signal: AbortSignal.timeout(45_000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; utility-map-check)' }, body: new URLSearchParams({ where: l.where, geometry: b.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true', outFields: by ?? (whole.has(l.id) ? '*' : ''), ...(by ? { orderByFields: by } : {}), geometryPrecision: '6', ...(l.line ? { maxAllowableOffset: '0.00002' } : {}), ...(offset ? { resultOffset: String(offset) } : {}), ...(big ? { maxRecordCountFactor: '5' } : {}), f: 'json' }) });
   const d = await r.json() as { features?: Part['features']; exceededTransferLimit?: boolean; objectIdFieldName?: string; properties?: { exceededTransferLimit?: boolean }; error?: { message?: string } };
   if (!d.features && big && d.error) { small.add(l.id); return ask(l, b, offset, by); }
+  if (!d.features && d.error && !by && !whole.has(l.id)) { whole.add(l.id); return ask(l, b, offset, by); }
   if (!d.features) throw new Error(d.error?.message ?? `HTTP ${r.status}`);
   return { features: d.features, oid: d.objectIdFieldName, more: !!(d.exceededTransferLimit ?? d.properties?.exceededTransferLimit) || (d.exceededTransferLimit === undefined && CAPS.has(d.features.length)) };
 }
