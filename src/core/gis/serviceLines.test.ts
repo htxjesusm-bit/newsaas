@@ -71,6 +71,9 @@ describe('a service line goes only to the street its house fronts', () => {
   it('a long building whose middle and walls point at different streets, and no address: no line', () => {
     const at = (a?: string[]) => town([street(0, 'Front Street'), { c: [[60, -200], [60, 200]], n: ['Side Street'] }], [{ at: [0, 40], size: [100, 12], ...(a ? { a } : {}) }]).run().lines.length;
     expect(at()).toBe(0); expect(at(['Front St'])).toBe(3);
+    // The side street lies far from the middle of a very long building, and still right beside its wall.
+    const far = (x: number) => town([street(0, 'Front Street'), { c: [[x, -200], [x, 200]], n: ['Side Street'] }], [{ at: [0, 40], size: [240, 30] }]).run().lines.length;
+    expect(far(125)).toBe(0); expect(far(190)).toBe(3);
   });
   it('a corner lot: the address decides, and without one the nearer street', () => {
     const roads: Road[] = [street(0, 'Main Street'), { c: [[0, -400], [0, 400]], n: ['Side Street'] }];

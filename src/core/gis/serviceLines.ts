@@ -17,7 +17,7 @@ export type P = [number, number]; // metres, x east and y north
 type Ring = [number, number][]; // [lng, lat]
 
 /** Raised whenever the lines are laid out differently. Tiles of another version are never drawn, wherever they were kept. */
-export const ESTIMATE_VERSION = 3;
+export const ESTIMATE_VERSION = 4;
 
 /** All in metres. `maxM` is the longest line ever drawn (long rural drives); `marginM` is added to the way to the street. */
 export interface Limits { maxM: number; marginM: number; yardM: number }
@@ -31,7 +31,7 @@ export interface Block { r: Ring; home?: boolean; guess?: boolean; of?: number }
 /** `a`: the streets its address names. `b`: its own outline in `blocks`. */
 export interface HomeSpot { c: [number, number]; w: boolean; u: boolean; a?: string[]; b?: number }
 
-export type Reason = 'no public system known here' | 'no street in reach' | 'address on another street' | 'another building in the way' | 'a different road in the way' | 'the lot of another house' | 'too long for the lot' | 'no main in its street' | 'building outlines missing here' | 'road data missing here' | 'only the end of another street is near' | 'two streets equally near and no address';
+export type Reason = 'no public system known here' | 'no street in reach' | 'address on another street' | 'another building in the way' | 'a different road in the way' | 'the lot of another house' | 'too long for the lot' | 'no main in its street' | 'building outlines missing here' | 'road data missing here' | 'only the end of another street is near' | 'two streets equally near and no clear address';
 
 /** Metres in one degree of longitude and of latitude, on the WGS84 ellipsoid. */
 export function localMetres(lat: number): { x: number; y: number } {
@@ -194,10 +194,11 @@ export class Surroundings {
     // Without an address, a house beside the end of a cul-de-sac may as well back onto it: where another street is near too, neither is taken.
     if (!own.length && this.atItsEnd(s.p, first) && list.some(([i, d]) => d <= Math.max(BESIDE_M, 2 * d0) && !this.same(this.roads[i], this.roads[first]))) return 'only the end of another street is near';
     // A big or odd-shaped building's middle and its walls can point at different streets.
-    if (!names.length) {
-      const d1 = this.wallTo(s, first); if (list.some(([i, d]) => d < d1 + d0 && !this.same(this.roads[i], this.roads[first]) && !this.meet(i, first) && this.wallTo(s, i) < d1)) return 'two streets equally near and no address';
+    if (!own.length) {
+      const d1 = this.wallTo(s, first), size = Math.max(0, ...s.own.flatMap((k) => this.shapes[k].r.map((p) => Math.hypot(p[0] - s.p[0], p[1] - s.p[1])))); // no wall is nearer to a road than the middle less this
+      if (list.some(([i, d]) => d - size < d1 && !this.same(this.roads[i], this.roads[first]) && !this.meet(i, first) && this.wallTo(s, i) < d1)) return 'two streets equally near and no clear address';
     }
-    if (!names.length && list.some(([i, d]) => d - d0 < TIE_M && !this.same(this.roads[i], this.roads[first]) && !this.meet(i, first))) return 'two streets equally near and no address';
+    if (!names.length && list.some(([i, d]) => d - d0 < TIE_M && !this.same(this.roads[i], this.roads[first]) && !this.meet(i, first))) return 'two streets equally near and no clear address';
     const lane = names.length > 0 && !own.length;
     // Without an address only the nearest street in plain sight will do: any other one would be a guess.
     const tried = own.length ? own : [list[0]];
@@ -210,7 +211,7 @@ export class Surroundings {
   }
 
   /** From a building's walls to a road. */
-  private wallTo(s: Spot, i: number): number { let d = Infinity; const c = this.roads[i].path; for (const k of s.own) for (const p of this.shapes[k].r) for (let j = 1; j < c.length; j++) d = Math.min(d, nearestOn(p, c[j - 1], c[j]).d); return d; }
+  private wallTo(s: Spot, i: number): number { let d = Infinity; const c = this.roads[i].path; for (const k of s.own) for (const p of this.shapes[k].r) for (let j = 1; j < c.length; j++) d = Math.min(d, nearestOn(p, c[j - 1], c[j]).d); for (const k of s.own) { const r = this.shapes[k].r; for (let j = 1; j < r.length; j++) for (const p of c) d = Math.min(d, nearestOn(p, r[j - 1], r[j]).d); } return d; }
   /** Two unnamed pieces of one lane, end to end. */
   private meet(i: number, j: number): boolean { const a = this.roads[i], b = this.roads[j], ends = (x: Road) => [x.path[0], x.path[x.path.length - 1]]; return !a.piece.n?.length && !b.piece.n?.length && ends(a).some((p) => ends(b).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)); }
   /** Whether the nearest point of a road is its dead end. */
