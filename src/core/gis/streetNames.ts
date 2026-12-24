@@ -23,7 +23,7 @@ function parse(s: string): Name | null {
     n = number(type ? [...w, type] : w);
   }
   t = n ? `#${n}` : w.join('');
-  const out = t ? { core: DIR[t] ?? t, type: n ? '' : type, dirs: dirs.sort().join(), whole: n ? t : words.join('') } : null;
+  const out = t ? { core: DIR[t] ?? t, type: n ? '' : type, dirs: dirs.sort().join(), whole: n ? t : (type && words.length > 1 && TYPE[words[words.length - 1]] ? words.slice(0, -1) : words).join('') } : null;
   if (seen.size > 20_000) seen.clear();
   seen.set(s, out); return out;
 }
