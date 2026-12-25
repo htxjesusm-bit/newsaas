@@ -122,7 +122,7 @@ export function ReferenceDetail({ f, onZoom, onAsk, projects, canCopy, onCopy, o
           <p className="gsub">{r.class === 'discovered' && r.reviewed ? 'Found in a public GIS catalog. The publisher, its terms and its content passed Ractify’s checks; positions are not verified in the field.' : SOURCE_CLASS[r.class].hint}</p>
           <dl className="gfacts">
             {meaningful(r.accuracy) && <div><dt>Stated accuracy</dt><dd>{r.accuracy}</dd></div>}
-            <div><dt>License / credit</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
+            <div><dt>License / data provider</dt><dd>{r.license}{f.attribution ? ` · ${f.attribution}` : ''}</dd></div>
             {r.evidence && <>
               <div><dt>Evidence</dt><dd>{EVIDENCE_CLASS[r.evidence.cls] ?? r.evidence.cls}</dd></div>
               {r.evidence.verificationMethod && <div><dt>Verification stated by source</dt><dd>{r.evidence.verificationMethod}</dd></div>}
@@ -191,7 +191,7 @@ export function SourceCatalog({ catalog, catalogError, companyId, viewBounds }: 
             <div><dt>Coordinate system</dt><dd>{s.crs}</dd></div>
             <div><dt>Access</dt><dd>{s.access}</dd></div>
             <div><dt>License</dt><dd>{s.license}</dd></div>
-            <div><dt>Credit</dt><dd>{s.attribution}</dd></div>
+            <div><dt>Data provider</dt><dd>{s.attribution}</dd></div>
             <div><dt>Limits</dt><dd>{s.limitations}</dd></div>
           </dl>
           <a className="glink" href={s.homepage} target="_blank" rel="noreferrer">Publisher page <ExternalLink size={11} /></a>

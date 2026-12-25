@@ -8,7 +8,7 @@ function watchErrors(page: Page) {
   return errors;
 }
 
-const PUBLIC = ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/privacy', '/acceptable-use', '/refund-policy', '/cookie-policy', '/data-deletion', '/signin', '/signup', '/forgot-password'];
+const PUBLIC = ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/terms', '/privacy', '/acceptable-use', '/refund-policy', '/cookie-policy', '/data-deletion', '/signin', '/signup', '/forgot-password'];
 
 for (const path of PUBLIC) {
   test(`public page ${path} renders @mobile`, async ({ page }) => {
@@ -107,27 +107,32 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   // No placeholder testimonials or invented numbers on the live page.
   await expect(page.getByText(/TODO|lorem|\[placeholder/i)).toHaveCount(0);
   await expect(page.getByText('Always call 811', { exact: false }).first()).toBeAttached();
-  // Four sections, sign-in and one main button: nothing else in the header. A phone shows the logo and the menu icon only.
+  // Three sections, sign-in and one main button: nothing else in the header. A phone shows the logo and the menu icon only.
   const menu = page.locator(isMobile ? '#lp-menu' : '.lp-header__in');
   if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
-  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Product', 'How it works', 'Pricing', 'Security', 'Sign in', 'Get Ractify']);
+  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Product', 'How it works', 'Pricing', 'Sign in', 'Get Ractify']);
   if (isMobile) expect(await page.locator('.lp-header__in').locator('a, button').locator('visible=true').count()).toBe(2);
   await menu.getByRole('link', { name: 'How it works' }).click();
   if (isMobile) await expect(menu).toBeHidden();
   await expect(page.locator('#how-it-works h2')).toBeInViewport();
   await expect(page.locator('.lp-nav a.is-active')).toHaveCount(0); // a section of this page is not "the current page"
   // The same links from another page, the account links, and no request for a demo anywhere.
-  for (const path of ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/signin', '/signup']) {
+  for (const path of ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/terms', '/signin', '/signup']) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();
     expect(await page.locator('body').innerText(), path).not.toMatch(/(request|book|schedule|get)\s+(a\s+)?demo|demo request|beneath\s+before you dig/i);
     await expect(page.locator('a[href*="demo"]')).toHaveCount(0);
   }
-  for (const [label, url] of [['Product', /\/features$/], ['How it works', /\/home#how-it-works$/], ['Pricing', /\/pricing$/], ['Security', /\/security$/], ['Sign in', /\/signin$/], ['Get Ractify', /\/pricing$/]] as const) {
+  for (const [label, url] of [['Product', /\/features$/], ['How it works', /\/home#how-it-works$/], ['Pricing', /\/pricing$/], ['Sign in', /\/signin$/], ['Get Ractify', /\/pricing$/]] as const) {
     await page.goto('/faq');
     if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
     await menu.getByRole('link', { name: label }).click(); await expect(page).toHaveURL(url);
   }
+  // The Security page was removed (2026-12-25): its old address opens the home page, and nothing links to it.
+  await page.goto('/security');
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.locator('a[href="/security"]')).toHaveCount(0);
+  await expect(page.getByText('Records are held by their publishers')).toHaveCount(0);
   // The footer's Contact link leads to the contact form: everything required, focus goes to the first problem.
   await page.goto('/home');
   await page.getByRole('contentinfo').getByRole('link', { name: 'Contact' }).click();
@@ -165,7 +170,7 @@ test('industry "Learn more" opens the matching section of the solutions page @mo
     await expect(page.locator('.lp')).toHaveCount(1); // same design as the landing page
     await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
   }
-  for (const path of ['/features', '/faq', '/contact', '/security', '/pricing']) {
+  for (const path of ['/features', '/faq', '/contact', '/pricing']) {
     await page.goto(path);
     await expect(page.locator('.lp')).toHaveCount(1);
   }

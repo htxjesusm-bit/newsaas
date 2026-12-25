@@ -175,11 +175,10 @@
 /* ---------- What Ractify can read ---------- */
 .lp-numbers { padding: 64px 0; }
 .lp .lp-numbers__title { font-size: 20px; }
-.lp-numbers dl { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 24px 48px; margin: 24px 0 28px; }
+.lp-numbers dl { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 24px 48px; margin: 24px 0 0; }
 .lp-numbers dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 10px; padding-top: 20px; border-top: 3px solid var(--brand); }
 .lp-numbers dt { font-size: 16px; color: var(--text-2); max-width: 26ch; }
 .lp-numbers dd { margin: 0; font: 800 clamp(30px, 3.4vw, 46px)/1 var(--font-head); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lp-numbers p { font-size: 14px; color: var(--gray); }
 @media (max-width: 900px) { .lp-numbers dl { grid-template-columns: 1fr 1fr; gap: 28px 24px; } }
 @media (max-width: 420px) { .lp-numbers dl { grid-template-columns: 1fr; } }
 
@@ -238,12 +237,12 @@
   .lp-step__num { grid-row: 1 / 3; } .lp-step h3 { margin-top: 4px; font-size: 21px; }
 }
 
-/* ---------- Benefits, data and security ---------- */
+/* ---------- Benefits and data ---------- */
 .lp-benefit { display: flex; gap: 16px; align-items: flex-start; }
 .lp .lp-benefit h3 { margin: 0 0 6px; }
 .lp-card__title { font-size: clamp(24px, 2.6vw, 30px); line-height: 1.2; margin: 6px 0 12px !important; }
 .lp-chips, .lp-sec-list { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 16px; }
-.lp-chips { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.lp-chips { grid-template-columns: repeat(auto-fit, minmax(max(210px, 30%), 1fr)); }
 .lp-chip { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 500; }
 .lp-chip svg { color: var(--brand-text); flex: none; }
 .lp-sec-list li { display: flex; gap: 14px; align-items: flex-start; font-size: 16px; }

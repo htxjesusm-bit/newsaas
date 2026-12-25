@@ -50,7 +50,7 @@ const ESRI_ATTR = 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors';
 const HYBRID = [{ url: esri('Reference/World_Transportation'), maxZoom: 19 }, { url: esri('Reference/World_Boundaries_and_Places'), maxZoom: 19 }];
 
 const LABELS_ATTR = `Labels © ${ESRI_ATTR}`;
-const WORLD_ATTR = 'Powered by Esri · Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community';
+const WORLD_ATTR = 'Esri, Vantor, Earthstar Geographics, and the GIS User Community (imagery) · Powered by Esri';
 /** `blankTile=false`: where there is no picture this close, "not found" and not a gray "Map data not yet available" square. */
 const photo = (url: string) => `${url}?blankTile=false`;
 /** Credit of a source whose gaps the default imagery fills. */

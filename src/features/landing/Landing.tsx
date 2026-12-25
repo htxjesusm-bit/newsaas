@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Check, Cloud, FileText, HardHat, Lock, MapPin, Plus, Radar, Route, Ruler, Bookmark, Camera, Download, KeyRound, Building2,
+  ArrowRight, Check, FileText, HardHat, MapPin, Plus, Radar, Route, Ruler, Bookmark, Camera, Download,
 } from 'lucide-react';
 import { PlanSelection } from '@/features/billing/PlanSelection';
 import { LandingLayout, Pill, useMeta } from './LandingLayout';
@@ -34,7 +34,7 @@ export function Landing() {
       <Compare />
       <Solutions />
       <HowItWorks />
-      <DataAndSecurity />
+      <YourData />
       <PricingSection />
       <Faq />
       <About />
@@ -155,33 +155,19 @@ function HowItWorks() {
   );
 }
 
-function DataAndSecurity() {
+function YourData() {
   const chips: { icon: typeof MapPin; label: string }[] = [
     { icon: FileText, label: 'As-builts, plans and permits' }, { icon: Camera, label: 'Photos and video with GPS' }, { icon: MapPin, label: 'Drawing and field capture' },
     { icon: Ruler, label: 'Distance and area' }, { icon: Bookmark, label: 'Saved map views' }, { icon: Download, label: 'GeoJSON and CSV export' },
   ];
-  const sec: { icon: typeof MapPin; title: string; text: string }[] = [
-    { icon: Lock, title: 'Encrypted', text: 'Data is encrypted in transit and at rest.' },
-    { icon: KeyRound, title: 'Role-based access', text: 'Assign permissions by role for office staff and field crews.' },
-    { icon: Building2, title: 'Private company workspaces', text: "Each company's data is isolated from every other company's at the database level." },
-    { icon: Cloud, title: 'Secure sign-in', text: 'Each team member signs in with an individual account.' },
-  ];
   return (
     <section className="lp-section" aria-labelledby="data-title">
-      <div className="lp-wrap lp-grid lp-grid--2">
+      <div className="lp-wrap">
         <div className="lp-card" data-reveal>
           <Pill>Your data</Pill>
           <h2 id="data-title" className="lp-card__title">Your knowledge belongs on the Ractify map</h2>
           <p>Upload the drawings and photos you already have, capture what crews find on site, and export your records from Ractify whenever you need them.</p>
           <ul className="lp-chips">{chips.map(({ icon: Icon, label }) => <li key={label} className="lp-chip"><Icon size={22} aria-hidden />{label}</li>)}</ul>
-        </div>
-        <div className="lp-card" data-reveal style={{ ['--d' as string]: '.1s' }}>
-          <Pill>Security</Pill>
-          <h2 className="lp-card__title">What you put in Ractify stays yours</h2>
-          <ul className="lp-sec-list">
-            {sec.map(({ icon: Icon, title, text }) => <li key={title}><span className="lp-ico"><Icon size={18} aria-hidden /></span><div><b>{title}</b>{text}</div></li>)}
-          </ul>
-          <Link to="/security" className="lp-more">How Ractify protects your data <ArrowRight size={16} aria-hidden /></Link>
         </div>
       </div>
     </section>

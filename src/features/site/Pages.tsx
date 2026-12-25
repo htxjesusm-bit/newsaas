@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Check, ClipboardCheck, FileLock2, History, KeyRound, Lock, Mail, Plus, Radar, Route, CreditCard, ShieldCheck, HardHat, Users,
+  ArrowRight, Check, Mail, Plus, Radar, Route, HardHat, Users,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
@@ -202,34 +202,6 @@ export function ContactPage() {
           </div>
         </div>
       </section>
-    </MarketingPage>
-  );
-}
-
-export function SecurityPage() {
-  const items: [typeof Lock, string, string][] = [
-    [ShieldCheck, 'Company isolation in the database', "Every record carries its company. PostgreSQL row-level security checks membership, role and subscription on every read and write, so another company's data can't be reached even by calling the API directly."],
-    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers.'],
-    [FileLock2, 'Private file storage', 'Photos, drawings and test files are stored privately per company and opened through links that expire after an hour.'],
-    [Lock, 'Sign-in protection', 'Strong password rules, a long-lived sign-in token kept in a secure cookie that page scripts cannot read, and "sign out everywhere" to end every session.'],
-    [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch Ractify’s servers.'],
-    [History, 'Audit trail', 'Record changes are logged with the user and time, and cannot be edited from the application.'],
-    [ClipboardCheck, 'Transport security', 'All traffic is encrypted with HTTPS, with strict browser security headers.'],
-  ];
-  return (
-    <MarketingPage title="Security" description="How Ractify protects your company's data: database-level isolation, roles, private file storage, secure sign-in, Stripe payments and an audit trail.">
-      <PageHero label="Security" title="How Ractify protects your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
-      <section className="lp-section">
-        <div className="lp-wrap lp-grid lp-grid--3">
-          {items.map(([Icon, t, d], i) => (
-            <article key={t} className="lp-card lp-benefit" data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.08}s` }}>
-              <span className="lp-ico"><Icon size={20} aria-hidden /></span><div><h2 className="lp-h3">{t}</h2><p>{d}</p></div>
-            </article>
-          ))}
-        </div>
-        <p className="lp-wrap lp-price__foot">To report a security concern, {BRAND.supportEmail ? <>email <a className="lp-link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></> : <>use the <Link to="/contact" className="lp-link">contact page</Link></>}.</p>
-      </section>
-      <CtaBand />
     </MarketingPage>
   );
 }

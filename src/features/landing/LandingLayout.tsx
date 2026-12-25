@@ -13,7 +13,6 @@ const NAV = [
   { label: 'Product', page: '/features' },
   { label: 'How it works', section: 'how-it-works' },
   { label: 'Pricing', page: '/pricing' },
-  { label: 'Security', page: '/security' },
 ];
 
 /** Same-page "#section" links stay plain anchors (smooth scroll); links to other pages use the router (no reload). */
@@ -111,7 +110,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
               <p className="lp-footer__tag">Ractify is AI-powered underground infrastructure intelligence.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>The Ractify map</NavA></li><li><NavA href={href('ai')}>Ractify AI</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
-            <div><h4>Company</h4><ul><li><NavA href={href('about')}>About Ractify</NavA></li><li><Link to="/contact">Contact Ractify</Link></li><li><Link to="/security">Security</Link></li></ul></div>
+            <div><h4>Company</h4><ul><li><NavA href={href('about')}>About Ractify</NavA></li><li><Link to="/contact">Contact Ractify</Link></li></ul></div>
             <div><h4>Resources</h4><ul><li><Link to="/faq">FAQ</Link></li><li><Link to="/signin">Sign in</Link></li></ul></div>
             <div><h4>Legal</h4><ul><li><Link to="/privacy">Privacy Policy</Link></li><li><Link to="/terms">Terms of Service</Link></li><li><Link to="/refund-policy">Refund Policy</Link></li><li><Link to="/cookie-policy">Cookie Policy</Link></li><li><Link to="/acceptable-use">Acceptable Use</Link></li><li><Link to="/data-deletion">Data deletion request</Link></li></ul></div>
           </div>

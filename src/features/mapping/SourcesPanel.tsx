@@ -98,7 +98,7 @@ export function SourcesPanel({ companyId, companyName, imports, features, projec
                 </div>
                 <p className="gsub">{i.kind === 'public' ? 'Public dataset' : i.format}{i.sizeBytes ? ` · ${kb(i.sizeBytes)}` : ''} · {fmtDate(i.importedAt)} · {i.importedBy}</p>
                 <p className="gsub">Source: {i.source} · {COLLECTION_METHOD[i.method]?.label ?? i.method}{i.dataDate ? ` · data date ${i.dataDate}` : ''}{project(i.projectId) ? ` · ${project(i.projectId)}` : ''}</p>
-                {i.attribution && <p className="gsub">Credit: {i.attribution}{i.license ? ` · ${i.license}` : ''}</p>}
+                {i.attribution && <p className="gsub">Data provider: {i.attribution}{i.license ? ` · ${i.license}` : ''}</p>}
                 <div className="gsev">
                   <span className="gsev__b gsev__b--ok">Imported <b>{i.counts.imported}</b></span>
                   {i.status !== 'removed' && ids.length !== i.counts.imported && <span className="gsev__b">On map now <b>{ids.length}</b></span>}

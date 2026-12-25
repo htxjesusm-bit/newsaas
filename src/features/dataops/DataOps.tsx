@@ -238,7 +238,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             <dt>Records</dt><dd>{s.record_count != null ? n(s.record_count) : 'not reported'} at the publisher · {n(d.stored)} stored · {n(d.removed)} removed by publisher · {n(d.versions)} earlier versions kept</dd>
             <dt>Completeness</dt><dd>{String(s.completeness ?? '—')}</dd>
             <dt>Inspection</dt><dd>{insp.inspected === false ? insp.note : insp.reason ?? '—'}{insp.suggested ? ` Suggested: ${insp.suggested}.` : ''}{insp.fieldEvidence?.length ? ` Fields: ${insp.fieldEvidence.join(', ')}.` : ''}</dd>
-            <dt>License / credit</dt><dd>{String(s.license ?? s.attribution ?? 'not stated by the publisher')}</dd>
+            <dt>License / data provider</dt><dd>{String(s.license ?? s.attribution ?? 'not stated by the publisher')}</dd>
             <dt>Authentication</dt><dd>{s.auth_required ? 'Required (not collected)' : 'Public'}</dd>
             <dt>Refresh</dt><dd>every {Number(s.refresh_hours ?? 168)} h{s.last_harvest_at ? `, last collected ${timeAgo(String(s.last_harvest_at))}` : ', not collected yet'}</dd>
             <dt>Review</dt><dd><Badge tone={REVIEW_TONE[String(s.review_status)] ?? 'neutral'}>{String(s.review_status)}</Badge> {s.review_note ? String(s.review_note) : ''}</dd>

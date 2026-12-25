@@ -109,6 +109,7 @@ button.gisx__chip.is-red:hover { background: var(--brand-hover); }
 .gisx .maplibregl-ctrl-attrib, .gisx .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--surface); color: var(--ink); font-size: 11px; }
 .gisx .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: max(220px, calc(100vw - 760px)); } /* never over the scale bar */
 .gisx .maplibregl-ctrl-attrib a { color: var(--brand-text); }
+.gisx .maplibregl-ctrl-attrib-inner:not(:empty)::before { content: 'Data providers: '; font-weight: 600; }
 .gis-tip .maplibregl-popup-content { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: 13px/1.4 var(--font); box-shadow: var(--shadow-pop); }
 .gis-tip .maplibregl-popup-tip { display: none; }
 .gis-tip { pointer-events: none; } /* hover labels must never swallow map clicks */

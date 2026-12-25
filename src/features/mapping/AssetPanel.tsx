@@ -94,7 +94,7 @@ export function AssetPanel({ feature, level, features, compareWith, onSelect, on
         <div><dt>Source</dt><dd>{feature.source || 'Not recorded'}</dd></div>
         <div><dt>Collected by</dt><dd>{feature.collectionMethod ? COLLECTION_METHOD[feature.collectionMethod]?.label ?? feature.collectionMethod : 'Not stated'}</dd></div>
         {feature.dataDate && <div><dt>Data date</dt><dd>{formatDate(feature.dataDate)}</dd></div>}
-        {feature.attribution && <div><dt>Credit</dt><dd>{feature.attribution}</dd></div>}
+        {feature.attribution && <div><dt>Data provider</dt><dd>{feature.attribution}</dd></div>}
         {feature.importId && <div><dt>Imported</dt><dd>{data.gis.imports?.find((i) => i.id === feature.importId)?.name ?? 'Yes'}</dd></div>}
         <div><dt>Last field verified</dt><dd>{feature.lastVerified ? formatDate(feature.lastVerified) : 'Never'}</dd></div>
         {feature.createdAt && <div><dt>Added</dt><dd>{formatDate(feature.createdAt)}</dd></div>}

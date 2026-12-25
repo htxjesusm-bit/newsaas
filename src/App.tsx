@@ -13,7 +13,7 @@ import { VerifyEmail } from '@/features/auth/VerifyEmail';
 import { ForgotPassword, ForgotUsername, ResetPassword } from '@/features/auth/Recovery';
 import { AuthCallback } from '@/features/auth/Callback';
 import { AuthConfirm } from '@/features/auth/Confirm';
-import { FeaturesPage, SolutionsPage, FaqPage, ContactPage, SecurityPage } from '@/features/site/Pages';
+import { FeaturesPage, SolutionsPage, FaqPage, ContactPage } from '@/features/site/Pages';
 import { LegalPage } from '@/features/site/Legal';
 import { DataDeletionPage } from '@/features/site/DataDeletion';
 import { CookieBanner } from '@/components/legal/CookieBanner';
@@ -66,7 +66,7 @@ export default function App() {
           <Route path="solutions" element={<SolutionsPage />} />
           <Route path="faq" element={<FaqPage />} />
           <Route path="contact" element={<ContactPage />} />
-          <Route path="security" element={<SecurityPage />} />
+          <Route path="security" element={<Navigate to="/home" replace />} />
           <Route path="acceptable-use" element={<LegalPage kind="acceptable-use" />} />
           <Route path="signin" element={<SignIn />} />
           <Route path="signup" element={<SignUp />} />

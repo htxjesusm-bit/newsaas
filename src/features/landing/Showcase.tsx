@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { CONFIDENCE, CONFIDENCE_ORDER } from '@/core/gis/meta';
-import { CATALOG, CATALOG_STATS } from '@/features/site/facts';
+import { CATALOG_STATS } from '@/features/site/facts';
 import { Tabs } from './Tabs';
 
 /** What Ractify is connected to, counted from its own catalog. */
@@ -11,7 +11,6 @@ export function Numbers() {
       <div className="lp-wrap">
         <h2 id="numbers-title" className="lp-numbers__title">What Ractify can read</h2>
         <dl>{CATALOG_STATS.map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl>
-        <p>Counted in the Ractify catalog on {CATALOG.on}. Records are held by their publishers. Coverage varies by location and is not complete anywhere.</p>
       </div>
     </section>
   );
@@ -25,7 +24,7 @@ export function MapTour() {
       <figcaption>
         <div><h3>Every published line on the street</h3><p>Water, sewer, storm, gas, electric and telecom, each in its own color. Click a line to see who published it, when, and what it leaves out.</p></div>
         <div><h3>The same street from below</h3><p>Press 3D and Ractify places pipes and structures at their recorded depth. Where none is on record it uses a typical depth and marks it as an estimate.</p></div>
-        <small>Seattle, Washington. Public records shown in Ractify. Powered by Esri. Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community. Labels: Esri, HERE, Garmin, USGS, © OpenStreetMap contributors.</small>
+        <small>Seattle, Washington. Public records shown in Ractify. Data providers: Esri, Vantor, Earthstar Geographics, the GIS User Community, HERE, Garmin, USGS, © OpenStreetMap contributors. Powered by Esri.</small>
       </figcaption>
     </figure>
   );
