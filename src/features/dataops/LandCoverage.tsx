@@ -16,8 +16,8 @@ interface ConnReport {
   checkedOn: string; layers: number; failed: { id: string; title: string; provider: string; url: string }[]; updates: { recent: number; older: number; unknown: number };
   providers: { name: string; layers: number; records: number; kinds: string[]; edit: string | null }[]; notConnected: { name: string; status: string; reason: string }[];
 }
-/** One hue, dark to light, by how many of the 13 categories have a record; neutral where none has. */
-const STEPS = [['#34343c', 'None found'], ['#234a80', '1 category'], ['#3a74c4', '2'], ['#74a9ec', '3 or 4'], ['#c9e0fb', '5 or more']] as const;
+/** One hue (the logo's), light to dark, by how many of the 13 categories have a record; neutral where none has. */
+const STEPS = [['#e4e4e7', 'None found'], ['#f7b0b3', '1 category'], ['#ee6067', '2'], ['#c30e18', '3 or 4'], ['#5c070b', '5 or more']] as const;
 const WANTED = 13;
 const found = (m: number) => { let c = 0; for (let i = 0; i < WANTED; i++) if (m & (1 << i)) c++; return c; };
 const step = (c: number) => (c > 4 ? 4 : c > 2 ? 3 : c);

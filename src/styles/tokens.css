@@ -1,37 +1,53 @@
-/* One theme for every page: the infrastructure map's black, red and dark surfaces. */
+/*
+ * The one place for color. Everything traces back to the logo or to the listed neutrals.
+ * Change --brand (or set VITE_BRAND_COLOR) and every shade below follows.
+ * Colors that carry data on the map (utility types, conflict severity) live in core/gis, not here.
+ */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+
+  /* From the logo */
+  --brand: #e5111c;                                              /* the wordmark's red. White text on it: 4.7:1 */
+  --brand-hover: color-mix(in srgb, var(--brand) 85%, black);    /* #c30e18: pointed at; brand text on the tint */
+  --brand-press: color-mix(in srgb, var(--brand) 69%, black);    /* #9e0c13: pressed; also the accent (the logo has one color) */
+  --accent: var(--brand-press);
+  --tint: color-mix(in srgb, var(--brand) 5%, white);            /* #fef3f4: section backgrounds and selected rows */
+
+  /* Neutrals */
+  --white: #fff;
+  --ink: #17171a;    /* text */
+  --gray: #6b6b73;   /* field borders and small captions */
+  --line: #e4e4e7;   /* thin borders, disabled buttons */
+
+  /* Roles used by the components */
+  --bg: var(--white);
+  --surface: var(--white);
+  --surface-2: var(--tint);
+  --fill: var(--tint);
+  --border: var(--line);
+  --border-strong: var(--gray);
+  --text: var(--ink);
+  --text-2: var(--ink);
+  --text-3: var(--gray);
+  --brand-600: var(--brand);
+  --brand-50: var(--tint);
+  --success: var(--ink); --success-bg: var(--white);
+  --info: var(--ink); --info-bg: var(--tint);
+  --warning: var(--accent); --warning-bg: var(--tint); --warning-border: var(--brand);
+  --danger: var(--brand-hover); --danger-bg: var(--tint); --danger-solid: var(--accent);
+
+  /* The logo is rounded, so corners are too, and headings and buttons use a rounded typeface. */
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --bg: #0b0b0d;
-  --surface: #141417;
-  --surface-2: #1c1c21;
-  --border: #2a2a31;
-  --border-strong: #55555e;  /* edges of inputs and segmented controls */
-  --fill: #26262c;  /* neutral chips, tracks and hover */
-  --text: #f4f4f5;
-  --text-2: #b4b4bd;
-  --text-3: #a7a7b1;
-  --navy: #000000;  /* sidebar and dark surfaces: the logo's black */
-  --navy-2: #141416;
-  --brand: #d9232a;  /* primary accent: the logo's red (white text passes AA); override with VITE_BRAND_COLOR */
-  --brand-red: #e5262a;   /* exact logo colors, for decorative accents */
-  --brand-blue: #2f6fd0;
-  --brand-green: #2db35a;
-  --brand-600: color-mix(in srgb, var(--brand) 62%, white);  /* brand-colored text and links on dark */
-  --brand-hover: color-mix(in srgb, var(--brand) 86%, black);  /* filled brand buttons, pointed at */
-  --brand-50: color-mix(in srgb, var(--brand) 16%, transparent);
-  --success: #4ade80; --success-bg: rgba(45, 179, 90, .16);
-  --warning: #fbbf24; --warning-bg: rgba(245, 158, 11, .16);
-  --danger: #f87171; --danger-bg: rgba(229, 38, 42, .16); --danger-solid: #c4161c;
-  --info: #7aa7ec; --info-bg: rgba(47, 111, 208, .18);  /* the logo's blue, lightened for text */
-  --radius: 12px;
+  --font-head: 'Nunito', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --radius: 16px;       /* cards and panels */
+  --radius-btn: 12px;   /* every button and field */
   --action-height: 48px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .3);
-  --on-dark: #d4d4d8;
-  --on-dark-2: #a1a1aa;
-  --on-dark-3: #71717a;
-  --topbar-h: 56px;    /* black top bar: brand, company, search, account */
-  --mainnav-h: 48px;   /* section row (desktop) */
-  --appbar-h: calc(var(--topbar-h) + var(--mainnav-h));
+  --shadow: none;
+  --shadow-pop: 0 4px 16px rgba(23, 23, 26, .12);  /* menus and controls that float over the map */
+
+  --topbar-h: 72px;
+  --appbar-h: var(--topbar-h);
   --bottomnav-h: 0px;  /* phone tab bar */
 }
+@font-face { font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap; src: url('/fonts/nunito/nunito-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap; src: url('/fonts/nunito/nunito-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }

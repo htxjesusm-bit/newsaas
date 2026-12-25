@@ -5,12 +5,12 @@
 .site h2 { font-size: clamp(22px, 3vw, 30px); letter-spacing: -.02em; line-height: 1.2; margin: 8px 0 12px; }
 .site h3 { font-size: 17px; margin: 10px 0 6px; }
 .site .lede { font-size: 18px; line-height: 1.6; max-width: 62ch; }
-.hero { padding: 72px 0 32px; background: linear-gradient(180deg, var(--bg), var(--surface)); border-bottom: 1px solid var(--border); }
+.hero { padding: 72px 0 32px; background: var(--white); border-bottom: 1px solid var(--border); }
 .hero__cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
 .steps { list-style: none; padding: 0; margin: 12px 0 32px; display: flex; flex-wrap: wrap; gap: 8px; }
 .steps li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 14px; font-weight: 500; }
 .steps span { width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-size: 12px; }
-.shot { margin: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px -20px rgba(9, 9, 11, .25); background: var(--surface); }
+.shot { margin: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;  background: var(--surface); }
 .shot img { display: block; width: 100%; height: auto; }
 .split { display: grid; gap: 48px; grid-template-columns: 1fr 1.15fr; align-items: center; }
 .split--rev > :first-child { order: 2; }

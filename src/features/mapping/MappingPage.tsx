@@ -568,7 +568,7 @@ export function MappingPage() {
   return (
     <div className={`gisx${BASEMAPS.find((b) => b.id === base)?.dark ? '' : ' gisx--lightmap'}`}>
       <header className="gisx__bar">
-        <div className="gisx__title"><span className="gisx__dot" aria-hidden /> <h1>Infrastructure map</h1></div>
+        <div className="gisx__title"><h1>Infrastructure map</h1></div>
         <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} near={() => map.current?.view().center ?? null} />
         {activeProjects.length > 0 && <>
           <label className="sr-only" htmlFor="gproj">Project</label>
@@ -577,7 +577,7 @@ export function MappingPage() {
             {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </>}
-        {can('projects.manage') && <Link to="/projects/new" className="btn btn--primary btn--md gisx__new" aria-label="Create project" title="Create project"><FolderPlus size={20} aria-hidden /><span>Create project</span></Link>}
+        {can('projects.manage') && <Link to="/projects/new" className="btn btn--secondary btn--md gisx__new" aria-label="Create project" title="Create project"><FolderPlus size={20} aria-hidden /><span>Create project</span></Link>}
       </header>
 
       <div className="gisx__body">
@@ -665,7 +665,7 @@ export function MappingPage() {
           <div className="gisx__chips">
             <button type="button" title="Identify potential conflicts" className={`gisx__chip${conflicts.some((c) => c.severity === 'high') ? ' is-red' : ''}`} onClick={() => open('conflicts')}><AlertTriangle size={13} /> {conflicts.length} potential conflict{conflicts.length === 1 ? '' : 's'}</button>
             <span className="gisx__chip">{visible.length.toLocaleString()} of {scoped.length.toLocaleString()} records</span>
-            {research && <button className="gisx__chip is-violet" onClick={() => setResearch(null)} title="Remove the research results from the map">{research.results.length} research result{research.results.length === 1 ? '' : 's'} on map <X size={12} /></button>}
+            {research && <button className="gisx__chip" onClick={() => setResearch(null)} title="Remove the research results from the map">{research.results.length} research result{research.results.length === 1 ? '' : 's'} on map <X size={12} /></button>}
             {threeD && <span className="gisx__chip is-blue" role="status" title="Every utility is drawn in 3D. Underground pipes are placed from depths on record (measured depth, depth fields, or rim minus invert from the same publisher; a depth without a unit is read as feet, and its details say so). Manholes and inlets with a depth on record are drawn down to it. Banded pipes have no depth on record and are drawn at a typical depth for their type; overhead lines at a typical height; lines whose record does not say whether they are underground are drawn just under the surface. Pale structures have a typical size, not a recorded one. Zoomed out, thin pipes are drawn larger than life so they can be seen.">
               <Box size={12} /> {!ugStats ? 'Loading 3D pipes…'
                 : ugStats.pipes === 0 ? (ugStats.waitingForTerrain ? 'Loading ground elevation…' : 'No utility lines in view')

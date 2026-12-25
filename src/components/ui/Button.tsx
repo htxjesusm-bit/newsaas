@@ -10,11 +10,13 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   icon?: ReactNode;
+  /** Working: shows a spinner in place of the label, at the same width, and ignores clicks. */
+  loading?: boolean;
 }
 
-export function Button({ variant = 'secondary', size = 'md', icon, children, className, type = 'button', ...rest }: BtnProps) {
+export function Button({ variant = 'secondary', size = 'md', icon, children, className, type = 'button', loading = false, disabled, ...rest }: BtnProps) {
   return (
-    <button type={type} className={cls(variant, size, className)} {...rest}>
+    <button type={type} className={cls(variant, size, className)} aria-busy={loading || undefined} disabled={disabled || loading} {...rest}>
       {icon}
       {children}
     </button>

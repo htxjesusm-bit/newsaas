@@ -142,19 +142,19 @@ export function SourcesPanel({ companyId, companyName, imports, features, projec
             <div className="gcard">
               <b>Natural gas transmission pipelines</b>
               <p className="gsub">U.S. Energy Information Administration (EIA) map of interstate and intrastate pipelines, hosted by U.S. DOT. Regional scale: positions can be off by hundreds of feet; local gas mains are not included.</p>
-              <Button size="sm" icon={<Download size={14} />} disabled={!!busy} onClick={() => void fetchPublic('eia_gas')}>{busy === 'eia_gas' ? 'Loading…' : 'Load for the visible area'}</Button>
+              <Button loading={busy === 'eia_gas'} size="sm" icon={<Download size={14} />} disabled={!!busy} onClick={() => void fetchPublic('eia_gas')}>Load for the visible area</Button>
             </div>
             <div className="gcard">
               <b>OpenStreetMap power lines and pipelines</b>
               <p className="gsub">Community-mapped. Mostly overhead power lines; underground cables and pipelines only where volunteers recorded them. © OpenStreetMap contributors, ODbL. Zoom in to about 15 km across.</p>
-              <Button size="sm" icon={<Download size={14} />} disabled={!!busy} onClick={() => void fetchPublic('osm')}>{busy === 'osm' ? 'Loading…' : 'Load for the visible area'}</Button>
+              <Button loading={busy === 'osm'} size="sm" icon={<Download size={14} />} disabled={!!busy} onClick={() => void fetchPublic('osm')}>Load for the visible area</Button>
             </div>
             <div className="gcard">
               <b>City or county GIS layer (ArcGIS REST, WFS or GeoJSON)</b>
               <p className="gsub">Many cities and counties publish water, sewer and storm layers. Paste the public address of one layer: an ArcGIS layer (<code>…/MapServer/2</code>), a WFS service with its feature type (<code>…/wfs?service=WFS&amp;typeNames=utilities:water_mains</code>), or a <code>.geojson</code> file in WGS 84.</p>
               <label className="gfield">Data URL<input className="input" value={layerUrl} onChange={(e) => setLayerUrl(e.target.value)} placeholder="https://…/FeatureServer/0" /></label>
               <label className="gfield">Import as<select className="select" value={layerAs} onChange={(e) => setLayerAs(e.target.value as LayerId)}>{(['water', 'sewer', 'storm', 'gas', 'pipeline', 'electric', 'telecom', 'utility'] as LayerId[]).map((l) => <option key={l} value={l}>{LAYER_BY_ID[l].label}</option>)}</select></label>
-              <Button size="sm" icon={<Globe size={14} />} disabled={!!busy || !layerUrl.trim()} onClick={() => void fetchPublic('arcgis')}>{busy === 'arcgis' ? 'Loading…' : 'Load for the visible area'}</Button>
+              <Button loading={busy === 'arcgis'} size="sm" icon={<Globe size={14} />} disabled={!!busy || !layerUrl.trim()} onClick={() => void fetchPublic('arcgis')}>Load for the visible area</Button>
             </div>
             {err && <p className="gerr" role="alert">{err}</p>}
           </>

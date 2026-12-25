@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/core/auth/supabase';
 import { companyCase, personCase } from '@/core/text/case';
 import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
@@ -50,15 +50,15 @@ export function DataDeletionPage() {
     <LandingLayout>
       <section className="lp-page">
         <div className="lp-wrap lp-page__in lp-legal">
-          <Pill color="blue">Privacy</Pill>
+          <Pill>Privacy</Pill>
           <h1>Data deletion and privacy requests</h1>
           <p>Ask us to delete your account or your company’s workspace, send you a copy of your data, or correct it. We verify every request by email and complete it within 45 days. Deleted data is removed within 30 days, except billing records we must keep by law. See our <Link className="link" to="/privacy">Privacy Policy</Link>.</p>
           <p>Before deleting a paid workspace, cancel its subscription on the Billing page so it is not renewed.</p>
           {state === 'sent' ? (
             <div className="lp-success" role="status">
-              <CheckCircle2 size={44} color="#4fd07a" aria-hidden />
+              <CheckCircle2 size={44} aria-hidden />
               <h2>Request received.</h2>
-              <p>We will email <strong style={{ color: '#fff' }}>{f.email.trim()}</strong> to confirm it is you before we act on it.</p>
+              <p>We will email <strong>{f.email.trim()}</strong> to confirm it is you before we act on it.</p>
             </div>
           ) : (
             <form className="lp-form" onSubmit={submit} noValidate aria-label="Data deletion and privacy request" style={{ marginTop: 24 }}>
@@ -76,7 +76,7 @@ export function DataDeletionPage() {
               </label>
               <label className="lp-hp" aria-hidden>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} /></label>
               {state === 'error' && <p className="lp-form__msg lp-err" role="alert">Your request couldn't be sent. Please try again in a moment, or use the <Link className="link" to="/contact">contact form</Link>.</p>}
-              <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : <>Send request <ArrowRight size={18} aria-hidden /></>}</button>
+              <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'} aria-busy={state === 'sending' || undefined}>Send request</button>
             </form>
           )}
         </div>

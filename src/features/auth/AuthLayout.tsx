@@ -4,7 +4,6 @@ import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
 import { PLANS } from '@/config/plans';
 import { BrandMark } from '@/components/ui/BrandMark';
-import '@fontsource/space-grotesk/700.css';
 import '@/features/landing/landing.css';
 import './auth.css';
 
@@ -13,12 +12,12 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
   return (
     <div className="lp lp-auth">
       <a className="lp-skip" href="#main">Skip to content</a>
-      <header className="lp-wrap lp-auth__top">
-        <Link to="/home" className="lp-brand lp-brand--logo" aria-label="Home">
+      <header className="lp-auth__bar"><div className="lp-wrap lp-auth__top">
+        <Link to="/home" className="lp-brand" aria-label="Home">
           <BrandMark />
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
-      </header>
+      </div></header>
       <main className="lp-auth__main" id="main">
         <div className={`lp-auth__col${wide ? ' lp-auth__col--wide' : ''}`}>
           <div className="lp-auth__head">

@@ -1,9 +1,9 @@
 import { PlanSelection } from './PlanSelection';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, ClipboardList, Eye, Layers, Minus, Route } from 'lucide-react';
+import { Check, ClipboardList, Eye, Layers, Minus, Route } from 'lucide-react';
 import { ANNUAL_MONTHS_CHARGED, COMPARISON, PLANS } from '@/config/plans';
 import { FEATURES } from '@/features/site/content';
-import { FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
+import { CtaBand, FaqList, MarketingPage, PageHero } from '@/features/site/Pages';
 import { Pill } from '@/features/landing/LandingLayout';
 
 /** Business value, stated without promises: no guaranteed savings, no capability the product lacks. */
@@ -29,12 +29,12 @@ export function Pricing() {
         <p className="lp-price__foot">Prices are in USD before applicable taxes. Stripe processes payment at checkout. Plans renew automatically until canceled. Manage your subscription in Billing.</p>
       </PageHero>
 
-      <section className="lp-section lp-blue" aria-labelledby="modules-title">
+      <section className="lp-section" aria-labelledby="modules-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Included in every plan</Pill><h2 id="modules-title">Tools for planning and fieldwork.</h2></div>
-          <div className="lp-grid lp-grid--4">
+          <div className="lp-head" data-reveal><Pill>Included in every plan</Pill><h2 id="modules-title">Tools for planning and fieldwork.</h2></div>
+          <div className="lp-grid lp-grid--2">
             {FEATURES.map((f, i) => (
-              <Link key={f.id} to={`/features#${f.id}`} className={`lp-card lp-module lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal style={{ ['--d' as string]: `${(i % 4) * 0.06}s` }}>
+              <Link key={f.id} to={`/features#${f.id}`} className="lp-card lp-module" data-reveal style={{ ['--d' as string]: `${(i % 4) * 0.06}s` }}>
                 <span className="lp-ico"><f.icon size={20} aria-hidden /></span>
                 <h3>{f.title}</h3><p>{f.summary}</p>
               </Link>
@@ -43,12 +43,12 @@ export function Pricing() {
         </div>
       </section>
 
-      <section className="lp-section lp-green lp-glow-bg" aria-labelledby="value-title">
+      <section className="lp-section" aria-labelledby="value-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="green">Why contractors invest</Pill><h2 id="value-title">Plan work before crews mobilize.</h2></div>
+          <div className="lp-head" data-reveal><Pill>Why contractors invest</Pill><h2 id="value-title">Plan work before crews mobilize.</h2></div>
           <div className="lp-grid lp-grid--2">
-            {VALUE.map((v, i) => (
-              <article key={v.title} className={`lp-card lp-benefit lp-${(['red', 'blue', 'green'] as const)[i % 3]}`} data-reveal>
+            {VALUE.map((v) => (
+              <article key={v.title} className="lp-card lp-benefit" data-reveal>
                 <span className="lp-ico"><v.icon size={20} aria-hidden /></span><div><h3>{v.title}</h3><p>{v.text}</p></div>
               </article>
             ))}
@@ -56,7 +56,7 @@ export function Pricing() {
         </div>
       </section>
 
-      <section className="lp-section lp-red" aria-labelledby="compare">
+      <section className="lp-section" aria-labelledby="compare">
         <div className="lp-wrap">
           <div className="lp-head" data-reveal><Pill>Compare plans</Pill><h2 id="compare">Team limits and features</h2></div>
           <div className="lp-compare-wrap" tabIndex={0} aria-label="Plan comparison table, scrolls sideways on small screens" data-reveal>
@@ -89,15 +89,15 @@ export function Pricing() {
         </div>
       </section>
 
-      <section className="lp-section lp-blue" aria-labelledby="billing-faq">
+      <section className="lp-section" aria-labelledby="billing-faq">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Billing</Pill><h2 id="billing-faq">Billing questions</h2></div>
+          <div className="lp-head" data-reveal><Pill>Billing</Pill><h2 id="billing-faq">Billing questions</h2></div>
           <FaqList items={BILLING_FAQ} />
           <p className="lp-price__foot">More questions? See the <Link to="/faq">FAQ</Link> or <Link to="/contact">contact us</Link>.</p>
         </div>
       </section>
 
-      <section className="lp-section lp-head"><h2>Need more than 25 team members?</h2><Link className="lp-btn lp-btn--red" to="/contact">Contact sales <ArrowRight size={18} aria-hidden /></Link></section>
+      <CtaBand title="Need more than 25 team members?" text="Tell us your team size and we will reply with the options." to="/contact" action="Contact sales" />
     </MarketingPage>
   );
 }

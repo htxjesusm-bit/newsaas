@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07070A" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, review potential conflicts and plan fiber, telecom and excavation work." />
     <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
@@ -21,25 +21,20 @@
     <meta property="og:image:alt" content="Ractify: See What Lies Beneath." />
     <meta name="twitter:card" content="summary_large_image" />
     <style>
-      html, body { background: #0b0b0d; }
-      #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #000; color: #b4b4bd; font: 500 14px/1.5 Inter, system-ui, sans-serif; opacity: 1; transition: opacity .22s ease; }
+      html, body { background: #fff; }
+      #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #fff; color: #17171a; font: 500 15px/1.5 Inter, system-ui, sans-serif; opacity: 1; transition: opacity .22s ease; }
       #splash[hidden] { display: none; }
       #splash.is-leaving { opacity: 0; pointer-events: none; }
-      .splash__logo { position: relative; width: clamp(112px, 24vmin, 176px); aspect-ratio: 442 / 497; }
+      .splash__logo { position: relative; width: clamp(88px, 18vmin, 128px); aspect-ratio: 442 / 497; }
       .splash__logo img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-      /* The symbol never moves. Light passes through its shape only (masked), led by a thin red scan line. */
-      .splash__through { position: absolute; inset: 0; overflow: hidden; -webkit-mask: url(/logo-symbol.svg) center / 100% 100% no-repeat; mask: url(/logo-symbol.svg) center / 100% 100% no-repeat; }
-      .splash__sweep { position: absolute; inset: 0; animation: splash-scan 2.8s cubic-bezier(.45, 0, .55, 1) infinite; will-change: transform, opacity; }
-      .splash__through .splash__sweep::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34%; background: linear-gradient(to top, rgba(255, 200, 200, .4), rgba(255, 150, 150, 0)); }
-      .splash__line { position: absolute; left: -14%; right: -14%; top: -1px; height: 2px; background: linear-gradient(90deg, transparent, #e5262a 22%, #ff6a6e 50%, #e5262a 78%, transparent); box-shadow: 0 0 8px rgba(229, 38, 42, .35); }
-      @keyframes splash-scan { 0% { transform: translateY(-4%); opacity: 0; } 12% { opacity: 1; } 78% { opacity: 1; } 90%, 100% { transform: translateY(104%); opacity: 0; } }
+      /* The logo stays still; a small solid bar below it shows that the page is loading. */
+      .splash__bar { position: absolute; left: 0; right: 0; top: calc(100% + 32px); height: 4px; border-radius: 2px; overflow: hidden; background: #e4e4e7; }
+      .splash__bar::before { content: ""; position: absolute; inset: 0 60% 0 0; border-radius: 2px; background: #e5111c; animation: splash-bar 1.4s ease-in-out infinite alternate; }
+      @keyframes splash-bar { to { transform: translateX(150%); } }
       .splash__slow { position: absolute; left: 24px; right: 24px; bottom: 12vh; text-align: center; visibility: hidden; animation: splash-slow 0s linear 15s forwards; }
-      .splash__slow a { color: #fff; font-weight: 600; }
+      .splash__slow a { color: #e5111c; font-weight: 600; }
       @keyframes splash-slow { to { visibility: visible; } }
-      @media (prefers-reduced-motion: reduce) {
-        #splash { transition: none; }
-        .splash__sweep { display: none; animation: none; }
-      }
+      @media (prefers-reduced-motion: reduce) { #splash { transition: none; } .splash__bar { display: none; } }
     </style>
     <title>Ractify | Artificial Maps</title>
   </head>
@@ -47,8 +42,7 @@
     <div id="splash" role="status" aria-label="Loading">
       <div class="splash__logo" aria-hidden="true">
         <img src="/logo-symbol.svg" alt="" width="442" height="497" fetchpriority="high" />
-        <span class="splash__through"><span class="splash__sweep"></span></span>
-        <span class="splash__sweep"><span class="splash__line"></span></span>
+        <span class="splash__bar"></span>
       </div>
       <p class="splash__slow">This is taking longer than usual. Please wait a moment. If nothing changes, <a href="">reload the page</a>.</p>
     </div>

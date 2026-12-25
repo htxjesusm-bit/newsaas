@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const slowApp = (page: import('@playwright/test').Page) =>
   page.route('**/src/main.tsx', async (r) => { await new Promise((x) => setTimeout(x, 2000)); await r.continue(); });
 
-test('loading screen: isolated symbol, centered, scanning, then gone @mobile', async ({ page }, info) => {
+test('loading screen: isolated symbol, centered, with a progress bar, then gone @mobile', async ({ page }, info) => {
   await slowApp(page);
   await page.goto('/', { waitUntil: 'commit' });
   const logo = page.locator('.splash__logo');
@@ -22,7 +22,7 @@ test('loading screen: static with reduced motion', async ({ page }) => {
   await slowApp(page);
   await page.goto('/', { waitUntil: 'commit' });
   await expect(page.locator('.splash__logo img')).toBeVisible();
-  await expect(page.locator('.splash__sweep').first()).toBeHidden();
+  await expect(page.locator('.splash__bar').first()).toBeHidden();
   await expect(page.locator('#splash')).toBeHidden({ timeout: 20_000 });
 });
 

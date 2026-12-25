@@ -125,9 +125,9 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
     <LandingLayout>
       <section className="lp-page">
         <div className="lp-wrap lp-page__in lp-legal">
-          <Pill color={kind === 'privacy' || kind === 'cookies' ? 'blue' : kind === 'terms' ? 'red' : 'green'}>Legal</Pill>
+          <Pill>Legal</Pill>
           <h1>{doc.title}</h1>
-          <p style={{ color: '#8a8d99' }}>Last updated: {LEGAL_UPDATED}</p>
+          <p>Last updated: {LEGAL_UPDATED}</p>
           <p>{doc.intro}</p>
           {doc.sections.map(([h, t]) => <section key={h}><h2>{h}</h2>{typeof t === 'string' ? <p>{t}</p> : t}</section>)}
         </div>

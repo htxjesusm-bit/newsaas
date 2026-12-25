@@ -393,12 +393,13 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'qbuf-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-opacity': 0.16, 'circle-radius': 0, 'circle-pitch-alignment': 'map' } });
       m.addLayer({ id: 'qshape', type: 'line', source: 'qbuf', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#f59e0b', 'line-width': 2, 'line-dasharray': [2, 1.2] } });
       m.addLayer({ id: 'qshape-pt', type: 'circle', source: 'qbuf', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#f59e0b', 'circle-radius': 4, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
-      // Research agent results: violet, numbered like the result cards; the focused result is wider.
+      // Research agent results: near-black with a white edge, numbered like the result cards; the focused result is wider.
       m.addSource('research', { type: 'geojson', data: EMPTY });
       const rsFocus = ['boolean', ['get', 'focus'], false] as maplibregl.ExpressionSpecification;
-      m.addLayer({ id: 'rs-fill', type: 'fill', source: 'research', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#a855f7', 'fill-opacity': ['case', rsFocus, 0.2, 0.1] } });
-      m.addLayer({ id: 'rs-line', type: 'line', source: 'research', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c084fc', 'line-width': ['case', rsFocus, 6, 3.5], 'line-opacity': 0.9 } });
-      m.addLayer({ id: 'rs-pt', type: 'circle', source: 'research', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#a855f7', 'circle-radius': ['case', rsFocus, 11, 8], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'rs-fill', type: 'fill', source: 'research', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#17171a', 'fill-opacity': ['case', rsFocus, 0.2, 0.1] } });
+      m.addLayer({ id: 'rs-edge', type: 'line', source: 'research', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['case', rsFocus, 10, 7] } });
+      m.addLayer({ id: 'rs-line', type: 'line', source: 'research', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#17171a', 'line-width': ['case', rsFocus, 6, 3.5], 'line-opacity': 0.9 } });
+      m.addLayer({ id: 'rs-pt', type: 'circle', source: 'research', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#17171a', 'circle-radius': ['case', rsFocus, 11, 8], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
       m.addLayer({ id: 'rs-num', type: 'symbol', source: 'research', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
       // The property looked at: outline, and dashed white distance lines (measurements, never drawn like a pipe).
       m.addSource('prop', { type: 'geojson', data: EMPTY });
@@ -411,9 +412,9 @@ export const MapCanvas = forwardRef<MapHandle, Props>(function MapCanvas(props, 
       m.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#60a5fa', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
       m.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['boolean', ['get', 'edit'], false], 7, 5], 'circle-color': '#fff', 'circle-stroke-color': '#2f6fd0', 'circle-stroke-width': 2 } });
       // The selected area: the logo's red over a white edge, readable on imagery and street maps alike.
-      m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#e5262a', 'fill-opacity': 0.16 } });
+      m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#e5111c', 'fill-opacity': 0.16 } });
       m.addLayer({ id: 'area-edge', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.85 } });
-      m.addLayer({ id: 'area-line', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e5262a', 'line-width': 2.6 } });
+      m.addLayer({ id: 'area-line', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e5111c', 'line-width': 2.6 } });
       showUtilities(closeUp.current);
       setReady(true);
     });

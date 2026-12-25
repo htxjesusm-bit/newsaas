@@ -66,7 +66,7 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   const ground = new THREE.Mesh(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2), [sideMat, sideMat, none, floor, endMat, endMat]);
   ground.position.y = -DEEP / 2; ground.receiveShadow = true;
   scene.add(ground);
-  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 }));
+  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2)), new THREE.LineBasicMaterial({ color: 0x17171a, transparent: true, opacity: 0.25 }));
   frame.position.y = -DEEP / 2; scene.add(frame);
 
   // ---- Surface: road, curbs, walks and grass, as thin slabs that can turn to glass.
@@ -229,16 +229,19 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   let picked: DemoKind | null = null;
   const at = new THREE.Vector3();
   const place = () => {
-    const taken: { x: number; y: number }[] = [];
+    const taken: { x: number; y: number; w2: number }[] = [];
     const list = DEMO_ITEMS.map((i) => { at.set(...LABEL_AT[i.id]); const d = at.distanceTo(camera.position); at.project(camera); return { i, d, x: ((at.x + 1) / 2) * width, y: ((1 - at.y) / 2) * height }; }).sort((a, b) => a.d - b.d);
     for (const { i, x, y } of list) {
       const el = labels.get(i.id);
       if (!el) continue;
       const w2 = el.offsetWidth / 2 + 6;
-      const px = Math.max(w2, Math.min(width - w2, x));
-      let py = Math.max(64, Math.min(height - 20, y - 14));
-      for (const t of taken) if (Math.abs(t.x - px) < w2 * 2 && Math.abs(t.y - py) < 42) py = t.y - 44;
-      taken.push({ x: px, y: py });
+      const gap = el.offsetHeight + 2, top = 52 + el.offsetHeight; // below the tag in the corner
+      const px0 = Math.max(w2, Math.min(width - w2, x)), py0 = Math.max(top, Math.min(height - 76, y - 14));
+      const free = (h: number, v: number) => v >= top && h <= width - w2 && !(h + w2 > width - 60 && v < 180) && !taken.some((t) => Math.abs(t.x - h) < w2 + t.w2 && Math.abs(t.y - v) < gap);
+      // Above its line first, then further along it; never below, where it would seem to name another pipe.
+      const spots: [number, number][] = [0, 40, 80, 120, 160].flatMap((dx) => [0, 1, 2, 3].map((n): [number, number] => [px0 + dx, py0 - n * gap]));
+      const [px, py] = spots.find(([h, v]) => free(h, v)) ?? [px0, py0];
+      taken.push({ x: px, y: py, w2 });
       el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -100%)`;
       el.style.opacity = picked && picked !== i.id ? '.35' : '1';
     }

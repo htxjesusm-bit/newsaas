@@ -1,53 +1,48 @@
-import { AlertTriangle, FileText, FolderKanban, Map as MapIcon, Sparkles, Users } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { AlertTriangle, ListChecks, Layers, Map as MapIcon, Sparkles } from 'lucide-react';
 
-const RED = '#E3262B', BLUE = '#2B6FD6', GREEN = '#2FB35A';
+/** Each utility is told apart by its line style as well as its shade, all from the logo's color and the neutrals. */
+const BORE: CSSProperties = { stroke: 'var(--brand)' };
+const TELECOM: CSSProperties = { stroke: 'var(--ink)' };
+const WATER: CSSProperties = { stroke: 'var(--gray)', strokeDasharray: '10 7' };
+const GAS: CSSProperties = { stroke: 'var(--accent)', strokeDasharray: '3 6' };
+const LEGEND: [string, CSSProperties][] = [['Planned bore', BORE], ['Telecom', TELECOM], ['Water', WATER], ['Gas', GAS]];
 
-/** Product mockup: sidebar, layered map with conflict markers, and the design-screening panel. */
+/** Example of the workspace: sections, a layered map with conflict markers, and the design-screening panel. */
 export function ProductMockup() {
   return (
-    <div className="lp-mock-wrap" data-reveal>
+    <div className="lp-mock-wrap">
       <div className="lp-mock" role="img" aria-label="Example Ractify workspace with a layered map of planned bores and recorded utilities, with a design screening panel listing three potential conflicts.">
-        <div className="lp-mock__bar" aria-hidden><i /><i /><i /><span>Sample project · Main Street fiber extension</span></div>
+        <div className="lp-mock__bar" aria-hidden>Example: Main Street fiber extension</div>
         <div className="lp-mock__body" aria-hidden>
           <div className="lp-mock__side">
-            <span><FolderKanban size={16} />Projects</span>
-            <span className="is-on"><MapIcon size={16} />Map</span>
-            <span><Sparkles size={16} />AI Assistant</span>
-            <span><FileText size={16} />Reports</span>
-            <span><Users size={16} />Team</span>
+            <span><MapIcon size={20} />Map</span>
+            <span><Layers size={20} />Layers</span>
+            <span className="is-on"><ListChecks size={20} />Conflicts</span>
+            <span><Sparkles size={20} />Ractify AI</span>
           </div>
           <div className="lp-mock__map">
-            <svg viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice">
-              <defs><filter id="lp-mglow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="5" /></filter></defs>
+            <svg viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice" fill="none">
               {/* streets */}
-              <path d="M0 140 H600 M0 300 H600 M170 0 V420 M420 0 V420" stroke="rgba(255,255,255,.07)" strokeWidth="26" />
+              <path d="M0 140 H600 M0 300 H600 M170 0 V420 M420 0 V420" stroke="var(--white)" strokeWidth="30" />
               {/* recorded utilities */}
-              <path d="M0 120 C 150 110 300 135 600 118" stroke={BLUE} strokeWidth="3" fill="none" />
-              <path d="M0 318 C 200 330 380 300 600 312" stroke={GREEN} strokeWidth="3" fill="none" strokeDasharray="8 6" />
-              <path d="M392 0 C 400 120 430 260 410 420" stroke="#f0b429" strokeWidth="3" fill="none" strokeDasharray="3 6" />
+              <path d="M0 120 C 150 110 300 135 600 118" strokeWidth="3" style={TELECOM} />
+              <path d="M0 318 C 200 330 380 300 600 312" strokeWidth="3" style={WATER} />
+              <path d="M392 0 C 400 120 430 260 410 420" strokeWidth="3.5" style={GAS} />
               {/* proposed bore */}
-              <path d="M40 380 C 160 300 260 200 330 150 S 520 60 580 40" stroke={RED} strokeWidth="5" fill="none" strokeLinecap="round" />
-              <path d="M40 380 C 160 300 260 200 330 150 S 520 60 580 40" stroke={RED} strokeWidth="10" fill="none" opacity=".35" filter="url(#lp-mglow)" />
-              {[[352, 132, RED], [124, 322, '#f0b429'], [400, 98, BLUE]].map(([x, y, c]) => (
-                <g key={String(x)}>
-                  <circle cx={Number(x)} cy={Number(y)} r="14" fill={String(c)} opacity=".45" filter="url(#lp-mglow)" className="lp-pulse" />
-                  <circle cx={Number(x)} cy={Number(y)} r="6" fill="#fff" stroke={String(c)} strokeWidth="3" />
-                </g>
-              ))}
+              <path d="M40 380 C 160 300 260 200 330 150 S 520 60 580 40" strokeWidth="6" strokeLinecap="round" style={BORE} />
+              {[[399, 111], [124, 322], [376, 121]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="8" fill="var(--white)" stroke="var(--brand)" strokeWidth="4" />)}
             </svg>
             <div className="lp-mock__legend">
-              <span className="lp-red"><i />Planned bore</span>
-              <span className="lp-blue"><i />Telecom</span>
-              <span className="lp-green"><i />Water</span>
-              <span style={{ ['--c' as string]: '#f0b429' }}><i />Gas</span>
+              {LEGEND.map(([label, style]) => <span key={label}><svg viewBox="0 0 24 6"><path d="M0 3 H24" strokeWidth="4" style={style} /></svg>{label}</span>)}
             </div>
           </div>
           <div className="lp-mock__ai">
-            <h4><Sparkles size={16} color="#5b93ec" />Design screening</h4>
-            <div className="lp-mock__count"><AlertTriangle size={16} color="#ff3b40" />3 potential conflicts found</div>
-            <div className="lp-conf"><b>Bore B-14 crosses gas main <span className="lp-badge lp-red">High</span></b><small>Position estimated. Request a locate and pothole before boring.</small></div>
-            <div className="lp-conf"><b>Bore B-14 passes 2.4 m from telecom duct <span className="lp-badge lp-blue" style={{ background: '#b7791f' }}>Med</span></b><small>Recorded position from as-builts.</small></div>
-            <div className="lp-conf"><b>Bore B-14 passes 6.1 m from water line <span className="lp-badge lp-green">Low</span></b><small>Field verified by your crew.</small></div>
+            <h4>Design screening</h4>
+            <div className="lp-mock__count"><AlertTriangle size={18} />3 potential conflicts found</div>
+            <div className="lp-conf"><b>Bore B-14 crosses gas main <span className="lp-badge lp-badge--high">High</span></b><small>Position estimated. Request a locate and pothole before boring.</small></div>
+            <div className="lp-conf"><b>Bore B-14 passes 2.4 m from telecom duct <span className="lp-badge lp-badge--med">Medium</span></b><small>Recorded position from as-builts.</small></div>
+            <div className="lp-conf"><b>Bore B-14 passes 6.1 m from water line <span className="lp-badge lp-badge--low">Low</span></b><small>Field verified by your crew.</small></div>
           </div>
         </div>
       </div>
@@ -55,15 +50,22 @@ export function ProductMockup() {
   );
 }
 
-/** Small line illustration for each industry card. */
-export function IndustryArt({ color }: { color: 'red' | 'blue' | 'green' }) {
-  const c = { red: RED, blue: BLUE, green: GREEN }[color];
+/** What each industry's drawing shows: the planned route, and where it meets a structure or a recorded line. */
+const ART = {
+  'fiber-optic': { route: 'M0 80 C 70 30 120 100 180 60 S 280 20 320 40', at: [[70, 59], [180, 60], [262, 32]] },
+  telecommunications: { route: 'M0 30 H90 L130 78 H230 L262 44 H320', at: [[90, 30], [130, 78], [230, 78], [262, 44]] },
+  'underground-construction': { route: 'M0 24 C 60 24 70 82 130 82 H190 C 250 82 260 24 320 24', at: [[24, 26], [160, 82], [296, 26]] },
+} as const;
+export type Industry = keyof typeof ART;
+
+/** Small line illustration for each industry card: a planned route among recorded lines. */
+export function IndustryArt({ id }: { id: Industry }) {
   return (
-    <svg viewBox="0 0 320 110" preserveAspectRatio="none" aria-hidden>
-      <path d="M0 80 C 70 30 120 100 180 60 S 280 20 320 40" stroke={c} strokeWidth="3" fill="none" />
-      <path d="M0 95 C 90 85 200 105 320 88" stroke={c} strokeWidth="2" fill="none" strokeDasharray="6 8" opacity=".55" className="lp-flow lp-flow--slow" />
-      <path d="M0 30 L 320 70" stroke={c} strokeWidth="1.5" fill="none" strokeDasharray="3 7" opacity=".35" />
-      {[[70, 52], [180, 60], [262, 34]].map(([x, y]) => <g key={x}><circle cx={x} cy={y} r="9" fill={c} opacity=".35" className="lp-pulse" /><circle cx={x} cy={y} r="3.5" fill="#fff" /></g>)}
+    <svg viewBox="0 0 320 110" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden>
+      <path d="M0 96 H320" stroke="var(--gray)" strokeWidth="2" strokeDasharray="6 8" />
+      <path d="M0 54 H320" stroke="var(--line)" strokeWidth="2" />
+      <path d={ART[id].route} stroke="var(--brand)" strokeWidth="4" strokeLinejoin="round" />
+      {ART[id].at.map(([x, y]) => <circle key={x} cx={x} cy={y} r="5" fill="var(--white)" stroke="var(--brand)" strokeWidth="3" />)}
     </svg>
   );
 }
@@ -71,7 +73,7 @@ export function IndustryArt({ color }: { color: 'red' | 'blue' | 'green' }) {
 /** An illustrative response, kept separate from customer records and live research. */
 export function ChatDemo() {
   return (
-    <div className="lp-glass lp-chat">
+    <div className="lp-chat">
       <div className="lp-chat__head">
         <img src="/logo-symbol.svg" alt="" width={26} height={28} />
         Ractify AI <span>Example</span>
@@ -84,7 +86,7 @@ export function ChatDemo() {
           <li>As-built drawings show a telecom duct bank along the route.</li>
           <li>Field records also show a water line.</li>
         </ul>
-        <span className="lp-risk"><AlertTriangle size={16} aria-hidden />Verify the crossing before boring</span>
+        <span className="lp-risk"><AlertTriangle size={18} aria-hidden />Verify the crossing before boring</span>
       </div>
       <p className="lp-chat__note">This example uses sample records. Always call 811 and verify conditions in the field before excavation.</p>
     </div>

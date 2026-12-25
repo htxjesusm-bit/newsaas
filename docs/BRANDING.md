@@ -1,6 +1,6 @@
 # Branding
 
-The product is branded **Ractify**: the standalone solid red "R" on a transparent background (`public/logo.svg`), and a black, white and logo-red theme. The original artwork (an earlier version with fiber strands) is `docs/brand/original-artwork.jpeg`.
+The product is branded **Ractify**: the standalone solid red "R" on a transparent background (`public/logo.svg`), on a white theme whose only color is the logo's red. The original artwork (an earlier version with fiber strands) is `docs/brand/original-artwork.jpeg`.
 All identity lives in one place, `src/config/brand.ts`, and is driven by environment variables.
 No other file hard-codes a name, logo or brand color.
 
@@ -14,7 +14,7 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 | `VITE_BRAND_NAME` | `Acme Fiber Cloud` | Sidebar, auth pages, public site header and footer, browser tab titles |
 | `VITE_BRAND_TAGLINE` | `Fiber construction, managed` | Public site footer, sign-in side panel |
 | `VITE_BRAND_LOGO_URL` | `/logo.svg` | Defaults to `/logo.svg` (about 32px tall; SVG or PNG). Put the file in `public/` |
-| `VITE_BRAND_COLOR` | `#d9232a` | Primary buttons and accents (hex). Defaults to the logo red `#d9232a` |
+| `VITE_BRAND_COLOR` | `#d9232a` | Every colored part of the site (hex). Defaults to the logo red `#e5111c` |
 | `VITE_SUPPORT_EMAIL` | `support@example.com` | Contact and security pages |
 | `VITE_SALES_EMAIL` | `sales@example.com` | Contact page |
 | `VITE_LEGAL_ENTITY` | `Acme Software LLC` | Footer copyright and legal pages |
@@ -29,9 +29,22 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 
 ## Theme
 
-The colors are CSS variables in `src/styles/tokens.css`.
-Zinc grays for light surfaces (`--bg`, `--border`, `--text*`), the logo's black for dark surfaces (`--navy`, `--navy-2`, used by the sidebar), the logo red as `--brand`, and the exact logo colors as `--brand-red`, `--brand-blue` and `--brand-green`. Info badges use the logo blue and success uses a darker logo green.
-`VITE_BRAND_COLOR` overrides `--brand` at runtime, and the hover and tint shades are derived from it with `color-mix`.
-Status colors (success, warning, danger) are semantic and should stay as they are.
+Every color is a CSS variable in `src/styles/tokens.css`. Change `--brand` there (or set `VITE_BRAND_COLOR`) and the shades follow.
+
+| Color | Variable | Used for |
+|---|---|---|
+| `#E5111C` | `--brand` | The wordmark's red: main buttons, links, icons, current page, final call to action |
+| `#C30E18` | `--brand-hover` | Pointed at; red text on the tint |
+| `#9E0C13` | `--brand-press`, `--accent` | Pressed; focus outline; warnings and destructive buttons |
+| `#FEF3F4` | `--tint` | Every second section, selected rows |
+| `#FFFFFF` | `--white` | Pages, navigation, cards, fields |
+| `#17171A` | `--ink` | Text |
+| `#6B6B73` | `--gray` | Field borders, small captions |
+| `#E4E4E7` | `--line` | Thin borders, disabled buttons |
+
+- Solid colors only: no gradients, glows, blur or see-through panels.
+- Headings, navigation and buttons use Nunito (rounded, like the logo; `public/fonts/nunito`, SIL OFL 1.1); text uses Inter.
+- Buttons are 48px tall with one radius (`--radius-btn`); inside map panels and tables they are 40px. One solid button per section. `<Button loading>` shows a spinner at the same width.
+- Utility types, conflict severity and basemap swatches on the map keep their own colors: they are data, not decoration.
 
 Company customers can upload **their own** company logo in Account settings. That is separate from your product brand.

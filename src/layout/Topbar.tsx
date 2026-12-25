@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/AuthProvider';
-import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, MessageSquareText, Settings } from 'lucide-react';
-import { AiMark } from '@/components/ui/AiMark';
+import { Bell, CircleUserRound, CreditCard, DatabaseZap, LogOut, Menu, Search, Settings } from 'lucide-react';
 import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
 import { CompanySwitcher } from './CompanySwitcher';
+import { MainNav } from './GlobalNav';
 import { useSession } from '@/core/company/SessionProvider';
 import { ROLE_LABELS } from '@/core/auth/permissions';
 import { timeAgo } from '@/core/format';
@@ -25,18 +25,10 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
   return (
     <div className="topbar">
-      <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button>
-      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark compactOnTablet /></Link>
+      <Link to="/" className="topbar__brand" aria-label="Home"><BrandMark /></Link>
       <div className="topbar__company"><CompanySwitcher /></div>
-
-      <button className="topbar__search" onClick={onSearch} aria-label="Search">
-        <Search size={16} aria-hidden />
-        <span>Search pages and settings…</span>
-        <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
-      </button>
-
+      <MainNav />
       <div className="topbar__spacer" />
-
 
       {isLocal
         ? <span className="demo-pill" title="Automated-test workspace: nothing is saved">Test workspace · not saved</span>
@@ -44,15 +36,11 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
             {sync.status === 'saved' ? 'All changes saved' : sync.status === 'saving' ? `Saving${sync.pending > 1 ? ` ${sync.pending} changes` : ''}…` : sync.status === 'offline' ? `Offline · ${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting` : 'Unable to save'}
           </span>}
 
-      <div className="ai-dock" role="group" aria-label="Ractify AI tools">
-        <Link className="ai-dock__main" to="/ai" aria-label="Ractify AI">
-          <span className="ai-dock__spark" aria-hidden><AiMark size={16} /></span>
-          <span className="ai-dock__text"><b>Ractify AI</b><small>Research a site</small></span>
-        </Link>
-        <button type="button" className="ai-dock__ask" onClick={onAssistant} aria-label="Assistant" title="Ask the assistant about your map records">
-          <MessageSquareText size={17} aria-hidden /><span className="ai-dock__label">Ask</span>
-        </button>
-      </div>
+      <button className="topbar__search" onClick={onSearch} aria-label="Search" title={`Search pages and settings (${isMac ? '⌘' : 'Ctrl'} K)`}>
+        <Search size={20} aria-hidden />
+        <span>Search…</span>
+      </button>
+      <button type="button" className="btn btn--primary topbar__ask" onClick={onAssistant} aria-label="Ask AI assistant" title="Ask the assistant about your map records">Ask AI</button>
 
       <Popover
         label="Notifications"
@@ -102,15 +90,16 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
               <span>{user.email}</span>
               <span>{ROLE_LABELS[role]} · {company.name}</span>
             </div>
-            <Link className="menu__item" to="/account" onClick={close}><Settings size={16} /> <span className="menu__grow">Account settings</span></Link>
-            <Link className="menu__item" to="/billing" onClick={close}><CreditCard size={16} /> <span className="menu__grow">Billing</span></Link>
-            {platformAdmin && <Link className="menu__item" to="/data-ops" onClick={close}><DatabaseZap size={16} /> <span className="menu__grow">Data operations</span></Link>}
+            <Link className="menu__item" to="/account" onClick={close}><Settings size={20} /> <span className="menu__grow">Account settings</span></Link>
+            <Link className="menu__item" to="/billing" onClick={close}><CreditCard size={20} /> <span className="menu__grow">Billing</span></Link>
+            {platformAdmin && <Link className="menu__item" to="/data-ops" onClick={close}><DatabaseZap size={20} /> <span className="menu__grow">Data operations</span></Link>}
             {status === 'signed_in'
-              ? <button className="menu__item" onClick={() => { if (pendingChanges() > 0 && !window.confirm('Some changes have not reached the server yet (you may be offline). Signing out will discard them. Sign out anyway?')) return; void signOut().then(() => navigate('/signin')); }}><LogOut size={16} /> <span className="menu__grow">Sign out</span></button>
-              : <Link className="menu__item" to="/home"><LogOut size={16} /> <span className="menu__grow">Leave test workspace</span></Link>}
+              ? <button className="menu__item" onClick={() => { if (pendingChanges() > 0 && !window.confirm('Some changes have not reached the server yet (you may be offline). Signing out will discard them. Sign out anyway?')) return; void signOut().then(() => navigate('/signin')); }}><LogOut size={20} /> <span className="menu__grow">Sign out</span></button>
+              : <Link className="menu__item" to="/home"><LogOut size={20} /> <span className="menu__grow">Leave test workspace</span></Link>}
           </div>
         )}
       </Popover>
+      <button className="icon-btn topbar__menu" onClick={onMenu} aria-label="Open navigation"><Menu size={24} /></button>
     </div>
   );
 }

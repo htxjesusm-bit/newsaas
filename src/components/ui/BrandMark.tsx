@@ -4,15 +4,14 @@ import { holdSplash } from './splash';
 
 const symbol = BRAND.logoUrl === '/logo.svg' ? '/logo-symbol.svg' : BRAND.logoUrl;
 
-/** The workspace bar uses the standalone R when space is limited. */
-export function BrandMark({ compactOnTablet = false }: { compactOnTablet?: boolean }) {
+/** The full logo, from its original file. */
+export function BrandMark() {
   const [failed, setFailed] = useState(false);
   if (BRAND.wordmarkUrl && !failed) {
     return (
-      <picture className="brand">
-        {compactOnTablet && <source media="(max-width: 1239px)" srcSet={symbol} />}
+      <span className="brand">
         <img className="brand__wordmark" src={BRAND.wordmarkUrl} width={2172} height={724} alt={BRAND.name} onError={() => setFailed(true)} />
-      </picture>
+      </span>
     );
   }
   return (

@@ -102,7 +102,7 @@ function Overview() {
       <Card title="Background worker" action={s.worker.lastScheduleRun ? <Badge tone="success" dot>Last run {timeAgo(s.worker.lastScheduleRun)}</Badge> : <Badge tone="warning" dot>Not run yet</Badge>}>
         <p className="sub">Runs every 10 minutes from the database scheduler and once a day from the hosting cron, without anyone signed in. Each run schedules due collections, sweeps two more states, checks source health daily and works the queue.</p>
         <div className="row-actions">
-          <Button size="sm" disabled={!!busy} onClick={() => run('run_worker')}>{busy === 'run_worker' ? 'Running…' : 'Run worker now (50 s)'}</Button>
+          <Button loading={busy === 'run_worker'} size="sm" disabled={!!busy} onClick={() => run('run_worker')}>Run worker now (50 s)</Button>
           <Button size="sm" disabled={!!busy} onClick={() => { if (window.confirm('Queue a discovery search in every state and territory, plus data.gov? This creates about 900 search jobs that run over the next hours.')) void run('discover_all'); }}>Discover nationwide</Button>
           <Button size="sm" disabled={!!busy} onClick={() => run('datagov')}>Search data.gov</Button>
           <Button size="sm" disabled={!!busy} onClick={() => run('probe')}>Check source health</Button>
@@ -326,7 +326,7 @@ function Matches() {
                 <td><div className="row-actions">
                   <Button size="sm" disabled={busy === m.id || m.status === 'confirmed'} onClick={() => act(m.id, { action: 'ops_match_review', status: 'confirmed' })}>Confirm</Button>
                   <Button size="sm" disabled={busy === m.id || m.status === 'rejected'} onClick={() => act(m.id, { action: 'ops_match_review', status: 'rejected' })}>Reject</Button>
-                  <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, { action: 'ops_match_ai' })}>{busy === m.id ? '…' : 'Ask AI'}</Button>
+                  <Button loading={busy === m.id} size="sm" disabled={busy === m.id} onClick={() => act(m.id, { action: 'ops_match_ai' })}>Ask AI</Button>
                 </div></td>
               </tr>))}
             </tbody>

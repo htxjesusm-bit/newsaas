@@ -81,15 +81,15 @@ export function Depth3DView({ features, bounds, onClose }: { features: GisFeatur
       if (it.point) { const [sx, sy] = proj(it.pts[0][0], it.pts[0][1], z); ctx.beginPath(); ctx.arc(sx, sy, 3, 0, Math.PI * 2); ctx.fill(); }
       else { ctx.beginPath(); it.pts.forEach(([x, y], i) => { const [sx, sy] = proj(x, y, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke(); }
       // Leader from the surface to the asset at its first vertex.
-      ctx.setLineDash([]); ctx.strokeStyle = 'rgba(160,160,170,0.45)'; ctx.lineWidth = 1;
+      ctx.setLineDash([]); ctx.strokeStyle = '#e4e4e7'; ctx.lineWidth = 1;
       const [ax, ay] = proj(it.pts[0][0], it.pts[0][1], 0), [bx, by] = proj(it.pts[0][0], it.pts[0][1], z);
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     }
     ctx.setLineDash([]);
     const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => proj(x, y, 0));
-    ctx.fillStyle = 'rgba(120,140,110,0.22)'; ctx.strokeStyle = 'rgba(120,140,110,0.8)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(229,17,28,0.06)'; ctx.strokeStyle = '#6b6b73'; ctx.lineWidth = 1;
     ctx.beginPath(); corners.forEach(([sx, sy], i) => (i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy))); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(200,200,210,0.9)'; ctx.font = '11px sans-serif'; ctx.fillText(`Ground surface (flat: no terrain data) · area shown about ${Math.round((x1 - x0) * FT_PER_M)} × ${Math.round((y1 - y0) * FT_PER_M)} ft`, 12, H - 12);
+    ctx.fillStyle = '#17171a'; ctx.font = '12px Inter, sans-serif'; ctx.fillText(`Ground surface (flat: no terrain data) · area shown about ${Math.round((x1 - x0) * FT_PER_M)} × ${Math.round((y1 - y0) * FT_PER_M)} ft`, 12, H - 12);
   }, [data, yaw, pitch, exag, bounds, local]);
 
   return (

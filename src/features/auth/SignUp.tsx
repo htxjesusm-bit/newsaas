@@ -76,7 +76,7 @@ export function SignUp() {
         <label className="consent"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>I agree to the <Link to="/terms" className="link" target="_blank">Terms of Service</Link> and <Link to="/privacy" className="link" target="_blank">Privacy Policy</Link></span></label>
         {errors.terms && <span className="field__error" role="alert">{errors.terms}</span>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create account</Button>
       </form>
     </AuthLayout>
   );

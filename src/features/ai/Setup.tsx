@@ -18,7 +18,7 @@ function ResearchAdmin() {
   return (
     <Card title="Research agent: connection and usage" action={test ? <Badge tone={test.ok ? 'success' : 'danger'} dot>{test.ok ? 'Working' : 'Problem'}</Badge> : undefined}>
       <p className="sub">Checks that the server's OpenAI key is accepted, that the account can use the configured model, and that a small request succeeds (billing). The key itself never leaves the server.</p>
-      <div><Button variant="secondary" onClick={run} disabled={busy}>{busy ? 'Testing…' : 'Test OpenAI connection'}</Button></div>
+      <div><Button loading={busy} variant="secondary" onClick={run} disabled={busy}>Test OpenAI connection</Button></div>
       {err && <p className="notice notice--warn" role="alert">{err}</p>}
       {test && (
         <ul className="rsx-checks" aria-label="Connection test">

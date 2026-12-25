@@ -226,7 +226,7 @@ export function CapturePanel({ projects, features, captures, draft, setDraft, pi
       {type === 'discovery' && <p className="gwarn">Stop work near the discovery and follow your company procedure for unexpected utilities. This report is saved as unverified until a reviewer approves it.</p>}
       {err && <p className="gerr" role="alert">{err}</p>}
       {uploader.error && <p className="gerr" role="alert">{uploader.error}</p>}
-      <Button variant="primary" className="gcap__save" disabled={uploader.busy} onClick={submit}>{uploader.busy ? 'Uploading…' : 'Save field record'}</Button>
+      <Button loading={uploader.busy} variant="primary" className="gcap__save" disabled={uploader.busy} onClick={submit}>Save field record</Button>
       <p className="gsub">Saved with your name and the time, and queued if you are offline. Photos, video and voice notes need a connection to upload.</p>
 
       <div>

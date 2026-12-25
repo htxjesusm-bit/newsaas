@@ -27,7 +27,7 @@ const APP = ['/', '/mapping', '/ai', '/ai/setup', '/account', '/billing'];
 // Features removed 2026-12-14: no route, no navigation entry.
 const REMOVED = ['/finance', '/finance/costs', '/quality', '/quality/incidents'];
 // Modules removed 2026-12-21 (Ractify is map-focused): old links land on the map.
-const TO_MAP = ['/projects', '/projects/new', '/fiber', '/fiber/closures', '/operations', '/operations/work-orders', '/resources', '/resources/materials', '/ai/automations'];
+const TO_MAP = ['/projects', '/fiber', '/fiber/closures', '/operations', '/operations/work-orders', '/resources', '/resources/materials', '/ai/automations'];
 test('removed features are gone from navigation, and removed modules send old links to the map', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
@@ -100,25 +100,22 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
 test('landing page: sections, simple navigation, no demo requests, contact form, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
-  await expect(page.locator('h1')).toHaveText('Explore Ractify’s Capabilities');
+  await expect(page.locator('h1')).toHaveText('AI-powered underground infrastructure intelligence.');
   await expect(page).toHaveTitle('Ractify | Artificial Maps');
   await expect(page.locator('.lp-hero')).toHaveCount(0);
   for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about']) await expect(page.locator(`#${id}`)).toHaveCount(1);
   // No placeholder testimonials or invented numbers on the live page.
   await expect(page.getByText(/TODO|lorem|\[placeholder/i)).toHaveCount(0);
   await expect(page.getByText('Always call 811', { exact: false }).first()).toBeAttached();
-  // Pricing and Solutions, plus account access: nothing else in the header.
+  // Four sections, sign-in and one main button: nothing else in the header. A phone shows the logo and the menu icon only.
   const menu = page.locator(isMobile ? '#lp-menu' : '.lp-header__in');
   if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
-  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Pricing', 'Solutions', 'Sign in', 'Sign up']);
-  await menu.getByRole('link', { name: 'Pricing' }).click();
+  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Product', 'How it works', 'Pricing', 'Security', 'Sign in', 'View plans']);
+  if (isMobile) expect(await page.locator('.lp-header__in').locator('a, button').locator('visible=true').count()).toBe(2);
+  await menu.getByRole('link', { name: 'How it works' }).click();
   if (isMobile) await expect(menu).toBeHidden();
-  await expect(page.locator('#pricing h2')).toBeInViewport();
-  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
-  await menu.getByRole('link', { name: 'Solutions' }).click();
-  await expect(page.locator('#solutions h2')).toBeInViewport();
-  await page.locator('#about').evaluate((e) => e.scrollIntoView({ behavior: 'instant' })); // past both: neither stays highlighted
-  await expect(page.locator('.lp-nav a.is-active')).toHaveCount(0);
+  await expect(page.locator('#how-it-works h2')).toBeInViewport();
+  await expect(page.locator('.lp-nav a.is-active')).toHaveCount(0); // a section of this page is not "the current page"
   // The same links from another page, the account links, and no request for a demo anywhere.
   for (const path of ['/home', '/features', '/solutions', '/pricing', '/faq', '/contact', '/security', '/terms', '/signin', '/signup']) {
     await page.goto(path);
@@ -126,7 +123,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
     expect(await page.locator('body').innerText(), path).not.toMatch(/(request|book|schedule|get)\s+(a\s+)?demo|demo request|beneath\s+before you dig/i);
     await expect(page.locator('a[href*="demo"]')).toHaveCount(0);
   }
-  for (const [label, url] of [['Pricing', /\/pricing$/], ['Solutions', /\/solutions$/], ['Sign in', /\/signin$/], ['Sign up', /\/signup$/]] as const) {
+  for (const [label, url] of [['Product', /\/features$/], ['How it works', /\/home#how-it-works$/], ['Pricing', /\/pricing$/], ['Security', /\/security$/], ['Sign in', /\/signin$/], ['View plans', /\/pricing$/]] as const) {
     await page.goto('/faq');
     if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
     await menu.getByRole('link', { name: label }).click(); await expect(page).toHaveURL(url);
@@ -135,7 +132,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   await page.goto('/home');
   await page.getByRole('contentinfo').getByRole('link', { name: 'Contact' }).click();
   await expect(page).toHaveURL(/\/contact$/);
-  const send = page.getByRole('button', { name: 'Send Message' });
+  const send = page.getByRole('button', { name: 'Send message' });
   await send.click();
   await expect(page.locator('.lp-err')).toHaveCount(6); // five fields and the privacy consent
   await expect(page.locator('#contact-name')).toBeFocused();
@@ -146,7 +143,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   await page.selectOption('#contact-crew', '6–15 people');
   await page.check('#contact-consent');
   await send.click();
-  await expect(page.locator('.lp-err')).toHaveText(['Enter a valid work email.']);
+  await expect(page.locator('.lp-err')).toHaveText(['Enter a work email like name@company.com.']);
   await page.goto('/home');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1);
@@ -159,13 +156,13 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   expect(errors).toEqual([]);
 });
 
-test('industry "Learn more" opens the matching section of the dark solutions page @mobile', async ({ page }) => {
+test('industry "Learn more" opens the matching section of the solutions page @mobile', async ({ page }) => {
   const errors = watchErrors(page);
-  for (const [id, heading] of [['fiber-optic', 'Plan, build and document fiber routes end to end.'], ['telecommunications', 'Know what is in the ground before you build.'], ['underground-construction', "Dig with a clearer picture of what's already there."]]) {
+  for (const [id, heading] of [['fiber-optic', 'Plan, build and document fiber routes end to end.'], ['telecommunications', 'Review recorded utilities before construction.'], ['underground-construction', "Dig with a clearer picture of what's already there."]]) {
     await page.goto('/home');
     await page.locator(`a[href="/solutions#${id}"]`).click();
     await expect(page).toHaveURL(new RegExp(`/solutions#${id}$`));
-    await expect(page.locator('.lp')).toHaveCount(1); // same dark design as the landing page
+    await expect(page.locator('.lp')).toHaveCount(1); // same design as the landing page
     await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
   }
   for (const path of ['/features', '/faq', '/contact', '/security', '/pricing']) {

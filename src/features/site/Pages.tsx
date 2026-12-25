@@ -4,26 +4,24 @@ import {
   ArrowRight, Check, ClipboardCheck, FileLock2, History, KeyRound, Lock, Mail, Plus, Radar, Route, CreditCard, ShieldCheck, HardHat, Users,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
-import { LandingLayout, Pill, useMeta, type Accent } from '@/features/landing/LandingLayout';
-import { IndustryArt } from '@/features/landing/visuals';
+import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
+import { IndustryArt, type Industry } from '@/features/landing/visuals';
 import { ContactForm } from '@/features/landing/ContactForm';
 import { FAQ, FEATURES } from './content';
 
-const ACCENTS: Accent[] = ['red', 'blue', 'green'];
-
-/** Dark marketing page frame: same header, footer and look as the landing page. */
+/** Marketing page frame: same header, footer and look as the landing page. */
 export function MarketingPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   useMeta(`${title} | Ractify`, description);
   return <LandingLayout>{children}</LandingLayout>;
 }
 
-/** Page opening: colored pill, big headline, lead paragraph, over the red/blue glow. */
-export function PageHero({ color = 'red', label, title, lede, children }: { color?: Accent; label: string; title: string; lede?: string; children?: ReactNode }) {
+/** Page opening: short label, big headline, lead paragraph. */
+export function PageHero({ label, title, lede, children }: { label: string; title: string; lede?: string; children?: ReactNode }) {
   return (
-    <section className={`lp-section lp-pagehero lp-glow-bg lp-${color}`}>
+    <section className="lp-section lp-pagehero">
       <div className="lp-wrap">
         <div className="lp-head" data-reveal>
-          <Pill color={color}>{label}</Pill>
+          <Pill>{label}</Pill>
           <h1>{title}</h1>
           {lede && <p>{lede}</p>}
         </div>
@@ -33,22 +31,13 @@ export function PageHero({ color = 'red', label, title, lede, children }: { colo
   );
 }
 
-/** Closing call to action shared by the inner pages. */
-export function CtaBand({ title = "Plan your next project with Ractify", text = 'Compare team sizes, support and billing options before you subscribe.' }: { title?: string; text?: string }) {
+/** Closing call to action shared by the inner pages: a solid block with one white button. */
+export function CtaBand({ title = 'Plan your next project with Ractify', text = 'Compare team sizes, support and billing options before you subscribe.', to = '/pricing', action = 'View plans' }: { title?: string; text?: string; to?: string; action?: string }) {
   return (
-    <section className="lp-section">
-      <div className="lp-wrap">
-        <div className="lp-final lp-final--band" data-reveal>
-          <img className="lp-final__mark" src="/logo-mark.svg" alt="" aria-hidden loading="lazy" width={520} height={520} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <Pill>Get started</Pill>
-            <h2>{title}</h2>
-            <p style={{ fontSize: 18 }}>{text}</p>
-          </div>
-          <div className="lp-final__ctas">
-            <Link to="/pricing" className="lp-btn lp-btn--red">View plans <ArrowRight size={18} aria-hidden /></Link>
-          </div>
-        </div>
+    <section className="lp-cta" aria-label={action}>
+      <div className="lp-wrap lp-cta__in">
+        <div><h2>{title}</h2><p>{text}</p></div>
+        <Link to={to} className="lp-btn lp-btn--white">{action}</Link>
       </div>
     </section>
   );
@@ -57,13 +46,12 @@ export function CtaBand({ title = "Plan your next project with Ractify", text = 
 export function FeaturesPage() {
   return (
     <MarketingPage title="Features" description="The Ractify map and Ractify AI: underground utility records, GIS layers, design screening and AI infrastructure search.">
-      <PageHero label="Features" title="Utility mapping and site research" lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
-      <section className="lp-section" style={{ paddingTop: 0 }}>
+      <PageHero label="Product" title="Utility mapping and site research" lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
+      <section className="lp-section">
         <div className="lp-wrap lp-grid lp-grid--2">
           {FEATURES.map((f, i) => {
-            const c = ACCENTS[i % 3];
             return (
-              <article key={f.id} id={f.id} className={`lp-card lp-card--top lp-feature lp-${c}`} data-reveal style={{ ['--d' as string]: `${(i % 2) * 0.08}s` }}>
+              <article key={f.id} id={f.id} className="lp-card lp-feature" data-reveal style={{ ['--d' as string]: `${(i % 2) * 0.08}s` }}>
                 <span className="lp-ico"><f.icon size={20} aria-hidden /></span>
                 <h2>{f.title}</h2>
                 <p>{f.summary}</p>
@@ -79,9 +67,9 @@ export function FeaturesPage() {
 }
 
 /** One section per industry. Ids match the landing page's "Learn more" links. */
-export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: string; pitch: string; text: string; points: string[]; crews: string[] }[] = [
+export const INDUSTRIES: { id: Industry; icon: typeof Route; title: string; pitch: string; text: string; points: string[]; crews: string[] }[] = [
   {
-    id: 'fiber-optic', c: 'red', icon: Route, title: 'Fiber Optic',
+    id: 'fiber-optic', icon: Route, title: 'Fiber Optic',
     pitch: 'Plan, build and document fiber routes end to end.',
     text: 'Compare proposed bores with mapped utilities and document changes in the field.',
     points: [
@@ -92,7 +80,7 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
     crews: ['Splicing and testing teams', 'Aerial construction crews'],
   },
   {
-    id: 'telecommunications', c: 'blue', icon: Radar, title: 'Telecommunications',
+    id: 'telecommunications', icon: Radar, title: 'Telecommunications',
     pitch: 'Review recorded utilities before construction.',
     text: 'Compare available power, gas, water, sewer and telecom records. Coverage varies by location.',
     points: [
@@ -103,7 +91,7 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
     crews: ['OSP prime contractors and subcontractors', 'Project managers and office staff'],
   },
   {
-    id: 'underground-construction', c: 'green', icon: HardHat, title: 'Underground Construction',
+    id: 'underground-construction', icon: HardHat, title: 'Underground Construction',
     pitch: "Dig with a clearer picture of what's already there.",
     text: 'Review source records, position confidence and recorded depths in 2D and 3D. Request 811 locates and verify positions in the field before excavation.',
     points: [
@@ -117,31 +105,31 @@ export const INDUSTRIES: { id: string; c: Accent; icon: typeof Route; title: str
 ];
 
 export function SolutionsPage() {
-  const roles: [string, string, Accent][] = [
-    ['Owners & executives', 'What is recorded underground, on one map.', 'red'],
-    ['Engineers & designers', 'Routes, utility conflicts and screening before work starts.', 'blue'],
-    ['Foremen', 'The map of the job site on a phone or tablet.', 'green'],
-    ['Field crews & technicians', 'Photos and positions from the job site, added to the map.', 'red'],
+  const roles: [string, string][] = [
+    ['Owners & executives', 'What is recorded underground, on one map.'],
+    ['Engineers & designers', 'Routes, utility conflicts and screening before work starts.'],
+    ['Foremen', 'The map of the job site on a phone or tablet.'],
+    ['Field crews & technicians', 'Photos and positions from the job site, added to the map.'],
   ];
   return (
     <MarketingPage title="Solutions" description="Ractify for fiber optic, telecommunications and underground construction contractors.">
-      <PageHero color="green" label="Solutions" title="Infrastructure planning for contractors" lede="Review potential crossings, plan fiber routes and share field observations across engineering and construction teams.">
+      <PageHero label="Solutions" title="Infrastructure planning for contractors" lede="Review potential crossings, plan fiber routes and share field observations across engineering and construction teams.">
         <nav className="lp-jump" aria-label="Industries" data-reveal>
-          {INDUSTRIES.map((s) => <a key={s.id} href={`#${s.id}`} className={`lp-${s.c}`}><span className="lp-dot" />{s.title}</a>)}
+          {INDUSTRIES.map((s) => <a key={s.id} href={`#${s.id}`} >{s.title}</a>)}
         </nav>
       </PageHero>
       {INDUSTRIES.map((s, i) => (
-        <section key={s.id} id={s.id} className={`lp-section lp-${s.c}${i % 2 ? ' lp-glow-bg' : ''}`} aria-labelledby={`${s.id}-title`}>
+        <section key={s.id} id={s.id} className="lp-section" aria-labelledby={`${s.id}-title`}>
           <div className={`lp-wrap lp-split${i % 2 ? ' lp-split--rev' : ''}`}>
             <div data-reveal>
-              <Pill color={s.c}>{s.title}</Pill>
+              <Pill>{s.title}</Pill>
               <h2 id={`${s.id}-title`} className="lp-h2">{s.pitch}</h2>
               <p className="lp-lede">{s.text}</p>
               <ul className="lp-checks">{s.points.map((p) => <li key={p}><Check size={17} aria-hidden />{p}</li>)}</ul>
             </div>
-            <div className={`lp-card lp-card--top lp-ind-panel lp-${s.c}`} data-reveal style={{ ['--d' as string]: '.1s' }}>
-              <div className="lp-ind__art lp-ind__art--lg"><IndustryArt color={s.c} /></div>
-              <h3><s.icon size={20} color="var(--c)" aria-hidden />Who it helps</h3>
+            <div className="lp-card lp-ind-panel" data-reveal style={{ ['--d' as string]: '.1s' }}>
+              <div className="lp-ind__art lp-ind__art--lg"><IndustryArt id={s.id} /></div>
+              <h3><s.icon size={20} aria-hidden />Who it helps</h3>
               <ul className="lp-checks">{s.crews.map((p) => <li key={p}><Users size={17} aria-hidden />{p}</li>)}</ul>
               <Link to="/pricing" className="lp-more">View plans <ArrowRight size={16} aria-hidden /></Link>
             </div>
@@ -150,10 +138,10 @@ export function SolutionsPage() {
       ))}
       <section className="lp-section" aria-labelledby="roles-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill color="blue">Every role</Pill><h2 id="roles-title">Who uses it each day</h2></div>
+          <div className="lp-head" data-reveal><Pill>Every role</Pill><h2 id="roles-title">Who uses it each day</h2></div>
           <div className="lp-grid lp-grid--4">
-            {roles.map(([t, d, c], i) => (
-              <article key={t} className={`lp-card lp-card--top lp-${c}`} data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}><h3>{t}</h3><p>{d}</p></article>
+            {roles.map(([t, d], i) => (
+              <article key={t} className="lp-card" data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}><h3>{t}</h3><p>{d}</p></article>
             ))}
           </div>
         </div>
@@ -180,8 +168,8 @@ export function FaqList({ items }: { items: { q: string; a: string }[] }) {
 export function FaqPage() {
   return (
     <MarketingPage title="FAQ" description="Answers about Ractify: who it is for, mapping and 811, offline field use, data separation, billing, the AI assistant and where records come from.">
-      <PageHero color="blue" label="FAQ" title="Frequently asked questions" lede="Learn about utility coverage, field verification, workspace access and billing." />
-      <section className="lp-section" style={{ paddingTop: 0 }}><div className="lp-wrap"><FaqList items={FAQ} /></div></section>
+      <PageHero label="FAQ" title="Frequently asked questions" lede="Learn about utility coverage, field verification, workspace access and billing." />
+      <section className="lp-section"><div className="lp-wrap"><FaqList items={FAQ} /></div></section>
       <CtaBand />
     </MarketingPage>
   );
@@ -194,20 +182,19 @@ export function ContactPage() {
   ].filter((r) => r.email);
   return (
     <MarketingPage title="Contact" description="Get in touch with the Ractify team.">
-      <section className="lp-section lp-pagehero lp-glow-bg lp-red">
+      <section className="lp-section lp-pagehero">
         <div className="lp-wrap">
-          <div className="lp-final" data-reveal>
-            <img className="lp-final__mark" src="/logo-mark.svg" alt="" aria-hidden width={520} height={520} />
-            <div style={{ position: 'relative', zIndex: 1 }}>
+          <div className="lp-contact">
+            <div>
               <Pill>Contact</Pill>
               <h1>Contact Ractify</h1>
-              <p style={{ fontSize: 18 }}>Contact our team about subscription options, onboarding or importing existing utility records.</p>
+              <p className="lp-lede">Contact our team about subscription options, onboarding or importing existing utility records.</p>
               {rows.length > 0 && (
-                <ul className="lp-sec-list" style={{ marginTop: 24 }}>
-                  {rows.map((r) => <li key={r.label}><span className="lp-ico lp-red"><Mail size={18} aria-hidden /></span><div><b>{r.label}</b><a href={`mailto:${r.email}`} className="lp-link">{r.email}</a></div></li>)}
+                <ul className="lp-sec-list">
+                  {rows.map((r) => <li key={r.label}><span className="lp-ico"><Mail size={18} aria-hidden /></span><div><b>{r.label}</b><a href={`mailto:${r.email}`} className="lp-link">{r.email}</a></div></li>)}
                 </ul>
               )}
-              <p style={{ marginTop: 24, fontSize: 15 }}>Already a customer? <Link to="/signin" className="lp-link">Sign in</Link>. Owners manage billing from the Billing page.</p>
+              <p className="lp-contact__note">Already a customer? <Link to="/signin" className="lp-link">Sign in</Link>. Owners manage billing from the Billing page.</p>
             </div>
             <ContactForm />
           </div>
@@ -218,27 +205,27 @@ export function ContactPage() {
 }
 
 export function SecurityPage() {
-  const items: [typeof Lock, string, string, Accent][] = [
-    [ShieldCheck, 'Company isolation in the database', "Every record carries its company. PostgreSQL row-level security checks membership, role and subscription on every read and write, so another company's data can't be reached even by calling the API directly.", 'red'],
-    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers. Daily-report approval is limited to reviewers.', 'blue'],
-    [FileLock2, 'Private file storage', 'Photos, drawings and test files are stored privately per company and opened through links that expire after an hour.', 'green'],
-    [Lock, 'Sign-in protection', 'Strong password rules, a long-lived sign-in token kept in a secure cookie that page scripts cannot read, and "sign out everywhere" to end every session.', 'red'],
-    [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch our servers.', 'blue'],
-    [History, 'Audit trail', 'Record changes are logged with the user and time, and cannot be edited from the application.', 'green'],
-    [ClipboardCheck, 'Transport security', 'All traffic is encrypted with HTTPS, with strict browser security headers.', 'red'],
+  const items: [typeof Lock, string, string][] = [
+    [ShieldCheck, 'Company isolation in the database', "Every record carries its company. PostgreSQL row-level security checks membership, role and subscription on every read and write, so another company's data can't be reached even by calling the API directly."],
+    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers. Daily-report approval is limited to reviewers.'],
+    [FileLock2, 'Private file storage', 'Photos, drawings and test files are stored privately per company and opened through links that expire after an hour.'],
+    [Lock, 'Sign-in protection', 'Strong password rules, a long-lived sign-in token kept in a secure cookie that page scripts cannot read, and "sign out everywhere" to end every session.'],
+    [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch our servers.'],
+    [History, 'Audit trail', 'Record changes are logged with the user and time, and cannot be edited from the application.'],
+    [ClipboardCheck, 'Transport security', 'All traffic is encrypted with HTTPS, with strict browser security headers.'],
   ];
   return (
     <MarketingPage title="Security" description="How Ractify protects your company's data: database-level isolation, roles, private file storage, secure sign-in, Stripe payments and an audit trail.">
-      <PageHero color="green" label="Security" title="How we protect your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
-      <section className="lp-section" style={{ paddingTop: 0 }}>
+      <PageHero label="Security" title="How we protect your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
+      <section className="lp-section">
         <div className="lp-wrap lp-grid lp-grid--3">
-          {items.map(([Icon, t, d, c], i) => (
-            <article key={t} className={`lp-card lp-benefit lp-${c}`} data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.08}s` }}>
+          {items.map(([Icon, t, d], i) => (
+            <article key={t} className="lp-card lp-benefit" data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.08}s` }}>
               <span className="lp-ico"><Icon size={20} aria-hidden /></span><div><h2 className="lp-h3">{t}</h2><p>{d}</p></div>
             </article>
           ))}
         </div>
-        <p className="lp-wrap" style={{ marginTop: 32, color: '#8a8d99' }}>To report a security concern, {BRAND.supportEmail ? <>email <a className="lp-link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></> : <>use the <Link to="/contact" className="lp-link">contact page</Link></>}.</p>
+        <p className="lp-wrap lp-price__foot">To report a security concern, {BRAND.supportEmail ? <>email <a className="lp-link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></> : <>use the <Link to="/contact" className="lp-link">contact page</Link></>}.</p>
       </section>
       <CtaBand />
     </MarketingPage>

@@ -1,4 +1,11 @@
-# PROJECT_STATUS (updated 2026-12-24)
+# PROJECT_STATUS (updated 2026-12-25)
+
+## New look from the logo (2026-12-25)
+- White theme with the logo's red as the only color, on the public site, sign-in pages and the map workspace. Colors, fonts and button rules: `docs/BRANDING.md`.
+- One 72px bar in the app (logo, company, Map, Ractify AI, search, Ask AI, account). On a phone: logo and menu icon, with a full-screen menu.
+- Public navigation: Product, How it works, Pricing, Security, Sign in, View plans. Solutions, FAQ and Contact are in the footer.
+- Map colors of utilities, conflicts and basemaps are unchanged: they are data.
+- **Open:** `public/og-image.png` (the picture in shared links) still shows the old dark artwork.
 
 ## Service lines follow the street a house fronts; imagery choice (2026-12-24)
 - **Live since 2026-12-24, approved by the owner.** Lines are laid out on request and stored nowhere, so deploying is the nationwide change. No batch run is needed. An open page must be reloaded once.

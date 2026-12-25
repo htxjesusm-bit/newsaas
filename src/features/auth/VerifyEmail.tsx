@@ -26,7 +26,7 @@ export function CheckEmail({ email, signedIn }: { email: string; signedIn?: bool
       footer={signedIn ? <button className="link" onClick={() => void signOut()}>Sign out</button> : <Link to="/signin" className="link">Back to sign in</Link>}>
       {state === 'sent' && <FormMessage kind="success">If your account is awaiting verification, a new email is on its way.</FormMessage>}
       {state === 'error' && <FormMessage kind="error">{msg}</FormMessage>}
-      <Button onClick={resend} disabled={!email || state === 'sending' || wait > 0}>{state === 'sending' ? 'Sending…' : wait > 0 ? `Resend in ${wait}s` : 'Resend verification email'}</Button>
+      <Button loading={state === 'sending'} onClick={resend} disabled={!email || state === 'sending' || wait > 0}>{wait > 0 ? `Resend in ${wait}s` : 'Resend verification email'}</Button>
       <p className="sub">Can’t find it? Check spam, and make sure the address is spelled correctly.</p>
     </AuthLayout>
   );

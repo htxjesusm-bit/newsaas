@@ -51,17 +51,17 @@ export function UndergroundDemo() {
   const item = DEMO_ITEMS.find((i) => i.id === picked);
 
   return (
-    <section id="underground" className="lp-stage lp-red" aria-labelledby="underground-title">
-      <div className="lp-wrap lp-stage__bar">
+    <section id="underground" className="lp-stage" aria-labelledby="underground-title">
+      <div className="lp-stage__bar">
         <div>
-          <span className="lp-stage__brand">Ractify | Artificial Maps</span>
+          <span className="lp-pill">Ractify | Artificial Maps</span>
           <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
           <p>Zoom to any home or street in the U.S. View available utility records in 2D or 3D, including position confidence and recorded depths. <span className="lp-stage__coverage">Coverage varies by location.</span></p>
         </div>
         <div className="lp-stage__cta">
-          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch map' : 'View plans'} <ArrowRight size={18} aria-hidden /></Link>
-          <Link to="/features" className="lp-stage__explore">Explore features <ArrowRight size={16} aria-hidden /></Link>
-          {!signedIn && <Link to="/signin" className="lp-signin lp-stage__signin">Sign in</Link>}
+          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Open the map' : 'View plans'}</Link>
+          <Link to="/features" className="lp-more">Explore features <ArrowRight size={16} aria-hidden /></Link>
+          {!signedIn && <Link to="/signin" className="lp-signin">Sign in</Link>}
         </div>
       </div>
       <div className="lp-ug" ref={box} data-state={state}>
@@ -69,21 +69,21 @@ export function UndergroundDemo() {
         {state !== 'failed' && <canvas ref={canvas} className="lp-ug__c" tabIndex={0} role="img" onKeyDown={key}
           aria-label="Interactive 3D model of a street with a storm sewer, a water main, a gas line, fiber conduit, a vault and a manhole beneath it. Arrow keys turn it; plus and minus zoom." />}
         <div className="lp-ug__labels" aria-hidden data-on={state === 'ready' && view !== 'surface'}>
-          {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }} style={{ ['--k' as string]: i.color }}><b>{i.label}</b><i>{i.depth}</i></span>)}
+          {DEMO_ITEMS.map((i) => <span key={i.id} ref={(el) => { if (el) labels.current.set(i.id, el); else labels.current.delete(i.id); }}><b>{i.label}</b><i>{i.depth}</i></span>)}
         </div>
         <div className="lp-ug__top">
           <span className="lp-model-label"><Box size={15} aria-hidden />Sample site · 3D model</span>
           <div role="status">
             {state === 'loading' && <p className="lp-ug__note">Loading 3D model…</p>}
             {state === 'failed' && <p className="lp-ug__note">3D is not available in this browser. Showing a static preview.</p>}
-            {item && <p className="lp-ug__info" style={{ ['--k' as string]: item.color }}><b>{item.label}</b> <i>{item.depth}</i><span>{item.about}</span></p>}
+            {item && <p className="lp-ug__info"><b>{item.label}</b> <i>{item.depth}</i><span>{item.about}</span></p>}
           </div>
         </div>
         {state === 'ready' && (
           <div className="lp-ug__zoom">
-            <button type="button" onClick={() => demo.current?.zoom(1)} aria-label="Zoom in"><Plus size={18} /></button>
-            <button type="button" onClick={() => demo.current?.zoom(-1)} aria-label="Zoom out"><Minus size={18} /></button>
-            <button type="button" onClick={reset} aria-label="Reset view"><RotateCcw size={16} /></button>
+            <button type="button" onClick={() => demo.current?.zoom(1)} aria-label="Zoom in"><Plus size={22} /></button>
+            <button type="button" onClick={() => demo.current?.zoom(-1)} aria-label="Zoom out"><Minus size={22} /></button>
+            <button type="button" onClick={reset} aria-label="Reset view"><RotateCcw size={20} /></button>
           </div>
         )}
         {state !== 'failed' && <div className="lp-ug__views" role="group" aria-label="Model view">

@@ -1,8 +1,6 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUp, Menu, X } from 'lucide-react';
-import '@fontsource/space-grotesk/600.css';
-import '@fontsource/space-grotesk/700.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -12,13 +10,11 @@ import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
 
 const NAV = [
-  { id: 'features', label: 'Features', page: '/features' },
-  { id: 'solutions', label: 'Solutions', page: '/solutions' },
-  { id: 'pricing', label: 'Pricing', page: '/pricing' },
-  { id: 'contact', label: 'Contact', page: '/contact' },
+  { label: 'Product', page: '/features' },
+  { label: 'How it works', section: 'how-it-works' },
+  { label: 'Pricing', page: '/pricing' },
+  { label: 'Security', page: '/security' },
 ];
-
-export type Accent = 'red' | 'blue' | 'green';
 
 /** Same-page "#section" links stay plain anchors (smooth scroll); links to other pages use the router (no reload). */
 function NavA({ href, ...rest }: { href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
@@ -37,24 +33,22 @@ export function useMeta(title: string, description: string) {
 }
 
 
-/** Small uppercase section label with a glowing colored dot. */
-export function Pill({ color = 'red', children }: { color?: Accent; children: ReactNode }) {
-  return <span className={`lp-pill lp-${color}`}><span className="lp-dot" aria-hidden />{children}</span>;
+/** Short label above a heading. */
+export function Pill({ children }: { children: ReactNode }) {
+  return <span className="lp-pill">{children}</span>;
 }
 
 export function LandingLayout({ children, home = false }: { children: ReactNode; home?: boolean }) {
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const { status } = useAuth();
   const { pathname } = useLocation();
   const signedIn = status === 'signed_in';
   // On other pages the section links go back to the landing page.
   const href = (id: string) => (home ? `#${id}` : `/home#${id}`);
-  useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 12);
-    on(); window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, []);
+  const navLinks = NAV.map((n) => {
+    const current = !!n.page && pathname === n.page;
+    return <NavA key={n.label} href={n.page ?? href(n.section!)} onClick={() => setOpen(false)} className={current ? 'is-active' : undefined} aria-current={current ? 'page' : undefined}>{n.label}</NavA>;
+  });
   useEffect(() => { setOpen(false); }, [pathname]);
   // New page: jump to the #section in the address (e.g. /solutions#fiber-optic), otherwise start at the top.
   const { hash } = useLocation();
@@ -72,29 +66,29 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
   return (
     <div className="lp">
       <a className="lp-skip" href="#main">Skip to content</a>
-      <header className={`lp-header${scrolled ? ' is-scrolled' : ''}`}>
+      <header className="lp-header">
         <div className="lp-wrap lp-header__in">
-          <Link to={signedIn ? '/home' : '/'} className="lp-brand lp-brand--logo" aria-label="Home">
+          <Link to={signedIn ? '/home' : '/'} className="lp-brand" aria-label="Home">
             <BrandMark />
           </Link>
           <nav className="lp-nav" aria-label="Main">
-            {NAV.map((n) => <NavA key={n.id} href={n.page} className={pathname === n.page ? 'is-active' : undefined} aria-current={pathname === n.page ? 'page' : undefined}>{n.label}</NavA>)}
+            {navLinks}
           </nav>
           <div className="lp-header__cta">
-            {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--pill">Launch map</Link> : <>
+            {signedIn ? <Link to="/" className="lp-btn lp-btn--red">Open the map</Link> : <>
               <Link to="/signin" className="lp-signin">Sign in</Link>
-              <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--pill">Get started</Link>
+              <Link to="/pricing" className="lp-btn lp-btn--red">View plans</Link>
             </>}
           </div>
           <button type="button" className="lp-burger" aria-expanded={open} aria-controls="lp-menu" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((o) => !o)}>
-            {open ? <X size={22} /> : <Menu size={22} />}
+            {open ? <X size={26} /> : <Menu size={26} />}
           </button>
         </div>
         <div id="lp-menu" className={`lp-menu${open ? ' is-open' : ''}`}>
-          {NAV.map((n) => <NavA key={n.id} href={n.page} onClick={() => setOpen(false)}>{n.label}</NavA>)}
-          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Launch map</Link> : <>
+          {navLinks}
+          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Open the map</Link> : <>
             <Link to="/signin">Sign in</Link>
-            <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--block">Get started</Link>
+            <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--block">View plans</Link>
           </>}
         </div>
       </header>
@@ -105,7 +99,7 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         <div className="lp-wrap">
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
-              <Link to="/" className="lp-brand lp-brand--logo lp-brand--footer" aria-label="Home"><BrandMark /></Link>
+              <Link to="/" className="lp-brand" aria-label="Home"><BrandMark /></Link>
               <p className="lp-footer__tag">AI-powered underground infrastructure intelligence.</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>

@@ -59,7 +59,7 @@ function SessionsCard() {
   }
   return (
     <Card title="Sessions" subtitle="Sign out here, or end every active session on all devices.">
-      <div className="op-actions"><Button onClick={() => void signOut()}>Sign out</Button><Button variant="danger" disabled={busy} onClick={() => void everywhere()}>{busy ? 'Signing out…' : 'Sign out everywhere'}</Button></div>
+      <div className="op-actions"><Button onClick={() => void signOut()}>Sign out</Button><Button loading={busy} variant="danger" disabled={busy} onClick={() => void everywhere()}>Sign out everywhere</Button></div>
       <Msg m={m} />
     </Card>
   );
@@ -84,7 +84,7 @@ function ProfileCard({ initialName, userId }: { initialName: string; userId: str
       <form onSubmit={save} className="form"><div className="form__grid">
         <Field label="First name"><input value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="given-name" /></Field>
         <Field label="Last name"><input value={last} onChange={(e) => setLast(e.target.value)} autoComplete="family-name" /></Field></div>
-        <Msg m={m} /><div><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</Button></div></form>
+        <Msg m={m} /><div><Button loading={busy} type="submit" variant="primary" disabled={busy}>Save profile</Button></div></form>
     </Card>
   );
 }
@@ -104,7 +104,7 @@ function EmailCard({ current }: { current: string }) {
   return (
     <Card title="Email" subtitle={`Current: ${current}`}>
       <form onSubmit={save} className="form"><Field label="New email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
-        <Msg m={m} /><div><Button type="submit" disabled={busy || !email}>{busy ? 'Sending…' : 'Change email'}</Button></div></form>
+        <Msg m={m} /><div><Button loading={busy} type="submit" disabled={busy || !email}>Change email</Button></div></form>
     </Card>
   );
 }
@@ -132,7 +132,7 @@ function PasswordCard({ email }: { email: string }) {
         <PasswordField label="Current password" value={cur} onChange={setCur} autoComplete="current-password" />
         <PasswordField label="New password" value={pw} onChange={setPw} autoComplete="new-password" showRules />
         <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-        <Msg m={m} /><div><Button type="submit" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</Button></div></form>
+        <Msg m={m} /><div><Button loading={busy} type="submit" disabled={busy}>Update password</Button></div></form>
     </Card>
   );
 }
@@ -165,7 +165,7 @@ function CompanyCard() {
         <Field label="Company name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Company type" hint="Sets which utilities new team members see first on the map. Each person's own layer and filter choices are kept."><select value={ctype} onChange={(e) => setCtype(e.target.value)}><option value="" disabled>Choose…</option>{COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.shows})</option>)}</select></Field>
         <Field label="Replace logo" hint="PNG, JPEG or WebP, up to 2 MB"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
-        <Msg m={m} /><div><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save company'}</Button></div></form>
+        <Msg m={m} /><div><Button loading={busy} type="submit" variant="primary" disabled={busy}>Save company</Button></div></form>
     </Card>
   );
 }
@@ -222,7 +222,7 @@ function TeamCard() {
           <Field label="Invite by email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
           <Field label="Role"><select value={role} onChange={(e) => setRole(e.target.value as Role)}>{assignable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
         </div>
-        <Msg m={m} /><div><Button type="submit" disabled={busy || !email}>{busy ? 'Working…' : 'Send invitation'}</Button></div>
+        <Msg m={m} /><div><Button loading={busy} type="submit" disabled={busy || !email}>Send invitation</Button></div>
       </form>
     </Card>
   );

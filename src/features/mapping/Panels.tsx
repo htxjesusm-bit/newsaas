@@ -95,9 +95,12 @@ function LayerRow({ l, level, on, toggle, count, why, opacity, tuning, setTune, 
   );
 }
 
+/** A light swatch needs a dark symbol. */
+const pale = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 140; };
+
 export function Swatch({ l, color }: { l: LayerDef; color?: string }) {
   const c = color ?? l.color;
-  if (l.geometry === 'point') return <i className="gsw gsw--pt" style={{ background: c }} aria-hidden>{l.symbol}</i>;
+  if (l.geometry === 'point') return <i className="gsw gsw--pt" style={{ background: c, color: pale(c) ? 'var(--ink)' : undefined }} aria-hidden>{l.symbol}</i>;
   if (l.geometry === 'polygon') return <i className="gsw gsw--poly" style={{ borderColor: c, background: `${c}22` }} aria-hidden />;
   return <i className="gsw gsw--line" style={{ background: c }} aria-hidden />;
 }

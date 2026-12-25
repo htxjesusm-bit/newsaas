@@ -18,7 +18,7 @@ export function useNavSections() {
 
 const SHORT: Record<string, string> = { mapping: 'Map', ai: 'AI' };
 
-/** Desktop: every section in one row; a section with several pages opens a menu of them. */
+/** Desktop: every section, inside the top bar; a section with several pages opens a menu of them. */
 export function MainNav() {
   const sections = useNavSections();
   return (
@@ -56,8 +56,10 @@ export function MainNav() {
   );
 }
 
-/** Tablet and phone: the full map of the app in a panel, the current section open. */
-export function NavDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Tablet and phone: every section, page and account tool on a full white screen, the current section open. */
+export function NavDrawer({ open, onClose, onSearch, onAssistant }: { open: boolean; onClose: () => void; onSearch: () => void; onAssistant: () => void }) {
+  const { data } = useSession();
+  const notices = data.alerts.filter((a) => a.severity !== 'info');
   const sections = useNavSections();
   const { pathname } = useLocation();
   const current = sectionOf(pathname)?.id;
@@ -72,12 +74,10 @@ export function NavDrawer({ open, onClose }: { open: boolean; onClose: () => voi
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <>
-      <div className="scrim scrim--nav" onClick={onClose} />
       <div className="navdrawer" role="dialog" aria-modal="true" aria-label="Navigation" ref={panel}>
         <div className="navdrawer__head">
           <Link to="/" className="navdrawer__logo" onClick={onClose} aria-label={`${BRAND.name} home`}><BrandMark /></Link>
-          <button className="icon-btn" onClick={onClose} aria-label="Close navigation"><X size={20} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close navigation"><X size={24} /></button>
         </div>
         <nav aria-label="All sections">
           <ul className="navdrawer__list">
@@ -100,11 +100,18 @@ export function NavDrawer({ open, onClose }: { open: boolean; onClose: () => voi
             ))}
           </ul>
           <ul className="navdrawer__list navdrawer__list--account">
+            <li><button type="button" className="navdrawer__link" onClick={onSearch}>Search</button></li>
             {ACCOUNT_PAGES.map((p) => <li key={p.to}><NavLink to={p.to} onClick={onClose} className={({ isActive }) => `navdrawer__link${isActive ? ' is-active' : ''}`}>{p.label}</NavLink></li>)}
           </ul>
+          {notices.length > 0 && (
+            <div className="navdrawer__list navdrawer__list--account">
+              <strong>Notifications</strong>
+              {notices.map((n) => <p key={n.id} className="sub">{n.title}</p>)}
+            </div>
+          )}
         </nav>
+        <div className="navdrawer__foot"><button type="button" className="btn btn--primary" onClick={onAssistant}>Ask AI</button></div>
       </div>
-    </>
   );
 }
 

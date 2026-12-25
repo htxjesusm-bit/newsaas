@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/core/auth/supabase';
 import { companyCase, personCase } from '@/core/text/case';
 
@@ -26,7 +26,7 @@ export function ContactForm() {
     const er: typeof err = {};
     if (f.name.trim().length < 2) er.name = 'Enter your name.';
     if (f.company.trim().length < 2) er.company = 'Enter your company.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) er.email = 'Enter a valid work email.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) er.email = 'Enter a work email like name@company.com.';
     if (!f.industry) er.industry = 'Choose your industry.';
     if (!f.crew) er.crew = 'Choose your crew size.';
     if (f.message.length > 2000) er.message = 'Keep the message under 2,000 characters.';
@@ -46,10 +46,10 @@ export function ContactForm() {
   if (state === 'sent') {
     return (
       <div className="lp-success" role="status">
-        <CheckCircle2 size={44} color="#4fd07a" aria-hidden />
+        <CheckCircle2 size={44} aria-hidden />
         <h3>Thanks, message received.</h3>
-        <p>We'll reach out at <strong style={{ color: '#fff' }}>{f.email.trim()}</strong> soon.</p>
-        <button type="button" className="lp-btn lp-btn--ghost lp-btn--sm" onClick={() => { setF(EMPTY); setState('idle'); }}>Send another message</button>
+        <p>We'll reach out at <strong>{f.email.trim()}</strong> soon.</p>
+        <button type="button" className="lp-btn lp-btn--ghost" onClick={() => { setF(EMPTY); setState('idle'); }}>Send another message</button>
       </div>
     );
   }
@@ -76,7 +76,7 @@ export function ContactForm() {
       </label>
       <label className="lp-hp" aria-hidden>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} /></label>
       {state === 'error' && <p className="lp-form__msg lp-err" role="alert">Your message couldn't be sent. Please try again in a moment.</p>}
-      <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : <>Send Message <ArrowRight size={18} aria-hidden /></>}</button>
+      <button type="submit" className="lp-btn lp-btn--red lp-wide" disabled={state === 'sending'} aria-busy={state === 'sending' || undefined}>Send message</button>
     </form>
   );
 }

@@ -202,7 +202,7 @@ export function OverlaysSection({ overlays, setOverlays, canEdit }: { overlays: 
         <div className="gform gcard">
           <div className="gseg" role="group" aria-label="Service type">{(Object.keys(KIND_LABEL) as OverlayKind[]).map((k) => <button key={k} aria-pressed={kind === k} className={kind === k ? 'is-on' : ''} onClick={() => { setKind(k); setFound(null); setErr(''); }}>{KIND_LABEL[k]}</button>)}</div>
           <label className="gfield">Service address<input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={kind === 'wms' ? 'https://…/WMSServer' : kind === 'xyz' ? 'https://…/tile/{z}/{y}/{x}' : 'https://…/rest/services/…/MapServer'} /></label>
-          {kind === 'wms' && <Button size="sm" variant="secondary" disabled={!url.trim() || busy} onClick={readLayers}>{busy ? 'Reading…' : 'Read layer list'}</Button>}
+          {kind === 'wms' && <Button loading={busy} size="sm" variant="secondary" disabled={!url.trim() || busy} onClick={readLayers}>Read layer list</Button>}
           {kind === 'wms' && found && <label className="gfield">Layer<select className="select" value={layers} onChange={(e) => setLayers(e.target.value)}>{found.map((l) => <option key={l.name} value={l.name}>{l.title}{l.title !== l.name ? ` (${l.name})` : ''}</option>)}</select></label>}
           {kind === 'arcgis' && <label className="gfield">Layers to show (optional)<input className="input" value={layers} onChange={(e) => setLayers(e.target.value)} placeholder="e.g. 28,27 (layer ids; empty shows the service’s defaults)" /></label>}
           <label className="gfield">Name on the map<input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. FEMA flood hazard zones" /></label>

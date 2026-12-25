@@ -22,8 +22,8 @@ export function CookieBanner() {
       <Cookie size={22} aria-hidden className="cookie-banner__icon" />
       <p>We use only essential storage to keep you signed in and remember your settings. No advertising or tracking cookies. <Link to="/cookie-policy">Cookie Policy</Link></p>
       <div className="cookie-banner__actions">
-        <button type="button" className="cookie-banner__btn" onClick={() => choose('essential')}>Essential only</button>
-        <button type="button" className="cookie-banner__btn cookie-banner__btn--primary" onClick={() => choose('all')}>Accept</button>
+        <button type="button" className="btn btn--secondary" onClick={() => choose('essential')}>Essential only</button>
+        <button type="button" className="btn btn--primary" onClick={() => choose('all')}>Accept</button>
       </div>
     </div>
   );

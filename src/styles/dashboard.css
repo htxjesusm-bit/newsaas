@@ -1,11 +1,11 @@
-.section-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin-bottom: 10px; }
+.section-label { font-size: 14px; font-weight: 600; color: var(--text-3); margin-bottom: 10px; }
 .attention__grid { display: grid; gap: 10px; }
 .action { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--border); border-left-width: 4px; background: var(--surface); }
-.action--danger { border-left-color: #dc3b3b; }
-.action--warning { border-left-color: #e59a1a; }
+.action--danger { border-left-color: var(--brand); }
+.action--warning { border-left-color: var(--accent); }
 .action--brand { border-left-color: var(--brand); }
-.action--danger .action__icon { color: #dc3b3b; }
-.action--warning .action__icon { color: #e59a1a; }
+.action--danger .action__icon { color: var(--brand); }
+.action--warning .action__icon { color: var(--accent); }
 .action__text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .action__text span { color: var(--text-3); font-size: 13px; }
 .attention__clear { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: var(--radius); background: var(--success-bg); color: var(--success); font-weight: 600; }
@@ -26,8 +26,7 @@
 .legend__sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
 .legend__sw--billed { background: var(--brand); }
 
-/* Today's date: the logo's red as the pill, its green and blue as the lettering. The red is deepened and the green and
-   blue lightened so the text keeps a readable contrast (over 5.5:1). */
-.datepill { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 6px 14px; margin-bottom: 6px; border-radius: 999px; background: linear-gradient(180deg, #86131a, #6d0d13); border: 1px solid var(--brand-red); font-size: 13.5px; font-weight: 700; line-height: 1.3; }
-.datepill__day { color: #6be398; }
-.datepill__date { color: #a9cbff; }
+/* Today's date: on the brand tint. */
+.datepill { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 6px 14px; margin-bottom: 6px; border-radius: 999px; background: var(--tint); border: 1px solid var(--brand); font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+.datepill__day { color: var(--accent); }
+.datepill__date { color: var(--ink); }

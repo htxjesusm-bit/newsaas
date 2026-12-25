@@ -59,7 +59,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
         <Field label="Time zone"><select value={timezone} onChange={(e) => setTimezone(e.target.value)}>{TIMEZONES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="Logo (optional)" hint="PNG, JPEG or WebP, up to 2 MB. You can change it later."><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Creating workspace…' : 'Create workspace'}</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create workspace</Button>
       </form>
     </AuthLayout>
   );

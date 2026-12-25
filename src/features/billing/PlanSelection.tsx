@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Users } from 'lucide-react';
+import { Check, Users } from 'lucide-react';
 import { ANNUAL_MONTHS_CHARGED, PLANS, type Plan } from '@/config/plans';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { api, money, type Interval, type PlansResponse } from './client';
@@ -61,12 +61,12 @@ export function PlanSelection({ overview = false }: { overview?: boolean }) {
               <div className="lp-price__amt"><strong>{money(perMonth, s.currency)}</strong><span>/ month</span></div>
               <p className="lp-price__note">
                 {interval === 'year'
-                  ? <>Billed {money(s.yearly, s.currency)} yearly{saving > 0 && <> · <strong style={{ color: '#4fd07a' }}>save {money(saving, s.currency)}</strong></>}</>
+                  ? <>Billed {money(s.yearly, s.currency)} yearly{saving > 0 && <> · <strong>save {money(saving, s.currency)}</strong></>}</>
                   : <>Billed monthly</>}
               </p>
-              <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Select {p.name} <ArrowRight size={16} aria-hidden /></Link>
+              <Link to={choose(p.key)} className={`lp-btn ${p.highlight ? 'lp-btn--red' : 'lp-btn--ghost'} lp-btn--block`}>Choose {p.name}</Link>
               <p className="lp-price__blurb">{p.blurb}</p>
-              <ul className="lp-checks lp-green">{p.features.filter((f) => f !== `Up to ${p.seats} team members`).map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
+              <ul className="lp-checks">{p.features.filter((f) => f !== `Up to ${p.seats} team members`).map((f) => <li key={f}><Check size={16} aria-hidden />{f}</li>)}</ul>
             </article>
           );
         })}

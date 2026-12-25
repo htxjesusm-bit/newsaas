@@ -34,7 +34,7 @@ export function PendingInvitations({ onAccepted, emptyText }: { onAccepted: (com
         <li key={i.id} className="list__item">
           <div className="list__grow"><strong>{i.company_name}</strong><span className="sub">Role: {ROLE_LABELS[i.role]} · expires {formatDate(i.expires_at)}</span></div>
           <div className="btn-row">
-            <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void act(i, true)}>{busy === i.id ? 'Joining…' : 'Accept'}</Button>
+            <Button loading={busy === i.id} size="sm" variant="primary" disabled={busy !== null} onClick={() => void act(i, true)}>Accept</Button>
             <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act(i, false)}>Decline</Button>
           </div>
         </li>

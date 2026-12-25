@@ -2,7 +2,7 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .notice--warn { background: var(--warning-bg); color: var(--text); border-radius: 8px; padding: 10px 12px; }
 .fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px 10px; margin: 0; min-width: 0; }
-.fieldset legend { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); padding: 0 6px; }
+.fieldset legend { font: 700 14px/1.3 var(--font-head); color: var(--ink); padding: 0 6px; }
 .radio { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
 .block { display: block; }
 .plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
@@ -10,32 +10,30 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .check-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 
-/* ============ Infrastructure map workspace (dark GIS) ============ */
+/* ============ Infrastructure map workspace: solid white controls around the map ============ */
 .gisx {
-  --g-red: #e5262a; --g-blue: #2f6fd0; --g-green: #2db35a;
   display: flex; flex-direction: column; height: calc(100dvh - var(--appbar-h)); background: var(--bg); color: var(--text); font-size: 13.5px; overflow: hidden;
 }
-.gisx__bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: #0f0f12; flex: none; }
+.gisx__bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--white); flex: none; }
 .gisx__title { display: flex; align-items: center; gap: 8px; flex: none; }
-.gisx__title h1 { font-size: 15px; font-weight: 650; letter-spacing: -.01em; margin: 0; white-space: nowrap; }
-.gisx__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--g-red); box-shadow: 0 0 0 3px rgba(229, 38, 42, .2); }
+.gisx__title h1 { font-size: 18px; font-weight: 800; margin: 0; white-space: nowrap; }
 .gisx__proj { width: auto; min-width: 170px; max-width: 240px; min-height: 34px; padding: 5px 8px; }
 .gisx__body { flex: 1; min-height: 0; display: flex; position: relative; }
 
-.gisx__rail { width: 64px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; border-right: 1px solid var(--border); background: #0f0f12; overflow-y: auto; }
+.gisx__rail { width: 64px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; border-right: 1px solid var(--border); background: var(--white); overflow-y: auto; scrollbar-width: thin; }
 .gisx__railbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: 10.5px; cursor: pointer; }
-.gisx__railbtn:hover { color: var(--text); background: #1a1a1f; }
-.gisx__railbtn.is-on { color: #fff; background: #1f1f25; box-shadow: inset 2px 0 0 var(--g-red); }
+.gisx__railbtn svg { color: var(--brand); }
+.gisx__railbtn:hover { color: var(--brand); }
 .gisx__collapse { margin-bottom: 4px; }
-.gisx__badge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--g-blue); color: #fff; font-style: normal; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
-.gisx__badge.is-red { background: var(--g-red); }
+.gisx__badge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid var(--brand); border-radius: 999px; background: var(--white); color: var(--brand); font-style: normal; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.gisx__badge.is-red { background: var(--brand); color: var(--white); }
 
 .gisx__panel { position: relative; width: 380px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--surface); min-height: 0; animation: gslide .16s ease-out; transition: width .18s ease-out, height .18s ease-out; }
 .gisx__panel.is-dragging { transition: none; user-select: none; }
 /* The handle: a thin strip with a visible grip, on the panel's free edge. */
 .gisx__grip { position: absolute; top: 0; right: -9px; bottom: 0; width: 17px; z-index: 5; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
-.gisx__grip span { width: 5px; height: 46px; border-radius: 999px; background: #6b6b76; box-shadow: 0 0 0 2px var(--surface); transition: background .15s; }
-.gisx__grip:hover span, .gisx__grip:focus-visible span, .is-dragging .gisx__grip span { background: var(--g-red); }
+.gisx__grip span { width: 5px; height: 46px; border-radius: 999px; background: var(--gray); box-shadow: 0 0 0 2px var(--surface); transition: background .15s; }
+.gisx__grip:hover span, .gisx__grip:focus-visible span, .is-dragging .gisx__grip span { background: var(--brand); }
 .gisx__grip:focus-visible { outline: none; }
 .gisx__pbtns { display: inline-flex; gap: 2px; flex: none; }
 .gisx__pbtns .gicon:first-child svg { transform: rotate(90deg); }
@@ -51,49 +49,48 @@
 @media (prefers-reduced-motion: reduce) { .gisx__panel { transition: none; animation: none; } }
 @keyframes gslide { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 .gisx__phead { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-.gisx__phead h2 { font-size: 14px; margin: 0; font-weight: 650; }
+.gisx__phead h2 { font-size: 18px; margin: 0; font-weight: 800; }
 .gisx__pbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; scrollbar-width: thin; }
 
 .gisx__map { flex: 1; position: relative; min-width: 0; }
 .map-canvas { position: absolute !important; inset: 0; } /* MapLibre sets position: relative on its container */
-.map-coords { position: absolute; right: 8px; bottom: 26px; z-index: 2; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e4e4e7; background: rgba(15, 15, 18, .82); border: 1px solid var(--border); padding: 5px 8px; border-radius: 6px; cursor: pointer; }
-.map-coords b { font-weight: 600; color: #a1a1aa; }
+.map-coords { position: absolute; right: 10px; bottom: 60px; z-index: 2; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: var(--white); border: 1px solid var(--border); padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.map-coords b { font-weight: 600; color: var(--gray); }
 .gisx__top { position: absolute; top: 10px; left: 10px; right: 60px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .gisx__top > * { pointer-events: auto; }
 .gisx__chips { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
-.gisx__chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font: inherit; font-size: 12px; color: var(--text); background: rgba(20, 20, 23, .88); border: 1px solid var(--border); border-radius: 999px; backdrop-filter: blur(6px); cursor: default; }
+.gisx__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 12px; font: 500 13px/1.35 var(--font); color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop); text-align: left; cursor: default; }
+.gisx__chip > svg { flex: none; color: var(--brand); }
 .gisx__chip[role='button'], button.gisx__chip { cursor: pointer; }
-.gisx__chip.is-red { border-color: rgba(229, 38, 42, .6); color: #fecaca; background: rgba(60, 12, 14, .88); }
-.gisx__chip.is-blue { border-color: rgba(47, 111, 208, .55); color: #bfdbfe; }
-/* No blur behind: blurring over a map that redraws every frame (3D) costs a full re-blur per frame. */
-.gisx__chip--solid { backdrop-filter: none; background: rgb(20, 20, 23); }
-.gisx__chip.is-green { border-color: rgba(22, 163, 74, .6); color: #bbf7d0; }
-.gisx__chip.is-amber { border-color: rgba(245, 158, 11, .6); color: #fde68a; background: rgba(50, 34, 6, .9); }
+button.gisx__chip:hover { border-color: var(--brand); }
+.gisx__chip.is-amber { border-color: var(--brand); color: var(--accent); background: var(--tint); }
+.gisx__chip.is-red { border-color: var(--brand); color: var(--white); background: var(--brand); }
+.gisx__chip.is-red > svg { color: var(--white); }
+button.gisx__chip.is-red:hover { background: var(--brand-hover); }
 .gisx__kind i, .gisx__stack li i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-.gisx__kind.is-off { opacity: .6; text-decoration: line-through; }
-.gisx__kind.is-none { opacity: .55; border-style: dashed; cursor: default; } .gisx__kind.is-none i { border: 1px solid currentColor; }
-.gisx__stack { position: absolute; left: 10px; bottom: 60px; z-index: 4; width: min(300px, calc(100% - 130px)); max-height: 45%; display: flex; flex-direction: column; gap: 8px; padding: 10px; color: var(--text); font-size: 12.5px; background: rgba(20, 20, 23, .94); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.gisx__kind.is-off { color: var(--gray); text-decoration: line-through; }
+.gisx__kind.is-none { color: var(--gray); border-style: dashed; cursor: default; } .gisx__kind.is-none i { border: 1px solid currentColor; }
+.gisx__stack { position: absolute; left: 10px; bottom: 60px; z-index: 4; width: min(300px, calc(100% - 130px)); max-height: 45%; display: flex; flex-direction: column; gap: 8px; padding: 10px; color: var(--text); font-size: 12.5px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-btn); box-shadow: var(--shadow-pop); }
 .gisx__stack header { display: flex; justify-content: space-between; align-items: center; }
 .gisx__stack ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
 .gisx__stack li button { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px; font: inherit; text-align: left; color: inherit; background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
 .gisx__stack li button:hover { border-color: var(--border-strong); }
-.gisx__stack li button[aria-pressed='true'] { border-color: var(--g-blue); background: rgba(47, 111, 208, .22); }
+.gisx__stack li button[aria-pressed='true'] { border-color: var(--brand); background: var(--tint); }
 .gisx__stack li i { margin-top: 4px; }
 .gisx__stack li b, .gisx__stack li small { display: block; overflow-wrap: anywhere; }
-.gisx__stack li small { color: #a1a1aa; }
-.gisx__tools { position: absolute; right: 10px; top: 211px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } /* below the zoom, compass, location and full-screen controls */
+.gisx__stack li small { color: var(--gray); }
+.gisx__tools { position: absolute; right: 10px; top: 256px; z-index: 3; display: flex; flex-direction: column; align-items: stretch; gap: 8px; } /* below the zoom, compass, location and full-screen controls */
 .gisx:fullscreen { height: 100dvh; }
-.gisx__tool { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font: inherit; font-size: 12px; color: var(--text); background: rgba(20, 20, 23, .9); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.gisx__tool:hover { border-color: #44444d; }
-.gisx__tool.is-on { border-color: var(--g-blue); color: #fff; background: rgba(47, 111, 208, .3); }
-.gisx__mode { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 4; display: flex; gap: 12px; align-items: center; background: #f4f4f5; color: #0b0b0d; padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
-.gisx__mode .glink { color: var(--g-red); }
-.gisx__toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 5; background: #18181b; color: #fff; border: 1px solid var(--border); border-left: 3px solid var(--g-green); padding: 8px 14px; border-radius: 8px; max-width: 520px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); animation: gfade .2s; }
+.gisx__tool { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-btn); cursor: pointer; }
+.gisx__tool svg { color: var(--brand); }
+.gisx__tool:hover { border-color: var(--brand); color: var(--brand); }
+.gisx__mode { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 4; display: flex; gap: 12px; align-items: center; background: var(--white); color: var(--ink); border: 1px solid var(--brand); padding: 10px 16px; border-radius: var(--radius-btn); font-weight: 600; font-size: 14px; box-shadow: var(--shadow-pop); }
+.gisx__toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 5; background: var(--ink); color: var(--white); padding: 12px 16px; border-radius: var(--radius-btn); max-width: 520px; font-size: 14px; animation: gfade .2s; }
 @keyframes gfade { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
-.gisx__float { position: absolute; right: 12px; bottom: 60px; z-index: 4; width: 340px; max-height: 60%; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--g-red); border-radius: 10px; padding: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.gisx__float { position: absolute; right: 12px; bottom: 60px; z-index: 4; width: 340px; max-height: 60%; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-pop); }
 
 /* Selecting an area, and what to do with it */
-.gisx__area { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 4; max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 8px 10px 8px 14px; font-size: 13px; color: var(--text); background: rgba(16, 16, 19, .95); border: 1px solid var(--border-strong); border-top: 2px solid var(--g-red); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+.gisx__area { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 4; max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 8px 10px 8px 14px; font-size: 13px; color: var(--text); background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
 .gisx__area p { margin: 0; white-space: nowrap; }
 .gisx__area .gseg button { display: inline-flex; align-items: center; gap: 6px; }
 .gisx__areabtns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -101,16 +98,17 @@
 .ghelp p { margin-top: 6px; }
 .ghelplist { gap: 12px; }
 
-/* MapLibre controls in brand dark */
-.gisx .maplibregl-ctrl-group { background: rgba(20, 20, 23, .92); border: 1px solid var(--border); box-shadow: none; }
-.gisx .maplibregl-ctrl-group button + button { border-top-color: var(--border); }
-.gisx .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1) brightness(1.4); }
-.gisx .maplibregl-ctrl-scale { background: rgba(20, 20, 23, .8); color: #e4e4e7; border-color: #a1a1aa; font-size: 10.5px; }
-.gisx .maplibregl-ctrl-attrib, .gisx .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(15, 15, 18, .82); color: #a1a1aa; font-size: 10.5px; }
+/* MapLibre controls: solid white, like every other control */
+.gisx .maplibregl-ctrl-group { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-btn); box-shadow: var(--shadow-pop); overflow: hidden; }
+.gisx .maplibregl-ctrl-group button { width: 40px; height: 40px; }
+.gisx .maplibregl-ctrl-group:not(:empty) { box-shadow: var(--shadow-pop); }
+.gisx .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+.gisx .maplibregl-ctrl-group button:hover:not(:disabled) { background: var(--tint); }
+.gisx .maplibregl-ctrl-scale { background: var(--white); color: var(--ink); border-color: var(--ink); font-size: 11px; }
+.gisx .maplibregl-ctrl-attrib, .gisx .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--white); color: var(--ink); font-size: 11px; }
 .gisx .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: max(220px, calc(100vw - 760px)); } /* never over the scale bar */
-.gisx .maplibregl-ctrl-attrib a { color: #d4d4d8; }
-.gisx .maplibregl-ctrl-attrib-button { filter: invert(1); }
-.gis-tip .maplibregl-popup-content { background: #18181b; color: #f4f4f5; border: 1px solid #33333a; border-radius: 8px; padding: 7px 10px; font: 12px/1.4 var(--font); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.gisx .maplibregl-ctrl-attrib a { color: var(--brand); }
+.gis-tip .maplibregl-popup-content { background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: 13px/1.4 var(--font); box-shadow: var(--shadow-pop); }
 .gis-tip .maplibregl-popup-tip { display: none; }
 .gis-tip { pointer-events: none; } /* hover labels must never swallow map clicks */
 
@@ -119,39 +117,42 @@
 /* Swatches */
 .gsw { flex: none; display: inline-grid; place-items: center; }
 .gsw--line { width: 22px; height: 4px; border-radius: 2px; }
-.gsw--pt { width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 9.5px; font-weight: 700; font-style: normal; border: 2px solid #3f3f46; }
+.gsw--pt { width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 9.5px; font-weight: 700; font-style: normal; border: 2px solid var(--ink); }
 .gsw--poly { width: 18px; height: 14px; border: 2px dashed; border-radius: 3px; }
 
 /* Panel building blocks */
 .gstack { display: flex; flex-direction: column; gap: 14px; }
-.gh { margin: 0 0 8px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); }
+.gh { margin: 0 0 8px; font: 800 15px/1.35 var(--font-head); color: var(--ink); }
 .gsub { font-size: 12px; color: var(--text-3); margin: 0; }
-.geyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); font-weight: 650; margin: 0; }
+.geyebrow { font-size: 13px; color: var(--gray); font-weight: 600; margin: 0; }
 .ghead-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.glink { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: #7aa7ec; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-.glink:hover { text-decoration: underline; }
-.gicon { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; border: 0; background: none; color: var(--text-2); cursor: pointer; flex: none; }
-.gicon:hover { background: #232329; color: var(--text); }
+.glink { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--brand); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.glink:hover { color: var(--brand-hover); text-decoration: underline; }
+.glink:disabled { color: var(--gray); text-decoration: none; }
+.gicon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 0; background: none; color: var(--brand); cursor: pointer; flex: none; }
+.gicon:hover:not(:disabled) { background: var(--tint); color: var(--brand-hover); }
+.gicon:disabled { color: var(--gray); }
 .gbtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .gplain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-2); }
 .gplain li { overflow-wrap: anywhere; }
 .gempty { color: var(--text-3); font-size: 12.5px; padding: 12px; border: 1px dashed var(--border); border-radius: 8px; margin: 0; }
 .gempty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; color: var(--text-3); padding: 40px 18px; }
-.gwarn { margin: 0; font-size: 12px; color: #fde68a; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .3); border-radius: 8px; padding: 8px 10px; }
-.gnote { margin: 0; font-size: 12.5px; color: var(--text-2); background: #1b1b20; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-.gok { margin: 0; font-size: 12.5px; color: #bbf7d0; background: rgba(45, 179, 90, .12); border: 1px solid rgba(45, 179, 90, .35); border-radius: 8px; padding: 8px 10px; }
-.gerr { margin: 0; font-size: 12.5px; color: #fecaca; }
-.gwarn-t { color: #fbbf24; }
-.gcard { background: #1a1a1f; border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-.gseg { display: flex; background: #0f0f12; border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
-.gseg button { flex: 1; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-.gseg button.is-on { background: #26262d; color: #fff; box-shadow: inset 0 -2px 0 var(--g-red); }
+.gwarn { margin: 0; font-size: 12px; color: var(--accent); background: var(--tint); border: 1px solid var(--brand); border-radius: 10px; padding: 10px 12px; }
+.gnote { margin: 0; font-size: 12.5px; color: var(--ink); background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.gok { margin: 0; font-size: 12.5px; color: var(--ink); background: var(--white); border: 1px solid var(--ink); border-radius: 10px; padding: 10px 12px; }
+.gerr { margin: 0; font-size: 13px; font-weight: 500; color: var(--brand-hover); }
+.gwarn-t { color: var(--accent); }
+.gcard { background: var(--white); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.gseg { display: flex; background: var(--white); border: 1px solid var(--gray); border-radius: var(--radius-btn); padding: 2px; gap: 2px; }
+.gseg button { flex: 1; min-height: 38px; padding: 6px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: 600 14px/1.2 var(--font-head); cursor: pointer; white-space: nowrap; }
+.gseg button:hover:not(:disabled) { color: var(--brand); }
+.gseg button.is-on, .gseg button.is-on:hover { background: var(--brand); color: var(--white); }
 .gchips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.gchip { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: #17171b; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.gchip:hover:not(:disabled) { border-color: #4a4a54; color: var(--text); }
-.gchip.is-on { border-color: var(--g-red); background: rgba(229, 38, 42, .15); color: #fff; }
-.gchip.is-static { cursor: default; }
-.gchip:disabled { opacity: .45; cursor: not-allowed; }
+.gchip { min-height: 34px; padding: 5px 12px; border: 1px solid var(--gray); border-radius: 10px; background: var(--white); color: var(--ink); font: 500 13px/1.35 var(--font); cursor: pointer; }
+.gchip:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.gchip.is-on { border-color: var(--brand); background: var(--tint); color: var(--brand-hover); font-weight: 600; }
+.gchip.is-static { min-height: 0; border-color: var(--line); cursor: default; }
+.gchip:disabled { border-color: var(--line); background: var(--line); color: var(--gray); cursor: not-allowed; }
 .grow-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .grow-row .input { flex: 1; }
 .gfield { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2); font-weight: 550; min-width: 0; flex: 1; }
@@ -159,53 +160,58 @@
 .gfield--inline .input { max-width: 90px; }
 .gfield__l { font-size: 12px; color: var(--text-2); font-weight: 550; margin: 0 0 5px; }
 .gfs { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px 10px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.gfs legend { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); padding: 0 4px; }
+.gfs legend { font: 700 13px/1.3 var(--font-head); color: var(--ink); padding: 0 4px; }
 .gform { display: flex; flex-direction: column; gap: 10px; }
 .gform__row { display: flex; gap: 8px; align-items: flex-end; }
 .gdates { display: flex; gap: 8px; } .gdates label { flex: 1; font-size: 12px; color: var(--text-3); display: flex; flex-direction: column; gap: 4px; }
 .ghead-row h4, .gsec h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 650; }
 
 .gbase { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.gbase__opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: #17171b; color: var(--text-2); font: inherit; font-size: 11.5px; cursor: pointer; }
+.gbase__opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--white); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
 .gbase__opt i { width: 100%; height: 30px; border-radius: 5px; }
-.gbase__opt--dark i { background: linear-gradient(135deg, #1f2023, #0d0e10 60%, #2b2c30); }
-.gbase__opt--street i { background: linear-gradient(135deg, #f2efe9, #dfe8d4 45%, #fff 46%, #fff 52%, #cfe3f1 53%); }
-.gbase__opt--satellite i { background: linear-gradient(135deg, #2c3b24, #4a5a35 40%, #6b6b4f 70%, #3d4a2a); }
-.gbase__opt--clarity i { background: linear-gradient(135deg, #3d4f36, #6d7a4e 40%, #8a8568 70%, #55643f); }
-.gbase__opt--aerial i { background: linear-gradient(135deg, #46543a, #7f8a5c 45%, #a39a78 70%, #5f6b46); }
-.gbase__opt--terrain i { background: linear-gradient(135deg, #e8e2c8, #c8d8a8 50%, #b8c49a); }
-.gbase__opt--light i { background: linear-gradient(135deg, #fafafa, #ececec 60%, #f6f6f6); }
-.gbase__opt.is-on { border-color: var(--g-red); color: #fff; }
+.gbase__opt--dark i { background: #2b2c30; }
+.gbase__opt--street i { background: #dfe8d4; }
+.gbase__opt--satellite i { background: #4a5a35; }
+.gbase__opt--clarity i { background: #6d7a4e; }
+.gbase__opt--aerial i { background: #7f8a5c; }
+.gbase__opt--terrain i { background: #c8d8a8; }
+.gbase__opt--light i { background: #ececec; }
+.gbase__opt:hover { border-color: var(--brand); }
+.gbase__opt.is-on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); color: var(--brand); font-weight: 600; }
 
 .glayers__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.glayers__toggle { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--text-3); font: inherit; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; cursor: pointer; padding: 0; }
-.glayer { display: grid; grid-template-columns: 26px 24px 1fr auto; align-items: center; gap: 6px; padding: 3px 0; }
-.glayer.is-off { opacity: .45; }
-.glayer__eye { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
-.glayer__eye[aria-pressed='true'] { color: #fff; }
-.glayer__eye:hover { background: #232329; }
+.glayers__toggle { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--ink); font: 800 15px/1.3 var(--font-head); cursor: pointer; padding: 4px 0; }
+.glayers__toggle svg { color: var(--brand); }
+.glayer { display: grid; grid-template-columns: 28px 24px 1fr auto; align-items: center; gap: 6px; padding: 3px 0; }
+.glayer.is-off .glayer__name { color: var(--gray); }
+.glayer.is-off .gsw { opacity: .45; }
+.glayer__eye { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--gray); cursor: pointer; }
+.glayer__eye[aria-pressed='true'] { color: var(--brand); }
+.glayer__eye:hover { background: var(--tint); }
 .glayer__name { background: none; border: 0; padding: 0; text-align: left; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glayer__n { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .glayer__op { grid-column: 3 / -1; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); }
-.glayer__op input { flex: 1; accent-color: var(--g-red); }
+.glayer__op input { flex: 1; accent-color: var(--brand); }
 
 .gsev { display: flex; flex-wrap: wrap; gap: 6px; }
-.gsev__b { font-size: 12px; padding: 4px 9px; border-radius: 6px; background: #1a1a1f; border: 1px solid var(--border); color: var(--text-2); }
-.gsev__b b { color: #fff; margin-left: 3px; }
+.gsev__b { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: var(--white); border: 1px solid var(--border); color: var(--ink); }
+.gsev__b b { color: var(--ink); margin-left: 3px; }
 .gsev__b--high { border-color: rgba(229, 38, 42, .55); } .gsev__b--medium { border-color: rgba(249, 115, 22, .55); } .gsev__b--low { border-color: rgba(234, 179, 8, .5); } .gsev__b--info { border-color: rgba(47, 111, 208, .55); } .gsev__b--ok { border-color: rgba(45, 179, 90, .55); }
 .gsev__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 4px; }
-.gsev__dot--high { background: #e5262a; box-shadow: 0 0 0 3px rgba(229, 38, 42, .25); } .gsev__dot--medium { background: #f97316; } .gsev__dot--low { background: #eab308; } .gsev__dot--info { background: #2f6fd0; }
+.gsev__dot--high { background: #e5262a; } .gsev__dot--medium { background: #f97316; } .gsev__dot--low { background: #eab308; } .gsev__dot--info { background: #2f6fd0; }
 .gconf { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.gconf__i { border: 1px solid var(--border); border-radius: 8px; background: #17171b; }
-.gconf__i.is-sel { border-color: var(--g-red); }
+.gconf__i { border: 1px solid var(--border); border-radius: 8px; background: var(--white); }
+.gconf__i.is-sel { border-color: var(--brand); }
 .gconf__head { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 9px 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
 .gconf__body { padding: 0 10px 10px 30px; display: flex; flex-direction: column; gap: 6px; }
-.gconf__body h5, .gisx__float h5 { margin: 6px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+.gconf__body h5, .gisx__float h5 { margin: 8px 0 2px; font: 700 13px/1.3 var(--font-head); color: var(--ink); }
 .glist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.glist li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; background: #17171b; padding: 4px 6px; }
+.glist li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); padding: 4px 6px; }
 .glist__main { flex: 1; text-align: left; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; padding: 4px; }
 .glim { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .glim p { margin: 2px 0 0; }
+
+/* The severity colors above are the ones of the markers on the map (MapCanvas), so the list reads as their legend. */
 
 /* Asset details */
 .gasset { display: flex; flex-direction: column; gap: 12px; }
@@ -214,7 +220,7 @@
 .gasset__badges { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .gql { font-size: 11px; font-weight: 800; border: 1.5px solid; border-radius: 5px; padding: 1px 6px; letter-spacing: .04em; }
 .gfacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; }
-.gfacts dt { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+.gfacts dt { font-size: 12px; color: var(--gray); }
 .gfacts dd { margin: 2px 0 0; font-size: 12.5px; overflow-wrap: anywhere; }
 .gstatus { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .gstatus::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .gsec { padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
@@ -224,51 +230,51 @@
 .gtable th { color: var(--text-3); font-weight: 550; }
 .gthumbs { display: flex; gap: 6px; flex-wrap: wrap; }
 .gthumbs img { width: 68px; height: 68px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
-.gthumb-file { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 6px; border: 1px solid var(--border); background: #1a1a1f; color: var(--text-2); font-size: 11px; text-align: center; }
-.gconfirm { border: 1px solid rgba(229, 38, 42, .5); background: rgba(229, 38, 42, .08); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.gthumb-file { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text-2); font-size: 11px; text-align: center; }
+.gconfirm { border: 1px solid var(--brand); background: var(--tint); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .gconfirm p { margin: 0; font-size: 12.5px; }
 
 /* Profile */
-.gprof svg { width: 100%; height: auto; display: block; background: #101013; border: 1px solid var(--border); border-radius: 8px; }
-.gprof__soil { fill: url(#none); fill: rgba(120, 90, 60, .14); }
-.gprof__ground { stroke: #a3e635; stroke-width: 1.5; }
-.gprof__tick { stroke: #52525b; }
-.gprof__lbl { fill: #85858f; font-size: 9px; font-family: var(--font); }
-.gprof__bore { fill: none; stroke: #e5262a; stroke-width: 2.5; }
-.gprof__m { fill: #e5262a; stroke: #fff; stroke-width: 1; } .gprof__d { fill: #18181b; stroke: #e5262a; stroke-width: 1.5; }
+.gprof svg { width: 100%; height: auto; display: block; background: var(--white); border: 1px solid var(--border); border-radius: 8px; }
+.gprof__soil { fill: var(--tint); }
+.gprof__ground { stroke: var(--ink); stroke-width: 1.5; }
+.gprof__tick { stroke: var(--gray); }
+.gprof__lbl { fill: var(--gray); font-size: 9px; font-family: var(--font); }
+.gprof__bore { fill: none; stroke: var(--brand); stroke-width: 2.5; }
+.gprof__m { fill: var(--brand); stroke: #fff; stroke-width: 1; } .gprof__d { fill: var(--white); stroke: var(--brand); stroke-width: 1.5; }
 .gprof__x { cursor: pointer; }
 .gprof { display: flex; flex-direction: column; gap: 8px; }
 
 /* Capture, review, import, draw */
 .gcap__type { font-weight: 600; }
 .gcap__save { justify-content: center; min-height: 44px; }
-.gfile { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed #44444d; border-radius: 10px; color: var(--text-2); cursor: pointer; }
+.gfile { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed var(--gray); border-radius: 10px; color: var(--text-2); cursor: pointer; }
 .gfile input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .gvoice { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gvoice audio { width: 100%; }
 .greview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.greview__i { border: 1px solid var(--border); border-radius: 10px; background: #17171b; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.greview__i { border: 1px solid var(--border); border-radius: 10px; background: var(--white); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .greview__i p { margin: 0; }
-.gdrop { position: relative; display: flex; gap: 12px; align-items: center; padding: 16px; border: 1.5px dashed #44444d; border-radius: 10px; cursor: pointer; color: var(--text-2); }
-.gdrop:hover { border-color: var(--g-blue); }
+.gdrop { position: relative; display: flex; gap: 12px; align-items: center; padding: 16px; border: 1.5px dashed var(--gray); border-radius: 10px; cursor: pointer; color: var(--text-2); }
+.gdrop:hover { border-color: var(--brand); }
 .gdrop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .gimport { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
-.gimport__r { border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px; padding: 7px 9px; background: #17171b; display: flex; flex-direction: column; gap: 3px; }
-.gimport__r--error { border-left-color: var(--g-red); } .gimport__r--duplicate { border-left-color: #f97316; } .gimport__r--warning { border-left-color: var(--g-blue); } .gimport__r--ready { border-left-color: var(--g-green); }
-.gdraft { border: 1px dashed var(--g-blue); background: rgba(47, 111, 208, .1); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.gimport__r { border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px; padding: 7px 9px; background: var(--white); display: flex; flex-direction: column; gap: 3px; }
+.gimport__r--error { border-left-color: var(--brand); } .gimport__r--duplicate { border-left-color: var(--gray); } .gimport__r--warning { border-left-color: var(--accent); } .gimport__r--ready { border-left-color: var(--ink); }
+.gdraft { border: 1px dashed var(--brand); background: var(--tint); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .gdraft p { margin: 0; }
 
 /* AI */
 .gai { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 420px; }
-.gai__ctx { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); background: #1a1a1f; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.gai__ctx { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); background: var(--white); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
 .gai__ctx label { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .gai__ctx .select { min-height: 28px; padding: 2px 6px; width: auto; }
 .gai__log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .gai__prompts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .gai__prompts .gchip { text-align: left; border-radius: 8px; }
 .gai__m { border-radius: 10px; padding: 9px 11px; font-size: 13px; line-height: 1.5; }
-.gai__m--user { background: #232329; align-self: flex-end; max-width: 90%; }
-.gai__m--assistant { background: #141418; border: 1px solid var(--border); border-left: 3px solid var(--g-blue); }
+.gai__m--user { background: var(--tint); align-self: flex-end; max-width: 90%; }
+.gai__m--assistant { background: var(--white); border: 1px solid var(--border); }
 .gai__text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .gai__src { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 8px; }
 .gai__label { margin: 8px 0 0; font-size: 11px; color: var(--text-3); font-style: italic; }
@@ -280,25 +286,24 @@
 
 /* Search */
 .gsearch { position: relative; flex: 1; min-width: 0; max-width: 620px; }
-.gsearch__bar { display: flex; align-items: center; gap: 8px; background: #17171b; border: 1px solid var(--border); border-radius: 9px; padding: 3px 4px 3px 10px; color: var(--text-3); }
-.gsearch__bar:focus-within { border-color: var(--g-red); box-shadow: 0 0 0 3px rgba(229, 38, 42, .18); }
+.gsearch__bar { display: flex; align-items: center; gap: 8px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 3px 4px 3px 10px; color: var(--text-3); }
+.gsearch__bar > svg { flex: none; color: var(--brand); }
+.gsearch__bar:focus-within { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
 .gsearch__bar input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; min-height: 30px; background: none; color: var(--text); }
-.gsearch__addr { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: #1f1f24; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.gsearch__list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 5px; list-style: none; background: #17171b; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .55); max-height: 60vh; overflow-y: auto; }
+.gsearch__addr { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 9px; font-family: var(--font-head); cursor: pointer; }
+.gsearch__list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 5px; list-style: none; background: var(--white); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); max-height: 60vh; overflow-y: auto; }
 .gsearch__list button { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; padding: 7px 9px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--text); }
-.gsearch__list button.is-active { background: #24242a; }
-.gsearch__ai { color: #7aa7ec; margin-top: 2px; flex: none; }
+.gsearch__list button.is-active { background: var(--tint); }
+.gsearch__ai { color: var(--brand); margin-top: 2px; flex: none; }
 .gsearch__none { padding: 8px 10px; }
 
 /* Context menu */
-.gctx { position: absolute; z-index: 10; min-width: 220px; background: #17171b; border: 1px solid #33333a; border-radius: 10px; padding: 5px; box-shadow: 0 16px 40px rgba(0, 0, 0, .55); animation: gfade2 .12s; }
+.gctx { position: absolute; z-index: 10; min-width: 220px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-btn); padding: 6px; box-shadow: var(--shadow-pop); animation: gfade2 .12s; }
 @keyframes gfade2 { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 .gctx__h { margin: 0; padding: 6px 9px; font: 11px ui-monospace, Menlo, monospace; color: var(--text-3); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
-.gctx button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
-.gctx button:hover { background: #24242a; }
-
-/* Light basemaps: keep overlays legible */
-.gisx--lightmap .map-coords, .gisx--lightmap .gisx__chip, .gisx--lightmap .gisx__tool { box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.gctx button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.gctx button svg { color: var(--brand); }
+.gctx button:hover { background: var(--tint); }
 
 /* Phones and small tablets: rail becomes a bottom bar, panel a bottom sheet */
 @media (max-width: 760px) {
@@ -311,21 +316,24 @@
   .gisx__railbtn { min-width: 58px; }
   .gisx__collapse { display: none; }
   .gisx__map { order: 1; }
-  .gisx__panel { order: 2; position: absolute; left: 0; right: 0; bottom: 62px; width: auto !important; max-height: calc(100% - 70px); overflow: hidden; border-right: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; z-index: 6; box-shadow: 0 -12px 30px rgba(0, 0, 0, .5); animation: gup .18s ease-out; }
+  .gisx__panel { order: 2; position: absolute; left: 0; right: 0; bottom: 62px; width: auto !important; max-height: calc(100% - 70px); overflow: hidden; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; z-index: 6; animation: gup .18s ease-out; }
   .gisx__grip { position: static; width: auto; height: 22px; flex: none; cursor: ns-resize; }
   .gisx__grip span { width: 44px; height: 5px; box-shadow: none; }
   .gisx__phead { padding: 0 10px 8px 14px; touch-action: none; }
   .gisx__pbtns .gicon { width: 40px; height: 32px; }
   .gisx__pbtns .gicon:first-child svg { transform: none; }
   .gisx__panel.is-tucked .gisx__phead { border-bottom: 0; }
-  .gisx__area { left: 8px; right: 8px; bottom: calc(var(--sheet, 0px) + 72px); transform: none; max-width: none; }
+  .gisx__area { left: 8px; right: 8px; bottom: calc(var(--sheet, 0px) + 124px); transform: none; max-width: none; }
   .gisx__area .btn { min-height: 40px; }
-  .gisx__mode { bottom: calc(var(--sheet, 0px) + 76px); width: max-content; max-width: calc(100% - 24px); }
-  .gisx__toast { bottom: calc(var(--sheet, 0px) + 130px); }
+  .gisx__mode { bottom: calc(var(--sheet, 0px) + 128px); width: max-content; max-width: calc(100% - 24px); }
+  .gisx__toast { bottom: calc(var(--sheet, 0px) + 184px); }
+  /* One line of credits, scrolled sideways, so it never sits under the tools. */
+  .gisx .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 150px); }
+  .gisx .maplibregl-ctrl-attrib-inner { white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
   .gisx__reshape { bottom: calc(var(--sheet, 0px) + 12px); }
   @keyframes gup { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
   .gisx__top { top: 8px; left: 8px; right: 64px; }
-    .gisx__tools { top: auto; bottom: calc(var(--sheet, 0px) + 30px); right: 8px; left: 8px; flex-flow: row wrap; justify-content: flex-end; }
+    .gisx__tools { top: auto; bottom: calc(var(--sheet, 0px) + 70px); right: 8px; left: 8px; flex-flow: row wrap; justify-content: flex-end; }
   .gisx__tool { min-height: 36px; }
   .gisx .maplibregl-ctrl-bottom-left, .gisx .maplibregl-ctrl-bottom-right { bottom: var(--sheet, 0px); }
   .gisx__float { left: 8px; right: 8px; width: auto; bottom: 70px; }
@@ -335,68 +343,68 @@
 .page:has(> .gisx) { padding: 0; max-width: none; }
 
 /* Empty map: no records in any layer */
-.gisx__empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: rgba(20, 20, 23, .94); border: 1px solid var(--border); border-top: 3px solid var(--g-blue); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); backdrop-filter: blur(6px); }
+.gisx__empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
 .gisx__empty b { font-size: 14px; }
 .gisx__empty p { margin: 0; font-size: 12.5px; color: var(--text-2); }
-.gisx__empty .glink { align-self: flex-start; font-size: 12px; color: #fbbf24; }
+.gisx__empty .glink { align-self: flex-start; font-size: 13px; }
 .glayer__n.is-empty { font-style: italic; }
-.gsw--line { box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
+.gsw--line { box-shadow: 0 0 0 1px var(--gray); }
 @media (max-width: 760px) { .gisx__empty { top: 38%; } }
 
 /* Infrastructure data: layer status reasons, sources, reshape bar */
 .glayer__why { grid-column: 3 / -1; margin: -2px 0 2px; font-size: 11px; line-height: 1.35; color: var(--text-3); }
-.gdanger { color: #fca5a5 !important; }
+.gdanger { color: var(--accent) !important; }
 .gsrc { display: flex; flex-direction: column; gap: 4px; }
-.gsrc__issues { max-height: 220px; overflow: auto; padding: 6px 8px !important; background: #0f0f12; border-radius: 6px; font-size: 11.5px; }
+.gsrc__issues { max-height: 220px; overflow: auto; padding: 6px 8px !important; background: var(--tint); border-radius: 8px; font-size: 11.5px; }
 .gsrc__why summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); }
 .gsrc__why ul { margin-top: 6px; }
 .gtable .select { min-width: 0; width: 100%; padding: 3px 6px; font-size: 12px; }
-.gisx__reshape { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; max-width: min(560px, calc(100% - 24px)); background: rgba(20, 20, 24, .96); color: #f4f4f5; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.gisx__reshape { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; max-width: min(560px, calc(100% - 24px)); background: var(--white); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; box-shadow: var(--shadow-pop); }
 .gisx__reshape p { margin: 0; }
 
 /* Public reference data */
 @keyframes gspin { to { transform: rotate(360deg); } }
 .spin { animation: gspin 1s linear infinite; vertical-align: -2px; }
 .grefsec { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; }
-.grefsrc { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.grefsrc { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .grefsrc .grow-row { align-items: flex-start; }
 .grefsrc__st { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 22px; }
 .gsrc summary { cursor: pointer; list-style: none; }
 
 /* Analyze: spatial query results */
 .ganal { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.ganal__i { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; text-align: left; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, .02); color: inherit; cursor: pointer; }
-.ganal__i:hover { border-color: rgba(245, 158, 11, .55); }
+.ganal__i { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; text-align: left; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: inherit; cursor: pointer; }
+.ganal__i:hover { border-color: var(--brand); }
 .ganal__d { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
-.glayer--ov { grid-template-columns: 26px 1fr auto; }
+.glayer--ov { grid-template-columns: 28px 1fr auto; }
 .glayer--ov .glayer__name { cursor: default; white-space: normal; }
 .glayer--ov .glayer__op { grid-column: 2 / -1; }
 
 /* Field record removal */
-.gcap__rm { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 8px; border: 1px solid rgba(229, 38, 42, .45); border-radius: 6px; background: none; color: #fca5a5; font: inherit; font-size: 12px; cursor: pointer; }
-.gcap__rm:hover { background: rgba(229, 38, 42, .12); }
-.gcap__confirm { margin-top: 6px; padding: 9px 10px; border: 1px solid rgba(229, 38, 42, .5); border-radius: 8px; background: rgba(60, 12, 14, .35); display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.gcap__rm { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--white); color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.gcap__rm:hover { background: var(--accent); color: var(--white); }
+.gcap__confirm { margin-top: 6px; padding: 9px 10px; border: 1px solid var(--brand); border-radius: 8px; background: var(--tint); display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
 .gcap__confirm p { margin: 0; }
 .gisx__loading { gap: 7px; }
-.gisx__spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(191, 219, 254, .35); border-top-color: #bfdbfe; animation: gisx-spin .8s linear infinite; display: inline-block; }
+.gisx__spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: gisx-spin .8s linear infinite; display: inline-block; }
 @keyframes gisx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gisx__spin { animation: none; } }
 
 /* Drawings: control points on the drawing image */
 .gdoc { position: relative; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #fff; }
 .gdoc img { display: block; width: 100%; height: auto; user-select: none; }
-.gdoc__pt { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; background: #e5262a; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; pointer-events: none; box-shadow: 0 0 0 2px #fff; }
-.gdoc__pt--pending { background: #f59e0b; }
+.gdoc__pt { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; pointer-events: none; box-shadow: 0 0 0 2px #fff; }
+.gdoc__pt--pending { background: var(--ink); }
 .modal:has(.gdepth3d) { max-width: min(980px, 94vw); }
 .gdepth3d { display: flex; flex-direction: column; gap: 10px; }
-.gdepth3d__c { width: 100%; height: min(56vh, 540px); background: #111114; border-radius: 8px; cursor: grab; touch-action: none; }
+.gdepth3d__c { width: 100%; height: min(56vh, 540px); background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-btn); cursor: grab; touch-action: none; }
 .gutil-head { display: flex; gap: 10px; align-items: flex-start; }
 .gutil-sw { flex: none; width: 6px; align-self: stretch; min-height: 34px; border-radius: 3px; }
-.gsearch__sw { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.7); }
-.gsearch__pin { flex: none; margin-top: 2px; color: var(--muted, #a1a1aa); }
-.gsearch-marker { width: 26px; height: 34px; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33s11-11.6 11-20A11 11 0 0 0 2 13c0 8.4 11 20 11 20z' fill='%23111114' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='13' r='4.2' fill='%23fff'/%3E%3C/svg%3E"); filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); pointer-events: none; }
+.gsearch__sw { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+.gsearch__pin { flex: none; margin-top: 2px; color: var(--brand); }
+.gsearch-marker { width: 26px; height: 34px; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33s11-11.6 11-20A11 11 0 0 0 2 13c0 8.4 11 20 11 20z' fill='%23e5111c' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='13' r='4.2' fill='%23fff'/%3E%3C/svg%3E"); pointer-events: none; }
 .gsearch__src { padding: 4px 9px 2px; font-size: 11px; border-top: 1px solid var(--border); margin-top: 3px; }
-.gisx__devcard { position: absolute; left: 10px; bottom: 58px; z-index: 3; padding: 6px 10px; background: rgba(20,20,23,.88); border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }
+.gisx__devcard { position: absolute; left: 10px; bottom: 58px; z-index: 3; padding: 6px 10px; background: var(--white); border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }
 .gprop__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .gprop__list li { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .gprop__list li > i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 3px; border: 1px solid var(--border-strong); }
@@ -404,26 +412,28 @@
 .gprop__list .glink { justify-self: start; text-align: left; }
 
 /* Field controls share the map's existing rail and collapsible panel. */
-.gisx__bar { padding: 6px 12px; }
+.gisx__bar { padding: 10px 16px; gap: 16px; }
 .gisx__bar .gsearch__bar { min-height: 52px; padding: 1px 2px 1px 12px; border-color: var(--border-strong); }
-.gisx__bar .gsearch__bar:focus-within { border-color: var(--brand-red); }
+.gisx__bar .gsearch__bar:focus-within { border-color: var(--brand); }
 .gsearch__bar input { min-height: 46px; font-size: 16px; }
-.gsearch__addr { min-height: var(--action-height); padding-inline: 14px; font-size: 14px; font-weight: 600; color: white; background: var(--brand); }
-.gsearch__addr:disabled { opacity: 1; color: var(--text-2); background: var(--fill); }
-.gsearch__addr:hover:enabled { background: var(--brand-hover); }
+.gsearch__addr { min-height: var(--action-height); padding-inline: 14px; font-size: 16px; font-weight: 600; color: var(--brand); background: var(--white); border: 1.5px solid var(--brand); }
+.gsearch__addr:disabled { color: var(--gray); background: var(--line); border-color: var(--line); }
+.gsearch__addr:hover:enabled { color: var(--brand-hover); border-color: var(--brand-hover); }
 .gsearch__list button, .gisx__proj { min-height: var(--action-height); }
-.gisx__railbtn { min-height: 52px; flex: none; justify-content: center; font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 4px 2px; }
-.gisx__railbtn.is-on { background: var(--brand-50); box-shadow: inset 3px 0 var(--brand-red); }
+.gisx__railbtn { min-height: 50px; flex: none; justify-content: center; border-radius: 10px; font: 600 13px/1.2 var(--font-head); color: var(--ink); padding: 6px 2px; }
+.gisx__railbtn.is-on { background: var(--tint); color: var(--brand-hover); }
 .gisx__railbtn:focus-visible, .seg__btn:focus-visible { outline-offset: -3px; }
-.gisx__tool { min-height: var(--action-height); min-width: 48px; justify-content: center; font-size: 13px; font-weight: 600; border-color: #52525b; background: #141417f5; box-shadow: var(--shadow); }
-.gisx__tool.is-on { background: #901921; border-color: #ff8387; }
+.gisx__tool { min-height: var(--action-height); min-width: 48px; justify-content: flex-start; padding-inline: 14px; font: 600 15px/1.2 var(--font-head); box-shadow: var(--shadow-pop); }
+.gisx__tool.is-on { background: var(--brand); border-color: var(--brand); color: var(--white); }
+.gisx__tool.is-on svg { color: var(--white); }
+.gisx__tool.is-on:hover { background: var(--brand-hover); }
 .gisx__tool svg { width: 18px; height: 18px; }
 .gisx__pbody .btn--primary, .rsx-form .btn--primary { min-height: var(--action-height); }
 .gisx__pbtns .gicon { min-width: 40px; min-height: 38px; }
 .gisx__pbody .gsub { font-size: 13px; line-height: 1.5; }
 @media (min-width: 761px) {
-  .gisx__rail { width: 76px; }
-  .gisx__tools { max-height: calc(100% - 244px); overflow-y: auto; }
+  .gisx__rail { width: 92px; padding: 6px 8px; gap: 0; }
+  .gisx__tools { right: 0; padding: 4px 10px 16px 16px; max-height: calc(100% - 290px); overflow-y: auto; scrollbar-width: none; }
   .gisx__tool { flex: none; }
   .gisx__new { margin-left: auto; }
 }
@@ -439,9 +449,14 @@
   .gisx__proj { flex-basis: 100%; }
   .gisx__rail { height: 62px; }
   .gisx__railbtn { min-width: 64px; }
-  .gisx__railbtn.is-on { box-shadow: inset 0 3px var(--brand-red); }
   .gisx__tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
   .gisx__tool { flex: none; padding: 6px 9px; }
   .gisx__tools > :first-child { margin-left: auto; }
   .gisx__top { max-height: min(35%, 150px); overflow-y: auto; }
 }
+
+/* Panels and tables beside the map are dense: their buttons are the same design at 40px. */
+:is(.gisx, .table, .toolbar, .row-actions, .list__item, .rsx) .btn--sm { min-height: 40px; padding: 7px 16px; font-size: 14px; }
+.gisx__pbody .btn--primary.btn--sm { padding-inline: 20px; font-size: 15px; }
+.gisx .input, .gisx .select { font-size: 14px; }
+.gisx label .gsub, .gisx label + .gsub { font-weight: 400; }

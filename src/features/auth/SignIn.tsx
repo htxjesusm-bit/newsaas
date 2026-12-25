@@ -79,7 +79,7 @@ export function SignIn() {
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
         {busy && slow && <p role="status">The sign-in service is responding slowly. Please keep this tab open.</p>}
-        <Button type="submit" variant="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy || !email || !password}>Sign in</Button>
         <Link to="/forgot-username" className="link link--center">Forgot username?</Link>
       </form>
     </AuthLayout>

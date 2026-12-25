@@ -43,7 +43,7 @@ function RequestForm({ mode }: { mode: Mode }) {
         <form onSubmit={submit} className="form" noValidate>
           <Field label="Work email"><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
           {error && <FormMessage kind="error">{error}</FormMessage>}
-          <Button type="submit" variant="primary" disabled={busy || !email}>{busy ? 'Sending…' : copy.btn}</Button>
+          <Button loading={busy} type="submit" variant="primary" disabled={busy || !email}>{copy.btn}</Button>
         </form>
       )}
     </AuthLayout>
@@ -88,7 +88,7 @@ export function ResetPassword() {
         <PasswordField label="New password" value={pw} onChange={setPw} autoComplete="new-password" showRules />
         <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Update password'}</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Update password</Button>
       </form>
     </AuthLayout>
   );

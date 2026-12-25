@@ -3,13 +3,13 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Topbar } from './Topbar';
 import { GlobalSearch } from './GlobalSearch';
 import { AssistantPanel } from './AssistantPanel';
-import { BottomNav, MainNav, NavDrawer } from './GlobalNav';
+import { BottomNav, NavDrawer } from './GlobalNav';
 import { Breadcrumbs, CrumbProvider } from './Crumbs';
 import { useSession } from '@/core/company/SessionProvider';
 
 /**
- * The signed-in frame: a top bar (company, search, assistant, notifications, account), the section row with a menu
- * of each section's pages, breadcrumbs above the page, and on phones a bottom tab bar. No left sidebar: pages carry
+ * The signed-in frame: one top bar (logo, company, sections with a menu of their pages, search, assistant,
+ * notifications, account), breadcrumbs above the page, and on phones a bottom tab bar. No left sidebar: pages carry
  * their own tabs and actions where the work is.
  */
 export function AppShell() {
@@ -36,12 +36,11 @@ export function AppShell() {
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="appbar">
           <Topbar onMenu={() => setNavOpen(true)} onSearch={() => setSearchOpen(true)} onAssistant={() => setAssistantOpen(true)} />
-          <MainNav />
         </header>
-        <NavDrawer open={navOpen} onClose={() => setNavOpen(false)} />
+        <NavDrawer open={navOpen} onClose={() => setNavOpen(false)} onSearch={() => { setNavOpen(false); setSearchOpen(true); }} onAssistant={() => { setNavOpen(false); setAssistantOpen(true); }} />
         <main id="main" className="page">
           {!map && <Breadcrumbs />}
-          {syncError && <p className="notice notice--warn" role="alert">A change was not saved and has been undone: {syncError} <button className="link" onClick={dismissSyncError}>Dismiss</button></p>}
+          {syncError && <p className="notice notice--warn" role="alert">A change was not saved and has been undone: {syncError} <button className="link-btn" onClick={dismissSyncError}>Dismiss</button></p>}
           <Outlet />
         </main>
         <BottomNav onMenu={() => setNavOpen(true)} />

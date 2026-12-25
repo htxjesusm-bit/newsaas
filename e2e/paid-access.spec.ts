@@ -6,7 +6,7 @@ test('plan selection carries pricing and billing period into authentication @mob
   await expect(page.locator('.lp-price__amt strong')).toHaveText(['$150', '$300', '$600']);
   await page.getByRole('radio', { name: 'Monthly' }).press('ArrowRight');
   await expect(page.getByRole('radio', { name: /Annual/ })).toBeChecked();
-  await page.getByRole('link', { name: 'Select Professional' }).click();
+  await page.getByRole('link', { name: 'Choose Professional' }).click();
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await expect(page.locator('.lp-auth__plan')).toContainText('Professional · Annual');
   await expect(page.getByRole('link', { name: 'Change plan' })).toHaveAttribute('href', '/pricing');

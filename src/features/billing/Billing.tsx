@@ -110,9 +110,9 @@ export function Billing() {
             {sub?.cancelAtPeriodEnd && <p className="notice">Cancellation scheduled. You keep access until the date above.</p>}
             {status.canManage ? (
               <div className="op-actions">
-                {sub && <Button disabled={busy !== null} onClick={() => void act('portal', '/api/billing/portal', {}, true)} icon={<ExternalLink size={16} />}>{busy === 'portal' ? 'Opening…' : 'Manage payment method & invoices'}</Button>}
+                {sub && <Button loading={busy === 'portal'} disabled={busy !== null} onClick={() => void act('portal', '/api/billing/portal', {}, true)} icon={<ExternalLink size={16} />}>Manage payment method & invoices</Button>}
                 {sub && !sub.cancelAtPeriodEnd && ['active', 'trialing', 'past_due'].includes(sub.status) && <Button variant="danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}>Cancel subscription</Button>}
-                {sub?.cancelAtPeriodEnd && <Button disabled={busy !== null} onClick={() => void act('resume', '/api/billing/cancel', { resume: true })}>{busy === 'resume' ? 'Resuming…' : 'Resume subscription'}</Button>}
+                {sub?.cancelAtPeriodEnd && <Button loading={busy === 'resume'} disabled={busy !== null} onClick={() => void act('resume', '/api/billing/cancel', { resume: true })}>Resume subscription</Button>}
               </div>
             ) : <p className="sub">Only company owners and admins can change billing. Your role: {status.role}.</p>}
           </Card>
@@ -126,7 +126,7 @@ export function Billing() {
                 <div className="billing-next">
                   <div><strong>You selected {wantedPlan.name}, billed {wantedInterval === 'year' ? 'annually' : 'monthly'}</strong>
                     <span className="sub">{money(plans.prices[`${wantedPlan.key}:${wantedInterval}`].amount, plans.prices[`${wantedPlan.key}:${wantedInterval}`].currency)} per {wantedInterval === 'year' ? 'year' : 'month'}. You will enter payment details on Stripe’s secure checkout page.</span></div>
-                  <Button variant="primary" disabled={busy !== null} onClick={() => void act('checkout', '/api/billing/checkout', { plan: wantedPlan.key, interval: wantedInterval }, true)}>{busy === 'checkout' ? 'Redirecting…' : 'Continue to secure checkout'}</Button>
+                  <Button loading={busy === 'checkout'} variant="primary" disabled={busy !== null} onClick={() => void act('checkout', '/api/billing/checkout', { plan: wantedPlan.key, interval: wantedInterval }, true)}>Continue to secure checkout</Button>
                 </div>
               )}
               <div className="pricing__grid">
@@ -170,14 +170,14 @@ export function Billing() {
       {confirm && (
         <Modal title="Change plan?" onClose={() => setConfirm(null)} footer={<>
           <Button variant="ghost" onClick={() => setConfirm(null)}>Keep current plan</Button>
-          <Button variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm, true)}>{busy === 'change' ? 'Changing…' : 'Confirm change'}</Button></>}>
+          <Button loading={busy === 'change'} variant="primary" disabled={busy !== null} onClick={() => void act('change', '/api/billing/change', confirm, true)}>Confirm change</Button></>}>
           <p>Switch to <strong>{PLAN_COPY.find((p) => p.key === confirm.plan)?.name}</strong> ({confirm.interval === 'year' ? 'annual' : 'monthly'}). An upgrade charges the prorated difference to your saved payment method now. A downgrade leaves a credit toward your next invoices. Downgrades need your team to fit the new plan’s member limit.</p>
         </Modal>
       )}
       {cancelOpen && (
         <Modal title="Cancel subscription?" onClose={() => setCancelOpen(false)} footer={<>
           <Button variant="ghost" onClick={() => setCancelOpen(false)}>Keep subscription</Button>
-          <Button variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel at period end'}</Button></>}>
+          <Button loading={busy === 'cancel'} variant="danger" disabled={busy !== null} onClick={() => void act('cancel', '/api/billing/cancel', {})}>Cancel at period end</Button></>}>
           <p>Access continues through {date(sub?.currentPeriodEnd ?? null)}. You can resume your subscription before then.</p>
         </Modal>
       )}
