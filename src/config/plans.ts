@@ -28,19 +28,19 @@ export interface Plan {
 export const PLANS: Plan[] = [
   {
     key: 'starter', name: 'Starter', tagline: 'For a single crew', listMonthly: 150, seats: 3,
-    blurb: 'Map utility records and plan work in one shared workspace.',
+    blurb: 'The full Ractify map and Ractify AI for one crew.',
     features: [
       'Up to 3 team members',
-      'Unlimited projects and full map access',
+      'Unlimited projects and the full Ractify map',
       'Underground utility records with confidence labels',
       'Design screening against recorded utilities',
-      'Project mapping, documents and activity history',
+      'As-built drawings, photos and field captures on the map',
       'Ractify AI with source references',
     ],
   },
   {
     key: 'professional', name: 'Professional', tagline: 'For multiple crews', listMonthly: 300, seats: 10, highlight: true,
-    blurb: 'Coordinate office and field teams across active projects.',
+    blurb: 'Ractify for office and field teams on active projects.',
     features: [
       'Up to 10 team members',
       'Everything in Starter',
@@ -51,7 +51,7 @@ export const PLANS: Plan[] = [
   {
     // The key stays 'business' (saved subscriptions and STRIPE_PRICE_BUSINESS_* use it); customers see "Enterprise".
     key: 'business', name: 'Enterprise', tagline: 'For larger operations', listMonthly: 600, seats: 25,
-    blurb: 'Coordinate work across divisions with priority support.',
+    blurb: 'Ractify across divisions, with priority support.',
     features: [
       'Up to 25 team members',
       'Everything in Professional',
@@ -83,8 +83,8 @@ export const COMPARISON: { group: string; rows: { label: string; values: [Cell, 
   ] },
   { group: 'Insight & AI', rows: [
     { label: 'Potential conflict locations and screening distances', values: [true, true, true] },
-    { label: 'Optional AI assistant with cited sources', values: [true, true, true] },
-    { label: 'AI infrastructure search with cited sources', values: [true, true, true] },
+    { label: 'Ractify AI answers from your own records, with sources', values: [true, true, true] },
+    { label: 'Ractify AI infrastructure research, with sources', values: [true, true, true] },
     { label: 'Audit trail of changes', values: [true, true, true] },
   ] },
   { group: 'Service', rows: [

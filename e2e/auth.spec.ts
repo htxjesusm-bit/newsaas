@@ -50,8 +50,8 @@ const noSideScroll = async (page: Page) => expect(await page.evaluate(() => docu
 test('sign in: design, links, wrong password, success and staying signed in @mobile', async ({ page }, info) => {
   const calls = await fakeSupabase(page);
   await page.goto('/signin');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to your workspace');
-  await expect(page.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/pricing');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Launch Ractify');
+  await expect(page.getByRole('link', { name: 'Get Ractify' })).toHaveAttribute('href', '/pricing');
   await expect(page.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
   await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/home');
   await noSideScroll(page); await shot(page, `signin-${info.project.name}`);
@@ -59,10 +59,10 @@ test('sign in: design, links, wrong password, success and staying signed in @mob
   await page.getByLabel('Work email').fill('pat@example.com'); await pw.fill('wrong');
   await page.getByRole('button', { name: 'Show password' }).click(); await expect(pw).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Hide password' }).click(); await expect(pw).toHaveAttribute('type', 'password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Launch Ractify', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.');
   await shot(page, `signin-error-${info.project.name}`);
-  await pw.fill(PW); await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await pw.fill(PW); await page.getByRole('button', { name: 'Launch Ractify', exact: true }).click();
   await expect(page).not.toHaveURL(/signin/);
   expect(calls.filter((c) => c.op === 'token')).toHaveLength(2);
   await page.goto('/signin'); // already signed in: never asked again, even after a reload
@@ -73,7 +73,7 @@ test('create account: validation, then straight in @mobile', async ({ page }, in
   const calls = await fakeSupabase(page);
   await page.goto('/signup');
   await noSideScroll(page); await shot(page, `signup-${info.project.name}`);
-  const submit = page.getByRole('button', { name: 'Create account' });
+  const submit = page.getByRole('button', { name: 'Create Ractify account' });
   await submit.click();
   await expect(page.getByText('Enter your first name.')).toBeVisible();
   await expect(page.getByText('You must accept the terms to continue.')).toBeVisible();
@@ -89,10 +89,10 @@ test('create account: validation, then straight in @mobile', async ({ page }, in
 
 test('create account: existing email is explained; verification screen when it is enabled', async ({ page }) => {
   await fakeSupabase(page, { signup: 'exists' });
-  await page.goto('/signup'); await fillSignUp(page); await page.getByRole('button', { name: 'Create account' }).click();
+  await page.goto('/signup'); await fillSignUp(page); await page.getByRole('button', { name: 'Create Ractify account' }).click();
   await expect(page.getByRole('alert')).toContainText('already exists');
   await page.unrouteAll(); await fakeSupabase(page, { signup: 'verify' });
-  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('button', { name: 'Create Ractify account' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 });
 
@@ -124,7 +124,7 @@ test('sign-in recovers from storage failure and an upstream timeout', async ({ p
   await page.goto('/signin');
   await page.getByLabel('Work email').fill('pat@example.com');
   await page.getByLabel('Password', { exact: true }).fill('wrong');
-  const submit = page.getByRole('button', { name: 'Sign in', exact: true });
+  const submit = page.getByRole('button', { name: 'Launch Ractify', exact: true });
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {

@@ -55,12 +55,12 @@ export function UndergroundDemo() {
       <div className="lp-stage__bar">
         <div>
           <span className="lp-pill">Ractify | Artificial Maps</span>
-          <h1 id="underground-title">AI-powered underground infrastructure intelligence.</h1>
-          <p>Zoom to any home or street in the U.S. View available utility records in 2D or 3D, including position confidence and recorded depths. <span className="lp-stage__coverage">Coverage varies by location.</span></p>
+          <h1 id="underground-title">The ground keeps records. Ractify&nbsp;AI reads them.</h1>
+          <p>Zoom to any home or street in the U.S. Ractify shows the utility records available beneath it, in 2D and 3D, with position confidence and recorded depths. <span className="lp-stage__coverage">Coverage varies by location.</span></p>
         </div>
         <div className="lp-stage__cta">
-          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Open the map' : 'View plans'}</Link>
-          <Link to="/features" className="lp-more">Explore features <ArrowRight size={16} aria-hidden /></Link>
+          <Link to={signedIn ? '/mapping' : '/pricing'} className="lp-btn lp-btn--red">{signedIn ? 'Launch Ractify' : 'Get Ractify'}</Link>
+          <Link to="/features" className="lp-more">Explore Ractify <ArrowRight size={16} aria-hidden /></Link>
           {!signedIn && <Link to="/signin" className="lp-signin">Sign in</Link>}
         </div>
       </div>

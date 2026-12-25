@@ -61,10 +61,10 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout title="Sign in to your workspace" subtitle="Use your work email to access Ractify." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'View plans'}</Link></>}>
+    <AuthLayout title="Launch Ractify" subtitle="Sign in with your work email to open your map and Ractify AI." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'Get Ractify'}</Link></>}>
       <SelectedPlan next={planNext} />
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
-      {params.get('verified') && <FormMessage kind="success">Email verified. You can sign in now.</FormMessage>}
+      {params.get('verified') && <FormMessage kind="success">Email verified. Ractify is ready for you.</FormMessage>}
       {params.get('reset') && <FormMessage kind="success">Password updated. Sign in with your new password.</FormMessage>}
       <form onSubmit={submit} className="form" noValidate>
         <Field label="Work email"><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
@@ -79,7 +79,7 @@ export function SignIn() {
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
         {busy && slow && <p role="status">The sign-in service is responding slowly. Please keep this tab open.</p>}
-        <Button loading={busy} type="submit" variant="primary" disabled={busy || !email || !password}>Sign in</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy || !email || !password}>Launch Ractify</Button>
         <Link to="/forgot-username" className="link link--center">Forgot username?</Link>
       </form>
     </AuthLayout>

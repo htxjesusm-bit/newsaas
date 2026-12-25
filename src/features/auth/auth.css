@@ -1,17 +1,17 @@
 /* Sign-in, sign-up and recovery pages: the public site's design applied to the shared form components. */
 .lp-auth { display: flex; flex-direction: column; min-height: 100dvh; }
-.lp-auth__bar { background: var(--white); border-bottom: 1px solid var(--line); }
+.lp-auth__bar { background: var(--bg); border-bottom: 1px solid var(--line); }
 .lp-auth__top { display: flex; align-items: center; justify-content: space-between; height: 71px; }
 .lp .lp-auth__back { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font: 600 16px/1 var(--font-head); }
-.lp .lp-auth__back svg { color: var(--brand); }
-.lp .lp-auth__back:hover { color: var(--brand); }
-.lp-auth__main { flex: 1; display: grid; place-items: center; padding: 48px 24px 72px; background: var(--tint); --link: var(--brand-hover); }
+.lp .lp-auth__back svg { color: var(--brand-text); }
+.lp .lp-auth__back:hover { color: var(--brand-text); }
+.lp-auth__main { flex: 1; display: grid; place-items: center; padding: 48px 24px 72px; background: var(--bg); }
 .lp-auth__col { width: min(460px, 100%); display: grid; gap: 28px; min-width: 0; }
 .lp-auth__col--wide { width: min(560px, 100%); }
 .lp-auth__head { display: grid; gap: 10px; text-align: center; }
 .lp-auth__head h1 { font-size: clamp(30px, 3.4vw, 38px); line-height: 1.15; }
 .lp-auth__head p { text-wrap: balance; font-size: 17px; }
-.lp-auth__body { display: grid; gap: 20px; padding: 32px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); --link: var(--brand); }
+.lp-auth__body { display: grid; gap: 20px; padding: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .lp-auth__foot { text-align: center; font-size: 16px; }
 
 .lp-auth .form { display: grid; gap: 20px; }
@@ -19,16 +19,16 @@
 .lp-auth .field { gap: 8px; }
 .lp-auth .field__label { font-size: 15px; font-weight: 600; }
 .lp-auth .field__hint, .lp-auth .field__error { font-size: 14px; line-height: 1.45; }
-.lp-auth :is(.field, .pw) :is(input, select) { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--gray); border-radius: var(--radius-btn); background-color: var(--white); color: var(--ink); font: 400 16px/1.2 var(--font); }
+.lp-auth :is(.field, .pw) :is(input, select) { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--edge); border-radius: var(--radius-btn); background-color: var(--surface); color: var(--ink); font: 400 16px/1.2 var(--font); }
 .lp-auth .field input[type=file] { padding-top: 12px; }
 .lp-auth :is(.field, .pw) :is(input, select):focus { outline: 2px solid var(--brand); outline-offset: -1px; border-color: var(--brand); border-radius: var(--radius-btn); }
 .lp-auth .field:has(.field__error) :is(input, select) { border-color: var(--brand); }
-.lp-auth input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 48px var(--white); caret-color: var(--ink); }
+.lp-auth input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 48px var(--surface); caret-color: var(--ink); }
 .lp-auth .pw { position: relative; display: block; }
 .lp-auth .pw input { padding-right: 52px; }
 .lp-auth .pw .icon-btn { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; cursor: pointer; }
 .lp-auth .pw__rules { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: 14px; }
-.lp-auth .pw__rules .is-ok svg { color: var(--brand); }
+.lp-auth .pw__rules .is-ok svg { color: var(--brand-text); }
 .lp-auth .consent { font-size: 15px; line-height: 1.5; align-items: flex-start; cursor: pointer; }
 .lp-auth .consent input { width: 20px; height: 20px; margin: 1px 4px 0 0; accent-color: var(--brand); }
 .lp-auth .auth__row { font-size: 15px; }
@@ -37,14 +37,26 @@
 .lp-auth .link--center { justify-self: center; font-size: 15px; }
 .lp-auth .btn { width: 100%; }
 .lp-auth .notice { padding: 12px 14px; font-size: 15px; line-height: 1.5; }
-.lp-auth .notice--warn { border-color: var(--brand); background: var(--tint); color: var(--accent); }
+.lp-auth .notice--warn { border-color: var(--brand); background: var(--tint); color: var(--brand-bright); }
 .lp-auth .notice code { overflow-wrap: anywhere; }
 .lp-auth .sub { font-size: 15px; }
 .lp-auth .empty { padding: 0; text-align: center; }
 .lp-auth__plan { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 .lp-auth__plan strong { display: block; font-size: 16px; }
 .lp-auth__plan span { display: block; font-size: 14px; color: var(--gray); }
-.lp .lp-auth__plan a { display: inline-flex; align-items: center; min-height: 48px; color: var(--brand); font: 600 16px/1 var(--font-head); }
+.lp .lp-auth__plan a { display: inline-flex; align-items: center; min-height: 48px; color: var(--brand-text); font: 600 16px/1 var(--font-head); }
 .lp-auth__plan a:hover { text-decoration: underline; }
 @media (max-width: 560px) { .lp-auth__main { padding: 32px 16px 48px; place-items: start center; } .lp-auth__body { padding: 24px 20px; } }
 @media (max-width: 400px) { .lp-auth .form__grid, .lp-auth .pw__rules { grid-template-columns: 1fr; } }
+
+/* Wide screens: a solid red panel beside the form. */
+.lp-auth__split { flex: 1; display: flex; }
+.lp-auth__side { display: none; }
+@media (min-width: 1000px) {
+  .lp-auth__side { flex: 0 0 40%; display: flex; flex-direction: column; justify-content: space-between; gap: 48px; padding: 64px clamp(32px, 5vw, 80px); background: var(--brand); color: var(--on-brand); }
+  .lp-auth__line { font: 800 clamp(34px, 3.4vw, 50px)/1.12 var(--font-head); letter-spacing: -.02em; text-wrap: balance; }
+  .lp-auth__side dl { display: grid; gap: 24px; margin: 0; }
+  .lp-auth__side dl div { display: flex; flex-direction: column-reverse; padding-top: 16px; border-top: 1px solid var(--on-brand); }
+  .lp-auth__side dt { font-size: 16px; } .lp-auth__side dd { margin: 0; font: 800 32px/1.2 var(--font-head); font-variant-numeric: tabular-nums; }
+  .lp-auth__safe { font-size: 15px; font-weight: 600; }
+}

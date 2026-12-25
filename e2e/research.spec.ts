@@ -40,7 +40,7 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await page.goto('/');
   await page.getByRole('link', { name: 'Ractify AI' }).first().click();
   await expect(page).toHaveURL(/\/ai$/);
-  await expect(page.getByRole('heading', { name: 'Research', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ask what lies beneath', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: /Find underground fiber near 901 Bagby/ }).click();
   await expect(page.getByText('One water main is mapped nearby')).toBeVisible();

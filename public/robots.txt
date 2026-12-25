@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account
+Disallow: /billing
+Disallow: /mapping
+Disallow: /ai
+Disallow: /data-ops
+
+Sitemap: https://ractify.com/sitemap.xml

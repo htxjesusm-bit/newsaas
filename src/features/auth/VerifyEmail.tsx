@@ -22,7 +22,7 @@ export function CheckEmail({ email, signedIn }: { email: string; signedIn?: bool
   }
 
   return (
-    <AuthLayout title="Check your email" subtitle={`If ${email || 'that address'} can be used to create an account, we sent a verification link. Open it to activate your account.`}
+    <AuthLayout title="Check your email" subtitle={`If ${email || 'that address'} can be used to create an account, we sent a verification link. Open it to activate your Ractify account.`}
       footer={signedIn ? <button className="link" onClick={() => void signOut()}>Sign out</button> : <Link to="/signin" className="link">Back to sign in</Link>}>
       {state === 'sent' && <FormMessage kind="success">If your account is awaiting verification, a new email is on its way.</FormMessage>}
       {state === 'error' && <FormMessage kind="error">{msg}</FormMessage>}

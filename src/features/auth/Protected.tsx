@@ -78,8 +78,8 @@ function WorkspaceAccess({ local }: { local: boolean }) {
   const selected = next?.startsWith('/billing?plan=') ? next : null;
   if (manage && selected && !status.subscription) return <Navigate replace to={selected} />;
   return (
-    <AuthLayout title="Subscription required" subtitle={`An active subscription is required to open the map and Ractify AI for ${company.name}.`}>
-      {manage ? <ButtonLink to="/billing" variant="primary">{status.subscription ? 'Review billing' : 'Select your plan'}</ButtonLink>
+    <AuthLayout title="Activate Ractify" subtitle={`An active subscription is required to open the Ractify map and Ractify AI for ${company.name}.`}>
+      {manage ? <ButtonLink to="/billing" variant="primary">{status.subscription ? 'Review billing' : 'Choose your Ractify plan'}</ButtonLink>
         : <p className="notice">Ask your company owner or administrator to activate the subscription.</p>}
       <ButtonLink to="/account">Account settings</ButtonLink>
     </AuthLayout>

@@ -61,7 +61,7 @@ export function SignUp() {
   }
 
   return (
-    <AuthLayout wide title="Create your account" subtitle="Verify your email, set up your company and complete secure checkout to activate access." footer={<>Already have an account? <Link to={next?.startsWith('/billing?') ? `/signin?next=${encodeURIComponent(next)}` : '/signin'} className="link">Sign in</Link></>}>
+    <AuthLayout wide title="Create your Ractify account" subtitle="Set up your company, complete secure checkout and launch Ractify." footer={<>Already have an account? <Link to={next?.startsWith('/billing?') ? `/signin?next=${encodeURIComponent(next)}` : '/signin'} className="link">Sign in</Link></>}>
       <SelectedPlan next={next} />
       <form onSubmit={submit} className="form" noValidate>
         <div className="form__grid">
@@ -76,7 +76,7 @@ export function SignUp() {
         <label className="consent"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>I agree to the <Link to="/terms" className="link" target="_blank">Terms of Service</Link> and <Link to="/privacy" className="link" target="_blank">Privacy Policy</Link></span></label>
         {errors.terms && <span className="field__error" role="alert">{errors.terms}</span>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create account</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create Ractify account</Button>
       </form>
     </AuthLayout>
   );

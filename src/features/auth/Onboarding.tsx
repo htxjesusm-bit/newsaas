@@ -46,9 +46,9 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
   }
 
   return (
-    <AuthLayout title="Set up your company" subtitle={`Join an existing team or create a company workspace. New workspaces require a paid plan.`} footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
+    <AuthLayout title="Set up Ractify for your company" subtitle="Join your team on Ractify, or create a new company workspace. New workspaces need a paid plan." footer={<button className="link" onClick={() => void signOut()}>Sign out</button>}>
       <section className="stack-sm">
-        <h2 className="h3">Joining Your Employer’s Workspace?</h2>
+        <h2 className="h3">Is your company already on Ractify?</h2>
         <PendingInvitations onAccepted={onDone} emptyText="No pending invitations. Ask your administrator to invite you if your company already uses Ractify." />
       </section>
       <hr className="divider" />
@@ -59,7 +59,7 @@ export function Onboarding({ user, onDone }: { user: User; onDone: (companyId: s
         <Field label="Time zone"><select value={timezone} onChange={(e) => setTimezone(e.target.value)}>{TIMEZONES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="Logo (optional)" hint="PNG, JPEG or WebP, up to 2 MB. You can change it later."><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create workspace</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create Ractify workspace</Button>
       </form>
     </AuthLayout>
   );

@@ -1,40 +1,47 @@
 /*
- * The one place for color. Everything traces back to the logo or to the listed neutrals.
- * Change --brand (or set VITE_BRAND_COLOR) and every shade below follows.
+ * The one place for color: solid black and solid red, as in the logo, with neutral grays for lines and small text.
+ * Change --brand (or set VITE_BRAND_COLOR) and every shade of red follows.
  * Colors that carry data on the map (utility types, conflict severity) live in core/gis, not here.
  */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* From the logo */
-  --brand: #e5111c;                                              /* the wordmark's red. White text on it: 4.7:1 */
-  --brand-hover: color-mix(in srgb, var(--brand) 85%, black);    /* #c30e18: pointed at; brand text on the tint */
-  --brand-press: color-mix(in srgb, var(--brand) 69%, black);    /* #9e0c13: pressed; also the accent (the logo has one color) */
-  --accent: var(--brand-press);
-  --tint: color-mix(in srgb, var(--brand) 5%, white);            /* #fef3f4: section backgrounds and selected rows */
+  /* Red */
+  --brand: #d9232a;                                              /* buttons and solid blocks. White text on it: 4.9:1 */
+  --brand-hover: color-mix(in srgb, var(--brand) 86%, black);    /* pointed at */
+  --brand-press: color-mix(in srgb, var(--brand) 72%, black);    /* pressed */
+  --brand-text: color-mix(in srgb, var(--brand) 45%, #ff5a60);   /* #ee4148: red text and icons on black, 5:1 */
+  --brand-bright: color-mix(in srgb, var(--brand) 20%, #ff8084); /* red text pointed at, warnings, focus outline */
+  --accent: var(--brand-bright);
+  --tint: color-mix(in srgb, var(--brand) 13%, #0b0b0d);         /* solid dark red: selected rows and notices */
+  --on-brand: #fff;                                              /* text and icons on red */
 
-  /* Neutrals */
-  --white: #fff;
-  --ink: #17171a;    /* text */
-  --gray: #6b6b73;   /* field borders and small captions */
-  --line: #e4e4e7;   /* thin borders, disabled buttons */
+  /* Black and the neutrals */
+  --black: #0b0b0d;
+  --band: #111114;   /* every second section of the public pages */
+  --card: #17171b;   /* cards, panels, fields, menus */
+  --raise: #222228;  /* chips, tracks, pointed at */
+  --ink: #f4f4f5;    /* text */
+  --gray: #a7a7b1;   /* small captions */
+  --line: #2c2c34;   /* thin borders, disabled buttons */
+  --edge: #6a6a75;   /* field borders */
 
   /* Roles used by the components */
-  --bg: var(--white);
-  --surface: var(--white);
-  --surface-2: var(--tint);
-  --fill: var(--tint);
+  --bg: var(--black);
+  --surface: var(--card);
+  --surface-2: var(--raise);
+  --fill: var(--raise);
   --border: var(--line);
-  --border-strong: var(--gray);
+  --border-strong: var(--edge);
   --text: var(--ink);
-  --text-2: var(--ink);
+  --text-2: #d4d4da;
   --text-3: var(--gray);
-  --brand-600: var(--brand);
+  --brand-600: var(--brand-text);
   --brand-50: var(--tint);
-  --success: var(--ink); --success-bg: var(--white);
-  --info: var(--ink); --info-bg: var(--tint);
-  --warning: var(--accent); --warning-bg: var(--tint); --warning-border: var(--brand);
-  --danger: var(--brand-hover); --danger-bg: var(--tint); --danger-solid: var(--accent);
+  --success: var(--ink); --success-bg: var(--raise);
+  --info: var(--ink); --info-bg: var(--raise);
+  --warning: var(--brand-bright); --warning-bg: var(--tint); --warning-border: var(--brand);
+  --danger: var(--brand-bright); --danger-bg: var(--tint); --danger-solid: var(--brand);
 
   /* The logo is rounded, so corners are too, and headings and buttons use a rounded typeface. */
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -43,7 +50,7 @@
   --radius-btn: 12px;   /* every button and field */
   --action-height: 48px;
   --shadow: none;
-  --shadow-pop: 0 4px 16px rgba(23, 23, 26, .12);  /* menus and controls that float over the map */
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, .5);  /* menus and controls that float over the map */
 
   --topbar-h: 72px;
   --appbar-h: var(--topbar-h);

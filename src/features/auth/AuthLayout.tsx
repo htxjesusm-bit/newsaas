@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
 import { PLANS } from '@/config/plans';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { CATALOG_STATS } from '@/features/site/facts';
 import '@/features/landing/landing.css';
 import './auth.css';
 
@@ -18,6 +19,12 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
       </div></header>
+      <div className="lp-auth__split">
+      <aside className="lp-auth__side" aria-label="About Ractify">
+        <p className="lp-auth__line">The ground keeps records. Ractify AI reads them.</p>
+        <dl>{CATALOG_STATS.slice(0, 2).map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl>
+        <p className="lp-auth__safe">Ractify never replaces 811. Always call 811 before you dig.</p>
+      </aside>
       <main className="lp-auth__main" id="main">
         <div className={`lp-auth__col${wide ? ' lp-auth__col--wide' : ''}`}>
           <div className="lp-auth__head">
@@ -28,6 +35,7 @@ export function AuthLayout({ title, subtitle, children, footer, wide }: { title:
           {footer && <p className="lp-auth__foot">{footer}</p>}
         </div>
       </main>
+      </div>
     </div>
   );
 }

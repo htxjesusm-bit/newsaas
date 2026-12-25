@@ -45,19 +45,19 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label="AI assistant">
+      <aside className="drawer" role="dialog" aria-label="Ractify AI">
         <header className="drawer__head">
-          <h2><AiMark size={18} aria-hidden /> Assistant</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close assistant"><X size={18} /></button>
+          <h2><AiMark size={18} aria-hidden /> Ractify AI</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close Ractify AI"><X size={18} /></button>
         </header>
         <div className="drawer__body" aria-live="polite">
-          {!status && !statusError && <p className="sub">Checking assistant status…</p>}
+          {!status && !statusError && <p className="sub">Checking Ractify AI…</p>}
           {statusError && <p className="notice notice--warn">{statusError}</p>}
-          {status && !status.configured && <p className="notice">The AI assistant is not available on this server yet. <Link className="link" to="/ai/setup" onClick={onClose}>Learn more</Link></p>}
+          {status && !status.configured && <p className="notice">Ractify AI is not available on this server yet. <Link className="link" to="/ai/setup" onClick={onClose}>Learn more</Link></p>}
           {status?.configured && !status.enabled && (
-            <p className="notice">The assistant is turned off for {company.name}. {status.canManage ? <Link className="link" to="/ai/setup" onClick={onClose}>Turn it back on in AI setup</Link> : 'Ask an owner or admin to turn it on.'}</p>
+            <p className="notice">Ractify AI is turned off for {company.name}. {status.canManage ? <Link className="link" to="/ai/setup" onClick={onClose}>Turn it back on in AI setup</Link> : 'Ask an owner or admin to turn it on.'}</p>
           )}
-          {ready && msgs.length === 0 && <p className="sub">Ask about your projects, map records, field reports, fiber or materials. Answers come only from your company’s records and list the records used. The assistant cannot change anything.</p>}
+          {ready && msgs.length === 0 && <p className="sub">Ask about your projects, map records and field captures. Ractify AI answers only from your company’s records and lists the ones it used. It cannot change anything.</p>}
           {msgs.map((m, i) => (
             <div key={i} className={`chat chat--${m.role}`}>
               <p className="chat__text">{m.content}</p>
@@ -72,7 +72,7 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
         </div>
         <form className="drawer__foot" onSubmit={send}>
           <input value={q} onChange={(e) => setQ(e.target.value)} disabled={!ready || busy} maxLength={2000}
-            placeholder={ready ? 'Ask about your projects…' : 'Assistant unavailable'} aria-label="Message the assistant" />
+            placeholder={ready ? 'Ask Ractify AI…' : 'Ractify AI is unavailable'} aria-label="Message Ractify AI" />
           <button className="icon-btn" type="submit" disabled={!ready || busy || !q.trim()} aria-label="Send"><Send size={18} /></button>
         </form>
       </aside>

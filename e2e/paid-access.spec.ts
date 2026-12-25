@@ -7,7 +7,7 @@ test('plan selection carries pricing and billing period into authentication @mob
   await page.getByRole('radio', { name: 'Monthly' }).press('ArrowRight');
   await expect(page.getByRole('radio', { name: /Annual/ })).toBeChecked();
   await page.getByRole('link', { name: 'Choose Professional' }).click();
-  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your Ractify account' })).toBeVisible();
   await expect(page.locator('.lp-auth__plan')).toContainText('Professional · Annual');
   await expect(page.getByRole('link', { name: 'Change plan' })).toHaveAttribute('href', '/pricing');
   const next = '/billing?plan=professional&interval=year';
@@ -21,9 +21,9 @@ test('plan selection carries pricing and billing period into authentication @mob
 test('unpaid workspace cannot open the map via a direct URL or a success parameter', async ({ page }) => {
   await page.route('**/api/billing/status**', (r) => r.fulfill({ json: { hasAccess: false, canManage: true, subscription: null } }));
   await page.goto('/mapping?checkout=success');
-  await expect(page.getByRole('heading', { name: 'Subscription required' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Activate Ractify' })).toBeVisible();
   await expect(page.locator('.gisx')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Select your plan' }).click();
+  await page.getByRole('link', { name: 'Choose your Ractify plan' }).click();
   await expect(page).toHaveURL(/\/billing$/);
 });
 

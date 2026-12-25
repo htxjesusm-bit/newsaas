@@ -22,14 +22,22 @@ function NavA({ href, ...rest }: { href: string } & Omit<AnchorHTMLAttributes<HT
 }
 
 /** Sets the page title and description (single-page app: one index.html, so each page sets its own). */
-export function useMeta(title: string, description: string) {
+export function useMeta(title: string, description: string, index = true) {
   useEffect(() => {
     document.title = TAB_TITLE; // `title` is for link previews only
     const set = (sel: string, attr: string, val: string) => { const el = document.head.querySelector<HTMLMetaElement>(sel); if (el) el.setAttribute(attr, val); };
     set('meta[name="description"]', 'content', description);
     set('meta[property="og:title"]', 'content', title);
     set('meta[property="og:description"]', 'content', description);
-  }, [title, description]);
+    // One address per page for search engines: "/" and "/home" are the same page, and a missing page is not listed.
+    const path = window.location.pathname.replace(/\/$/, '');
+    const url = `https://ractify.com${path === '/home' ? '' : path}` + (path === '/home' || !path ? '/' : '');
+    set('meta[property="og:url"]', 'content', url);
+    let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.append(link); }
+    link.href = url;
+    set('meta[name="robots"]', 'content', index ? 'index, follow' : 'noindex');
+  }, [title, description, index]);
 }
 
 
@@ -75,9 +83,9 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
             {navLinks}
           </nav>
           <div className="lp-header__cta">
-            {signedIn ? <Link to="/" className="lp-btn lp-btn--red">Open the map</Link> : <>
+            {signedIn ? <Link to="/" className="lp-btn lp-btn--red">Launch Ractify</Link> : <>
               <Link to="/signin" className="lp-signin">Sign in</Link>
-              <Link to="/pricing" className="lp-btn lp-btn--red">View plans</Link>
+              <Link to="/pricing" className="lp-btn lp-btn--red">Get Ractify</Link>
             </>}
           </div>
           <button type="button" className="lp-burger" aria-expanded={open} aria-controls="lp-menu" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((o) => !o)}>
@@ -86,9 +94,9 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
         </div>
         <div id="lp-menu" className={`lp-menu${open ? ' is-open' : ''}`}>
           {navLinks}
-          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Open the map</Link> : <>
+          {signedIn ? <Link to="/" className="lp-btn lp-btn--red lp-btn--block">Launch Ractify</Link> : <>
             <Link to="/signin">Sign in</Link>
-            <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--block">View plans</Link>
+            <Link to="/pricing" className="lp-btn lp-btn--red lp-btn--block">Get Ractify</Link>
           </>}
         </div>
       </header>
@@ -100,16 +108,16 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
               <Link to="/" className="lp-brand" aria-label="Home"><BrandMark /></Link>
-              <p className="lp-footer__tag">AI-powered underground infrastructure intelligence.</p>
+              <p className="lp-footer__tag">Ractify is AI-powered underground infrastructure intelligence.</p>
             </div>
-            <div><h4>Product</h4><ul><li><NavA href={href('platform')}>Platform</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
-            <div><h4>Company</h4><ul><li><NavA href={href('about')}>About</NavA></li><li><Link to="/contact">Contact</Link></li><li><Link to="/security">Security</Link></li></ul></div>
+            <div><h4>Product</h4><ul><li><NavA href={href('platform')}>The Ractify map</NavA></li><li><NavA href={href('ai')}>Ractify AI</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
+            <div><h4>Company</h4><ul><li><NavA href={href('about')}>About Ractify</NavA></li><li><Link to="/contact">Contact Ractify</Link></li><li><Link to="/security">Security</Link></li></ul></div>
             <div><h4>Resources</h4><ul><li><Link to="/faq">FAQ</Link></li><li><Link to="/signin">Sign in</Link></li></ul></div>
             <div><h4>Legal</h4><ul><li><Link to="/privacy">Privacy Policy</Link></li><li><Link to="/terms">Terms of Service</Link></li><li><Link to="/refund-policy">Refund Policy</Link></li><li><Link to="/cookie-policy">Cookie Policy</Link></li><li><Link to="/acceptable-use">Acceptable Use</Link></li><li><Link to="/data-deletion">Data deletion request</Link></li></ul></div>
           </div>
           <div className="lp-footer__bottom">
             <span>© 2026 Ractify. All rights reserved.</span>
-            <span>Always call 811 before you dig.</span>
+            <span>Ractify never replaces 811. Always call 811 before you dig.</span>
           </div>
         </div>
       </footer>

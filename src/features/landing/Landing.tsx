@@ -1,16 +1,16 @@
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Check, Files, Cloud, Database, FileText, HardHat, Layers, Lock, Map as MapIcon,
-  MapPin, Plus, Radar, Route, ShieldCheck, Smartphone, Sparkles, TriangleAlert, Users, Zap, Camera, Download, ClipboardList, KeyRound, Building2,
+  ArrowRight, Check, Cloud, FileText, HardHat, Lock, MapPin, Plus, Radar, Route, Ruler, Bookmark, Camera, Download, KeyRound, Building2,
 } from 'lucide-react';
 import { PlanSelection } from '@/features/billing/PlanSelection';
 import { LandingLayout, Pill, useMeta } from './LandingLayout';
-import { ChatDemo, IndustryArt, ProductMockup, type Industry } from './visuals';
+import { IndustryArt, type Industry } from './visuals';
+import { AiModes, Confidence, MapTour, Numbers } from './Showcase';
 import { CtaBand } from '@/features/site/Pages';
 import { UndergroundDemo } from './UndergroundDemo';
 
-const TITLE = "Ractify | Artificial Maps";
-const DESCRIPTION = 'AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, review potential conflicts and plan fiber, telecom and excavation work.';
+const TITLE = 'Ractify | Artificial Maps';
+const DESCRIPTION = 'Ractify is AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, ask Ractify AI, review potential conflicts and plan fiber, telecom and excavation work.';
 
 function Head({ id, label, title, sub, left = false }: { id: string; label: string; title: string; sub?: string; left?: boolean }) {
   return (
@@ -27,11 +27,13 @@ export function Landing() {
   return (
     <LandingLayout home>
       <UndergroundDemo />
+      <Numbers />
       <Platform />
+      <AiInAction />
+      <HowSure />
+      <Compare />
       <Solutions />
       <HowItWorks />
-      <AiInAction />
-      <WhyRactify />
       <DataAndSecurity />
       <PricingSection />
       <Faq />
@@ -42,23 +44,61 @@ export function Landing() {
 }
 
 function Platform() {
-  const cards: { icon: typeof MapIcon; title: string; text: string }[] = [
-    { icon: MapIcon, title: 'Route mapping', text: 'Plot fiber routes, bores and trenches alongside recorded utilities and structures.' },
-    { icon: Sparkles, title: 'Site research', text: 'Research an area with Ractify AI and review the source records behind its findings.' },
-    { icon: Database, title: 'Conflict screening', text: 'Identify where proposed work crosses or runs close to a mapped utility.' },
-    { icon: Layers, title: '2D and 3D views', text: "Compare positions and inspect depths where the source record includes them." },
-  ];
   return (
     <section id="platform" className="lp-section" aria-labelledby="platform-title">
       <div className="lp-wrap">
-        <Head id="platform-title" label="The platform" title="Plan routes around recorded utilities." sub="Review public records alongside field observations. Coverage varies by location. Always call 811 and verify utility positions in the field before excavation." />
-        <ProductMockup />
-        <div className="lp-grid lp-grid--4">
-          {cards.map(({ icon: Icon, title, text }, i) => (
-            <article key={title} className="lp-card" data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}>
-              <span className="lp-ico"><Icon size={20} aria-hidden /></span><h3>{title}</h3><p>{text}</p>
-            </article>
-          ))}
+        <Head id="platform-title" label="The Ractify map" title="Look down before you dig in." sub="Ractify draws what cities, counties and utilities have published about the ground beneath your job. These are real records, loaded live." />
+        <MapTour />
+      </div>
+    </section>
+  );
+}
+
+function AiInAction() {
+  return (
+    <section id="ai" className="lp-section" aria-labelledby="ai-title">
+      <div className="lp-wrap">
+        <Head id="ai-title" label="Ractify AI" title="Ask the ground a question." sub="Ractify AI does the research a person would do by hand: it finds the place, searches the records, measures the distances and shows you where every fact came from." />
+        <AiModes />
+      </div>
+    </section>
+  );
+}
+
+function HowSure() {
+  return (
+    <section id="confidence" className="lp-section" aria-labelledby="sure-title">
+      <div className="lp-wrap lp-split lp-split--top">
+        <div className="lp-head lp-head--left" data-reveal>
+          <Pill>Position confidence</Pill>
+          <h2 id="sure-title">Ractify tells you how sure it is.</h2>
+          <p>A line on a map is a claim, not a fact. Ractify labels every record with where it came from and how far to trust it, and says so when a depth or an owner is missing.</p>
+          <p>Only field work makes a record verified. Always request 811 locates and confirm positions on site before excavation.</p>
+        </div>
+        <Confidence />
+      </div>
+    </section>
+  );
+}
+
+function Compare() {
+  const rows: [string, string, string][] = [
+    ['Finding the records', 'A separate portal for each city, county and utility', 'One Ractify map, loaded from each publisher'],
+    ['Knowing the source', 'A PDF or a screenshot with no history', 'Publisher and confidence on every record, with its date when stated'],
+    ['Seeing depth', 'Notes in the margin of a drawing', '3D view with recorded depths, and estimates marked as estimates'],
+    ['Checking a bore route', 'Compare drawings by eye', 'Ractify screens the route for crossings and close passes'],
+    ['Asking a question', 'Call around and wait', 'Ask Ractify AI and read the records it cites'],
+    ['Sharing with the crew', 'Marked-up prints and group texts', 'The same map in the office and on a phone in the field'],
+  ];
+  return (
+    <section id="why-ractify" className="lp-section" aria-labelledby="why-title">
+      <div className="lp-wrap">
+        <Head id="why-title" label="Why Ractify" title="The records exist. Finding them was the hard part." />
+        <div className="lp-compare-wrap" tabIndex={0} aria-label="Planning without and with Ractify, scrolls sideways on small screens" data-reveal>
+          <table className="lp-compare lp-compare--text">
+            <thead><tr><th scope="col"><span className="lp-sr">Task</span></th><th scope="col">Without Ractify</th><th scope="col" className="is-hot">With Ractify</th></tr></thead>
+            <tbody>{rows.map(([t, w, r]) => <tr key={t}><th scope="row">{t}</th><td>{w}</td><td className="is-hot">{r}</td></tr>)}</tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -74,7 +114,7 @@ function Solutions() {
   return (
     <section id="solutions" className="lp-section" aria-labelledby="solutions-title">
       <div className="lp-wrap">
-        <Head id="solutions-title" label="Solutions" title="Built for underground construction." sub="Coordinate fiber deployment, telecom construction and excavation from the same map." />
+        <Head id="solutions-title" label="Solutions" title="Ractify is built for the people who break ground." sub="Coordinate fiber deployment, telecom construction and excavation from the same Ractify map." />
         <div className="lp-grid lp-grid--3">
           {cols.map(({ id, icon: Icon, title, pitch, points }, i) => (
             <article key={title} className="lp-card lp-ind" data-reveal style={{ ['--d' as string]: `${i * 0.1}s` }}>
@@ -93,14 +133,14 @@ function Solutions() {
 
 function HowItWorks() {
   const steps = [
-    { title: 'Locate the site', text: 'Search a U.S. address, then turn on the utility layers relevant to your project.' },
-    { title: 'Review the route', text: 'Compare planned bores and trenches with mapped utilities. Check the source, position confidence and any recorded depth.' },
+    { title: 'Launch Ractify', text: 'Search a U.S. address and Ractify brings up the utility records published for that street.' },
+    { title: 'Question the route', text: 'Draw a bore or trench. Ractify flags what it crosses, and Ractify AI explains the source, confidence and recorded depth.' },
     { title: 'Verify in the field', text: 'Flag potential crossings for the crew. Request 811 locates and confirm utility positions in the field before excavation.' },
   ];
   return (
     <section id="how-it-works" className="lp-section" aria-labelledby="how-title">
       <div className="lp-wrap">
-        <Head id="how-title" label="How it works" title="From address search to field verification." />
+        <Head id="how-title" label="How it works" title="From an address to field verification." />
         <ol className="lp-how">
           {steps.map(({ title, text }, index) => (
             <li key={title} className="lp-step">
@@ -115,59 +155,12 @@ function HowItWorks() {
   );
 }
 
-function AiInAction() {
-  return (
-    <section className="lp-section" aria-labelledby="ai-title">
-      <div className="lp-wrap lp-split">
-        <div>
-          <div className="lp-head lp-head--left" data-reveal>
-            <Pill>Ractify AI</Pill>
-            <h2 id="ai-title">Ask about the proposed route.</h2>
-            <p>Ask Ractify AI to summarize mapped utilities, identify potential crossings and explain gaps in the available records.</p>
-          </div>
-          <ul className="lp-ai-points">
-            {[['Shows its sources', 'Review the cited records before using a finding in a design.'], ['Read-only research', 'Your team controls changes to project records.'], ['Never a substitute for 811', 'Request locates and verify positions in the field before excavation.']].map(([t, d]) => (
-              <li key={t} data-reveal><span className="lp-ico"><Check size={18} aria-hidden /></span><div><strong>{t}</strong><p>{d}</p></div></li>
-            ))}
-          </ul>
-        </div>
-        <ChatDemo />
-      </div>
-    </section>
-  );
-}
-
-function WhyRactify() {
-  const items: { icon: typeof MapIcon; title: string; text: string }[] = [
-    { icon: TriangleAlert, title: 'Catch conflicts early', text: 'Screen planned bores and trenches against recorded utilities before mobilizing equipment.' },
-    { icon: Zap, title: 'Faster job planning', text: 'Review available utility layers in one place to spend less time switching between portals.' },
-    { icon: ShieldCheck, title: 'Position confidence', text: 'Check the source and confidence level of a mapped position before using it in a design.' },
-    { icon: Layers, title: 'Shared project map', text: 'Overlay public records, imported plans and field observations.' },
-    { icon: Users, title: 'Share with your team', text: 'Invite office, engineering and field leads, each with the right level of access.' },
-    { icon: Smartphone, title: 'Works in the field', text: 'Document site conditions with photos and location details from a phone or tablet.' },
-  ];
-  return (
-    <section className="lp-section" aria-labelledby="why-title">
-      <div className="lp-wrap">
-        <Head id="why-title" label="Why Ractify" title="Protect project margins during planning." />
-        <div className="lp-grid lp-grid--3">
-          {items.map(({ icon: Icon, title, text }, i) => (
-            <article key={title} className="lp-card lp-benefit" data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.08}s` }}>
-              <span className="lp-ico"><Icon size={20} aria-hidden /></span><div><h3>{title}</h3><p>{text}</p></div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function DataAndSecurity() {
-  const chips: { icon: typeof MapIcon; label: string }[] = [
-    { icon: FileText, label: 'PDF plans & permits' }, { icon: Camera, label: 'Photos with GPS' }, { icon: MapPin, label: 'Map drawing & field capture' },
-    { icon: ClipboardList, label: 'Locate & permit tracking' }, { icon: Files, label: 'Documents & as-builts' }, { icon: Download, label: 'CSV export' },
+  const chips: { icon: typeof MapPin; label: string }[] = [
+    { icon: FileText, label: 'As-builts, plans and permits' }, { icon: Camera, label: 'Photos and video with GPS' }, { icon: MapPin, label: 'Drawing and field capture' },
+    { icon: Ruler, label: 'Distance and area' }, { icon: Bookmark, label: 'Saved map views' }, { icon: Download, label: 'GeoJSON and CSV export' },
   ];
-  const sec: { icon: typeof MapIcon; title: string; text: string }[] = [
+  const sec: { icon: typeof MapPin; title: string; text: string }[] = [
     { icon: Lock, title: 'Encrypted', text: 'Data is encrypted in transit and at rest.' },
     { icon: KeyRound, title: 'Role-based access', text: 'Assign permissions by role for office staff and field crews.' },
     { icon: Building2, title: 'Private company workspaces', text: "Each company's data is isolated from every other company's at the database level." },
@@ -178,17 +171,17 @@ function DataAndSecurity() {
       <div className="lp-wrap lp-grid lp-grid--2">
         <div className="lp-card" data-reveal>
           <Pill>Your data</Pill>
-          <h2 id="data-title" className="lp-card__title">Project files and field records</h2>
-          <p>Add the plans, permits and photos you already have, draw and capture assets on the map, and export your data whenever you need it.</p>
+          <h2 id="data-title" className="lp-card__title">Your knowledge belongs on the Ractify map</h2>
+          <p>Upload the drawings and photos you already have, capture what crews find on site, and export your records from Ractify whenever you need them.</p>
           <ul className="lp-chips">{chips.map(({ icon: Icon, label }) => <li key={label} className="lp-chip"><Icon size={22} aria-hidden />{label}</li>)}</ul>
         </div>
         <div className="lp-card" data-reveal style={{ ['--d' as string]: '.1s' }}>
           <Pill>Security</Pill>
-          <h2 className="lp-card__title">Workspace access and security</h2>
+          <h2 className="lp-card__title">What you put in Ractify stays yours</h2>
           <ul className="lp-sec-list">
             {sec.map(({ icon: Icon, title, text }) => <li key={title}><span className="lp-ico"><Icon size={18} aria-hidden /></span><div><b>{title}</b>{text}</div></li>)}
           </ul>
-          <Link to="/security" className="lp-more">How we protect your data <ArrowRight size={16} aria-hidden /></Link>
+          <Link to="/security" className="lp-more">How Ractify protects your data <ArrowRight size={16} aria-hidden /></Link>
         </div>
       </div>
     </section>
@@ -199,7 +192,7 @@ function PricingSection() {
   return (
     <section id="pricing" className="lp-section" aria-labelledby="pricing-title">
       <div className="lp-wrap">
-        <Head id="pricing-title" label="Pricing" title="Choose a plan for your team." sub="Every plan includes mapping and Ractify AI. Compare team limits and support options." />
+        <Head id="pricing-title" label="Pricing" title="Put Ractify to work for your team." sub="Every plan includes the full Ractify map and Ractify AI. Plans differ by team size and support." />
         <PlanSelection overview />
         <p className="lp-price__foot">Prices in USD before applicable taxes. <Link to="/pricing">Compare every plan side by side</Link>.</p>
       </div>
@@ -208,20 +201,20 @@ function PricingSection() {
 }
 
 const FAQS: [string, string][] = [
-  ['What is Ractify?', 'Ractify helps contractors review underground utility records, plan routes and identify potential conflicts before excavation.'],
-  ['Can I see every underground utility?', 'Coverage varies by location and source. A blank area does not rule out buried utilities. Depth is shown only when recorded.'],
-  ['Who is it for?', 'Estimators, engineers and field crews working on fiber, telecommunications and underground construction projects.'],
-  ['Does it replace 811?', 'No. Always request 811 locates and verify utility positions in the field before excavation.'],
-  ['What can I add to the map?', 'Your own GIS files (shapefiles, GeoJSON, KML, GPX, GeoPackage and CSV), photos with GPS, and routes, structures and utilities you draw. You can export your data as GeoJSON or CSV.'],
-  ['Can my whole crew use it?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members. It works on phones and tablets in the field.'],
-  ['Is my data secure?', "Your data is encrypted in transit and at rest, access is role-based, and each company's workspace is isolated from every other company at the database level."],
+  ['What is Ractify?', 'Ractify is an AI-powered map of underground infrastructure. Contractors use it to review utility records, plan routes and identify potential conflicts before excavation.'],
+  ['Does Ractify show every underground utility?', 'No map does. Coverage varies by location and source. A blank area does not rule out buried utilities. Depth is shown only when recorded.'],
+  ['Who is Ractify for?', 'Estimators, engineers and field crews working on fiber, telecommunications and underground construction projects.'],
+  ['Does Ractify replace 811?', 'No. Always request 811 locates and verify utility positions in the field before excavation.'],
+  ['What can I add to Ractify?', 'As-built drawings, plans and permits (PDF or image), photos and video with GPS, and the routes, structures and utilities you draw. You can export your records as GeoJSON or CSV. To bring existing GIS files into Ractify, contact our team.'],
+  ['Can my whole crew use Ractify?', 'Yes. Invite your team and give each person a role. Plans include 3, 10 or 25 team members. Ractify works on phones and tablets in the field.'],
+  ['Is my data secure in Ractify?', "Your data is encrypted in transit and at rest, access is role-based, and each company's workspace is isolated from every other company at the database level."],
 ];
 
 function Faq() {
   return (
     <section id="faq" className="lp-section" aria-labelledby="faq-title">
       <div className="lp-wrap">
-        <Head id="faq-title" label="FAQ" title="Frequently asked questions" />
+        <Head id="faq-title" label="FAQ" title="What people ask about Ractify" />
         <div className="lp-faq">
           {FAQS.map(([q, a], i) => (
             <details key={q} data-reveal open={i === 0}>
@@ -240,9 +233,10 @@ function About() {
     <section id="about" className="lp-section" aria-labelledby="about-title">
       <div className="lp-wrap">
         <div className="lp-head" data-reveal>
-          <Pill>About</Pill>
-          <h2 id="about-title">One planning record for office and field teams.</h2>
-          <p>Ractify helps contractors identify potential crossings, document site conditions and share findings before committing crews and equipment. Early review can reduce rework and help protect project margins.</p>
+          <Pill>About Ractify</Pill>
+          <h2 id="about-title">Under every street is a second street.</h2>
+          <p>Water, gas, power and fiber run beneath the roads we drive on, and what is known about them is scattered across thousands of offices. Ractify brings those records to one map and gives them a voice: an AI that answers with its sources.</p>
+          <p>We built Ractify for the people who have to dig there.</p>
         </div>
       </div>
     </section>

@@ -3,7 +3,7 @@
 .pricing__plan { display: grid; gap: 12px; grid-template-rows: auto 1fr auto auto; padding: 20px; }
 .pricing__plan.is-highlight { outline: 2px solid var(--brand); }
 .pricing__price strong { font-size: 1.75rem; }
-.seg { display: inline-flex; border: 1px solid var(--gray); border-radius: var(--radius-btn); overflow: hidden; }
+.seg { display: inline-flex; border: 1px solid var(--edge); border-radius: var(--radius-btn); overflow: hidden; }
 .seg__btn { min-height: 44px; padding: 8px 16px; background: transparent; border: 0; cursor: pointer; font: inherit; }
 .seg__btn.is-active { background: var(--brand); color: #fff; }
 

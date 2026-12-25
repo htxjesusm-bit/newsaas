@@ -6,6 +6,7 @@ import {
 import { BRAND } from '@/config/brand';
 import { LandingLayout, Pill, useMeta } from '@/features/landing/LandingLayout';
 import { IndustryArt, type Industry } from '@/features/landing/visuals';
+import { MapTour } from '@/features/landing/Showcase';
 import { ContactForm } from '@/features/landing/ContactForm';
 import { FAQ, FEATURES } from './content';
 
@@ -32,12 +33,12 @@ export function PageHero({ label, title, lede, children }: { label: string; titl
 }
 
 /** Closing call to action shared by the inner pages: a solid block with one white button. */
-export function CtaBand({ title = 'Plan your next project with Ractify', text = 'Compare team sizes, support and billing options before you subscribe.', to = '/pricing', action = 'View plans' }: { title?: string; text?: string; to?: string; action?: string }) {
+export function CtaBand({ title = 'Know what lies beneath. Launch Ractify.', text = 'Choose a plan, set up your company and open the map.', to = '/pricing', action = 'Get Ractify' }: { title?: string; text?: string; to?: string; action?: string }) {
   return (
     <section className="lp-cta" aria-label={action}>
       <div className="lp-wrap lp-cta__in">
         <div><h2>{title}</h2><p>{text}</p></div>
-        <Link to={to} className="lp-btn lp-btn--white">{action}</Link>
+        <Link to={to} className="lp-btn lp-btn--black">{action}</Link>
       </div>
     </section>
   );
@@ -46,8 +47,9 @@ export function CtaBand({ title = 'Plan your next project with Ractify', text = 
 export function FeaturesPage() {
   return (
     <MarketingPage title="Features" description="The Ractify map and Ractify AI: underground utility records, GIS layers, design screening and AI infrastructure search.">
-      <PageHero label="Product" title="Utility mapping and site research" lede="Utility records, GIS layers and your own data on one map in 2D and 3D, with Ractify AI to research any area." />
-      <section className="lp-section">
+      <PageHero label="Product" title="Ractify maps what lies beneath" lede="Utility records, GIS layers and your own drawings on one map in 2D and 3D, with Ractify AI to research any area." />
+      <section className="lp-section" aria-label="Ractify on screen"><div className="lp-wrap"><MapTour /></div></section>
+      <section className="lp-section" aria-label="What Ractify does">
         <div className="lp-wrap lp-grid lp-grid--2">
           {FEATURES.map((f, i) => {
             return (
@@ -113,7 +115,7 @@ export function SolutionsPage() {
   ];
   return (
     <MarketingPage title="Solutions" description="Ractify for fiber optic, telecommunications and underground construction contractors.">
-      <PageHero label="Solutions" title="Infrastructure planning for contractors" lede="Review potential crossings, plan fiber routes and share field observations across engineering and construction teams.">
+      <PageHero label="Solutions" title="Ractify for the crews who build underground" lede="Review potential crossings, plan fiber routes and share field observations across engineering and construction teams.">
         <nav className="lp-jump" aria-label="Industries" data-reveal>
           {INDUSTRIES.map((s) => <a key={s.id} href={`#${s.id}`} >{s.title}</a>)}
         </nav>
@@ -129,16 +131,16 @@ export function SolutionsPage() {
             </div>
             <div className="lp-card lp-ind-panel" data-reveal style={{ ['--d' as string]: '.1s' }}>
               <div className="lp-ind__art lp-ind__art--lg"><IndustryArt id={s.id} /></div>
-              <h3><s.icon size={20} aria-hidden />Who it helps</h3>
+              <h3><s.icon size={20} aria-hidden />Who Ractify helps</h3>
               <ul className="lp-checks">{s.crews.map((p) => <li key={p}><Users size={17} aria-hidden />{p}</li>)}</ul>
-              <Link to="/pricing" className="lp-more">View plans <ArrowRight size={16} aria-hidden /></Link>
+              <Link to="/pricing" className="lp-more">Get Ractify <ArrowRight size={16} aria-hidden /></Link>
             </div>
           </div>
         </section>
       ))}
       <section className="lp-section" aria-labelledby="roles-title">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><Pill>Every role</Pill><h2 id="roles-title">Who uses it each day</h2></div>
+          <div className="lp-head" data-reveal><Pill>Every role</Pill><h2 id="roles-title">Who opens Ractify each day</h2></div>
           <div className="lp-grid lp-grid--4">
             {roles.map(([t, d], i) => (
               <article key={t} className="lp-card" data-reveal style={{ ['--d' as string]: `${i * 0.08}s` }}><h3>{t}</h3><p>{d}</p></article>
@@ -168,7 +170,7 @@ export function FaqList({ items }: { items: { q: string; a: string }[] }) {
 export function FaqPage() {
   return (
     <MarketingPage title="FAQ" description="Answers about Ractify: who it is for, mapping and 811, offline field use, data separation, billing, the AI assistant and where records come from.">
-      <PageHero label="FAQ" title="Frequently asked questions" lede="Learn about utility coverage, field verification, workspace access and billing." />
+      <PageHero label="FAQ" title="Questions about Ractify" lede="Coverage, field verification, access, billing and how Ractify AI works." />
       <section className="lp-section"><div className="lp-wrap"><FaqList items={FAQ} /></div></section>
       <CtaBand />
     </MarketingPage>
@@ -188,7 +190,7 @@ export function ContactPage() {
             <div>
               <Pill>Contact</Pill>
               <h1>Contact Ractify</h1>
-              <p className="lp-lede">Contact our team about subscription options, onboarding or importing existing utility records.</p>
+              <p className="lp-lede">Talk to the Ractify team about plans, onboarding or bringing your existing GIS files into Ractify.</p>
               {rows.length > 0 && (
                 <ul className="lp-sec-list">
                   {rows.map((r) => <li key={r.label}><span className="lp-ico"><Mail size={18} aria-hidden /></span><div><b>{r.label}</b><a href={`mailto:${r.email}`} className="lp-link">{r.email}</a></div></li>)}
@@ -207,16 +209,16 @@ export function ContactPage() {
 export function SecurityPage() {
   const items: [typeof Lock, string, string][] = [
     [ShieldCheck, 'Company isolation in the database', "Every record carries its company. PostgreSQL row-level security checks membership, role and subscription on every read and write, so another company's data can't be reached even by calling the API directly."],
-    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers. Daily-report approval is limited to reviewers.'],
+    [KeyRound, 'Least-privilege roles', 'Seven roles, from owner to read-only viewer. Approvals and company settings are limited to managers.'],
     [FileLock2, 'Private file storage', 'Photos, drawings and test files are stored privately per company and opened through links that expire after an hour.'],
     [Lock, 'Sign-in protection', 'Strong password rules, a long-lived sign-in token kept in a secure cookie that page scripts cannot read, and "sign out everywhere" to end every session.'],
-    [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch our servers.'],
+    [CreditCard, 'Payments', 'Card details are handled by Stripe. They never touch Ractify’s servers.'],
     [History, 'Audit trail', 'Record changes are logged with the user and time, and cannot be edited from the application.'],
     [ClipboardCheck, 'Transport security', 'All traffic is encrypted with HTTPS, with strict browser security headers.'],
   ];
   return (
     <MarketingPage title="Security" description="How Ractify protects your company's data: database-level isolation, roles, private file storage, secure sign-in, Stripe payments and an audit trail.">
-      <PageHero label="Security" title="How we protect your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
+      <PageHero label="Security" title="How Ractify protects your company's data." lede="Access controls protect your company’s records at sign-in and in the database." />
       <section className="lp-section">
         <div className="lp-wrap lp-grid lp-grid--3">
           {items.map(([Icon, t, d], i) => (

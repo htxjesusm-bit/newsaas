@@ -568,7 +568,7 @@ export function MappingPage() {
   return (
     <div className={`gisx${BASEMAPS.find((b) => b.id === base)?.dark ? '' : ' gisx--lightmap'}`}>
       <header className="gisx__bar">
-        <div className="gisx__title"><h1>Infrastructure map</h1></div>
+        <div className="gisx__title"><h1>Ractify map</h1></div>
         <MapSearch features={scoped} projects={activeProjects} captures={captures} aiReady={!!ai.status?.enabled && !!ai.status.configured} onPick={pick} near={() => map.current?.view().center ?? null} />
         {activeProjects.length > 0 && <>
           <label className="sr-only" htmlFor="gproj">Project</label>

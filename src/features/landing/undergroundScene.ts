@@ -66,7 +66,7 @@ export function createDemo(canvas: HTMLCanvasElement, labels: Map<DemoKind, HTML
   const ground = new THREE.Mesh(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2), [sideMat, sideMat, none, floor, endMat, endMat]);
   ground.position.y = -DEEP / 2; ground.receiveShadow = true;
   scene.add(ground);
-  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2)), new THREE.LineBasicMaterial({ color: 0x17171a, transparent: true, opacity: 0.25 }));
+  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(LX * 2, DEEP, LZ * 2)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 }));
   frame.position.y = -DEEP / 2; scene.add(frame);
 
   // ---- Surface: road, curbs, walks and grass, as thin slabs that can turn to glass.

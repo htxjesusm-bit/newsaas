@@ -80,11 +80,11 @@ export function Billing() {
         <div>
           <p className="eyebrow">{company.name}</p>
           <h1>Billing &amp; subscription</h1>
-          <p className="lede">Manage your plan, payment method and invoices.</p>
+          <p className="lede">Manage your Ractify plan, payment method and invoices.</p>
         </div>
       </div>
 
-      {checkout === 'success' && <p className="notice" role="status">{isPaid(status) ? <>Your subscription is active. <ButtonLink to="/mapping" variant="primary">Launch map</ButtonLink></> : checks >= 12 ? <>Payment has not been confirmed. Check your invoice before trying again. <button className="link" onClick={() => { setChecks(0); void load(); }}>Check status</button></> : 'Waiting for payment confirmation from Stripe. Please keep this page open.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
+      {checkout === 'success' && <p className="notice" role="status">{isPaid(status) ? <>Your subscription is active. Ractify is ready. <ButtonLink to="/mapping" variant="primary">Launch Ractify</ButtonLink></> : checks >= 12 ? <>Payment has not been confirmed. Check your invoice before trying again. <button className="link" onClick={() => { setChecks(0); void load(); }}>Check status</button></> : 'Waiting for payment confirmation from Stripe. Please keep this page open.'} <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {checkout === 'cancelled' && <p className="notice" role="status">Checkout was canceled. Select a plan when you’re ready to continue. <button className="link" onClick={() => setParams({})}>Dismiss</button></p>}
       {status?.access === 'developer' && (
         <p className="notice" role="status"><strong>Developer access is on.</strong> Subscription checks are bypassed for your account only. Customers still need a plan.</p>
@@ -106,7 +106,7 @@ export function Billing() {
                 <div><dt>Status</dt><dd><Badge tone={STATUS_TONE[sub.status] ?? 'neutral'}>{sub.status === 'trialing' ? 'Current agreement' : sub.status.replaceAll('_', ' ')}</Badge></dd></div>
                 <div><dt>{!isPaid(status) ? 'Period end' : sub.cancelAtPeriodEnd ? 'Access ends' : 'Renews'}</dt><dd>{date(sub.currentPeriodEnd)}</dd></div>
               </dl>
-            ) : <p className="sub">An active subscription is required to access the map and Ractify AI.</p>}
+            ) : <p className="sub">An active subscription is required to open the Ractify map and Ractify AI.</p>}
             {sub?.cancelAtPeriodEnd && <p className="notice">Cancellation scheduled. You keep access until the date above.</p>}
             {status.canManage ? (
               <div className="op-actions">

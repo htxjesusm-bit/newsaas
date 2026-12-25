@@ -110,7 +110,7 @@ export function NavDrawer({ open, onClose, onSearch, onAssistant }: { open: bool
             </div>
           )}
         </nav>
-        <div className="navdrawer__foot"><button type="button" className="btn btn--primary" onClick={onAssistant}>Ask AI</button></div>
+        <div className="navdrawer__foot"><button type="button" className="btn btn--primary" onClick={onAssistant}>Ask Ractify</button></div>
       </div>
   );
 }

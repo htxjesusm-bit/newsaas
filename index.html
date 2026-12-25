@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, review potential conflicts and plan fiber, telecom and excavation work." />
+    <meta name="theme-color" content="#0b0b0d" />
+    <meta name="robots" content="index, follow" />
+    <meta name="description" content="Ractify is AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, ask Ractify AI, review potential conflicts and plan fiber, telecom and excavation work." />
     <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="icon" href="/icon-192.png?v=2" type="image/png" sizes="192x192" />
@@ -14,25 +15,26 @@
     <meta property="og:title" content="Ractify | Artificial Maps" />
     <meta property="og:site_name" content="Ractify" />
     <meta property="og:url" content="https://ractify.com/" />
-    <meta property="og:description" content="AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, review potential conflicts and plan fiber, telecom and excavation work." />
-    <meta property="og:image" content="https://ractify.com/og-image.png?v=2" />
+    <meta property="og:description" content="Ractify is AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, ask Ractify AI, review potential conflicts and plan fiber, telecom and excavation work." />
+    <meta property="og:image" content="https://ractify.com/og-image.png?v=3" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Ractify: See What Lies Beneath." />
+    <meta property="og:image:alt" content="Ractify: The ground keeps records. Ractify AI reads them." />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://ractify.com/#org","name":"Ractify","url":"https://ractify.com/","logo":"https://ractify.com/icon-512.png"},{"@type":"SoftwareApplication","name":"Ractify","url":"https://ractify.com/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"AI-powered underground infrastructure intelligence: utility records in 2D and 3D with position confidence, conflict screening and Ractify AI.","publisher":{"@id":"https://ractify.com/#org"}}]}</script>
     <style>
-      html, body { background: #fff; }
-      #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #fff; color: #17171a; font: 500 15px/1.5 Inter, system-ui, sans-serif; opacity: 1; transition: opacity .22s ease; }
+      html, body { background: #0b0b0d; }
+      #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #0b0b0d; color: #f4f4f5; font: 500 15px/1.5 Inter, system-ui, sans-serif; opacity: 1; transition: opacity .22s ease; }
       #splash[hidden] { display: none; }
       #splash.is-leaving { opacity: 0; pointer-events: none; }
       .splash__logo { position: relative; width: clamp(88px, 18vmin, 128px); aspect-ratio: 442 / 497; }
       .splash__logo img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
       /* The logo stays still; a small solid bar below it shows that the page is loading. */
-      .splash__bar { position: absolute; left: 0; right: 0; top: calc(100% + 32px); height: 4px; border-radius: 2px; overflow: hidden; background: #e4e4e7; }
-      .splash__bar::before { content: ""; position: absolute; inset: 0 60% 0 0; border-radius: 2px; background: #e5111c; animation: splash-bar 1.4s ease-in-out infinite alternate; }
+      .splash__bar { position: absolute; left: 0; right: 0; top: calc(100% + 32px); height: 4px; border-radius: 2px; overflow: hidden; background: #2c2c34; }
+      .splash__bar::before { content: ""; position: absolute; inset: 0 60% 0 0; border-radius: 2px; background: #d9232a; animation: splash-bar 1.4s ease-in-out infinite alternate; }
       @keyframes splash-bar { to { transform: translateX(150%); } }
       .splash__slow { position: absolute; left: 24px; right: 24px; bottom: 12vh; text-align: center; visibility: hidden; animation: splash-slow 0s linear 15s forwards; }
-      .splash__slow a { color: #e5111c; font-weight: 600; }
+      .splash__slow a { color: #ee4148; font-weight: 600; }
       @keyframes splash-slow { to { visibility: visible; } }
       @media (prefers-reduced-motion: reduce) { #splash { transition: none; } .splash__bar { display: none; } }
     </style>

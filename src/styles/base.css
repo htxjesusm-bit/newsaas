@@ -19,7 +19,7 @@ kbd { font: 600 11px var(--font); padding: 2px 6px; border: 1px solid var(--bord
 .muted { color: var(--text-3); }
 .text-danger { color: var(--danger); font-weight: 600; }
 .link { color: var(--brand-600); font-weight: 600; }
-.link:hover { color: var(--brand-hover); text-decoration: underline; }
+.link:hover { color: var(--brand-bright); text-decoration: underline; }
 .link-btn { background: none; border: 0; color: var(--brand-600); font-weight: 600; padding: 0; }
 .link-btn:disabled { color: var(--text-3); }
 .stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }

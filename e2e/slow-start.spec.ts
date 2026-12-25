@@ -37,7 +37,7 @@ async function backend(page: Page, answer: (what: string) => Promise<void>, left
 test('a slow backend: calls overlap, so the app opens in a few answers, not eight', async ({ page }) => {
   const { seen, times } = await backend(page, () => wait(2000));
   await page.goto('/mapping');
-  await expect(page.getByRole('heading', { name: 'Subscription required' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('heading', { name: 'Activate Ractify' })).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('#splash')).toBeHidden();
   // From the first question to the opened app (the dev server's own start is not counted): two rounds of 2 s. One after another takes 10 s.
   expect(Date.now() - times[0].at, JSON.stringify(times.map((t) => `${t.what} +${t.at - times[0].at}`))).toBeLessThan(6500);
@@ -51,7 +51,7 @@ test('somebody who comes back waits for the server once, and the map code loads 
   page.on('request', (r) => { if (/features\/mapping\/MappingPage/.test(r.url())) code.push(Date.now()); });
   const { times } = await backend(page, () => wait(3000));
   await page.goto('/mapping');
-  await expect(page.getByRole('heading', { name: 'Subscription required' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('heading', { name: 'Activate Ractify' })).toBeVisible({ timeout: 25_000 });
   const took = Date.now() - times[0].at, log = JSON.stringify(times.map((t) => `${t.what} +${t.at - times[0].at}`));
   // Companies, records and subscription are asked for together: one round of 3 s, where one after another takes 6.
   for (const what of ['company_members', 'company_records', 'billing/status']) expect(times.find((t) => t.what === what)!.at - times[0].at, log).toBeLessThan(1500);
@@ -78,7 +78,7 @@ test('a silent database ends in a message with a way to try again', async ({ pag
   await expect(page.locator('#splash')).toBeHidden();
   silent = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Subscription required' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Activate Ractify' })).toBeVisible();
 });
 
 test('a silent sign-in service keeps the saved session and says what is wrong', async ({ page }) => {
@@ -91,7 +91,7 @@ test('a silent sign-in service keeps the saved session and says what is wrong', 
   await expect(page).toHaveURL(/\/mapping$/); // never thrown out to the sign-in page
   silent = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Subscription required' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Activate Ractify' })).toBeVisible({ timeout: 20_000 });
 });
 
 test('a session the server refuses ends on the sign-in page at once, however slow the sign-in service is', async ({ page }) => {

@@ -11,9 +11,9 @@ export function ResearchPage() {
   return (
     <div className="stack rsx-page">
       <header className="page-head">
-        <p className="eyebrow">AI research agent</p>
-        <h1>Research</h1>
-        <p className="sub rsx-lede">Underground and aerial infrastructure anywhere in the US: fiber, telecom, water, sewer, stormwater, gas and electric records, who publishes them and how reliable they are. The agent searches your Ractify records, connected and public GIS sources, and the web; every result links to its source.</p>
+        <p className="eyebrow">Research agent</p>
+        <h1>Ask what lies beneath</h1>
+        <p className="sub rsx-lede">Underground and aerial infrastructure anywhere in the US: fiber, telecom, water, sewer, stormwater, gas and electric records, who publishes them and how reliable they are. Ractify AI searches your Ractify records, connected and public GIS sources, and the web; every result links to its source.</p>
       </header>
       <ResearchChat variant="page"
         onShow={(r, all) => toMap(all, r)}

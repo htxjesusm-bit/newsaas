@@ -35,7 +35,7 @@ export function AccountSettings() {
       <ProfileCard initialName={user.name} userId={user.id} />
       <EmailCard current={authUser?.email ?? ''} />
       <PasswordCard email={authUser?.email ?? ''} />
-      <Card title="Invitations" subtitle="Invitations to join other company workspaces."><PendingInvitations onAccepted={(id) => reload(id)} emptyText="No pending invitations." /></Card>
+      <Card title="Invitations" subtitle="Invitations to join other companies on Ractify."><PendingInvitations onAccepted={(id) => reload(id)} emptyText="No pending invitations." /></Card>
       {admin && <CompanyCard />}
       {admin && <TeamCard />}
       <SessionsCard />

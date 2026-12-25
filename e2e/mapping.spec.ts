@@ -31,7 +31,7 @@ const panel = (page: Page) => page.locator('.gisx__panel');
 
 async function openMap(page: Page) {
   await page.getByRole('navigation').getByRole('link', { name: 'Map', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'Infrastructure map' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ractify map' })).toBeVisible();
   await expect(page.locator('.map-canvas canvas')).toBeVisible({ timeout: 15_000 });
 }
 

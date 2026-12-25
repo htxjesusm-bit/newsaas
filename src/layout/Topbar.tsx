@@ -38,9 +38,9 @@ export function Topbar({ onMenu, onSearch, onAssistant }: { onMenu: () => void; 
 
       <button className="topbar__search" onClick={onSearch} aria-label="Search" title={`Search pages and settings (${isMac ? '⌘' : 'Ctrl'} K)`}>
         <Search size={20} aria-hidden />
-        <span>Search…</span>
+        <span>Search Ractify…</span>
       </button>
-      <button type="button" className="btn btn--primary topbar__ask" onClick={onAssistant} aria-label="Ask AI assistant" title="Ask the assistant about your map records">Ask AI</button>
+      <button type="button" className="btn btn--primary topbar__ask" onClick={onAssistant} aria-label="Ask Ractify AI" title="Ask Ractify AI about your map records">Ask Ractify</button>
 
       <Popover
         label="Notifications"

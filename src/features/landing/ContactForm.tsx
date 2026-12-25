@@ -47,8 +47,8 @@ export function ContactForm() {
     return (
       <div className="lp-success" role="status">
         <CheckCircle2 size={44} aria-hidden />
-        <h3>Thanks, message received.</h3>
-        <p>We'll reach out at <strong>{f.email.trim()}</strong> soon.</p>
+        <h3>Ractify has your message.</h3>
+        <p>The Ractify team will write to <strong>{f.email.trim()}</strong> soon.</p>
         <button type="button" className="lp-btn lp-btn--ghost" onClick={() => { setF(EMPTY); setState('idle'); }}>Send another message</button>
       </div>
     );

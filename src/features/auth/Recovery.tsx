@@ -34,8 +34,8 @@ function RequestForm({ mode }: { mode: Mode }) {
   }
 
   const copy = mode === 'password'
-    ? { title: 'Reset your password', sub: 'Enter your work email and we’ll send a secure reset link.', btn: 'Send reset link' }
-    : { title: 'Forgot your username?', sub: 'Your username is the work email you registered with. Enter it and we’ll email a one-time sign-in link to that address if an account exists.', btn: 'Email me a sign-in link' };
+    ? { title: 'Reset your Ractify password', sub: 'Enter your work email and we’ll send a secure reset link.', btn: 'Send reset link' }
+    : { title: 'Forgot your Ractify username?', sub: 'Your username is the work email you registered with. Enter it and we’ll email a one-time sign-in link to that address if an account exists.', btn: 'Email me a sign-in link' };
 
   return (
     <AuthLayout title={copy.title} subtitle={copy.sub} footer={<Link to="/signin" className="link">Back to sign in</Link>}>
@@ -83,7 +83,7 @@ export function ResetPassword() {
     navigate('/signin?reset=1', { replace: true });
   }
   return (
-    <AuthLayout title={invited ? 'Welcome! Choose your password' : 'Choose a new password'} subtitle={invited ? 'You were invited to a company workspace. Set a password, then sign in to accept the invitation.' : undefined}>
+    <AuthLayout title={invited ? 'Welcome to Ractify. Choose your password' : 'Choose a new password'} subtitle={invited ? 'Your team invited you to Ractify. Set a password, then sign in to accept the invitation.' : undefined}>
       <form onSubmit={submit} className="form" noValidate>
         <PasswordField label="New password" value={pw} onChange={setPw} autoComplete="new-password" showRules />
         <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />

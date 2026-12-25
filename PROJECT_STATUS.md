@@ -1,11 +1,12 @@
 # PROJECT_STATUS (updated 2026-12-25)
 
-## New look from the logo (2026-12-25)
-- White theme with the logo's red as the only color, on the public site, sign-in pages and the map workspace. Colors, fonts and button rules: `docs/BRANDING.md`.
-- One 72px bar in the app (logo, company, Map, Ractify AI, search, Ask AI, account). On a phone: logo and menu icon, with a full-screen menu.
-- Public navigation: Product, How it works, Pricing, Security, Sign in, View plans. Solutions, FAQ and Contact are in the footer.
-- Map colors of utilities, conflicts and basemaps are unchanged: they are data.
-- **Open:** `public/og-image.png` (the picture in shared links) still shows the old dark artwork.
+## Launch pass: black and red, pages name Ractify (2026-12-25)
+- **Look:** solid black with solid red `#D9232A` (owner's decision; the white theme of the same day is gone). Colors, buttons, wording: `docs/BRANDING.md`.
+- **Wording:** "Launch Ractify", "Get Ractify", "Ask Ractify", "Create your Ractify account", "Activate Ractify".
+- **Home page:** catalog figures (tested against the catalog in `api/_lib/siteFacts.test.ts`), real map pictures, what Ractify AI does, position confidence, with/without comparison. Features page lists what customers can open.
+- **Removed claims that were not true for customers:** GIS file import, locate-ticket and permit tracking, test results, daily reports, project history.
+- **Search engines:** `robots.txt`, `sitemap.xml`, one address per page, missing pages not listed, new shared-link picture.
+- **Owner still has to:** set up email sending (`scripts/setup-email.mjs`), set a contact email, do one real purchase and refund, have a lawyer read the policies, settle the Esri imagery license.
 
 ## Service lines follow the street a house fronts; imagery choice (2026-12-24)
 - **Live since 2026-12-24, approved by the owner.** Lines are laid out on request and stored nowhere, so deploying is the nationwide change. No batch run is needed. An open page must be reloaded once.

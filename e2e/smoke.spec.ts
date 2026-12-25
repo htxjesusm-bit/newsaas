@@ -100,7 +100,7 @@ test('pricing: toggle, annual math and every plan button @mobile', async ({ page
 test('landing page: sections, simple navigation, no demo requests, contact form, 404 and legal draft notice @mobile', async ({ page, isMobile }) => {
   const errors = watchErrors(page);
   await page.goto('/home');
-  await expect(page.locator('h1')).toHaveText('AI-powered underground infrastructure intelligence.');
+  await expect(page.locator('h1')).toHaveText('The ground keeps records. Ractify AI reads them.');
   await expect(page).toHaveTitle('Ractify | Artificial Maps');
   await expect(page.locator('.lp-hero')).toHaveCount(0);
   for (const id of ['platform', 'solutions', 'how-it-works', 'pricing', 'faq', 'about']) await expect(page.locator(`#${id}`)).toHaveCount(1);
@@ -110,7 +110,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
   // Four sections, sign-in and one main button: nothing else in the header. A phone shows the logo and the menu icon only.
   const menu = page.locator(isMobile ? '#lp-menu' : '.lp-header__in');
   if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
-  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Product', 'How it works', 'Pricing', 'Security', 'Sign in', 'View plans']);
+  expect((await menu.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(['Product', 'How it works', 'Pricing', 'Security', 'Sign in', 'Get Ractify']);
   if (isMobile) expect(await page.locator('.lp-header__in').locator('a, button').locator('visible=true').count()).toBe(2);
   await menu.getByRole('link', { name: 'How it works' }).click();
   if (isMobile) await expect(menu).toBeHidden();
@@ -123,7 +123,7 @@ test('landing page: sections, simple navigation, no demo requests, contact form,
     expect(await page.locator('body').innerText(), path).not.toMatch(/(request|book|schedule|get)\s+(a\s+)?demo|demo request|beneath\s+before you dig/i);
     await expect(page.locator('a[href*="demo"]')).toHaveCount(0);
   }
-  for (const [label, url] of [['Product', /\/features$/], ['How it works', /\/home#how-it-works$/], ['Pricing', /\/pricing$/], ['Security', /\/security$/], ['Sign in', /\/signin$/], ['View plans', /\/pricing$/]] as const) {
+  for (const [label, url] of [['Product', /\/features$/], ['How it works', /\/home#how-it-works$/], ['Pricing', /\/pricing$/], ['Security', /\/security$/], ['Sign in', /\/signin$/], ['Get Ractify', /\/pricing$/]] as const) {
     await page.goto('/faq');
     if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
     await menu.getByRole('link', { name: label }).click(); await expect(page).toHaveURL(url);
