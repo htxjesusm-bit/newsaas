@@ -21,11 +21,11 @@ export function Numbers() {
 export function MapTour() {
   return (
     <figure className="lp-tour">
-      <img src="/screens/ractify-map-2d.webp" alt="The Ractify map of downtown Seattle with water, sewer, storm and fiber lines drawn along the streets and the map tools beside it." width={1440} height={810} loading="lazy" />
+      <img src="/screens/ractify-map-satellite.webp" srcSet="/screens/ractify-map-satellite-1080.webp 1080w, /screens/ractify-map-satellite.webp 2160w" sizes="(max-width: 1240px) 100vw, 1200px" alt="The Ractify map of downtown Seattle on satellite imagery, with water, sewer, storm and fiber lines drawn along the streets and the map tools beside it." width={2160} height={1215} loading="lazy" />
       <figcaption>
         <div><h3>Every published line on the street</h3><p>Water, sewer, storm, gas, electric and telecom, each in its own color. Click a line to see who published it, when, and what it leaves out.</p></div>
         <div><h3>The same street from below</h3><p>Press 3D and Ractify places pipes and structures at their recorded depth. Where none is on record it uses a typical depth and marks it as an estimate.</p></div>
-        <small>Seattle, Washington. Public records shown in Ractify. Basemap: Esri, HERE, Garmin, USGS, © OpenStreetMap contributors.</small>
+        <small>Seattle, Washington. Public records shown in Ractify. Powered by Esri. Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community. Labels: Esri, HERE, Garmin, USGS, © OpenStreetMap contributors.</small>
       </figcaption>
     </figure>
   );
