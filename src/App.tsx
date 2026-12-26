@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { AuthProvider, useAuth } from '@/core/auth/AuthProvider';
 import { hasStoredSession } from '@/core/auth/supabase';
 import { misconfigured } from '@/config/runtime';
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="*" element={<Gate />} />
         </Routes>
         <CookieBanner />
+        <Analytics />
       </AuthProvider>
     </BrowserRouter>
   );
