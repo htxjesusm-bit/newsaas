@@ -61,7 +61,7 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout title="Launch Ractify" subtitle="Sign in with your work email to open your map and Ractify AI." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'Get Ractify'}</Link></>}>
+    <AuthLayout title="Sign in to Ractify" subtitle="Use your work email to open the map and Ractify AI." footer={<>New to Ractify? <Link to={planNext ? `/signup?next=${encodeURIComponent(planNext)}` : '/pricing'} className="link">{planNext ? 'Create an account' : 'Get Ractify'}</Link></>}>
       <SelectedPlan next={planNext} />
       {(expired || params.get('reason') === 'expired') && <FormMessage kind="info">Your session ended. Please sign in again.</FormMessage>}
       {params.get('verified') && <FormMessage kind="success">Email verified. Ractify is ready for you.</FormMessage>}
@@ -79,7 +79,7 @@ export function SignIn() {
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {error?.includes('verify your email') && <Link to={`/verify-email?email=${encodeURIComponent(email)}`} className="link">Resend verification email</Link>}
         {busy && slow && <p role="status">The sign-in service is responding slowly. Please keep this tab open.</p>}
-        <Button loading={busy} type="submit" variant="primary" disabled={busy || !email || !password}>Launch Ractify</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy || !email || !password}>Sign in</Button>
         <Link to="/forgot-username" className="link link--center">Forgot username?</Link>
       </form>
     </AuthLayout>

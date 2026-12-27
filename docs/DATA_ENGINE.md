@@ -57,16 +57,9 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 - **Opening.** The map opens directly at the last or default view and loads data while the base map loads. Requests run 10 at a time, wait 150 ms after the map stops moving, and give up after 45 s.
 - **Measuring.** Each tile logs `[tile-perf]` with `authMs`, `workMs` and where each layer came from (`mem`, `db`, `src`), and sends a `Server-Timing` header.
 
-## Admin: Data operations (`/data-ops`)
-- **Access.** Only users listed in `platform_admins` can open it. The list is seeded from `developer_access`; the server checks it on every call.
-- **Contents:**
-  - Totals and sources by state and type.
-  - Stored records by type and evidence.
-  - Failed and recent jobs, with retry.
-  - Review queue: approve, reject, disable, license, evidence class, refresh interval, notes, re-inspect, collect now.
-  - Matches: confirm, reject, ask AI.
-  - Coverage gaps per state.
-- Every admin action is logged as a job row.
+## Admin actions (no page since 2026-12-27)
+- **Removed.** The Data operations page (`/data-ops`) is gone at the owner's request: nothing in the app shows how Ractify's data is collected. Older notes below that name `/data-ops` describe the removed page.
+- **What stays.** The background worker, and the `ops_*` actions of `/api/gis/public` that the page called. The server answers them only for users listed in `platform_admins` and logs every admin action as a job row.
 
 ## Drawings (map → Drawings)
 1. Upload a PDF or image to the company's private files (`<company>/drawings/…`).

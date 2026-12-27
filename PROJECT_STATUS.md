@@ -1,4 +1,9 @@
-# PROJECT_STATUS (updated 2026-12-25)
+# PROJECT_STATUS (updated 2026-12-27)
+
+## Map picture, sign-in pages, Data operations removed (2026-12-27)
+- **Map picture** on the home and features pages: West Allis, Wisconsin instead of Seattle. Real map and public records, with mains in the streets and service lines at the houses; dotted lines are estimates and the caption says so.
+- **Sign-in and sign-up:** plain black page, form on the left, the product on the right; sign-up is grouped into you, company and sign-in details.
+- **Data operations** (`/data-ops`) removed with its menu entry and tests. The worker and the admin-only server actions still run. Record counts now appear only on the landing page.
 
 ## Launch pass: black and red, pages name Ractify (2026-12-25)
 - **Look:** solid black with solid red `#D9232A` (owner's decision; the white theme of the same day is gone). Colors, buttons, wording: `docs/BRANDING.md`.

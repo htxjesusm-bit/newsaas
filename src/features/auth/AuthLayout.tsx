@@ -1,40 +1,55 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Check, Eye, EyeOff, X } from 'lucide-react';
+import { ArrowLeft, Box, Check, Circle, Eye, EyeOff, Layers, MessageSquareText } from 'lucide-react';
 import { PASSWORD_RULES } from '@/core/auth/passwords';
 import { PLANS } from '@/config/plans';
 import { BrandMark } from '@/components/ui/BrandMark';
-import { CATALOG_STATS } from '@/features/site/facts';
 import '@/features/landing/landing.css';
 import './auth.css';
+
+/** What a customer gets, beside the form on wide screens. Claims stay true to what a customer can open. */
+const POINTS = [
+  { Icon: Layers, title: 'Six utilities on one map', text: 'Water, sewer, storm, gas, electric and telecom, each in its own color.' },
+  { Icon: Box, title: 'The same street in 3D', text: 'Pipes at their recorded depth, with estimates clearly marked.' },
+  { Icon: MessageSquareText, title: 'Answers you can check', text: 'Ractify AI gives a numbered source for every fact.' },
+];
 
 /** Shared page for every signed-out account screen, in the landing page's design (see auth.css). */
 export function AuthLayout({ title, subtitle, children, footer, wide }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   return (
     <div className="lp lp-auth">
       <a className="lp-skip" href="#main">Skip to content</a>
-      <header className="lp-auth__bar"><div className="lp-wrap lp-auth__top">
+      <header className="lp-auth__bar"><div className="lp-auth__top">
         <Link to="/home" className="lp-brand" aria-label="Home">
           <BrandMark />
         </Link>
         <Link to="/home" className="lp-auth__back"><ArrowLeft size={16} aria-hidden /> Back to home</Link>
       </div></header>
       <div className="lp-auth__split">
-      <aside className="lp-auth__side" aria-label="About Ractify">
-        <p className="lp-auth__line">The ground keeps records. Ractify AI reads them.</p>
-        <dl>{CATALOG_STATS.slice(0, 2).map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl>
-        <p className="lp-auth__safe">Ractify never replaces 811. Always call 811 before you dig.</p>
-      </aside>
-      <main className="lp-auth__main" id="main">
-        <div className={`lp-auth__col${wide ? ' lp-auth__col--wide' : ''}`}>
-          <div className="lp-auth__head">
-            <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
+        <main className="lp-auth__main" id="main">
+          <div className={`lp-auth__col${wide ? ' lp-auth__col--wide' : ''}`}>
+            <div className="lp-auth__head">
+              <h1>{title}</h1>
+              {subtitle && <p>{subtitle}</p>}
+            </div>
+            <div className="lp-auth__body">{children}</div>
+            {footer && <p className="lp-auth__foot">{footer}</p>}
           </div>
-          <div className="lp-auth__body">{children}</div>
-          {footer && <p className="lp-auth__foot">{footer}</p>}
-        </div>
-      </main>
+          <footer className="lp-auth__legal">
+            <span>© {new Date().getFullYear()} Ractify</span>
+            <Link to="/terms">Terms of Service</Link>
+            <Link to="/privacy">Privacy Policy</Link>
+          </footer>
+        </main>
+        <aside className="lp-auth__side" aria-label="About Ractify">
+          <p className="lp-auth__line">Know what is underground before you dig.</p>
+          <figure className="lp-auth__shot">
+            <img src="/screens/ractify-map-satellite-1080.webp" srcSet="/screens/ractify-map-satellite-1080.webp 1080w, /screens/ractify-map-satellite.webp 2160w" sizes="(min-width: 1000px) 640px, 1px" alt="The Ractify map with water, sewer and storm mains along the streets and service lines to the houses." width={1080} height={608} loading="lazy" />
+            <figcaption>West Allis, Wisconsin. Solid lines are public records; dotted lines are estimates. Data providers: Esri, Vantor, Earthstar Geographics, the GIS User Community, HERE, Garmin, USGS, © OpenStreetMap contributors. Powered by Esri.</figcaption>
+          </figure>
+          <ul>{POINTS.map(({ Icon, title: t, text }) => <li key={t}><Icon size={22} aria-hidden /><div><b>{t}</b><span>{text}</span></div></li>)}</ul>
+          <p className="lp-auth__safe">Ractify never replaces 811. Always call 811 before you dig.</p>
+        </aside>
       </div>
     </div>
   );
@@ -70,7 +85,7 @@ export function PasswordField({ label, value, onChange, autoComplete, showRules,
       </div>
       {showRules && (
         <ul className="pw__rules" id={`${id}-rules`}>
-          {PASSWORD_RULES.map((r) => { const ok = r.test(value); return <li key={r.id} className={ok ? 'is-ok' : ''}>{ok ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />} {r.label}<span className="sr-only">{ok ? ' (met)' : ' (not met)'}</span></li>; })}
+          {PASSWORD_RULES.map((r) => { const ok = r.test(value); return <li key={r.id} className={ok ? 'is-ok' : ''}>{ok ? <Check size={14} aria-hidden /> : <Circle size={14} aria-hidden />} {r.label}<span className="sr-only">{ok ? ' (met)' : ' (not met)'}</span></li>; })}
         </ul>
       )}
       {error && <span className="field__error" role="alert">{error}</span>}

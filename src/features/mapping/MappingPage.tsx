@@ -49,7 +49,7 @@ import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
 import { insideRing, ringBounds, ringCenter } from '@/core/gis/area';
 import { areaStatus, areaStatusText, type ServedBy, type WaterSystemHere } from '@/core/gis/areaStatus';
-import { usePlatformAdmin } from '@/features/dataops/usePlatformAdmin';
+import { usePlatformAdmin } from './usePlatformAdmin';
 import { GisCloudPanel } from './GisCloudPanel';
 import { copyForCompany } from '@/core/gis/reference';
 import { AnalysisPanel, ExportSection, OverlaysSection } from './GisPanels';

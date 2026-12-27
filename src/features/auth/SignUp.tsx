@@ -64,19 +64,28 @@ export function SignUp() {
     <AuthLayout wide title="Create your Ractify account" subtitle="Set up your company, complete secure checkout and launch Ractify." footer={<>Already have an account? <Link to={next?.startsWith('/billing?') ? `/signin?next=${encodeURIComponent(next)}` : '/signin'} className="link">Sign in</Link></>}>
       <SelectedPlan next={next} />
       <form onSubmit={submit} className="form" noValidate>
-        <div className="form__grid">
-          <Field label="First name" error={errors.first}><input value={f.first} onChange={(e) => set('first')(e.target.value)} autoComplete="given-name" required /></Field>
-          <Field label="Last name" error={errors.last}><input value={f.last} onChange={(e) => set('last')(e.target.value)} autoComplete="family-name" required /></Field>
-        </div>
-        <Field label="Business name" error={errors.business}><input value={f.business} onChange={(e) => set('business')(e.target.value)} autoComplete="organization" required /></Field>
-        <Field label="Company type" hint="Sets which utilities your team sees first. You can change it later." error={errors.companyType}><select value={f.companyType} onChange={(e) => set('companyType')(e.target.value)} required><option value="" disabled>Choose…</option>{COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
-        <Field label="Work email" error={errors.email}><input type="email" value={f.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" required /></Field>
-        <PasswordField label="Password" value={f.password} onChange={set('password')} autoComplete="new-password" showRules error={errors.password} />
-        <PasswordField label="Confirm password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" error={errors.confirm} />
+        <fieldset className="lp-auth__group">
+          <legend>About you</legend>
+          <div className="form__grid">
+            <Field label="First name" error={errors.first}><input value={f.first} onChange={(e) => set('first')(e.target.value)} autoComplete="given-name" required /></Field>
+            <Field label="Last name" error={errors.last}><input value={f.last} onChange={(e) => set('last')(e.target.value)} autoComplete="family-name" required /></Field>
+          </div>
+        </fieldset>
+        <fieldset className="lp-auth__group">
+          <legend>Your company</legend>
+          <Field label="Business name" error={errors.business}><input value={f.business} onChange={(e) => set('business')(e.target.value)} autoComplete="organization" required /></Field>
+          <Field label="Company type" hint="Sets which utilities your team sees first. You can change it later." error={errors.companyType}><select value={f.companyType} onChange={(e) => set('companyType')(e.target.value)} required><option value="" disabled>Choose…</option>{COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
+        </fieldset>
+        <fieldset className="lp-auth__group">
+          <legend>Sign-in details</legend>
+          <Field label="Work email" error={errors.email}><input type="email" value={f.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" required /></Field>
+          <PasswordField label="Password" value={f.password} onChange={set('password')} autoComplete="new-password" showRules error={errors.password} />
+          <PasswordField label="Confirm password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" error={errors.confirm} />
+        </fieldset>
         <label className="consent"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>I agree to the <Link to="/terms" className="link" target="_blank">Terms of Service</Link> and <Link to="/privacy" className="link" target="_blank">Privacy Policy</Link></span></label>
         {errors.terms && <span className="field__error" role="alert">{errors.terms}</span>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
-        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create Ractify account</Button>
+        <Button loading={busy} type="submit" variant="primary" disabled={busy}>Create account</Button>
       </form>
     </AuthLayout>
   );

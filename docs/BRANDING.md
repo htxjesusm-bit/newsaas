@@ -52,7 +52,7 @@ The figures on the public pages are in `src/features/site/facts.ts` and are test
 
 ## Screens
 
-`public/screens/ractify-map-satellite.webp` (and its 1080-pixel copy for phones) is the real map on the default Satellite view in a browser with live public records (Seattle, 47.6148, -122.3458, zoom 18), taken with the local test workspace at 1440x954, 1.5x scale, and cropped to the lower 810 pixels; its test-only controls are hidden. No sample records. Keep the imagery credit under the picture; the Esri licence is still open (PROJECT_STATUS.md). There is no 3D picture yet: it needs a computer with a graphics card.
+`public/screens/ractify-map-satellite.webp` (and its 1080-pixel copy for phones) is the real map on the default Satellite view in a browser with live public records (West Allis, Wisconsin, 43.00865, -88.0040, zoom 17.94; chosen because the city publishes mains and service lines for water, sewer and storm, so the service lines join a main; Seattle does not publish all its water mains) and Ractify's dotted estimates, taken with the local test workspace at 1440x954, 1.5x scale, and cropped to the lower 810 pixels; its test-only controls are hidden. No sample records. Keep the imagery credit under the picture; the Esri licence is still open (PROJECT_STATUS.md). There is no 3D picture yet: it needs a computer with a graphics card.
 
 ## Rules
 

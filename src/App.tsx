@@ -30,7 +30,7 @@ const ProtectedApp = lazy(() => import('./ProtectedApp'));
 
 /** First path segments that belong to the signed-in application. */
 // projects, fiber, operations and resources were removed (2026-12-21); their old links redirect to the map.
-const APP_ROOTS = new Set(['account', 'billing', 'research', 'data-ops', 'projects', 'fiber', 'operations', 'resources', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
+const APP_ROOTS = new Set(['account', 'billing', 'research', 'projects', 'fiber', 'operations', 'resources', ...SECTIONS.map((s) => s.path.split('/')[1]).filter(Boolean)]);
 
 function AppLoader() {
   return <PageBoundary><Suspense fallback={<BootScreen />}><ProtectedApp /></Suspense></PageBoundary>;

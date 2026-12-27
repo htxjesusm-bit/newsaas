@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Water mains and storm drains as plain states: actual records, a utility that serves the area but whose
- * main records are not available, or none found. And the water systems page of the data operations center.
+ * main records are not available, or none found.
  */
 test.use({ actionTimeout: 20_000, viewport: { width: 1440, height: 900 } });
 type MapLike = { jumpTo: (o: object) => void; getLayer: (id: string) => unknown; getSource: (id: string) => { getData?: () => Promise<{ features: { properties: Record<string, unknown> }[] }> } | undefined };
@@ -49,25 +49,4 @@ test('no status at city scale', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { __ractifyMap: MapLike }).__ractifyMap.jumpTo({ zoom: 12 }));
   await page.waitForTimeout(1500);
   await expect(page.getByTestId('water-status')).toHaveCount(0);
-});
-
-test('data operations: water systems by state, the largest without mains, and the search', async ({ page }) => {
-  test.setTimeout(90_000);
-  const { systemsProgress } = await import('../api/_lib/engine/systems');
-  const none = { data: [] };
-  const q = { select: () => q, in: () => q, eq: () => q, order: () => q, range: async () => none, then: (go: (v: unknown) => void) => go(none) };
-  const report = await systemsProgress({ from: () => q } as never);
-  await page.route('**/api/gis/public', (r) => {
-    const b = r.request().postDataJSON();
-    if (b.action === 'ops_me') return r.fulfill({ json: { admin: true } });
-    if (b.action === 'ops_systems') return r.fulfill({ json: report });
-    return r.fulfill({ status: 503, json: { error: 'Not set up in this test.' } });
-  });
-  await page.goto('/data-ops');
-  await page.getByRole('tab', { name: 'Water systems' }).click();
-  const t = page.getByTestId('water-systems');
-  await expect(t).toContainText('never drawn as a pipe', { timeout: 20_000 });
-  await expect(t.getByRole('row', { name: /^TX/ })).toBeVisible();
-  await expect(t).toContainText(/Largest systems whose mains are not mapped/i);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/water-systems.png`, fullPage: true });
 });

@@ -13,7 +13,6 @@ import { Billing } from '@/features/billing/Billing';
 import { SectionPlaceholder } from '@/features/sections/SectionPlaceholder';
 
 const NewProject = lazy(() => import('@/features/projects/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
-const DataOps = lazy(() => import('@/features/dataops/DataOps'));
 const ResearchPage = lazy(() => import('@/features/research/ResearchPage').then((m) => ({ default: m.ResearchPage })));
 const mapCode = () => import('@/features/mapping/MappingPage');
 const MappingPage = lazy(() => mapCode().then((m) => ({ default: m.MappingPage })));
@@ -32,7 +31,6 @@ export default function ProtectedApp() {
             <Route path="account" element={<AccountSettings />} />
             <Route path="billing" element={<Billing />} />
             <Route path="research" element={<Navigate to="/ai" replace />} />
-            <Route path="data-ops" element={<Page><DataOps /></Page>} />
             <Route index element={<Navigate to="/mapping" replace />} />
             <Route path="mapping" element={<Page><MappingPage /></Page>} />
             <Route path="projects/new" element={<Page><NewProject /></Page>} />
