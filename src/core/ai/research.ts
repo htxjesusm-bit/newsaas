@@ -69,7 +69,7 @@ export interface MapViewContext { center: LatLng; zoom?: number; bounds?: [numbe
 export interface ResearchStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean; sam: boolean } }
 
 export const TRUST_LABEL: Record<Trust, string> = {
-  verified: 'Verified', source_reported: 'Source-reported', approximate: 'Approximate', unverified: 'Not verified',
+  verified: 'Field verified', source_reported: 'Published record', approximate: 'Approximate', unverified: 'Not verified',
 };
 export const TRUST_HINT: Record<Trust, string> = {
   verified: 'A company record with documented field verification.',
@@ -77,10 +77,6 @@ export const TRUST_HINT: Record<Trust, string> = {
   approximate: 'Position or match is approximate (geocoded address, regional or discovered data).',
   unverified: 'A record without field verification, or a source of unknown standing.',
 };
-export const KIND_LABEL: Record<ResultKind, string> = {
-  utility: 'Utility record', project: 'Project', opportunity: 'Record', dataset: 'Dataset', company_record: 'Your record', place: 'Place', source: 'Data source',
-};
-
 /** Conversations stay in this browser, per company and user (never shared with other companies). */
 const storeKey = (companyId: string, userId: string) => `research.v1.${companyId}.${userId}`;
 const MAX_CONVERSATIONS = 25;

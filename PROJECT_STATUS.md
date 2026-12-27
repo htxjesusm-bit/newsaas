@@ -7,6 +7,7 @@
 - **Messages.** Customers read "temporarily unavailable"; the reason is in the server log. The connection test on AI setup is for Ractify administrators only, checked by the server.
 - **Ask Ractify** (top bar) is the research agent now: it looks up addresses and searches public records. Before, it read only the company's own records. On the map it opens the Research panel. OpenAI credit works: the owner got a real answer on the live site.
 - **Unclear addresses:** "2625 Farm to Market Road" fits several roads, and the geocoder offers a different street. The AI asks for the city or road number and searches nothing at a guess (`onePlace` in `api/_lib/research/places.ts`); the map's AI panel follows the same rule.
+- **Answers are a report** (Research page, Ask Ractify, map panel): a plain summary, the closest pipe of each utility, records by utility in tables (size, material, installed, distance, how reliable; a row opens to everything on record), Before you dig, sources, and a spreadsheet. Grouping and wording: `src/core/ai/report.ts`. Values come only from the records; a size without a unit says so.
 - **Leftover:** `@anthropic-ai/sdk` is still in `package.json` but nothing uses it. It can go once the owner's own uncommitted change to that file is settled.
 
 ## Map picture, sign-in pages, Data operations removed (2026-12-27)

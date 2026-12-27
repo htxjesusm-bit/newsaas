@@ -8,15 +8,10 @@ import { checkServiceUrl, fetchWmsLayers, OverlayError, type MapOverlay, type Ov
 import type { Geometry, GisFeature, LatLng } from '@/core/gis/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { download } from '@/core/download';
 import { uid } from '@/core/ids';
 import type { AreaControl, Tool } from './ToolsPanel';
 
-export function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
 const ORIGIN_SHORT: Record<string, { label: string; tone: 'success' | 'info' | 'warning' | 'neutral' }> = {

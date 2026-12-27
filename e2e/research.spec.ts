@@ -12,7 +12,7 @@ const RESULT = {
   id: 'r1', kind: 'utility', title: 'Water main: Test main 1', subtitle: '12" DI water main', location: '29.75890, -95.36770',
   geometry: { kind: 'line', path: [[29.7589, -95.3690], [29.7589, -95.3660]] }, distanceM: 21, dates: [{ label: 'In service', value: '1998-06-01' }],
   organization: 'Test Utility', sourceName: 'Test source: Water mains', sourceUrl: 'https://example.com/water', lastUpdated: '2026-12-01', retrievedAt: new Date().toISOString(),
-  verification: 'Records-based', trust: 'source_reported', confidence: 'As published by the source.', missing: ['depth', 'owner'], attributes: { Diameter: '12 in', Material: 'DI' },
+  verification: 'Records-based', trust: 'source_reported', confidence: 'As published by the source.', missing: ['depth', 'owner'], attributes: { 'Utility type': 'water', Diameter: '12 in', Material: 'DI' },
 };
 
 async function mockServer(page: Page, opts: { enabled?: boolean; configured?: boolean; questions?: unknown[]; actions?: unknown[] } = {}) {
@@ -46,11 +46,21 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await page.getByRole('button', { name: /Find underground fiber near 901 Bagby/ }).click();
   await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
   expect((questions[0] as { mode: string; question: string }).mode).toBe('research');
-  const card = page.getByRole('article', { name: 'Water main: Test main 1' });
-  await expect(card).toContainText('Source-reported');
-  await expect(card).toContainText('Missing');
-  await expect(card).toContainText('depth, owner');
-  await expect(card.getByRole('link', { name: /Test source: Water mains/ })).toHaveAttribute('href', 'https://example.com/water');
+  // The answer is a report: summary, records by utility in a table, what is missing, sources.
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('It is 70 ft away');
+  const records = page.getByRole('region', { name: 'Records found' });
+  await expect(records.getByRole('button', { name: /^Water 1 record/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(records.getByRole('row', { name: /Test main 1/ })).toContainText('69 ft');
+  await expect(records.getByRole('button', { name: /69 ft\s*12 in ductile iron water main/ })).toBeVisible();
+  // A number in the summary opens the record behind it.
+  await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Show result 1' }).first().click();
+  await expect(records.getByText('Published record').last()).toBeVisible();
+  await expect(records.locator('.rpt-detail')).toContainText('depth, owner');
+  await expect(page.getByRole('region', { name: 'Before you dig' })).toContainText('Depth is unknown for this record');
+  await expect(page.getByRole('region', { name: 'Sources' })).toContainText('Test Utility');
+  const file = page.waitForEvent('download');
+  await records.getByRole('button', { name: 'Spreadsheet' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^ractify-research-.*\.csv$/);
   await expect(page.getByText('Research steps (2)')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Example page' })).toBeVisible();
 
@@ -70,7 +80,8 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await expect(page.getByRole('list', { name: 'Research history' })).toContainText('Find underground fiber near 901 Bagby');
 
   // Show on map: the map opens with the result drawn and the Research panel open.
-  await page.getByRole('article', { name: 'Water main: Test main 1' }).first().getByRole('button', { name: 'Show on map' }).click();
+  await page.getByRole('button', { name: 'Water main: Test main 1: details' }).first().click();
+  await page.getByRole('button', { name: 'Show on map' }).first().click();
   await expect(page).toHaveURL(/\/mapping/);
   await expect(page.getByRole('button', { name: /1 research result on map/ })).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ractifyMap?: { getSource: (id: string) => { serialize: () => { data: { features: unknown[] } } } | undefined } }).__ractifyMap?.getSource('research')?.serialize().data.features.length ?? -1), { timeout: 60_000 }).toBe(1);
@@ -136,6 +147,7 @@ test('Ask Ractify uses the research agent: a drawer on other pages, the Research
   await expect(drawer.getByText('One water main is mapped nearby')).toBeVisible();
   expect((questions[0] as { mode: string }).mode).toBe('research');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-drawer.png` });
+  await drawer.getByRole('button', { name: 'Water main: Test main 1: details' }).click();
   await drawer.getByRole('button', { name: 'Show on map' }).first().click();
   await expect(page).toHaveURL(/\/mapping/);
   await expect(drawer).toHaveCount(0);

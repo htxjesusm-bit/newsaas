@@ -6,6 +6,7 @@ import { AiMark } from '@/components/ui/AiMark';
 import { askMapAssistant, photoForAi, useAssistantStatus, type Source } from '@/core/ai/assistant';
 import { useSession } from '@/core/company/SessionProvider';
 import type { GisFeature, LatLng } from '@/core/gis/types';
+import { AnswerText } from '@/features/research/AnswerText';
 
 type Msg = { role: 'user' | 'assistant'; content: string; sources?: Source[]; photo?: string };
 
@@ -80,13 +81,13 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
         {msgs.map((m, i) => (
           <div key={i} className={`gai__m gai__m--${m.role}`}>
             {m.photo && <img src={m.photo} alt="Attached field photo" className="gai__photo" />}
-            <div className="gai__text">{m.content}</div>
+            {m.role === 'user' ? <div className="gai__text">{m.content}</div> : <AnswerText text={m.content} cite={(key) => { const i = (m.sources ?? []).findIndex((s) => `${s.collection}:${s.id}` === key), s = m.sources?.[i]; return s && { label: String(i + 1), title: s.label, onClick: () => onShowSources([s.id]) }; }} />}
             {m.sources && m.sources.length > 0 && (
               <div className="gai__src">
                 <span className="gsub">Sources:</span>
-                {m.sources.map((s) => s.collection === 'gis.features' || s.collection === 'public'
-                  ? <button key={s.collection + s.id} className="gchip" onClick={() => onShowSources([s.id])}>{s.label}</button>
-                  : <span key={s.collection + s.id} className="gchip is-static">{s.label}</span>)}
+                {m.sources.map((s, i) => s.collection === 'gis.features' || s.collection === 'public'
+                  ? <button key={s.collection + s.id} className="gchip" onClick={() => onShowSources([s.id])}><b>{i + 1}</b> {s.label}</button>
+                  : <span key={s.collection + s.id} className="gchip is-static"><b>{i + 1}</b> {s.label}</span>)}
               </div>
             )}
             {m.role === 'assistant' && <p className="gai__label">AI-generated from the records. Interpretations are suggestions, not verified facts.</p>}
