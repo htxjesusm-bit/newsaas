@@ -6,11 +6,11 @@ export type LegalKind = 'terms' | 'privacy' | 'refund' | 'cookies' | 'acceptable
 
 /**
  * Ractify's published policies (2026-12-22). They describe how the service actually works: Supabase (accounts and
- * data), Vercel (hosting), Stripe (payments), OpenAI and Anthropic (Ractify AI), Esri, Mapbox and OpenStreetMap (map
+ * data), Vercel (hosting), Stripe (payments), OpenAI (Ractify AI), Esri, Mapbox and OpenStreetMap (map
  * tiles and search), and browser storage only (no analytics or advertising cookies). Keep them true when the service
  * changes, and have them reviewed by a qualified attorney.
  */
-export const LEGAL_UPDATED = 'December 22, 2026';
+export const LEGAL_UPDATED = 'December 27, 2026';
 const NAME = BRAND.name;
 const OPERATOR = BRAND.legalEntity;
 const contact = <>through our <Link className="link" to="/contact">contact form</Link>{BRAND.supportEmail ? <> or at <a className="link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a></> : null}</>;
@@ -57,7 +57,7 @@ const DOCS: Record<LegalKind, { title: string; intro: string; sections: Section[
         <li>Supabase: accounts, authentication and database.</li>
         <li>Vercel: website and application hosting.</li>
         <li>Stripe: payments, invoices and sales tax.</li>
-        <li>OpenAI and Anthropic: Ractify AI answers. A question and the records needed to answer it are sent to generate the answer; these API providers do not use that data to train their models.</li>
+        <li>OpenAI: Ractify AI answers. A question and the records needed to answer it are sent to generate the answer; OpenAI does not use data sent through its API to train its models.</li>
         <li>Esri, Mapbox and OpenStreetMap: map imagery, tiles and address search. Your browser requests map tiles from them directly.</li>
       </ul><p>We may also disclose information when required by law, to protect rights and safety, or as part of a merger or sale of the business.</p></>],
       ['Cookies and browser storage', <>We use only storage that is essential to run the Service, and no advertising or analytics cookies. See our <Link className="link" to="/cookie-policy">Cookie Policy</Link>.</>],

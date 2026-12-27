@@ -53,7 +53,7 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
         <div className="drawer__body" aria-live="polite">
           {!status && !statusError && <p className="sub">Checking Ractify AI…</p>}
           {statusError && <p className="notice notice--warn">{statusError}</p>}
-          {status && !status.configured && <p className="notice">Ractify AI is not available on this server yet. <Link className="link" to="/ai/setup" onClick={onClose}>Learn more</Link></p>}
+          {status && !status.configured && <p className="notice">Ractify AI is temporarily unavailable. Please try again soon.</p>}
           {status?.configured && !status.enabled && (
             <p className="notice">Ractify AI is turned off for {company.name}. {status.canManage ? <Link className="link" to="/ai/setup" onClick={onClose}>Turn it back on in AI setup</Link> : 'Ask an owner or admin to turn it on.'}</p>
           )}

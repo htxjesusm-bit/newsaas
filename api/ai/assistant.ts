@@ -1,10 +1,9 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { db, handler, rateLimit, requireActiveSubscription, requireMember } from '../_lib/db.js';
 import { HttpError } from '../_lib/stripe.js';
 import { geomPoints, nearbyFacts, validGeom, type MapRecord } from '../_lib/spatial.js';
 import { cloudNear, publicNear, publicNote } from '../_lib/gisNearby.js';
 import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus } from '../_lib/verificationRules.js';
-import { openaiConfigured } from '../_lib/research/agent.js';
+import { aiReady, askAi, requireAi, type AskPart } from '../_lib/aiAsk.js';
 import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
 import { describe as describeProject } from '../_lib/research/describe.js';
 import { isRemovedCollection } from '../_lib/removedCollections.js';
@@ -19,7 +18,7 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  * Company AI assistant (read-only Q&A over the company's own records).
  *  GET   ?companyId=   -> { configured, enabled, canManage }
  *  PATCH { companyId, enabled } -> owner/admin turns the assistant on or off for the company
- *  GET   ?companyId=&check=openai -> owner/admin: OpenAI connection test (key, model, a tiny request)
+ *  GET   ?companyId=&check=openai -> Ractify administrators: OpenAI connection test (key, model, a tiny request)
  *  GET   ?companyId=&usage=1 -> owner/admin: research usage over 30 days
  *  POST  { companyId, mode: 'research', question, history?, view?, focus? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
  *  POST  { companyId, mode: 'describe', text } -> { text, check }: a project description rewritten for the user to review
@@ -28,15 +27,13 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  *        possible asset types, labeled as suggestions that need human confirmation.
  * Safety: membership, subscription and the company opt-in are checked on every call; only collections the
  * caller's role may read are sent; the model is told to answer only from those records and to cite them.
- * It cannot change data. The API key lives only in the server environment (ANTHROPIC_API_KEY).
+ * It cannot change data. The API key lives only in the server environment (OPENAI_API_KEY).
  */
-const MODEL = 'claude-opus-5-5';
 const ADMINS = ['owner', 'admin'];
 const MANAGERS = ['owner', 'admin', 'project_manager'];
 const MAX_CONTEXT_CHARS = 300_000;
 
-let client: Anthropic | null = null;
-const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+const configured = aiReady;
 
 /** Mirrors core/data/permissions.ts read rules: staff/approval records are manager-only; removed features are never read. */
 function canRead(collection: string, role: string) {
@@ -85,10 +82,16 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   // On by default for every company (2026-12-21); an owner or admin can turn it off in Ractify AI → AI setup.
   const enabled = company.settings?.aiAssistant !== false;
 
-  const researchStatus = () => ({ configured: openaiConfigured() });
+  const researchStatus = () => ({ configured: configured() });
   if (req.method === 'GET' && (q.check === 'openai' || q.usage)) {
     if (!ADMINS.includes(m.role)) throw new HttpError(403, 'Only owners and admins can see this.');
-    if (q.check === 'openai') { rateLimit(`openai-check:${m.companyId}`, 10, 3600_000); return connectionTest(); }
+    if (q.check === 'openai') {
+      // It names Ractify's own OpenAI account, so customers never see it, not even company owners.
+      const { data: admin } = await db().from('platform_admins').select('user_id').eq('user_id', m.userId).maybeSingle();
+      if (!admin) throw new HttpError(403, 'Only Ractify administrators can run this test.');
+      rateLimit(`openai-check:${m.companyId}`, 10, 3600_000);
+      return connectionTest();
+    }
     return { usage: await usageSummary(m.companyId) };
   }
   if (req.method === 'GET') return { configured: configured(), enabled, canManage: ADMINS.includes(m.role), research: researchStatus() };
@@ -101,7 +104,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
     return { configured: configured(), enabled: next.aiAssistant, canManage: true, research: researchStatus() };
   }
 
-  // POST { mode: 'research' }: the research agent (OpenAI), streamed. Same company opt-in as the assistant.
+  // POST { mode: 'research' }: the research agent, streamed. Same company switch as the assistant.
   if ((req.body as { mode?: unknown })?.mode === 'research') {
     if (!enabled) throw new HttpError(403, 'AI is turned off for this company. An owner or admin can turn it on in Ractify AI → AI setup.');
     return research(req, res, m, company);
@@ -113,7 +116,7 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   }
 
   // POST: ask a question
-  if (!configured()) throw new HttpError(503, 'The AI assistant is not configured on this server.');
+  requireAi();
   if (!enabled) throw new HttpError(403, 'The AI assistant is turned off for this company. An owner or admin can turn it on in Ractify AI → AI setup.');
   if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   rateLimit(`ai:${m.userId}`, 40, 3600_000);
@@ -172,26 +175,20 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
     }
     if (lines.length) spatial = `\n<spatial>\n${lines.join('\n')}\n</spatial>`;
   }
-  let image: { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } } | null = null;
+  let image: AskPart | null = null;
   if (body.image && typeof body.image === 'object') {
     const mt = body.image.mediaType, data = body.image.data;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(String(mt)) || typeof data !== 'string' || data.length > 4_000_000) throw new HttpError(400, 'Attach a JPEG, PNG or WebP photo under about 3 MB.');
-    image = { type: 'image', source: { type: 'base64', media_type: mt as 'image/jpeg', data } };
+    image = { type: 'input_image', image_url: `data:${String(mt)};base64,${data}`, detail: 'high' };
   }
 
-  client ??= new Anthropic();
-  const response = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 4000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium' },
-    system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: `Company: ${company.name}. Today: ${new Date().toISOString().slice(0, 10)}. Your role in this company: ${m.role}.${truncated ? ' Note: only part of the company records fit; say so if the answer may be incomplete.' : ''}\n<records>\n${context || '(no records yet)'}</records>`, cache_control: { type: 'ephemeral' } }],
-    messages: [...history, { role: 'user', content: image ? [image, { type: 'text', text: `${spatial}\n\n${question}`.trim() }] : `${spatial}\n\n${question}`.trim() }],
+  const text = `${spatial}\n\n${question}`.trim();
+  const { text: answer, stopped } = await askAi({
+    what: 'assistant', maxTokens: 8000, history,
+    instructions: `${SYSTEM}\n\nCompany: ${company.name}. Today: ${new Date().toISOString().slice(0, 10)}. Your role in this company: ${m.role}.${truncated ? ' Note: only part of the company records fit; say so if the answer may be incomplete.' : ''}\n<records>\n${context || '(no records yet)'}</records>`,
+    content: image ? [image, { type: 'input_text', text }] : text,
   });
-
-  if (response.stop_reason === 'refusal') return { answer: 'The assistant could not answer this question. Try rephrasing it.', sources: [] };
-  const answer = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
+  if (!answer || stopped === 'refused') return { answer: 'Ractify AI could not answer this question. Try rephrasing it.', sources: [] };
   const cited = [...new Set([...answer.matchAll(/\[([a-zA-Z.]+:[^\]\s]+)\]/g)].map((x) => x[1]))].filter((k) => index.has(k));
   return { answer, sources: cited.map((k) => { const [collection, ...id] = k.split(':'); return { collection, id: id.join(':'), label: index.get(k)! }; }) };
 });

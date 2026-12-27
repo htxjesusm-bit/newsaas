@@ -1,5 +1,12 @@
 # PROJECT_STATUS (updated 2026-12-27)
 
+## Ractify AI runs on OpenAI only (2026-12-27)
+- **On for every customer** from the day the plan starts; an owner can turn it off. Nothing to set up.
+- **One provider.** The map assistant, reading drawings and the match review use the same OpenAI key and model as the research agent (`api/_lib/aiAsk.ts`). Before, they needed an Anthropic key the live site never had, so they had not worked for customers. The Privacy Policy now names OpenAI only.
+- **Credit.** On 2026-12-27 research failed because the OpenAI account had no credit. The owner must keep credit or auto recharge on.
+- **Messages.** Customers read "temporarily unavailable"; the reason is in the server log. The connection test on AI setup is for Ractify administrators only, checked by the server.
+- **Leftover:** `@anthropic-ai/sdk` is still in `package.json` but nothing uses it. It can go once the owner's own uncommitted change to that file is settled.
+
 ## Map picture, sign-in pages, Data operations removed (2026-12-27)
 - **Map picture** on the home and features pages: West Allis, Wisconsin instead of Seattle. Real map and public records, with mains in the streets and service lines at the houses; dotted lines are estimates and the caption says so.
 - **Sign-in and sign-up:** plain black page, form on the left, the product on the right; sign-up is grouped into you, company and sign-in details.
@@ -135,7 +142,7 @@ The land audit found at least one mapped feature in 76,333 of 118,889 grid squar
   - **Removed 2026-12-14 (owner's request; Ractify is a GIS/infrastructure product):** Finance (budgets, job costs, change orders, billing & retainage, cost library, CSV, dashboard money figures, financial approvals), Quality & Safety (inspections, deficiencies, incidents, closeout), People (employees, certifications), crew roster and schedules, Equipment and Fleet. Their stored rows stay in `company_records` untouched (no migration); the app and AI ignore them (`api/_lib/removedCollections.ts`). Resources is now **Materials** (inventory, requests, allocation). Kept: field operations crews on work orders, daily reports, readiness items.
   - Projects can be archived/restored, and deleted with typed confirmation (only when they have no linked records).
 - **AI assistant** (`api/ai/assistant.ts`):
-  - Uses the official Anthropic SDK with model `claude-opus-5-5`, with refusal fallbacks set to "default".
+  - Uses OpenAI since 2026-12-27 (same key and model as the research agent).
   - Off until a company owner or admin turns it on.
   - Sends only records the user's role may read (records of removed features are never read), cites its sources, is read-only, and keeps its key on the server only.
 - **Map provider is configurable:** set `VITE_MAPBOX_TOKEN` for Mapbox tiles and geocoding.
@@ -255,7 +262,7 @@ The land audit found at least one mapped feature in 76,333 of 118,889 grid squar
 6. An end-to-end manual pass on a preview deployment with Stripe **test** mode has not been done (no credentials available here).
 
 ## 3. Missing credentials / manual setup
-- **Vercel (project `rivary`):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_URL`, `STRIPE_WEBHOOK_SECRET`, six `STRIPE_PRICE_*` values, `VITE_MAPBOX_TOKEN`, the `VITE_BRAND_*` values, and optionally `ANTHROPIC_API_KEY` (assistant). **Research agent:** `OPENAI_API_KEY` (set in Vercel 2026-12-14; key and model `gpt-6.2-sol` verified live, but the OpenAI account has **no credit** (`credit_balance_exhausted`): add billing at platform.openai.com, then press Test OpenAI connection on AI setup), `RESEARCH_SELFTEST_TOKEN` (set 2026-12-14; operator self-test); misnamed variables to delete: `key_vooFOjRRBU69fdox` and one named after a Stripe live key (roll that key), optional `OPENAI_RESEARCH_MODEL`, `RESEARCH_DAILY_LIMIT`. Template: `.env.example`.
+- **Vercel (project `rivary`):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_URL`, `STRIPE_WEBHOOK_SECRET`, six `STRIPE_PRICE_*` values, `VITE_MAPBOX_TOKEN`, the `VITE_BRAND_*` values. **Ractify AI:** `OPENAI_API_KEY` (set in Vercel 2026-12-14; key and model `gpt-6.2-sol` verified live, but the OpenAI account has **no credit** (`credit_balance_exhausted`): add billing at platform.openai.com, then press Test OpenAI connection on AI setup), `RESEARCH_SELFTEST_TOKEN` (set 2026-12-14; operator self-test); misnamed variables to delete: `key_vooFOjRRBU69fdox` and one named after a Stripe live key (roll that key), optional `OPENAI_RESEARCH_MODEL`, `RESEARCH_DAILY_LIMIT`. Template: `.env.example`.
 - **Stripe test mode:** create products/prices, the webhook endpoint and the Customer Portal (`docs/DEPLOYMENT.md` §2). Confirm that the `STRIPE_SECRET_KEY` already in Vercel is a test key (`sk_test_`).
 - **Supabase:** all migrations applied 2026-12-13; the CLI is linked (`npx supabase login` once per codespace), so new migrations go out with `npx supabase db push --linked`. Still to do: redirect URLs, email templates and SMTP.
 - **Data engine migrations:** `20261214000002_data_engine.sql` and `20261214000003_data_engine_schedule.sql` are applied on the linked project (checked with `supabase migration list --linked`, 2026-12-14).

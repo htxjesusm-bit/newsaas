@@ -63,7 +63,7 @@ How Ractify finds, checks, collects, matches and serves public utility records. 
 
 ## Drawings (map → Drawings)
 1. Upload a PDF or image to the company's private files (`<company>/drawings/…`).
-2. **Read with AI** (needs the company's AI assistant on and `ANTHROPIC_API_KEY`) extracts the drawing's text, as quoted text and not map positions:
+2. **Read with AI** (needs `OPENAI_API_KEY` on the server; on for every company unless an owner turned AI off) extracts the drawing's text, as quoted text and not map positions:
    - Title block, dates, scale, coordinate systems and datums.
    - Grid coordinates, stations and benchmarks.
    - Utilities, legend, candidate control points and uncertainties.

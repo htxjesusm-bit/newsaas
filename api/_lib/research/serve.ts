@@ -25,7 +25,14 @@ const openai = () => new OpenAI({ timeout: 90_000, maxRetries: 2 });
 export const researchClient = (): ResponsesClient => client ?? (openai() as unknown as ResponsesClient);
 export const hasTestClient = () => client !== null;
 
-/** A plain explanation of an OpenAI failure (the key is never included). */
+/** What a customer reads when the AI cannot answer. The owner's reason is in the server log and the connection test. */
+export const AI_DOWN = 'Ractify AI is temporarily unavailable. Please try again soon.';
+export function customerProblem(e: unknown): string {
+  if (!(e instanceof OpenAI.APIError) || e instanceof OpenAI.APIConnectionError) return e instanceof Error && /timed? ?out|abort/i.test(e.message) ? 'Ractify AI did not answer in time. Please try again.' : AI_DOWN;
+  return e.status === 429 && !/credit/.test(openaiProblem(e)) ? 'Ractify AI is busy. Please try again in a minute.' : AI_DOWN;
+}
+
+/** A plain explanation of an OpenAI failure for the site owner (the key is never included). */
 export function openaiProblem(e: unknown): string {
   if (!(e instanceof OpenAI.APIError)) return e instanceof Error && /timed? ?out|abort/i.test(e.message) ? 'The AI service did not answer in time. Try again.' : 'The AI service could not be reached. Try again.';
   const x = e as { code?: string; type?: string; error?: { code?: string; type?: string } };
@@ -48,7 +55,7 @@ function openaiCode(e: unknown): string {
 }
 
 /**
- * Owner/admin connection test: is the key accepted, can the account use the configured model, and does a tiny
+ * Connection test for Ractify's own administrators: is the key accepted, can the account use the configured model, and does a tiny
  * generation succeed (billing). Also lists the GPT models the account can use.
  */
 export async function connectionTest(): Promise<{ ok: boolean; model: string; steps: { step: string; ok: boolean; detail: string }[]; models: string[] }> {
@@ -125,7 +132,7 @@ async function checkDailyLimit(companyId: string) {
 }
 
 export async function research(req: VercelRequest, res: VercelResponse, m: Member, company: { name: string; billing_exempt: boolean | null }) {
-  if (!openaiConfigured() && !client) throw new HttpError(503, 'The research agent is not configured on this server (OPENAI_API_KEY is missing).');
+  if (!openaiConfigured() && !client) { console.error('research: OPENAI_API_KEY is not set'); throw new HttpError(503, AI_DOWN); }
   if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   rateLimit(`research:${m.userId}`, 20, 3600_000);
   rateLimit(`research-co:${m.companyId}`, 60, 3600_000);
@@ -155,7 +162,7 @@ export async function research(req: VercelRequest, res: VercelResponse, m: Membe
   } catch (e) {
     error = e instanceof HttpError ? e.message : openaiProblem(e);
     if (!(e instanceof HttpError)) console.error('research', e instanceof OpenAI.APIError ? `OpenAI ${e.status} ${(e as { code?: string }).code ?? ''}` : e instanceof Error ? e.message : 'error');
-    send({ type: 'error', error });
+    send({ type: 'error', error: e instanceof HttpError ? e.message : customerProblem(e) });
   } finally {
     const entry = {
       company_id: m.companyId, user_id: m.userId, question: question.slice(0, 2000), model: out?.model ?? researchModel(), ms: Date.now() - t0, error, focus,

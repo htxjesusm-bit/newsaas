@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { test as operatorTest } from './operator';
 
 /**
  * AI research agent UI: the Research page and the map's Research panel. The server is mocked here (the stream format
@@ -19,7 +20,7 @@ async function mockServer(page: Page, opts: { enabled?: boolean; configured?: bo
     const req = route.request();
     if (req.method() === 'GET' && req.url().includes('check=openai')) return route.fulfill({ json: { ok: false, model: 'gpt-test', steps: [{ step: 'API key', ok: true, detail: 'Accepted. 3 GPT models available to this account.' }, { step: 'Model', ok: false, detail: 'gpt-test is not in this account\'s model list.' }], models: ['gpt-a', 'gpt-b'] } });
     if (req.method() === 'GET' && req.url().includes('usage=1')) return route.fulfill({ json: { usage: { questions30d: 12, questions24h: 2, failed30d: 1, inputTokens30d: 50000, outputTokens30d: 9000, dailyLimit: 200 } } });
-    if (req.method() === 'GET') return route.fulfill({ json: { configured: false, enabled: opts.enabled ?? true, canManage: true, research: { configured: opts.configured ?? true } } });
+    if (req.method() === 'GET') return route.fulfill({ json: { configured: opts.configured ?? true, enabled: opts.enabled ?? true, canManage: true, research: { configured: opts.configured ?? true } } });
     const body = req.postDataJSON();
     opts.questions?.push(body);
     const lines = [
@@ -103,7 +104,7 @@ test('research is unavailable, with the reason, when AI is off or not configured
   await page.unrouteAll();
   await mockServer(page, { configured: false });
   await page.reload();
-  await expect(page.getByText(/not set up on this server yet/)).toBeVisible();
+  await expect(page.getByText('Ractify AI is temporarily unavailable. Please try again soon.')).toBeVisible();
 });
 
 test('agent actions: the map moves at once in the map panel, page buttons navigate, the chosen focus is sent', async ({ page }) => {
@@ -123,7 +124,17 @@ test('agent actions: the map moves at once in the map panel, page buttons naviga
   await expect(page).toHaveURL(/\/ai\/setup$/);
 });
 
-test('AI setup: OpenAI connection test and usage for owners', async ({ page }) => {
+test('AI setup for a customer: on, nothing to set up, and nothing about the provider account', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/ai/setup');
+  await expect(page.getByText('There is nothing to set up.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Turn off for my company' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Test OpenAI connection' })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/API key|token/i);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ai-setup.png` });
+});
+
+operatorTest('AI setup: OpenAI connection test and usage for Ractify administrators', async ({ page }) => {
   await mockServer(page);
   await page.goto('/ai/setup');
   await expect(page.getByText(/Last 30 days: 12 research questions \(1 failed\)/)).toBeVisible();

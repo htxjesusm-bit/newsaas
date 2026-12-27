@@ -44,7 +44,7 @@ export type ResearchEvent =
   | { type: 'web'; query: string };
 
 /** The few parts of the OpenAI client used here (tests pass a fake). */
-export interface ResponsesClient { responses: { create: (body: Record<string, unknown>) => Promise<{ output: OutputItem[]; usage?: { input_tokens?: number; output_tokens?: number } }> } }
+export interface ResponsesClient { responses: { create: (body: Record<string, unknown>, options?: { timeout?: number; maxRetries?: number }) => Promise<{ output: OutputItem[]; status?: string; incomplete_details?: { reason?: string } | null; usage?: { input_tokens?: number; output_tokens?: number } }> } }
 type OutputItem =
   | { type: 'function_call'; call_id: string; name: string; arguments: string }
   | { type: 'message'; content: { type: string; text?: string; annotations?: { type: string; url?: string; title?: string }[] }[] }

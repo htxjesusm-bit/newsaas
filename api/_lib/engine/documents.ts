@@ -1,7 +1,7 @@
 /**
  * Engineering document digitization (company records; tenant isolated). A drawing is uploaded by the company to its
  * private file bucket and described in the company record collection gis.documents. This action reads it and
- * extracts, with Claude, what the drawing states: title block, dates, scale, coordinate systems and datums, grid
+ * extracts, with AI, what the drawing states: title block, dates, scale, coordinate systems and datums, grid
  * coordinates, stations and benchmarks, utilities with sizes, materials and labels, and the legend.
  *
  * Extraction never produces map coordinates for utilities. Georeferencing is done by a person with control points
@@ -10,9 +10,10 @@
  *
  *   doc_extract { companyId, documentId }   map editors; the company's AI assistant must be turned on
  */
-import Anthropic from '@anthropic-ai/sdk';
 import type { VercelRequest } from '@vercel/node';
 import { db, rateLimit, requireActiveSubscription, requireMember } from '../db.js';
+import { askAi, requireAi, type AskPart } from '../aiAsk.js';
+import { researchModel } from '../research/agent.js';
 import { HttpError } from '../stripe.js';
 
 const EDITORS = ['owner', 'admin', 'project_manager', 'foreman', 'engineer'];
@@ -61,15 +62,13 @@ export function geoPdfMarkers(buf: Uint8Array): string[] {
     .filter(([m]) => text.includes(m)).map(([, d]) => d);
 }
 
-let client: Anthropic | null = null;
-
 export async function documentAction(req: VercelRequest, body: Record<string, unknown>) {
   if (body.action !== 'doc_extract') throw new HttpError(400, 'Unknown document action.');
   const m = await requireMember(req, body.companyId, EDITORS);
   const { data: co } = await db().from('companies').select('settings, billing_exempt').eq('id', m.companyId).maybeSingle();
   if (!co?.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   if ((co?.settings as { aiAssistant?: boolean } | null)?.aiAssistant === false) throw new HttpError(403, 'Drawing extraction uses the AI assistant, which is turned off for this company. An owner or admin can turn it back on in Ractify AI → AI setup.');
-  if (!process.env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI is not configured on the server (ANTHROPIC_API_KEY).');
+  requireAi();
   rateLimit(`doc-extract:${m.companyId}`, 40, 3600_000);
 
   const id = typeof body.documentId === 'string' ? body.documentId.slice(0, 200) : '';
@@ -89,27 +88,22 @@ export async function documentAction(req: VercelRequest, body: Record<string, un
   const data = Buffer.from(bytes).toString('base64');
   const markers = kind === 'document' ? geoPdfMarkers(bytes) : [];
 
-  client ??= new Anthropic();
-  const source = kind === 'document'
-    ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data } }
-    : { type: 'image' as const, source: { type: 'base64' as const, media_type: mediaType as 'image/png', data } };
-  const stream = client.beta.messages.stream({
-    model: 'claude-opus-5-5', max_tokens: 32000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-    output_config: { effort: 'high', format: { type: 'json_schema', schema: EXTRACTION_SCHEMA } },
-    system: SYSTEM,
-    messages: [{ role: 'user', content: [source, { type: 'text', text: `Document: ${String(doc.title ?? doc.fileName ?? 'drawing').slice(0, 200)}. Extract it.` }] }],
-  });
-  const response = await stream.finalMessage();
+  const title = String(doc.title ?? doc.fileName ?? 'drawing').slice(0, 200);
+  const source: AskPart = kind === 'document'
+    ? { type: 'input_file', filename: 'drawing.pdf', file_data: `data:application/pdf;base64,${data}` }
+    : { type: 'input_image', image_url: `data:${mediaType};base64,${data}`, detail: 'high' };
+  // A large drawing takes minutes; the function itself may run for five.
+  const response = await askAi({ what: 'drawing', instructions: SYSTEM, content: [source, { type: 'input_text', text: `Document: ${title}. Extract it.` }], schema: { name: 'drawing', schema: EXTRACTION_SCHEMA }, maxTokens: 32000, timeoutMs: 130_000 });
   const now = new Date().toISOString();
   let extraction: unknown = null; let problem: string | null = null;
-  if (response.stop_reason === 'refusal') problem = 'The AI declined to read this document.';
-  else if (response.stop_reason === 'max_tokens') problem = 'The document is too large to extract in one pass; extract fewer pages.';
+  if (response.stopped === 'refused') problem = 'The AI declined to read this document.';
+  else if (response.stopped === 'too_long') problem = 'The document is too large to extract in one pass; extract fewer pages.';
   else {
-    try { extraction = JSON.parse(response.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('')); } catch { problem = 'The AI answer could not be read.'; }
+    try { extraction = JSON.parse(response.text); } catch { problem = 'The AI answer could not be read.'; }
   }
   const next = {
     ...doc, status: problem ? 'extraction_failed' : 'needs_review', extraction, extractionError: problem,
-    extractedAt: now, extractedBy: `claude-opus-5-5 (requested by ${m.email ?? m.userId})`, geoPdfMarkers: markers,
+    extractedAt: now, extractedBy: `${researchModel()} (requested by ${m.email ?? m.userId})`, geoPdfMarkers: markers,
     history: [...((doc.history as unknown[]) ?? []), { at: now, by: m.email ?? m.userId, text: problem ? `Extraction failed: ${problem}` : 'Text, scale, coordinate references and utilities extracted by AI; needs review.' }].slice(-100),
   };
   const { error: e2 } = await db().from('company_records').update({ data: next, updated_at: now }).eq('company_id', m.companyId).eq('collection', 'gis.documents').eq('id', id);

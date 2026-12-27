@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// ---- mocks: database (service role) and the Anthropic SDK ----
+// ---- mocks: database (service role) ; the OpenAI client is replaced through setResearchClient ----
 const state = { role: 'crew', settings: { aiAssistant: true } as Record<string, unknown>, recordsCompany: '' };
 const RECORDS = [
   { collection: 'projects', id: 'p1', data: { name: 'Katy Lateral', companyId: 'c1' } },
   { collection: 'finance.costs', id: 'f1', data: { description: 'Secret cost', amountUsd: 999, companyId: 'c1' } },
 ];
-const sent: { system?: unknown; messages?: unknown }[] = [];
+const sent: { instructions?: unknown; input?: unknown; store?: unknown }[] = [];
 
 vi.mock('../_lib/db.js', async () => {
   const { HttpError } = await import('../_lib/stripe.js');
@@ -31,11 +31,9 @@ vi.mock('../_lib/db.js', async () => {
     }),
   };
 });
-vi.mock('@anthropic-ai/sdk', () => ({
-  default: class { beta = { messages: { create: async (p: { system: unknown }) => { sent.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Katy Lateral is active [projects:p1] [projects:fake]' }] }; } } }; },
-}));
-
 const { default: route } = await import('./assistant');
+const { setResearchClient } = await import('../_lib/research/serve');
+const answering = { responses: { create: async (p: object) => { sent.push(p); return { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: 'Katy Lateral is active [projects:p1] [projects:fake]' }] }] }; } } };
 
 function call(method: string, body: unknown) {
   const res = { code: 0, body: null as unknown, writableEnded: false, setHeader() {}, status(c: number) { this.code = c; return this; }, json(b: unknown) { this.body = b; this.writableEnded = true; return this; } };
@@ -43,11 +41,13 @@ function call(method: string, body: unknown) {
 }
 
 describe('/api/ai/assistant', () => {
-  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'test'; state.role = 'crew'; state.settings = { aiAssistant: true }; sent.length = 0; });
+  beforeEach(() => { process.env.OPENAI_API_KEY = 'test'; setResearchClient(answering as never); state.role = 'crew'; state.settings = { aiAssistant: true }; sent.length = 0; });
 
   it('refuses when the server has no key', async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    expect((await call('POST', { companyId: 'c1', question: 'hi' })).code).toBe(503);
+    delete process.env.OPENAI_API_KEY; setResearchClient(null);
+    const r = await call('POST', { companyId: 'c1', question: 'hi' });
+    expect(r.code).toBe(503);
+    expect(r.body).toEqual({ error: 'Ractify AI is temporarily unavailable. Please try again soon.' });
   });
   it('refuses when an owner has turned it off', async () => {
     state.settings = { aiAssistant: false };
@@ -57,18 +57,33 @@ describe('/api/ai/assistant', () => {
     const r = await call('POST', { companyId: 'c1', question: 'status?' });
     expect(r.code).toBe(200);
     expect(state.recordsCompany).toBe('c1');
-    const ctx = JSON.stringify(sent[0].system);
+    const ctx = JSON.stringify(sent[0].instructions);
     expect(ctx).toContain('Katy Lateral');
     expect(ctx).not.toContain('Secret cost');
   });
   it('never reads records of removed features (finance, quality, people, equipment), not even for owners', async () => {
     state.role = 'owner';
     await call('POST', { companyId: 'c1', question: 'costs?' });
-    expect(JSON.stringify(sent[0].system)).not.toContain('Secret cost');
+    expect(JSON.stringify(sent[0].instructions)).not.toContain('Secret cost');
   });
   it('returns only sources that exist in the records', async () => {
     const r = await call('POST', { companyId: 'c1', question: 'status?' });
     expect((r.body as { sources: unknown[] }).sources).toEqual([{ collection: 'projects', id: 'p1', label: 'Katy Lateral' }]);
+  });
+  it('tells a customer nothing about the provider account when the credit runs out', async () => {
+    const { default: OpenAI } = await import('openai');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setResearchClient({ responses: { create: async () => { throw new OpenAI.RateLimitError(429, { code: 'credit_balance_exhausted', type: 'insufficient_quota', message: 'x' }, 'x', new Headers()); } } } as never);
+    const r = await call('POST', { companyId: 'c1', question: 'status?' });
+    expect(r.code).toBe(503);
+    expect(r.body).toEqual({ error: 'Ractify AI is temporarily unavailable. Please try again soon.' });
+    expect(log.mock.calls.join()).toContain('no remaining credit');
+    log.mockRestore();
+  });
+  it('sends the question once, unstored, after the earlier turns', async () => {
+    await call('POST', { companyId: 'c1', question: 'and now?', history: [{ role: 'user', content: 'status?' }, { role: 'assistant', content: 'Active.' }] });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ store: false, input: [{ role: 'user', content: 'status?' }, { role: 'assistant', content: 'Active.' }, { role: 'user', content: 'and now?' }] });
   });
   it('only owners/admins can toggle it', async () => {
     expect((await call('PATCH', { companyId: 'c1', enabled: true })).code).toBe(403);
@@ -96,7 +111,7 @@ describe('/api/ai/assistant', () => {
       : new Response('unavailable', { status: 503 })));
     const r = await call('POST', { companyId: 'c1', question: 'What is near this bore?', map: { selectedId: 'b1', radiusM: 50 } });
     vi.unstubAllGlobals();
-    const msg = JSON.stringify(sent[0].messages);
+    const msg = JSON.stringify(sent[0].input);
     expect(msg).toContain('[gis.features:g1] GAS-1 (gas): crosses in plan view');
     expect(msg).not.toContain('WTR-FAR');
     expect(msg).toContain('[public:ref:coh-water-main:42]');
@@ -108,7 +123,7 @@ describe('/api/ai/assistant', () => {
     const ctx = JSON.stringify(sent[0]);
     expect(ctx).toMatch(/verificationStatus\\":\\"Verified\\",[^\n]*GAS-POTHOLED/);
     expect(ctx).toMatch(/verificationStatus\\":\\"Not field verified\\",[^\n]*GAS-CLAIMED/);
-    expect(JSON.stringify(sent[0].system)).toContain('never call a record verified because an official or public source contains it');
+    expect(JSON.stringify(sent[0].instructions)).toContain('never call a record verified because an official or public source contains it');
     expect(r.code).toBe(200);
     RECORDS.splice(2);
   });
@@ -116,6 +131,6 @@ describe('/api/ai/assistant', () => {
     expect((await call('POST', { companyId: 'c1', question: 'What is this?', image: { mediaType: 'image/gif', data: 'x' } })).code).toBe(400);
     const r = await call('POST', { companyId: 'c1', question: 'What is this?', image: { mediaType: 'image/jpeg', data: 'aGVsbG8=' } });
     expect(r.code).toBe(200);
-    expect(JSON.stringify(sent[0].messages)).toContain('"type":"image"');
+    expect(JSON.stringify(sent[0].input)).toContain('"image_url":"data:image/jpeg;base64,aGVsbG8="');
   });
 });

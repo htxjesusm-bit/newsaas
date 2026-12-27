@@ -7,7 +7,7 @@
 import { HttpError } from '../stripe.js';
 import { rateLimit, requireActiveSubscription, type Member } from '../db.js';
 import { openaiConfigured, researchModel } from './agent.js';
-import { hasTestClient, openaiProblem, researchClient } from './serve.js';
+import { AI_DOWN, customerProblem, hasTestClient, openaiProblem, researchClient } from './serve.js';
 
 const MAX_INPUT = 6000;
 
@@ -31,7 +31,7 @@ export function addedFigures(notes: string, rewrite: string): string[] {
 }
 
 export async function describe(body: { text?: unknown }, m: Member, company: { billing_exempt: boolean | null }) {
-  if (!openaiConfigured() && !hasTestClient()) throw new HttpError(503, 'The AI service is not set up on this server yet.');
+  if (!openaiConfigured() && !hasTestClient()) throw new HttpError(503, AI_DOWN);
   if (!company.billing_exempt) await requireActiveSubscription(m.companyId, m.userId);
   const notes = typeof body.text === 'string' ? body.text.trim() : '';
   if (notes.length < 10) throw new HttpError(400, 'Write a few words about the project first.');
@@ -41,7 +41,7 @@ export async function describe(body: { text?: unknown }, m: Member, company: { b
   let out: Awaited<ReturnType<ReturnType<typeof researchClient>['responses']['create']>>;
   try {
     out = await researchClient().responses.create({ model: researchModel(), instructions: INSTRUCTIONS, input: `<notes>\n${notes.replace(/<\/?notes>/gi, '')}\n</notes>`, store: false, max_output_tokens: 4000 });
-  } catch (e) { throw new HttpError(502, openaiProblem(e)); }
+  } catch (e) { console.error(`ai describe: ${openaiProblem(e)}`); throw new HttpError(502, customerProblem(e)); }
   const text = out.output.flatMap((o) => (o.type === 'message' ? (o as { content: { type: string; text?: string }[] }).content : [])).filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('').trim();
   if (!text) throw new HttpError(502, 'The AI service did not return a description. Try again.');
   return { text, check: addedFigures(notes, text) };

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---- mocks: database (service role). The OpenAI client is replaced through setResearchClient. ----
-const state = { role: 'crew', settings: { aiAssistant: true } as Record<string, unknown>, recordsCompany: '', logged: [] as Record<string, unknown>[], todayCount: 0 };
+const state = { role: 'crew', settings: { aiAssistant: true } as Record<string, unknown>, recordsCompany: '', logged: [] as Record<string, unknown>[], todayCount: 0, operator: false };
 const RECORDS = [
   { collection: 'projects', id: 'p1', data: { name: 'Katy Lateral', status: 'active', address: 'Katy, TX', gps: { lat: 29.78, lng: -95.82 }, companyId: 'c1' } },
   { collection: 'finance.costs', id: 'f1', data: { description: 'Katy secret cost', amountUsd: 999, companyId: 'c1' } },
@@ -27,7 +27,7 @@ vi.mock('../db.js', async () => {
           select: () => chain,
           eq: (col: string, val: string) => { q[col] = val; return chain; },
           gte: () => Object.assign(Promise.resolve({ count: state.todayCount, error: null }), { limit: async () => ({ data: [], error: null }) }),
-          maybeSingle: async () => (table === 'companies' ? { data: { name: 'Co', settings: state.settings, billing_exempt: true }, error: null } : { data: null, error: null }),
+          maybeSingle: async () => (table === 'companies' ? { data: { name: 'Co', settings: state.settings, billing_exempt: true }, error: null } : { data: table === 'platform_admins' && state.operator ? { user_id: 'u1' } : null, error: null }),
           range: async () => { state.recordsCompany = q.company_id as string; return { data: RECORDS.filter((r) => r.data.companyId === q.company_id), error: null }; },
           update: () => ({ eq: async () => ({ error: null }) }),
           insert: (row: Record<string, unknown>) => { state.logged.push(row); return Promise.resolve({ error: null }); },
@@ -306,18 +306,21 @@ describe('/api/ai/assistant research mode', () => {
     const { default: OpenAI } = await import('openai');
     setResearchClient({ responses: { create: async () => { throw new OpenAI.RateLimitError(429, { message: 'slow down' }, 'slow down', new Headers()); } } } as never);
     const r = await post({ companyId: 'c1', mode: 'research', question: 'hi' });
-    expect(r.lines.at(-1)).toEqual({ type: 'error', error: 'The AI service is busy or over its usage limit. Try again in a minute.' });
+    expect(r.lines.at(-1)).toEqual({ type: 'error', error: 'Ractify AI is busy. Please try again in a minute.' });
     expect(state.logged[0].error).toMatch(/busy/);
   });
-  it('connection test and usage are for owners and admins only', async () => {
+  it('usage is for owners and admins; the connection test only for Ractify administrators', async () => {
     const get = (query: Record<string, unknown>) => {
       const res = { code: 0, body: null as unknown, writableEnded: false, setHeader() {}, status(c: number) { this.code = c; return this; }, json(b: unknown) { this.body = b; this.writableEnded = true; return this; } };
       return route({ method: 'GET', body: null, query, headers: {} } as never, res as never).then(() => res);
     };
     expect((await get({ companyId: 'c1', check: 'openai' })).code).toBe(403);
     state.role = 'admin';
+    expect((await get({ companyId: 'c1', check: 'openai' })).code).toBe(403); // a customer's own admin
+    state.operator = true;
     delete process.env.OPENAI_API_KEY;
     expect((await get({ companyId: 'c1', check: 'openai' })).body).toMatchObject({ ok: false, steps: [{ step: 'API key', ok: false }] });
+    state.operator = false;
     expect((await get({ companyId: 'c1', usage: '1' })).code).toBe(200);
   });
   it('the operator self-test does not exist without its token', async () => {

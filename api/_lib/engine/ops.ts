@@ -21,7 +21,7 @@ import { gapProgress } from './gaps.js';
 import { homesProgress } from './homes.js';
 import { neighborhoodReport } from '../neighborhoods.js';
 import { systemsProgress } from './systems.js';
-import Anthropic from '@anthropic-ai/sdk';
+import { askAi, requireAi } from '../aiAsk.js';
 import type { VercelRequest } from '@vercel/node';
 import { authUser, db, rateLimit } from '../db.js';
 import { HttpError } from '../stripe.js';
@@ -269,7 +269,6 @@ async function workerStatus() {
   return { scheduled: !!data, lastScheduleRun: last?.[0]?.finished_at ?? null, termsPerState: ENGINE_TERMS.length };
 }
 
-let client: Anthropic | null = null;
 const AI_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['assessment', 'reasons', 'checks'],
   properties: {
@@ -281,22 +280,19 @@ const AI_SCHEMA = {
 
 /** Written AI assessment of one match. Advice only: it is stored as a note and never changes the match status. */
 async function aiAssess(id: number, by: string) {
-  if (!process.env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI is not configured on the server (ANTHROPIC_API_KEY).');
+  requireAi();
   rateLimit(`ops-ai:${by}`, 60, 3600_000);
   const d = db();
   const { data: m } = await d.from('gis_feature_matches').select('*').eq('id', id).maybeSingle();
   if (!m) throw new HttpError(404, 'Match not found.');
   const rec = async (layer: string, rid: string) => (await d.from('public_gis_features').select('layer_id, source_record_id, category, noun, name, owner, agency, source_class, evidence_class, attributes, installed, source_updated, retrieved_at').eq('layer_id', layer).eq('source_record_id', rid).maybeSingle()).data;
   const [a, b] = await Promise.all([rec(m.a_layer, m.a_id), rec(m.b_layer, m.b_id)]);
-  client ??= new Anthropic();
-  const response = await client.beta.messages.create({
-    model: 'claude-opus-5-5', max_tokens: 4000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: AI_SCHEMA } },
-    system: 'You review possible duplicate utility records from different published GIS sources for a utility-infrastructure database. Decide only from the measurements and attributes given. Records from different publishers often digitize the same pipe a few meters apart; different pipes can also run parallel in the same street. Never claim a location is verified: published records are not field verification. If the evidence does not settle it, answer insufficient_evidence and list what a reviewer should check.',
-    messages: [{ role: 'user', content: JSON.stringify({ measurements: { relation: m.relation, distance_m: m.distance_m, hausdorff_m: m.hausdorff_m, overlap_ratio: m.overlap_ratio, attributes_agree: m.attr_agree, attributes_conflict: m.attr_conflict, newer_side: m.newer_side }, record_a: a, record_b: b }) }],
+  const { text, stopped } = await askAi({
+    what: 'match', maxTokens: 4000, schema: { name: 'match', schema: AI_SCHEMA },
+    instructions: 'You review possible duplicate utility records from different published GIS sources for a utility-infrastructure database. Decide only from the measurements and attributes given. Records from different publishers often digitize the same pipe a few meters apart; different pipes can also run parallel in the same street. Never claim a location is verified: published records are not field verification. If the evidence does not settle it, answer insufficient_evidence and list what a reviewer should check.',
+    content: JSON.stringify({ measurements: { relation: m.relation, distance_m: m.distance_m, hausdorff_m: m.hausdorff_m, overlap_ratio: m.overlap_ratio, attributes_agree: m.attr_agree, attributes_conflict: m.attr_conflict, newer_side: m.newer_side }, record_a: a, record_b: b }),
   });
-  if (response.stop_reason === 'refusal') throw new HttpError(422, 'The AI could not assess this match.');
-  const text = response.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('');
+  if (stopped === 'refused') throw new HttpError(422, 'The AI could not assess this match.');
   let parsed: { assessment: string; reasons: string; checks: string[] };
   try { parsed = JSON.parse(text); } catch { throw new HttpError(502, 'The AI answer could not be read.'); }
   const note = `AI (advice, not a decision): ${parsed.assessment.replace(/_/g, ' ')}. ${parsed.reasons}${parsed.checks?.length ? ` Check: ${parsed.checks.join('; ')}.` : ''}`.slice(0, 2000);
