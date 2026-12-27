@@ -23,19 +23,6 @@ export function useAssistantStatus() {
   return { status, error, setEnabled };
 }
 
-export const askAssistant = (companyId: string, question: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
-  api<{ answer: string; sources: Source[] }>('/api/ai/assistant', { method: 'POST', body: { companyId, question, history } });
-
-/** Where a cited record lives in the app. */
-export function sourceLink(s: Source): string {
-  const map: Record<string, string> = {
-    projects: `/projects/${s.id}`, plans: `/projects/${s.id}`, tasks: '/', 'fiber.cables': `/fiber/cables/${s.id}`, 'fiber.nodes': `/fiber/closures/${s.id}`,
-    'ops.reports': `/operations/reports/${s.id}`, 'ops.workOrders': `/operations/work-orders/${s.id}`, 'ops.issues': '/operations/issues',
-    'gis.features': '/mapping',
-  };
-  return map[s.collection] ?? (s.collection.startsWith('resources.') ? '/resources' : '/');
-}
-
 export interface MapContext { selectedId?: string; at?: [number, number]; radiusM?: number }
 /** Map question: the server adds distances computed from stored geometry. Optional photo for asset identification. */
 export const askMapAssistant = (companyId: string, question: string, history: { role: 'user' | 'assistant'; content: string }[], map?: MapContext, image?: { mediaType: string; data: string }) =>

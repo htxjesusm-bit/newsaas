@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Topbar } from './Topbar';
 import { GlobalSearch } from './GlobalSearch';
 import { AssistantPanel } from './AssistantPanel';
@@ -18,6 +18,13 @@ export function AppShell() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const { pathname } = useLocation();
   const { syncError, dismissSyncError } = useSession();
+  const navigate = useNavigate();
+  // On the map, Ask Ractify opens the map's Research panel: it knows the area on screen and draws what it finds.
+  const ask = () => {
+    if (!pathname.startsWith('/mapping')) { setAssistantOpen(true); return; }
+    const p = new URLSearchParams(window.location.search); p.set('ask', '1');
+    navigate(`${pathname}?${p}`, { replace: true });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -27,7 +34,7 @@ export function AppShell() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => { setNavOpen(false); window.scrollTo?.(0, 0); }, [pathname]);
+  useEffect(() => { setNavOpen(false); setAssistantOpen(false); window.scrollTo?.(0, 0); }, [pathname]);
   const map = pathname.startsWith('/mapping');
 
   return (
@@ -35,9 +42,9 @@ export function AppShell() {
       <div className={`shell${map ? ' shell--map' : ''}`}>
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="appbar">
-          <Topbar onMenu={() => setNavOpen(true)} onSearch={() => setSearchOpen(true)} onAssistant={() => setAssistantOpen(true)} />
+          <Topbar onMenu={() => setNavOpen(true)} onSearch={() => setSearchOpen(true)} onAssistant={ask} />
         </header>
-        <NavDrawer open={navOpen} onClose={() => setNavOpen(false)} onSearch={() => { setNavOpen(false); setSearchOpen(true); }} onAssistant={() => { setNavOpen(false); setAssistantOpen(true); }} />
+        <NavDrawer open={navOpen} onClose={() => setNavOpen(false)} onSearch={() => { setNavOpen(false); setSearchOpen(true); }} onAssistant={() => { setNavOpen(false); ask(); }} />
         <main id="main" className="page">
           {!map && <Breadcrumbs />}
           {syncError && <p className="notice notice--warn" role="alert">A change was not saved and has been undone: {syncError} <button className="link-btn" onClick={dismissSyncError}>Dismiss</button></p>}

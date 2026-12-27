@@ -1,7 +1,7 @@
 /* AI research agent: shared by the Research page and the map's Research panel. */
 .rsx { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rsx--page { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 18px; height: calc(100dvh - 290px); min-height: 520px; }
-.rsx--panel { height: 100%; }
+.rsx--panel, .rsx--drawer { height: 100%; }
 .rsx-page .rsx-lede { max-width: 760px; font-size: 13.5px; }
 .rsx-bar { display: flex; justify-content: space-between; gap: 8px; }
 .rsx-linkbtn { background: none; border: 0; padding: 2px 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--brand-text); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }

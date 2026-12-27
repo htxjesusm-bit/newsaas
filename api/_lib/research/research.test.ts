@@ -221,6 +221,14 @@ describe('actions, focus modes and the new tools', () => {
     expect(out2.area).toEqual({ center: [30.2634, -97.7446], radiusM: 150, label: '100 Congress Ave, Austin, Texas, 78701' });
   });
 
+  it('an address that could be several places is not searched: the model is told to ask which', async () => {
+    const get = vi.fn(async () => ({ candidates: [{ address: '2625 Market St, Baytown, Texas, 77520', score: 92.1, location: { x: -95, y: 29.7 }, attributes: { Addr_type: 'StreetAddress' } }] }));
+    const state = st() as { area?: unknown };
+    const out = await runTool('geocode_place', { query: '2625 Farm to Market Road' }, { ...ctx(), get } as never, new Registry(), state as never);
+    expect(out.text).toContain('ask which place is meant');
+    expect(state.area).toBeUndefined();
+  });
+
   it('a dense utility type cannot crowd out the others', () => {
     const mk = (t: string, d: number) => ({ kind: 'utility', title: `${t}${d}`, distanceM: d, dates: [], verification: '', trust: 'approximate', confidence: '', missing: [], attributes: { 'Utility type': t } }) as never;
     const sorted = [...Array.from({ length: 100 }, (_, i) => mk('storm', i)), mk('sewer', 150), mk('water', 160)];

@@ -156,7 +156,8 @@ function Turn({ t, focus, setFocus, onShow, onOpen, onAction }: {
 }
 
 export interface ResearchChatProps {
-  variant: 'page' | 'panel';
+  /** page: the Research page; panel: beside the map; drawer: Ask Ractify over any other page. */
+  variant: 'page' | 'panel' | 'drawer';
   /** The map view to research ("here", "this area"); absent off the map. */
   view?: () => MapViewContext | undefined;
   /** Show one result on the map (the map panel draws it; the page hands off to the map). */

@@ -73,7 +73,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
       <div className="gai__log" aria-live="polite">
         {msgs.length === 0 && (
           <div className="gstack">
-            <p className="gsub">Answers come only from your company’s records, with distances measured by the app. Interpretations are labeled as suggestions. Nothing is changed on the map.</p>
+            <p className="gsub">Answers come from your company’s records and published records around the place you ask about, with distances measured by the app. Interpretations are labeled as suggestions. Nothing is changed on the map.</p>
             <div className="gai__prompts">{PROMPTS.map((p) => <button key={p} className="gchip" onClick={() => void ask(p)}>{p}</button>)}</div>
           </div>
         )}
@@ -89,7 +89,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
                   : <span key={s.collection + s.id} className="gchip is-static">{s.label}</span>)}
               </div>
             )}
-            {m.role === 'assistant' && <p className="gai__label">AI-generated from your records. Interpretations are suggestions, not verified facts.</p>}
+            {m.role === 'assistant' && <p className="gai__label">AI-generated from the records. Interpretations are suggestions, not verified facts.</p>}
           </div>
         ))}
         {busy && <p className="gsub" role="status">Analyzing records…</p>}

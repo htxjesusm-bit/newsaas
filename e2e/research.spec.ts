@@ -124,6 +124,30 @@ test('agent actions: the map moves at once in the map panel, page buttons naviga
   await expect(page).toHaveURL(/\/ai\/setup$/);
 });
 
+test('Ask Ractify uses the research agent: a drawer on other pages, the Research panel on the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const questions: unknown[] = [];
+  await mockServer(page, { questions });
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Ask Ractify AI' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Ractify AI' });
+  await drawer.getByLabel('Research question').fill('Water mains near 901 Bagby St, Houston?');
+  await drawer.getByLabel('Research question').press('Enter');
+  await expect(drawer.getByText('One water main is mapped nearby')).toBeVisible();
+  expect((questions[0] as { mode: string }).mode).toBe('research');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-drawer.png` });
+  await drawer.getByRole('button', { name: 'Show on map' }).first().click();
+  await expect(page).toHaveURL(/\/mapping/);
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /1 research result on map/ })).toBeVisible({ timeout: 20_000 });
+
+  await page.goto('/mapping');
+  await page.getByRole('button', { name: 'Ask Ractify AI' }).click();
+  await expect(page.getByRole('dialog', { name: 'Ractify AI' })).toHaveCount(0);
+  await expect(page.getByLabel('Research question')).toBeVisible();
+  await expect(page).not.toHaveURL(/ask=/);
+});
+
 test('AI setup for a customer: on, nothing to set up, and nothing about the provider account', async ({ page }) => {
   await mockServer(page);
   await page.goto('/ai/setup');

@@ -6,6 +6,7 @@ import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus }
 import { aiReady, askAi, requireAi, type AskPart } from '../_lib/aiAsk.js';
 import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
 import { describe as describeProject } from '../_lib/research/describe.js';
+import { addressIn, geocode, onePlace } from '../_lib/research/places.js';
 import { isRemovedCollection } from '../_lib/removedCollections.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
@@ -58,7 +59,7 @@ const SYSTEM = `You are the assistant inside Ractify, a GIS mapping and infrastr
 Answer the user's question using ONLY the company records provided in the <records> block. Each record starts with an id in square brackets, like [projects:abc123].
 Rules:
 - Cite every record you rely on by writing its id in square brackets exactly as given. Do not invent ids.
-- If the records do not contain the answer, say so plainly and suggest where in the app the user could record or find it. Never guess figures, dates, locations or names.
+- If the records do not contain the answer, say so plainly and suggest where in the app the user could record or find it. If a <spatial> block says an address could not be placed, ask for what it says is missing instead. Never guess figures, dates, locations or names.
 - Never state or imply that an area is clear of underground utilities, that excavation is safe, that test results are certified, or that a permit or approval exists unless a record says so. Remind the user that 811 locates and field verification are required when digging is discussed.
 - You cannot change any data. If the user asks you to make a change, explain where in the app they can do it.
 - Be concise and practical. Use short paragraphs or bullet lists. US units and dates.
@@ -154,10 +155,17 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   let spatial = '';
   if (body.map && typeof body.map === 'object') {
     const gis = visible.filter((r) => r.collection === 'gis.features').map((r) => ({ id: r.id, ...(r.data as object) }) as MapRecord);
-    const at = Array.isArray(body.map.at) && body.map.at.length === 2 && body.map.at.every((n) => Number.isFinite(n)) ? (body.map.at as [number, number]) : undefined;
+    const screen = Array.isArray(body.map.at) && body.map.at.length === 2 && body.map.at.every((n) => Number.isFinite(n)) ? (body.map.at as [number, number]) : undefined;
+    // An address in the question is the place it is about, not the middle of the screen.
+    const address = addressIn(question);
+    const found = address ? await geocode(address, undefined, screen).catch(() => []) : [];
+    const place = address ? onePlace(address, found) : undefined;
+    const at = place?.geometry?.kind === 'point' ? place.geometry.at : address ? undefined : screen;
     const radius = Math.min(500, Math.max(5, Number(body.map.radiusM) || 50));
-    const selectedId = typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined;
+    const selectedId = !address && typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined;
     const { lines } = nearbyFacts(gis, { id: selectedId, at }, radius);
+    if (place) lines.unshift(`Address in the question: ${place.title} (approximate geocoded position). The records below are around it.`);
+    else if (address) lines.push(`The address "${address}" could not be placed: ${found.length ? `it is not one clear match (possible: ${found.slice(0, 4).map((f) => f.title).join('; ')})` : 'no match'}. Nothing was searched there. Ask the user for the city and state, and the road number if it is a numbered road (for example "FM 1960"). Only offer a possible match that is on the street the user named.`);
     // Public reference records around the same place, retrieved here through the registry and cache.
     const base = selectedId ? gis.find((g) => g.id === selectedId) : undefined;
     const from = base && validGeom(base.geometry) ? geomPoints(base.geometry) : at ? [at] : null;

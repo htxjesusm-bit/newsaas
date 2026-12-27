@@ -11,7 +11,7 @@
  */
 import { HttpError } from '../stripe.js';
 import { distanceBetween, fmtLatLng, geomPts, validGeom } from './geo.js';
-import { geocode, type Get } from './places.js';
+import { geocode, onePlace, type Get } from './places.js';
 import { isRemovedCollection } from '../removedCollections.js';
 import { searchUtilities, sourcesForArea, UTILITY_TYPES, type CompanyFeature } from './utilities.js';
 import { brief, Registry, type AgentAction, type Geom, type LatLng, type MapPanel, type ResearchResult, type ResultInput, type ToolLogEntry } from './types.js';
@@ -195,9 +195,12 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
     case 'geocode_place': {
       const q = String(args.query ?? '').trim();
       if (!q) throw new HttpError(400, 'query is required.');
-      const rs = (await cached(`geo:${q.toLowerCase()}`, 3600_000, () => geocode(q, ctx.get))).map((r) => add(`place:${r.title}`, { ...r, attributes: { ...r.attributes } }));
-      if (rs[0]?.geometry?.kind === 'point' && state) state.area = { center: rs[0].geometry.at, radiusM: state.area?.radiusM ?? 150, label: rs[0].title };
-      return { text: rs.length ? list(rs) : 'No match. Ask the user for a fuller address.', summary: rs.length ? `Found ${rs[0].title}` : 'No match', ids: rs.map((r) => r.id) };
+      const near = state?.area?.center ?? ctx.view?.center;
+      const rs = (await cached(`geo:${q.toLowerCase()}${near ? `@${near.map((n) => n.toFixed(1))}` : ''}`, 3600_000, () => geocode(q, ctx.get, near))).map((r) => add(`place:${r.title}`, { ...r, attributes: { ...r.attributes } }));
+      const one = onePlace(q, rs);
+      if (one?.geometry?.kind === 'point' && state) state.area = { center: one.geometry.at, radiusM: state.area?.radiusM ?? 150, label: one.title };
+      if (!rs.length) return { text: 'No match. Ask the user for the city and state (and the road number, for example "FM 1960").', summary: 'No match', ids: [] };
+      return { text: one ? list(rs) : `NOT ONE CLEAR MATCH. These are guesses and may be other streets. Unless the user already said which, do not search any of them: ask which place is meant, listing only the ones on the street the user named.\n${list(rs)}`, summary: one ? `Found ${one.title}` : `${rs.length} possible places`, ids: rs.map((r) => r.id) };
     }
     case 'search_utilities': {
       const at = latLng(args), radiusM = clamp(args.radius_m, 10, 500, 150);
@@ -422,7 +425,7 @@ Research the question with your tools, then answer briefly and concretely for a 
 ${FOCUS[focus].guide}
 ${viewLine}
 How to research:
-- Use the tools for facts. Geocode a named place first. For "here", "this area" or "on the map", use the map view above.
+- Use the tools for facts. Geocode a named place first, whole, as the user wrote it. If it is not found or could be several places, ask one short question: which city and state, or which road number (for example "FM 1960"). Never search a different street than the one named, and never tell the user to look the address up themselves. For "here", "this area" or "on the map", use the map view above.
 - Utility questions: search_utilities (radius 50–300 m), list_utility_sources for who publishes records. Proposed routes: check_route_conflicts.
 - Use web search for current information the tools do not have. Never search the web for private information about people.
 Rules for the answer:

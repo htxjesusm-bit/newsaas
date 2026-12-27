@@ -409,6 +409,13 @@ export function MappingPage() {
   // After an answer, view changes run at once; opening a record or tool waits for a click (it replaces the panel).
   const runMapActions = (acts: AgentAction[]) => { for (const a of acts) if (a.type === 'map_view' || a.type === 'map_layers') runAction(a); };
 
+  // Ask Ractify in the top bar (?ask=1) opens the Research panel here.
+  useEffect(() => {
+    if (!params.get('ask')) return;
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('ask'); return n; }, { replace: true });
+    setPanel('research');
+  }, [params, setParams]);
+
   // Results handed over by the Research page (?research=1), once.
   useEffect(() => {
     if (!params.get('research')) return;

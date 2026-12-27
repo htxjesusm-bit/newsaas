@@ -1,47 +1,26 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Send, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { AiMark } from '@/components/ui/AiMark';
-import { Link } from 'react-router-dom';
-import { askAssistant, sourceLink, useAssistantStatus, type Source } from '@/core/ai/assistant';
-import { useSession } from '@/core/company/SessionProvider';
+import { sendToMap, type AgentAction, type ResearchResult } from '@/core/ai/research';
+import { ResearchChat } from '@/features/research/ResearchChat';
 
-type Msg = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
-
-/** Company AI assistant: answers questions from this company's records, cites them, and never changes data. */
+/**
+ * Ask Ractify, from any page: the same research agent and conversation as the Research page and the map, so an
+ * address is looked up and public records are searched. (On the map the button opens the map's own Research panel.)
+ */
 export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { company } = useSession();
-  const { status, error: statusError } = useAssistantStatus();
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
-
+  const navigate = useNavigate();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
-
   if (!open) return null;
-  const ready = status?.configured && status.enabled;
 
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    const question = q.trim();
-    if (!question || busy) return;
-    const history = msgs.map(({ role, content }) => ({ role, content }));
-    setMsgs((m) => [...m, { role: 'user', content: question }]);
-    setQ(''); setBusy(true); setError(null);
-    try {
-      const r = await askAssistant(company.id, question, history);
-      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources }]);
-    } catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
-  };
-
+  const go = (to: string) => { onClose(); navigate(to); };
+  const toMap = (all: ResearchResult[], focusId?: string, actions?: AgentAction[]) => { sendToMap(all, focusId, actions); go('/mapping?research=1'); };
   return (
     <>
       <div className="scrim" onClick={onClose} />
@@ -50,31 +29,12 @@ export function AssistantPanel({ open, onClose }: { open: boolean; onClose: () =
           <h2><AiMark size={18} aria-hidden /> Ractify AI</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close Ractify AI"><X size={18} /></button>
         </header>
-        <div className="drawer__body" aria-live="polite">
-          {!status && !statusError && <p className="sub">Checking Ractify AI…</p>}
-          {statusError && <p className="notice notice--warn">{statusError}</p>}
-          {status && !status.configured && <p className="notice">Ractify AI is temporarily unavailable. Please try again soon.</p>}
-          {status?.configured && !status.enabled && (
-            <p className="notice">Ractify AI is turned off for {company.name}. {status.canManage ? <Link className="link" to="/ai/setup" onClick={onClose}>Turn it back on in AI setup</Link> : 'Ask an owner or admin to turn it on.'}</p>
-          )}
-          {ready && msgs.length === 0 && <p className="sub">Ask about your projects, map records and field captures. Ractify AI answers only from your company’s records and lists the ones it used. It cannot change anything.</p>}
-          {msgs.map((m, i) => (
-            <div key={i} className={`chat chat--${m.role}`}>
-              <p className="chat__text">{m.content}</p>
-              {m.sources && m.sources.length > 0 && (
-                <ul className="chat__sources" aria-label="Sources">{m.sources.map((s) => <li key={`${s.collection}:${s.id}`}><Link className="link" to={sourceLink(s)} onClick={onClose}>{s.label}</Link></li>)}</ul>
-              )}
-            </div>
-          ))}
-          {busy && <p className="sub" role="status">Thinking…</p>}
-          {error && <p className="notice notice--warn" role="alert">{error}</p>}
-          <div ref={end} />
+        <div className="drawer__body drawer__body--chat">
+          <ResearchChat variant="drawer"
+            onShow={(r, all) => toMap(all, r.id)}
+            onAction={(a, t) => (a.type === 'navigate' ? go(a.to) : toMap(t.results, undefined, [a]))}
+            onOpen={(r) => (r.open?.kind === 'project' ? go(`/projects/${r.open.id}`) : toMap([r], r.id))} />
         </div>
-        <form className="drawer__foot" onSubmit={send}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={!ready || busy} maxLength={2000}
-            placeholder={ready ? 'Ask Ractify AI…' : 'Ractify AI is unavailable'} aria-label="Message Ractify AI" />
-          <button className="icon-btn" type="submit" disabled={!ready || busy || !q.trim()} aria-label="Send"><Send size={18} /></button>
-        </form>
       </aside>
     </>
   );
