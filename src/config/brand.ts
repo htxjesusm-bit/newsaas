@@ -21,7 +21,7 @@ const logoUrl = clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg';
  * What Ractify says about itself in search results, link previews and the site footer. The owner's exact words
  * (2026-12-28). Keep index.html equal to it (src/config/pages.test.ts checks).
  */
-export const PITCH = 'Ractify delivers AI utility mapping and infrastructure intelligence for underground construction contractors.';
+export const PITCH = 'Ractify delivers AI utility mapping and infrastructure intelligence for commercial and residential underground construction.';
 
 export const BRAND = {
   name,

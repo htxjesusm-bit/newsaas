@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { PageBoundary } from './components/ui/ErrorBoundary';
 import { applyBrand } from './config/brand';
+import { showTabIcon } from './config/tabIcon';
 import { installSmartCaseOnBlur } from './core/text/blur';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -19,6 +20,7 @@ import './styles/billing.css';
 import './styles/site.css';
 
 applyBrand();
+if (!import.meta.env.VITE_BRAND_LOGO_URL) showTabIcon();
 installSmartCaseOnBlur();
 
 createRoot(document.getElementById('root')!).render(

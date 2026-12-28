@@ -1,6 +1,6 @@
 # Ractify
 
-> Ractify delivers AI utility mapping and infrastructure intelligence for underground construction contractors.
+> Ractify delivers AI utility mapping and infrastructure intelligence for commercial and residential underground construction.
 
 Ractify is a web application for fiber, telecom and underground construction contractors in the United States. It shows published utility records by address on one map in 2D and 3D, screens planned bores and trenches against them, and answers questions with numbered sources. It runs in the browser on computers, tablets and phones.
 

@@ -23,6 +23,7 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 
 - Logo files (all generated from the logo): `public/logo.svg` (square), `public/logo-mark.svg` (the R alone), `public/logo-symbol.svg` (the same R cropped tight, used by the loading screen in `index.html` and the sign-in pages), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
 - Search icons (2026-12-28, owner's decision): `favicon.svg`, `favicon.ico`, `icon-48/96/192/512.png`, `apple-touch-icon.png` and `logo.png` are the red R on solid black `#0b0b0d`, with room for the round crop search engines use. After changing one, raise the `?v=` number in `index.html` and `site.webmanifest`.
+- Browser tab icon (2026-12-28, owner’s decision): `tab-icon.svg` and `tab-icon.png`, the red R without a background. `index.html` must not name them: search engines take their picture from there and have to find the black one. `src/config/tabIcon.ts` swaps them in when the page opens.
 - What Ractify says about itself in search: `PITCH` in `src/config/brand.ts` (the owner's exact words). It is also in `index.html`, `public/llms.txt`, `public/site.webmanifest` and the picture `public/og-image.png`.
 - `src/features/site/content.ts`: website copy (features, FAQ, audiences).
 - `src/config/plans.ts`: plan names and feature lists. Prices always come from Stripe.

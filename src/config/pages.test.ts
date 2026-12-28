@@ -12,7 +12,7 @@ const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url),
 const text = (html: string) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
 test('Ractify describes itself in the exact words the owner chose, everywhere a search engine looks', () => {
-  expect(PITCH).toBe('Ractify delivers AI utility mapping and infrastructure intelligence for underground construction contractors.');
+  expect(PITCH).toBe('Ractify delivers AI utility mapping and infrastructure intelligence for commercial and residential underground construction.');
   const start = read('index.html');
   expect(start).toContain(`<meta name="description" content="${PITCH}" />`);
   expect(start).toContain(`<meta property="og:description" content="${PITCH}" />`);
