@@ -11,8 +11,8 @@ import { ContactForm } from '@/features/landing/ContactForm';
 import { FAQ, FEATURES } from './content';
 
 /** Marketing page frame: same header, footer and look as the landing page. */
-export function MarketingPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  useMeta(`${title} | Ractify`, description);
+export function MarketingPage({ title, description, tab, children }: { title: string; description: string; tab?: string; children: ReactNode }) {
+  useMeta(`${title} | Ractify`, description, true, tab);
   return <LandingLayout>{children}</LandingLayout>;
 }
 

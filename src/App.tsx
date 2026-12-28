@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/core/auth/AuthProvider';
 import { hasStoredSession } from '@/core/auth/supabase';
 import { misconfigured } from '@/config/runtime';
@@ -13,16 +13,13 @@ import { VerifyEmail } from '@/features/auth/VerifyEmail';
 import { ForgotPassword, ForgotUsername, ResetPassword } from '@/features/auth/Recovery';
 import { AuthCallback } from '@/features/auth/Callback';
 import { AuthConfirm } from '@/features/auth/Confirm';
-import { FeaturesPage, SolutionsPage, FaqPage, ContactPage } from '@/features/site/Pages';
-import { LegalPage } from '@/features/site/Legal';
-import { DataDeletionPage } from '@/features/site/DataDeletion';
 import { CookieBanner } from '@/components/legal/CookieBanner';
-import { Pricing } from '@/features/billing/Pricing';
 import { Landing } from '@/features/landing/Landing';
 import { NotFound } from '@/features/landing/NotFound';
+import { PublicRoutes } from './PublicRoutes';
 
 /**
- * Route table. Public pages are part of the main bundle; the signed-in application (every section, the map,
+ * Route table. Public pages (PublicRoutes) are part of the main bundle; the signed-in application (every section, the map,
  * billing and account) lives in ProtectedApp and loads on demand, so the landing page stays fast.
  * To ship a section, add its feature module to ProtectedApp.
  */
@@ -59,15 +56,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="home" element={<Landing />} />
+        <PublicRoutes>
           <Route path="welcome" element={<Navigate to="/home" replace />} />
-          <Route path="features" element={<FeaturesPage />} />
-          <Route path="solutions" element={<SolutionsPage />} />
-          <Route path="faq" element={<FaqPage />} />
-          <Route path="contact" element={<ContactPage />} />
           <Route path="security" element={<Navigate to="/home" replace />} />
-          <Route path="acceptable-use" element={<LegalPage kind="acceptable-use" />} />
           <Route path="signin" element={<SignIn />} />
           <Route path="signup" element={<SignUp />} />
           <Route path="verify-email" element={<VerifyEmail />} />
@@ -76,14 +67,8 @@ export default function App() {
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="auth/callback" element={<AuthCallback />} />
           <Route path="auth/confirm" element={<AuthConfirm />} />
-          <Route path="terms" element={<LegalPage kind="terms" />} />
-          <Route path="privacy" element={<LegalPage kind="privacy" />} />
-          <Route path="refund-policy" element={<LegalPage kind="refund" />} />
-          <Route path="cookie-policy" element={<LegalPage kind="cookies" />} />
-          <Route path="data-deletion" element={<DataDeletionPage />} />
-          <Route path="pricing" element={<Pricing />} />
           <Route path="*" element={<Gate />} />
-        </Routes>
+        </PublicRoutes>
         <CookieBanner />
       </AuthProvider>
     </BrowserRouter>

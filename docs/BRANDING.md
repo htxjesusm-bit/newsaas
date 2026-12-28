@@ -22,6 +22,8 @@ They are build-time (`VITE_`) values, so they are public. Never put secrets in t
 ## Files to replace
 
 - Logo files (all generated from the logo): `public/logo.svg` (square), `public/logo-mark.svg` (the R alone), `public/logo-symbol.svg` (the same R cropped tight, used by the loading screen in `index.html` and the sign-in pages), `public/favicon.svg`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/og-image.png` (link previews), `public/site.webmanifest`.
+- Search icons (2026-12-28, owner's decision): `favicon.svg`, `favicon.ico`, `icon-48/96/192/512.png`, `apple-touch-icon.png` and `logo.png` are the red R on solid black `#0b0b0d`, with room for the round crop search engines use. After changing one, raise the `?v=` number in `index.html` and `site.webmanifest`.
+- What Ractify says about itself in search: `PITCH` in `src/config/brand.ts` (the owner's exact words). It is also in `index.html`, `public/llms.txt`, `public/site.webmanifest` and the picture `public/og-image.png`.
 - `src/features/site/content.ts`: website copy (features, FAQ, audiences).
 - `src/config/plans.ts`: plan names and feature lists. Prices always come from Stripe.
 - `src/features/site/Legal.tsx`: **draft outlines only**. Replace them with attorney-approved text before launch.
@@ -62,3 +64,12 @@ The figures on the public pages are in `src/features/site/facts.ts` and are test
 - Utility types, conflict severity and basemap swatches on the map keep their own colors: they are data, not decoration.
 
 Company customers can upload **their own** company logo in Account settings. That is separate from your product brand.
+
+## How search engines and AI assistants read the site
+
+`scripts/static-pages.ts` runs at the end of every build and writes each public page (`src/config/pages.ts`) as its own HTML file with its text, description, address and facts (schema.org). Most AI crawlers never run scripts, so without this they saw an empty page. The signed-in app gets `app.html`, which is not listed in search.
+
+- Guides for contractors: `src/features/guides/content.ts`. Every number comes from the official source linked on the page. State 811 rules: `src/config/dig811.ts`, read from the Common Ground Alliance; check once a year.
+- A new public page needs a route in `src/PublicRoutes.tsx`, a line in `src/config/pages.ts`, `public/sitemap.xml` and `public/llms.txt`. `src/config/pages.test.ts` fails until they match.
+- After publishing changed pages, tell Bing and the engines that use its index: `node scripts/tell-search-engines.mjs`. Google has no such notice; it reads the sitemap from Search Console (needs the owner's Google account).
+- The tab title is `Ractify | Artificial Maps` on every page (owner's decision, 2026-12-16). Only the guides have their own.

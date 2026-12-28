@@ -5,7 +5,7 @@ import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import { BrandMark } from '@/components/ui/BrandMark';
-import { TAB_TITLE } from '@/config/brand';
+import { PITCH, TAB_TITLE } from '@/config/brand';
 import './landing.css';
 import { useAuth } from '@/core/auth/AuthProvider';
 
@@ -20,10 +20,14 @@ function NavA({ href, ...rest }: { href: string } & Omit<AnchorHTMLAttributes<HT
   return href.startsWith('#') ? <a href={href} {...rest} /> : <Link to={href} {...rest} />;
 }
 
-/** Sets the page title and description (single-page app: one index.html, so each page sets its own). */
-export function useMeta(title: string, description: string, index = true) {
+/** What the page drawn last says about itself. src/prerender.tsx reads it to write that page's own HTML file. */
+export const pageMeta = { title: '', description: '', index: true, tab: '' };
+
+/** Sets the page's description, link preview and address. `title` is for link previews; the tab shows `tab` (only guides set their own). */
+export function useMeta(title: string, description: string, index = true, tab = TAB_TITLE) {
+  if (import.meta.env.SSR) Object.assign(pageMeta, { title, description, index, tab });
   useEffect(() => {
-    document.title = TAB_TITLE; // `title` is for link previews only
+    document.title = tab;
     const set = (sel: string, attr: string, val: string) => { const el = document.head.querySelector<HTMLMetaElement>(sel); if (el) el.setAttribute(attr, val); };
     set('meta[name="description"]', 'content', description);
     set('meta[property="og:title"]', 'content', title);
@@ -36,7 +40,7 @@ export function useMeta(title: string, description: string, index = true) {
     if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.append(link); }
     link.href = url;
     set('meta[name="robots"]', 'content', index ? 'index, follow' : 'noindex');
-  }, [title, description, index]);
+  }, [title, description, index, tab]);
 }
 
 
@@ -107,11 +111,11 @@ export function LandingLayout({ children, home = false }: { children: ReactNode;
           <div className="lp-footer__grid">
             <div className="lp-footer__brandcol">
               <Link to="/" className="lp-brand" aria-label="Home"><BrandMark /></Link>
-              <p className="lp-footer__tag">Ractify is AI-powered underground infrastructure intelligence.</p>
+              <p className="lp-footer__tag">{PITCH}</p>
             </div>
             <div><h4>Product</h4><ul><li><NavA href={href('platform')}>The Ractify map</NavA></li><li><NavA href={href('ai')}>Ractify AI</NavA></li><li><Link to="/features">Features</Link></li><li><Link to="/solutions">Solutions</Link></li><li><Link to="/pricing">Pricing</Link></li></ul></div>
             <div><h4>Company</h4><ul><li><NavA href={href('about')}>About Ractify</NavA></li><li><Link to="/contact">Contact Ractify</Link></li></ul></div>
-            <div><h4>Resources</h4><ul><li><Link to="/faq">FAQ</Link></li><li><Link to="/signin">Sign in</Link></li></ul></div>
+            <div><h4>Resources</h4><ul><li><Link to="/utility-maps">Utility maps</Link></li><li><Link to="/utility-maps/directional-drilling">Directional drilling</Link></li><li><Link to="/call-811">811 rules by state</Link></li><li><Link to="/faq">FAQ</Link></li><li><Link to="/signin">Sign in</Link></li></ul></div>
             <div><h4>Legal</h4><ul><li><Link to="/privacy">Privacy Policy</Link></li><li><Link to="/terms">Terms of Service</Link></li><li><Link to="/refund-policy">Refund Policy</Link></li><li><Link to="/cookie-policy">Cookie Policy</Link></li><li><Link to="/acceptable-use">Acceptable Use</Link></li><li><Link to="/data-deletion">Data deletion request</Link></li></ul></div>
           </div>
           <div className="lp-footer__bottom">

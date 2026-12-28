@@ -17,9 +17,15 @@ const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : ''
 const name = clean(env.VITE_BRAND_NAME) || 'Ractify';
 const logoUrl = clean(env.VITE_BRAND_LOGO_URL) || '/logo.svg';
 
+/**
+ * What Ractify says about itself in search results, link previews and the site footer. The owner's exact words
+ * (2026-12-28). Keep index.html equal to it (src/config/pages.test.ts checks).
+ */
+export const PITCH = 'Ractify delivers AI utility mapping and infrastructure intelligence for underground construction contractors.';
+
 export const BRAND = {
   name,
-  tagline: clean(env.VITE_BRAND_TAGLINE) || 'AI-powered underground infrastructure intelligence.',
+  tagline: clean(env.VITE_BRAND_TAGLINE) || PITCH,
   logoUrl,
   wordmarkUrl: clean(env.VITE_BRAND_WORDMARK_URL) || (logoUrl !== '/logo.svg' || name !== 'Ractify'
     ? '' : '/wordmark/Polished%20scarlet%20Ractify%20wordmark.png'),

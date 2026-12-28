@@ -7,10 +7,8 @@ import { LandingLayout, Pill, useMeta } from './LandingLayout';
 import { IndustryArt, type Industry } from './visuals';
 import { AiModes, Confidence, MapTour, Numbers } from './Showcase';
 import { CtaBand } from '@/features/site/Pages';
+import { PITCH, TAB_TITLE } from '@/config/brand';
 import { UndergroundDemo } from './UndergroundDemo';
-
-const TITLE = 'Ractify | Artificial Maps';
-const DESCRIPTION = 'Ractify is AI-powered underground infrastructure intelligence. Explore utility records in 2D and 3D, ask Ractify AI, review potential conflicts and plan fiber, telecom and excavation work.';
 
 function Head({ id, label, title, sub, left = false }: { id: string; label: string; title: string; sub?: string; left?: boolean }) {
   return (
@@ -23,7 +21,7 @@ function Head({ id, label, title, sub, left = false }: { id: string; label: stri
 }
 
 export function Landing() {
-  useMeta(TITLE, DESCRIPTION);
+  useMeta(TAB_TITLE, PITCH);
   return (
     <LandingLayout home>
       <UndergroundDemo />

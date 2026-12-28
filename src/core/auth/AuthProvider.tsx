@@ -97,3 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
+
+const VISITOR: AuthValue = { status: 'signed_out', user: null, session: null, verified: false, expired: false, signOut: async () => null, signIn: async () => null };
+/** Everyone is a signed-out visitor here: for the public pages written as plain HTML at build time (src/prerender.tsx). */
+export const VisitorAuth = ({ children }: { children: ReactNode }) => <Ctx.Provider value={VISITOR}>{children}</Ctx.Provider>;

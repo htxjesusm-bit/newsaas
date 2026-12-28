@@ -1,0 +1,34 @@
+/* Guide pages: long text at a comfortable width, tables wider than the text. Colors and sizes come from tokens.css. */
+.guide__in { max-width: 960px; }
+.guide__in > section > p, .guide__in > section > ul, .guide__in > section > ol, .guide__lede { max-width: 760px; }
+.lp .guide__lede { font-size: 20px; line-height: 1.55; margin: 0 0 24px; }
+.guide__cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.guide__in > section > ul, .guide__in > section > ol { padding-left: 22px; display: grid; gap: 10px; }
+.guide__in > section > ul { list-style: disc; }
+.guide__in > section > ol { list-style: decimal; }
+.guide__in li::marker { color: var(--brand-text); font-weight: 700; }
+.guide__table { margin: 12px 0 20px; }
+.guide__table td, .guide__table th { vertical-align: top; }
+.guide__center { display: block; }
+.guide__center + .guide__center { margin-top: 8px; }
+.lp .guide__in section a:not(.lp-btn) { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.lp .guide__in .guide__more { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.lp .guide__in .guide__more a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
+.guide .lp-faq { margin: 0; max-width: none; }
+/* The state table is wider than the text on a large screen, and one card per state on a phone. */
+@media (min-width: 1040px) { .guide__states { width: min(1200px, 100vw - 80px); position: relative; left: 50%; transform: translateX(-50%); } }
+.guide__updated { margin-top: 20px !important; }
+@media (max-width: 720px) {
+  .lp .guide__lede { font-size: 18px; }
+  .guide__table .lp-compare { min-width: 0; }
+  .lp .guide__table .lp-compare th, .lp .guide__table .lp-compare td { padding: 12px; font-size: 15px; white-space: normal; }
+  .guide__states { width: auto; border: 0; background: none; overflow: visible; }
+  .guide__states thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .guide__states table, .guide__states tbody, .guide__states tr, .guide__states th, .guide__states td { display: block; }
+  .guide__states tr { margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .lp .guide__states tr > * { border: 0; }
+  .lp .guide__states tbody th { font-size: 18px; padding-bottom: 0; }
+  .lp .guide__states td { padding: 8px 12px; }
+  .guide__states td::before { content: attr(data-label); display: block; font-size: 14px; color: var(--gray); }
+  .lp .guide__states td { color: var(--text-2); }
+}

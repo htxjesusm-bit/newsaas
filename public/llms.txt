@@ -1,0 +1,31 @@
+# Ractify
+
+> Ractify delivers AI utility mapping and infrastructure intelligence for underground construction contractors.
+
+Ractify is a web application for fiber, telecom and underground construction contractors in the United States. It shows published utility records by address on one map in 2D and 3D, screens planned bores and trenches against them, and answers questions with numbered sources. It runs in the browser on computers, tablets and phones.
+
+Facts:
+- Website: https://ractify.com
+- What it maps: water, sewer, storm drain, gas, electric, phone, cable and fiber records in all 50 states, Washington, DC and Puerto Rico. Coverage differs from place to place.
+- Price: Starter $150 a month (up to 3 people), Professional $300 a month (up to 10), Enterprise $600 a month (up to 25). Annual billing costs 10 months for 12.
+- Every plan includes the full map, Ractify AI, conflict screening and field capture.
+- Ractify is a planning aid. It does not replace 811 locates or field verification.
+
+## Product
+- [Home](https://ractify.com/): what Ractify is and how it works
+- [Features](https://ractify.com/features): map, Ractify AI, 3D view, conflict screening, drawings, field capture
+- [Solutions](https://ractify.com/solutions): fiber optic, telecommunications and underground construction
+- [Pricing](https://ractify.com/pricing): plans side by side
+- [FAQ](https://ractify.com/faq): common questions about Ractify
+- [Contact](https://ractify.com/contact): sales and support
+
+## Guides for contractors
+- [Underground utility maps for construction](https://ractify.com/utility-maps): what they show, how to look one up by address, how accurate they are
+- [Water line maps](https://ractify.com/utility-maps/water-lines): mains, valves, hydrants and service lines
+- [Sewer line maps](https://ractify.com/utility-maps/sewer-lines): mains, manholes, laterals and how to work out depth
+- [Storm drain maps](https://ractify.com/utility-maps/storm-drains): pipes, inlets, culverts and outfalls
+- [Gas line maps](https://ractify.com/utility-maps/gas-lines): federal minimum depth and how to find gas lines without a map
+- [Electric line maps](https://ractify.com/utility-maps/electric-lines): buried and overhead power
+- [Fiber optic cable maps](https://ractify.com/utility-maps/fiber-optic-cables): why routes are rarely public and how to find them
+- [Directional drilling](https://ractify.com/utility-maps/directional-drilling): checking a bore path for utilities
+- [811 rules by state](https://ractify.com/call-811): notice time, mark life, tolerance zone and 811 center for every state
