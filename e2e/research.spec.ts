@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { test as operatorTest } from './operator';
+import { composeReport } from '../api/_lib/addressReport';
+import type { Near } from '../api/_lib/closest';
 
 /**
  * AI research agent UI: the Research page and the map's Research panel. The server is mocked here (the stream format
@@ -15,7 +17,16 @@ const RESULT = {
   verification: 'Records-based', trust: 'source_reported', confidence: 'As published by the source.', missing: ['depth', 'owner'], attributes: { 'Utility type': 'water', Diameter: '12 in', Material: 'DI' },
 };
 
-async function mockServer(page: Page, opts: { enabled?: boolean; configured?: boolean; questions?: unknown[]; actions?: unknown[] } = {}) {
+const AT: [number, number] = [29.7604, -95.3692];
+/** A report made by the server's own composer from fixed facts. */
+const REPORT = composeReport({
+  at: AT, today: '2026-12-28', label: '901 Bagby St, Houston, TX 77002', property: null, place: { city: 'Houston', county: 'Harris County', state: 'Texas', code: 'TX', crossing: 'Bagby St & Walker St' },
+  owners: [{ kind: 'electric', owners: [{ name: 'Test Electric', phone: '713-207-2222' }], source: 'HIFLD', asOf: '2022' }],
+  closest: { closest: { sewer: { kind: 'sewer', distanceM: 30, provider: 'Test city', at: [29.7607, -95.3692], record: { id: 's:1', layer: 'sewer', noun: 'Sewer main', name: 'Sewer main', a: { Diameter: '10 in' }, g: { t: 'l', c: [[-95.37, 29.7607], [-95.368, 29.7607]] } } } as unknown as Near }, silent: [] },
+  companies: { asOf: '2026-06-30', companies: [{ name: 'Test Fiber', copper: 0, cable: 0, fiber: 4 }] }, homes: null, water: null, soil: [{ label: 'Soil', value: 'Clay to 6.5 ft (Vamont soil)' }], flood: [{ label: 'Flood risk', value: 'Low risk (FEMA zone X)' }], tanks: [],
+});
+
+async function mockServer(page: Page, opts: { report?: boolean; choices?: object[]; aiDown?: boolean; none?: boolean; enabled?: boolean; configured?: boolean; questions?: unknown[]; actions?: unknown[] } = {}) {
   await page.route('**/api/ai/assistant**', async (route: Route) => {
     const req = route.request();
     if (req.method() === 'GET' && req.url().includes('check=openai')) return route.fulfill({ json: { ok: false, model: 'gpt-test', steps: [{ step: 'API key', ok: true, detail: 'Accepted. 3 GPT models available to this account.' }, { step: 'Model', ok: false, detail: 'gpt-test is not in this account\'s model list.' }], models: ['gpt-a', 'gpt-b'] } });
@@ -24,11 +35,12 @@ async function mockServer(page: Page, opts: { enabled?: boolean; configured?: bo
     const body = req.postDataJSON();
     opts.questions?.push(body);
     const lines = [
+      ...(opts.report ? [{ type: 'report', report: REPORT }] : []), ...(opts.choices ? [{ type: 'choices', choices: opts.choices }] : []),
       { type: 'status', text: 'Planning the research' },
       { type: 'tool', tool: 'search_utilities', label: 'Searching utility records within 80 m', state: 'start' },
       { type: 'tool', tool: 'search_utilities', label: 'Searching utility records within 80 m', state: 'done', summary: '1 utility record within 80 m' },
       { type: 'web', query: 'Houston water main records' },
-      { type: 'done', answer: 'One water main is mapped nearby [r1].\n- It is 70 ft away [r1]\n- Depth is not on record.', results: [RESULT], cited: ['r1'], web: [{ url: 'https://example.com/page', title: 'Example page' }], tools: [], actions: opts.actions ?? [], area: { center: [29.7589, -95.3677], radiusM: 150, label: '901 Bagby St, Houston, Texas, 77002' } },
+      opts.aiDown ? { type: 'error', error: 'Ractify AI is temporarily unavailable. Please try again soon.' } : { type: 'done', ...(opts.report ? { reports: [REPORT] } : {}), ...(opts.choices ? { choices: opts.choices } : {}), answer: opts.none ? 'Which city is 2625 Farm to Market Road in?' : 'One water main is mapped nearby [r1].', results: opts.none ? [] : [RESULT], cited: opts.none ? [] : ['r1'], web: [{ url: 'https://example.com/page', title: 'Example page' }], tools: [], actions: opts.actions ?? [], area: { center: [29.7589, -95.3677], radiusM: 150, label: '901 Bagby St, Houston, Texas, 77002' } },
     ];
     return route.fulfill({ status: 200, headers: { 'content-type': 'application/x-ndjson' }, body: lines.map((l) => JSON.stringify(l)).join('\n') + '\n' });
   });
@@ -44,24 +56,21 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await expect(page.getByRole('heading', { name: 'Ask what lies beneath', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: /Find underground fiber near 901 Bagby/ }).click();
-  await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Records found' })).toBeVisible();
   expect((questions[0] as { mode: string; question: string }).mode).toBe('research');
-  // The answer is a report: summary, records by utility in a table, what is missing, sources.
-  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('It is 70 ft away');
+  // Records only: no summary, and the closest one first.
+  await expect(page.getByText('One water main is mapped nearby')).toHaveCount(0);
   const records = page.getByRole('region', { name: 'Records found' });
   await expect(records.getByRole('button', { name: /^Water 1 record/ })).toHaveAttribute('aria-expanded', 'true');
   await expect(records.getByRole('row', { name: /Test main 1/ })).toContainText('69 ft');
   await expect(records.getByRole('button', { name: /69 ft\s*12 in ductile iron water main/ })).toBeVisible();
-  // A number in the summary opens the record behind it.
-  await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Show result 1' }).first().click();
+  // The closest pipe opens its record in the table.
+  await records.getByRole('button', { name: /69 ft\s*12 in/ }).click();
   await expect(records.getByText('Published record').last()).toBeVisible();
   await expect(records.locator('.rpt-detail')).toContainText('depth, owner');
-  await expect(page.getByRole('region', { name: 'Before you dig' })).toContainText('Depth is unknown for this record');
-  await expect(page.getByRole('region', { name: 'Sources' })).toContainText('Test Utility');
   const file = page.waitForEvent('download');
   await records.getByRole('button', { name: 'Spreadsheet' }).click();
   expect((await file).suggestedFilename()).toMatch(/^ractify-research-.*\.csv$/);
-  await expect(page.getByText('Research steps (2)')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Example page' })).toBeVisible();
 
   // Follow-up sends the earlier question and answer, and the area searched, so "only aerial" needs no address.
@@ -87,6 +96,81 @@ test('research page: ask, progress, cited answer, result card with source and tr
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ractifyMap?: { getSource: (id: string) => { serialize: () => { data: { features: unknown[] } } } | undefined } }).__ractifyMap?.getSource('research')?.serialize().data.features.length ?? -1), { timeout: 60_000 }).toBe(1);
 });
 
+test('an address is answered with its full report: the AI\'s sentence first, every detail, then all records in tables', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockServer(page, { report: true });
+  await page.goto('/ai');
+  await page.getByLabel('Research question').fill('901 Bagby St, Houston, TX 77002');
+  await page.getByLabel('Research question').press('Enter');
+  const report = page.getByRole('region', { name: 'Address report' }), part = (name: string) => report.getByRole('region', { name });
+  await expect(report.getByRole('heading', { name: '901 Bagby St, Houston, TX 77002' })).toBeVisible();
+  await expect(part('Summary')).toContainText('One water main is mapped nearby');
+  await expect(part('Summary')).toContainText('Within 500 ft: sewer main (98 ft)');
+  await expect(part('Closest pipes and lines on public record').locator('[data-kind=sewer]')).toContainText('10 in');
+  await expect(part('Who serves this address').getByRole('link', { name: '713-207-2222' })).toBeVisible();
+  await expect(part('Before you dig in Texas')).toContainText('800-344-8377');
+  await expect(report.getByText(/^Data providers: Federal Communications Commission .*FEMA/)).toBeVisible();
+  const records = page.getByRole('region', { name: 'Records found' });
+  await expect(records.getByRole('row', { name: /Test main 1/ })).toBeVisible();
+  if (process.env.SHOTS) { await page.setViewportSize({ width: 1440, height: 2300 }); await page.screenshot({ path: `${process.env.SHOTS}/ask-address.png` }); await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: `${process.env.SHOTS}/ask-address-phone.png`, fullPage: true }); await page.setViewportSize({ width: 1440, height: 900 }); }
+  // The report is kept with the conversation, and its records open on the map.
+  await page.reload();
+  await expect(part('Ground conditions')).toContainText('Clay to 6.5 ft');
+  await part('Closest pipes and lines on public record').getByRole('button', { name: 'Sewer main: show on the map' }).click();
+  await expect(page).toHaveURL(/\/mapping/);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ractifyMap?: { getCenter: () => { lat: number } } }).__ractifyMap?.getCenter().lat), { timeout: 30_000 }).toBeCloseTo(29.7607, 3);
+});
+
+test('the report stays when the AI cannot answer', async ({ page }) => {
+  await mockServer(page, { report: true, aiDown: true });
+  await page.goto('/ai');
+  await page.getByLabel('Research question').fill('901 Bagby St, Houston, TX 77002');
+  await page.getByLabel('Research question').press('Enter');
+  await expect(page.getByRole('alert')).toContainText('temporarily unavailable');
+  await expect(page.getByRole('region', { name: 'Address report' })).toContainText('Clay to 6.5 ft');
+});
+
+test('the report is read from its top, and the answer that follows does not move the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockServer(page);
+  // The report comes at once, the AI's answer when the test says so.
+  await page.addInitScript((report) => {
+    const real = window.fetch;
+    window.fetch = (url, init) => {
+      if (!String(url).includes('/api/ai/assistant') || init?.method !== 'POST') return real(url, init);
+      const line = (o: object) => new TextEncoder().encode(`${JSON.stringify(o)}\n`);
+      return Promise.resolve(new Response(new ReadableStream({ start(c) {
+        c.enqueue(line({ type: 'report', report }));
+        (window as unknown as { answerNow: () => void }).answerNow = () => { c.enqueue(line({ type: 'done', answer: 'Test Electric serves this place.', reports: [report], results: [], cited: [], web: [], tools: [] })); c.close(); };
+      } }), { headers: { 'content-type': 'application/x-ndjson' } }));
+    };
+  }, REPORT);
+  await page.goto('/ai');
+  await page.getByLabel('Research question').fill('901 Bagby St, Houston, TX 77002');
+  await page.getByLabel('Research question').press('Enter');
+  const report = page.getByRole('region', { name: 'Address report' }), dig = report.getByRole('heading', { name: 'Before you dig in Texas' });
+  await expect(report.getByRole('heading', { name: '901 Bagby St, Houston, TX 77002' })).toBeInViewport();
+  await dig.scrollIntoViewIfNeeded();
+  await expect(dig).toBeInViewport();
+  await page.evaluate(() => (window as unknown as { answerNow: () => void }).answerNow());
+  await expect(report.getByRole('region', { name: 'Summary' })).toContainText('Test Electric serves this place.');
+  await page.waitForTimeout(300);
+  await expect(dig).toBeInViewport();
+});
+
+test('an address that fits two places offers both, and one click asks about it', async ({ page }) => {
+  const questions: { question: string }[] = [], label = '700 N Broadway, Denver, Colorado, 80203';
+  await mockServer(page, { questions, none: true, choices: [{ label: '700 S Broadway, Denver, Colorado, 80209', question: 'gas near 700 S Broadway, Denver, Colorado, 80209' }, { label, question: `gas near ${label}` }] });
+  await page.goto('/ai');
+  await page.getByLabel('Research question').fill('gas near 700 broadway denver');
+  await page.getByLabel('Research question').press('Enter');
+  const which = page.getByRole('group', { name: 'Which place do you mean?' });
+  await expect(which.getByRole('button')).toHaveCount(2);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-choices.png` });
+  await which.getByRole('button', { name: label }).click();
+  await expect.poll(() => questions[1]?.question).toBe(`gas near ${label}`);
+});
+
 test('map research panel: sends the map view, draws results on the map, clears them', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const questions: unknown[] = [];
@@ -96,7 +180,7 @@ test('map research panel: sends the map view, draws results on the map, clears t
   await page.getByRole('button', { name: 'Research', exact: true }).first().click();
   await page.getByLabel('Research question').fill('What utilities are mapped in this area?');
   await page.getByLabel('Research question').press('Enter');
-  await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Records found' })).toBeVisible();
   const view = (questions[0] as { view: { center: number[]; bounds: number[]; zoom: number } }).view;
   expect(view.center).toHaveLength(2);
   expect(view.bounds).toHaveLength(4);
@@ -128,7 +212,7 @@ test('agent actions: the map moves at once in the map panel, page buttons naviga
   await page.getByRole('radio', { name: 'Bore planning' }).click();
   await page.getByLabel('Research question').fill('Check this route');
   await page.getByLabel('Research question').press('Enter');
-  await expect(page.getByText('One water main is mapped nearby')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Records found' })).toBeVisible();
   expect((questions[0] as { focus: string }).focus).toBe('bore');
   await expect.poll(() => page.evaluate(() => { const m = (window as unknown as { __ractifyMap: { getCenter: () => { lat: number; lng: number }; getZoom: () => number } }).__ractifyMap; const c = m.getCenter(); return [+c.lat.toFixed(4), +c.lng.toFixed(4), Math.round(m.getZoom())]; }), { timeout: 15_000 }).toEqual([29.7604, -95.3698, 18]);
   await page.getByRole('group', { name: 'Suggested actions' }).or(page.getByLabel('Suggested actions')).getByRole('button', { name: 'Open AI setup' }).click();
@@ -144,7 +228,7 @@ test('Ask Ractify uses the research agent: a drawer on other pages, the Research
   const drawer = page.getByRole('dialog', { name: 'Ractify AI' });
   await drawer.getByLabel('Research question').fill('Water mains near 901 Bagby St, Houston?');
   await drawer.getByLabel('Research question').press('Enter');
-  await expect(drawer.getByText('One water main is mapped nearby')).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Records found' })).toBeVisible();
   expect((questions[0] as { mode: string }).mode).toBe('research');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask-drawer.png` });
   await drawer.getByRole('button', { name: 'Water main: Test main 1: details' }).click();
@@ -158,6 +242,15 @@ test('Ask Ractify uses the research agent: a drawer on other pages, the Research
   await expect(page.getByRole('dialog', { name: 'Ractify AI' })).toHaveCount(0);
   await expect(page.getByLabel('Research question')).toBeVisible();
   await expect(page).not.toHaveURL(/ask=/);
+});
+
+test('with no records the AI speaks: here it asks which city', async ({ page }) => {
+  await mockServer(page, { none: true });
+  await page.goto('/ai');
+  await page.getByLabel('Research question').fill('Water mains near 2625 Farm to Market Road');
+  await page.getByLabel('Research question').press('Enter');
+  await expect(page.getByRole('region', { name: 'Answer' })).toContainText('Which city is 2625 Farm to Market Road in?');
+  await expect(page.getByRole('region', { name: 'Records found' })).toHaveCount(0);
 });
 
 test('AI setup for a customer: on, nothing to set up, and nothing about the provider account', async ({ page }) => {

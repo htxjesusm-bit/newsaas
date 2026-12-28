@@ -5,10 +5,11 @@
  * polygons and franchise boundaries are never presented as utility lines.
  */
 import { ALL_LAYERS, UNCONNECTED, type RefLayerId } from '../gisRegistry.js';
-import { cellOf, discoverCell, layerTile, type DiscoveredLayer, type RefRecord, type TileResult } from '../gisFetch.js';
+import { cellOf, intersects, layerTile, officialOwns, type DiscoveredLayer, type RefRecord } from '../gisFetch.js';
+import { recordsIn } from '../layerBox.js';
+import { usLayersIn } from '../usCatalog.js';
 import { catalogLayersFor } from '../engine/serve.js';
 import { cloudNear } from '../gisNearby.js';
-import { tileAction } from '../tileAction.js';
 import type { Db } from '../gisStore.js';
 import { VERIFICATION, statusFrom } from '../verificationRules.js';
 import { bboxAround, distanceBetween, fmtLatLng, geomPts, thin, validGeom, type BBox } from './geo.js';
@@ -57,6 +58,9 @@ interface PublicRec { r: RefRecord; provider: string; cls: string; source: strin
 /** Company map records as stored (service role, already filtered by company and role). */
 export interface CompanyFeature { id: string; name?: string; label?: string; layer?: string; geometry?: unknown; confidence?: string; constructionStatus?: string; evidence?: never; collectionMethod?: string; details?: Record<string, unknown>; source?: string; quality?: { level?: string }; projectId?: string; owner?: string; status?: string; depthFt?: number; updatedAt?: string }
 
+/** A metro area's street corner is reached by a few dozen layers; this only guards against a mistake in the catalog. */
+const MAX_LAYERS = 200, MAX_PER_LAYER = 1000;
+
 export interface UtilitySearch { from: Geom; radiusM: number; types?: string[] }
 export interface UtilityDeps { cache: Db | null; companyId: string; companyFeatures: CompanyFeature[]; discover?: boolean; waitMs?: number }
 
@@ -86,29 +90,20 @@ export async function searchUtilities(s: UtilitySearch, d: UtilityDeps): Promise
     }
   }));
 
-  // Local layers found by discovery (catalogued, or searched now), served like the map does (store when harvested).
+  // Every catalogued layer of a public agency whose own area reaches the searched one, asked directly, once each.
   if (d.discover !== false) {
-    const cell = cellOf(center[0], center[1]);
-    const [cat, disc] = await Promise.all([
-      catalogLayersFor(d.cache, cell).catch(() => ({ layers: [] as DiscoveredLayer[], blocked: new Set<string>() })),
-      withTimeout(discoverCell(cell, d.cache).catch(() => [] as DiscoveredLayer[]), 12_000),
-    ]);
-    const layers = [...new Map([...cat.layers, ...(disc === 'timeout' ? [] : disc)].filter((l) => !cat.blocked.has(l.id) && (!want || want.has(l.layer))).map((l) => [l.id, l])).values()].slice(0, 12);
-    if (disc === 'timeout') unavailable.push('Search for local utility layers (did not answer in time)');
-    const tiles = layers.length ? tilesFor(b, 16, 9) : [];
-    if (layers.length && !tiles) unavailable.push('Local utility layers (area too large; search a smaller area)');
-    for (const l of layers) checked.push(`${l.owner || new URL(l.url).hostname}: ${l.title} (discovered)`);
-    if (tiles?.length) {
-      const results: Record<string, TileResult>[] = [];
-      const got = await withTimeout(Promise.all(tiles.map(async (t) => results.push((await tileAction({ z: 16, x: t.x, y: t.y, layers: [], discovered: layers }, d.cache)).results))), waitMs + 5000);
-      if (got === 'timeout') unavailable.push('Some local utility layers (did not answer in time)');
-      for (const res of results) for (const [id, t] of Object.entries(res)) {
-        const l = layers.find((x) => x.id === id);
-        if (!l) continue;
-        if (t.error && !t.records.length) unavailable.push(`${l.title} (${t.error})`);
-        for (const r of t.records) found.push({ r, provider: l.owner || new URL(l.url).hostname, cls: r.e?.cls ?? 'discovered', source: `${l.owner || new URL(l.url).hostname}: ${l.title}`, url: r.e?.url ?? l.url, fetchedAt: t.fetchedAt });
-      }
-    }
+    const cat = await catalogLayersFor(d.cache, cellOf(center[0], center[1])).catch(() => ({ layers: [] as DiscoveredLayer[], blocked: new Set<string>() }));
+    const listed = usLayersIn(b).filter((l) => !officialOwns(b, l)), known = new Set(listed.map((l) => l.id));
+    const layers = [...listed, ...cat.layers.filter((l) => !known.has(l.id) && l.reviewed === 'approved' && (!l.extent || intersects(b, l.extent)))].filter((l) => !cat.blocked.has(l.id) && (!want || want.has(l.layer))).slice(0, MAX_LAYERS);
+    await Promise.all(layers.map(async (l) => {
+      const owner = l.owner || new URL(l.url).hostname;
+      checked.push(`${owner}: ${l.title} (discovered)`);
+      const got = await withTimeout(recordsIn(l, b, MAX_PER_LAYER, 8000).catch((e: Error) => ({ error: e.message })), waitMs);
+      if (got === 'timeout' || 'error' in got) { unavailable.push(`${owner}: ${l.title} (${got === 'timeout' ? 'did not answer in time' : got.error})`); return; }
+      if (got.truncated) truncated = true;
+      const fetchedAt = new Date().toISOString();
+      for (const r of got.records) found.push({ r, provider: owner, cls: 'discovered', source: `${owner}: ${l.title}`, url: l.url, fetchedAt });
+    }));
   }
 
   // The company's GIS Cloud account.

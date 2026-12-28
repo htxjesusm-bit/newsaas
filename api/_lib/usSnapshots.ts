@@ -22,9 +22,10 @@ const FILES = new Map<string, string[]>([
   ['nhd-storm-pipe', ['nhd-storm-pipe']],
   ['nhd-storm-channel', ['nhd-storm-channel']],
 ]);
-interface Index { version: number; name: string; zoom: number; count: number; date: string; pages: Record<string, [number, number]> }
+export interface PageIndex { version: number; name: string; count: number; date: string; pages: Record<string, [number, number]> }
+interface Index extends PageIndex { zoom: number }
 const indexes = new Map<string, Promise<Index>>();
-const pathFor = (name: string) => join(process.cwd(), 'api', '_lib', 'snapshots', name + '.bin');
+export const pathFor = (name: string) => join(process.cwd(), 'api', '_lib', 'snapshots', name + '.bin');
 
 async function read(file: FileHandle, pos: number, length: number) {
   const b = Buffer.alloc(length);
@@ -36,23 +37,29 @@ async function read(file: FileHandle, pos: number, length: number) {
   }
   return b;
 }
-async function readIndex(name: string): Promise<Index> {
+/** The list of pages at the end of a stored file. */
+export async function readIndex(name: string): Promise<PageIndex> {
   const file = await open(pathFor(name), 'r');
   try {
     const end = (await file.stat()).size - 4;
     const size = (await read(file, end, 4)).readUInt32LE();
     if (size > end || size > 4_000_000) throw new Error('Invalid map index size');
     const bytes = await read(file, end - size, size);
-    const idx = JSON.parse(inflateSync(bytes, { maxOutputLength: 16_000_000 }).toString()) as Index;
-    if (idx.version !== 1 || idx.name !== name || !idx.count || !idx.pages || !idx.zoom || !Number.isFinite(Date.parse(idx.date))) throw new Error('Invalid map index');
+    const idx = JSON.parse(inflateSync(bytes, { maxOutputLength: 16_000_000 }).toString()) as PageIndex;
+    if (idx.version !== 1 || idx.name !== name || !idx.count || !idx.pages || !Number.isFinite(Date.parse(idx.date))) throw new Error('Invalid map index');
     return idx;
   } finally { await file.close(); }
 }
+async function tiles(name: string): Promise<Index> {
+  const idx = await readIndex(name) as Index;
+  if (!idx.zoom) throw new Error('Invalid map index');
+  return idx;
+}
 function index(name: string) {
-  if (!indexes.has(name)) indexes.set(name, readIndex(name).catch((e) => { indexes.delete(name); throw e; }));
+  if (!indexes.has(name)) indexes.set(name, tiles(name).catch((e) => { indexes.delete(name); throw e; }));
   return indexes.get(name)!;
 }
-async function page(idx: Index, key: number) {
+export async function page(idx: PageIndex, key: number) {
   const loc = idx.pages[key];
   if (!loc) return null;
   const file = await open(pathFor(idx.name), 'r');
@@ -118,6 +125,23 @@ export async function snapshotTile(id: string, z: number, x: number, y: number, 
     }
   }
   return { features, fetchedAt: idx.date + 'T00:00:00.000Z' };
+}
+
+const overlaps = (p: number[][], [w, s, e, n]: BBox) => { const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); return Math.min(...xs) <= e && Math.max(...xs) >= w && Math.min(...ys) <= n && Math.max(...ys) >= s; };
+/** Records of a stored dataset in any box (the address report looks up to five miles out), read page by page. */
+export async function snapshotBox(id: string, box: BBox): Promise<RecordShape[]> {
+  const names = FILES.get(id);
+  if (!names) throw new Error('Unknown map dataset');
+  const z = (await index(names[0])).zoom, n = 2 ** z;
+  const col = (lng: number) => Math.floor(((lng + 180) / 360) * n), row = (lat: number) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n); };
+  const out: RecordShape[] = [];
+  for (let x = col(box[0]); x <= col(box[2]); x++) for (let y = row(box[3]); y <= row(box[1]); y++) {
+    const west = (x / n) * 360 - 180, east = ((x + 1) / n) * 360 - 180;
+    const { features } = await snapshotTile(id, z, x, y, [Math.max(box[0], west), box[1], Math.min(box[2], east), box[3]]);
+    // A whole page comes back at the dataset's own zoom: only what is in the box is kept.
+    out.push(...features.filter(({ geometry: g }) => ('paths' in g ? g.paths.some((p) => overlaps(p, box)) : g.x >= box[0] && g.x <= box[2] && g.y >= box[1] && g.y <= box[3])));
+  }
+  return out;
 }
 
 /** Offline inventory only. Walk each stored page once through the same decoder as street tiles. */

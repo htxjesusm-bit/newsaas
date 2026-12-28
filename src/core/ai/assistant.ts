@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/features/billing/client';
 import { useSession } from '@/core/company/SessionProvider';
+import type { AddressReport } from '@/core/gis/addressReport';
+import type { PlaceChoice } from './research';
 
 export interface AssistantStatus { configured: boolean; enabled: boolean; canManage: boolean; research?: { configured: boolean } }
 export interface Source { collection: string; id: string; label: string }
@@ -26,7 +28,7 @@ export function useAssistantStatus() {
 export interface MapContext { selectedId?: string; at?: [number, number]; radiusM?: number }
 /** Map question: the server adds distances computed from stored geometry. Optional photo for asset identification. */
 export const askMapAssistant = (companyId: string, question: string, history: { role: 'user' | 'assistant'; content: string }[], map?: MapContext, image?: { mediaType: string; data: string }) =>
-  api<{ answer: string; sources: Source[] }>('/api/ai/assistant', { method: 'POST', body: { companyId, question, history, map, image } });
+  api<{ answer: string; sources: Source[]; report?: AddressReport; choices?: PlaceChoice[] }>('/api/ai/assistant', { method: 'POST', body: { companyId, question, history, map, image } });
 
 /** Downscales a photo in the browser (longest side 1600 px, JPEG) so it stays under the request size limit. */
 export async function photoForAi(file: File): Promise<{ mediaType: string; data: string }> {

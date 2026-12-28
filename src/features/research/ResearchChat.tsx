@@ -5,8 +5,10 @@ import {
   FOCUS_OPTIONS, useResearch, type AgentAction, type Focus, type MapViewContext, type ResearchResult, type ResearchTurn,
 } from '@/core/ai/research';
 import { timeAgo } from '@/core/format';
+import { AddressReport } from '@/features/mapping/AddressReport';
 import { AnswerText } from './AnswerText';
-import { ResearchReport } from './ResearchReport';
+import { PlaceChoices } from './PlaceChoices';
+import { hasRecords, ResearchReport } from './ResearchReport';
 
 const PAGE_SUGGESTIONS = [
   'Find underground fiber near 901 Bagby St, Houston, TX',
@@ -21,15 +23,15 @@ const MAP_SUGGESTIONS = [
   'Show water mains around the map center',
 ];
 
-function Turn({ t, focus, setFocus, onShow, onOpen, onAction }: {
-  t: ResearchTurn; focus?: string; setFocus: (id: string) => void;
+function Turn({ t, focus, setFocus, onAsk, onShow, onOpen, onAction }: {
+  t: ResearchTurn; /** Absent while a question is running. */ onAsk?: (question: string) => void; focus?: string; setFocus: (id: string) => void;
   onShow?: (r: ResearchResult) => void; onOpen?: (r: ResearchResult) => void; onAction?: (a: AgentAction, t: ResearchTurn) => void;
 }) {
   const byId = useMemo(() => new Map(t.results.map((r) => [r.id, r])), [t.results]);
-  const running = !t.answer && !t.error;
-  const steps = (running || t.activity.length > 0) && (
-    <details className="rsx-activity" open={running}>
-      <summary>{running ? <><Loader2 size={13} className="rsx-spin" /> {t.status ?? 'Researching'}…</> : `Research steps (${t.activity.length})`}</summary>
+  const running = !t.answer && !t.error, records = useRef<HTMLDivElement>(null);
+  const steps = (
+    <details className="rsx-activity" open>
+      <summary><Loader2 size={13} className="rsx-spin" /> {t.status ?? 'Researching'}…</summary>
       <ol>
         {t.activity.map((a) => (
           <li key={a.key} className={`is-${a.state}`}>
@@ -40,28 +42,39 @@ function Turn({ t, focus, setFocus, onShow, onOpen, onAction }: {
       </ol>
     </details>
   );
+  const found = hasRecords(t);
+  const actions = onAction && (t.actions?.length ?? 0) > 0 && (
+    <div className="rsx-actions" aria-label="Suggested actions">
+      {t.actions!.map((a, i) => <button key={i} type="button" className="btn btn--secondary btn--sm" onClick={() => onAction(a, t)}>{a.type === 'navigate' ? <ArrowRight size={14} /> : <MapPin size={14} />} {a.label}</button>)}
+    </div>
+  );
   // The table opens the row first; scroll once it is there.
   const jump = (id: string) => { setFocus(id); setTimeout(() => document.getElementById(`rsx-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  const reports = t.reports ?? [], text = t.answer && <AnswerText text={t.answer} cite={(id) => { const r = byId.get(id); return r && { label: id.slice(1), title: r.title, onClick: () => jump(id) }; }} />;
+  const toMap = (at: [number, number], label: string) => onAction?.({ type: 'map_view', center: at, zoom: 18, label }, t);
+  const web = t.web.length > 0 && <section className="rpt-card" aria-label="Web pages"><h3>Web pages</h3><ul className="rpt-sources">{t.web.map((w) => <li key={w.url}><a className="link" href={w.url} target="_blank" rel="noreferrer noopener">{w.title || w.url}</a></li>)}</ul></section>;
   return (
     <section className="rsx-turn">
       <p className="rsx-q">{t.focus && t.focus !== 'auto' && <span className="rsx-qfocus">{FOCUS_OPTIONS.find((f) => f.id === t.focus)?.label}</span>}{t.question}</p>
       {running && steps}
       {t.error && <p className="notice notice--warn" role="alert">{t.error}</p>}
-      {t.answer && (
-        <section className="rpt-card rpt-card--answer" aria-label="Summary">
-          <h3>Summary</h3>
-          <AnswerText text={t.answer} cite={(id) => { const r = byId.get(id); return r && { label: id.slice(1), title: r.title, onClick: () => jump(id) }; }} />
-          {t.stopped && <p className="notice">{t.stopped}</p>}
-          {onAction && (t.actions?.length ?? 0) > 0 && (
-            <div className="rsx-actions rsx-agent-actions" aria-label="Suggested actions">
-              {t.actions!.map((a, i) => <button key={i} type="button" className="btn btn--secondary btn--sm" onClick={() => onAction(a, t)}>{a.type === 'navigate' ? <ArrowRight size={14} /> : <MapPin size={14} />} {a.label}</button>)}
-            </div>
-          )}
-          <p className="rsx-muted rpt-note">Written by Ractify AI. The red numbers open the record behind each fact.</p>
+      {/* An address is answered with its full report, the AI's sentences first. Otherwise records are the answer, and the
+          AI's words show only when there are none: it asks which city, or explains. */}
+      {reports.map((r, i) => (
+        <section key={r.at.join()} className="rpt-card" aria-label="Address report">
+          <header className="rpt-title">
+            <div><h3>{r.address ?? `${r.at[0].toFixed(5)}, ${r.at[1].toFixed(5)}`}</h3><p>Address report</p></div>
+            {onAction && <button type="button" className="btn btn--secondary btn--sm" onClick={() => toMap(r.at, r.address ?? 'Address')}><MapPin size={14} /> Show on map</button>}
+          </header>
+          <AddressReport r={r} onOpen={onAction && ((x) => x.at && toMap(x.at, x.what ?? x.label))} lead={i === 0 && text && <div className="arpt-lead">{text}{found && <button type="button" className="rsx-linkbtn" onClick={() => records.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>See every record found in tables</button>}</div>} />
+          {i === 0 && !found && t.stopped && <p className="notice">{t.stopped}</p>}
+          {i === 0 && !found && actions}
         </section>
-      )}
-      <ResearchReport t={t} focus={focus} onJump={jump} onShow={onShow ? (r) => { setFocus(r.id); onShow(r); } : undefined} onOpen={onOpen} />
-      {!running && steps}
+      ))}
+      {found && t.answer && <div ref={records} className="rsx-records"><ResearchReport t={t} brief={reports.length > 0} focus={focus} onJump={jump} onShow={onShow ? (r) => { setFocus(r.id); onShow(r); } : undefined} onOpen={onOpen}>{actions}</ResearchReport></div>}
+      {!found && !reports.length && text && <section className="rpt-card" aria-label="Answer">{text}{t.stopped && <p className="notice">{t.stopped}</p>}{actions}</section>}
+      {!running && !!t.choices?.length && <PlaceChoices choices={t.choices} onAsk={onAsk} />}
+      {web}
     </section>
   );
 }
@@ -97,12 +110,14 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, onActio
   const last = turns[turns.length - 1];
   const lastDone = last?.answer ? last : undefined;
 
-  // A new question scrolls to the end; a finished answer is read from its top.
+  // A new question scrolls to the end; an answer is read from its top. The report of an address comes before the AI's
+  // words: whoever is reading it by then stays where they are.
   const body = useRef<HTMLDivElement>(null);
+  const readable = !!last?.answer || !!last?.reports?.length, failed = !readable && last?.error;
   useEffect(() => {
-    if (last?.answer) body.current?.querySelector('.rsx-turn:last-of-type')?.scrollIntoView({ block: 'start' });
+    if (readable) body.current?.querySelector('.rsx-turn:last-of-type')?.scrollIntoView({ block: 'start' });
     else end.current?.scrollIntoView({ block: 'end' });
-  }, [turns.length, last?.answer, last?.error]);
+  }, [turns.length, readable, failed]);
   // Draw each finished turn's results (map panel), once.
   const drawn = useRef<string | null>(null);
   useEffect(() => {
@@ -162,7 +177,7 @@ export function ResearchChat({ variant, view, onShow, onResults, onOpen, onActio
           </div>
         )}
         {turns.map((t, i) => (
-          <Turn key={`${rs.current?.id}-${i}`} t={t} focus={focus} setFocus={setFocus}
+          <Turn key={`${rs.current?.id}-${i}`} t={t} focus={focus} setFocus={setFocus} onAsk={ready && !rs.busy ? submit : undefined}
             onShow={onShow ? (r) => onShow(r, t.results) : undefined} onOpen={onOpen} onAction={onAction} />
         ))}
         <div ref={end} />

@@ -1,4 +1,12 @@
-# PROJECT_STATUS (updated 2026-12-27)
+# PROJECT_STATUS (updated 2026-12-28)
+
+## Every address gets a full report (2026-12-28)
+- **What people see** when they search or click an address (map, Ask Ractify, Research page, map AI panel): a summary, the closest pipe or line on record of each utility, who serves the address with phone numbers, the property, the ground, and the state's 811 rules. Never empty; a source that does not answer is named. Estimated pipes are not part of it. How it works, sources, checks: `docs/DATA_ENGINE.md`, "Address report".
+- **Asking about an area** used to read only 12 map layers; now every catalogued layer that reaches it.
+- **Any way of typing an address** works, corners and coordinates too. When it fits several places, Ractify offers them as buttons.
+- **New data:** 240.9 million FCC records of which company brings phone, cable or fiber to an address, and a Census file with the age and heating of homes. The landing page now says 414 million records: 174 million on the map and 240 million from the FCC, always named apart.
+- **Pipeline maps repaired:** the federal server for gas, crude oil and gas liquids pipelines stopped answering; the same maps are now read from their other official copy.
+- **City of Houston:** its server for storm outfalls and storm structures (26,000 records) is down at the city's end.
 
 ## Ractify AI runs on OpenAI only (2026-12-27)
 - **On for every customer** from the day the plan starts; an owner can turn it off. Nothing to set up.
@@ -6,8 +14,7 @@
 - **Credit.** On 2026-12-27 research failed because the OpenAI account had no credit. The owner must keep credit or auto recharge on.
 - **Messages.** Customers read "temporarily unavailable"; the reason is in the server log. The connection test on AI setup is for Ractify administrators only, checked by the server.
 - **Ask Ractify** (top bar) is the research agent now: it looks up addresses and searches public records. Before, it read only the company's own records. On the map it opens the Research panel. OpenAI credit works: the owner got a real answer on the live site.
-- **Unclear addresses:** "2625 Farm to Market Road" fits several roads, and the geocoder offers a different street. The AI asks for the city or road number and searches nothing at a guess (`onePlace` in `api/_lib/research/places.ts`); the map's AI panel follows the same rule.
-- **Answers are a report** (Research page, Ask Ractify, map panel): a plain summary, the closest pipe of each utility, records by utility in tables (size, material, installed, distance, how reliable; a row opens to everything on record), Before you dig, sources, and a spreadsheet. Grouping and wording: `src/core/ai/report.ts`. Values come only from the records; a size without a unit says so.
+- **Questions that name no address** are answered with the records found only (owner's choice, 2026-12-27): the closest pipe of each utility, then tables by utility, closest first; spreadsheet download. The AI's words show only when there are no records. Grouping and wording: `src/core/ai/report.ts`.
 - **Leftover:** `@anthropic-ai/sdk` is still in `package.json` but nothing uses it. It can go once the owner's own uncommitted change to that file is settled.
 
 ## Map picture, sign-in pages, Data operations removed (2026-12-27)

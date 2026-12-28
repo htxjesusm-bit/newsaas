@@ -6,7 +6,9 @@ import { VERIFICATION, VERIFICATION_ORDER, statusFrom, type VerificationStatus }
 import { aiReady, askAi, requireAi, type AskPart } from '../_lib/aiAsk.js';
 import { connectionTest, research, selfTest, usageSummary } from '../_lib/research/serve.js';
 import { describe as describeProject } from '../_lib/research/describe.js';
-import { addressIn, geocode, onePlace } from '../_lib/research/places.js';
+import { addressIn, geocode, spotIn, type Choice } from '../_lib/research/places.js';
+import { addressReport, reportText } from '../_lib/addressReport.js';
+import type { AddressReport } from '../../src/core/gis/addressReport.js';
 import { isRemovedCollection } from '../_lib/removedCollections.js';
 
 /** Verification status of a stored map record (geometry problems are reported separately by the map). */
@@ -23,7 +25,9 @@ function recordStatus(d: Record<string, unknown>): VerificationStatus {
  *  GET   ?companyId=&usage=1 -> owner/admin: research usage over 30 days
  *  POST  { companyId, mode: 'research', question, history?, view?, focus? } -> NDJSON stream from the research agent (see _lib/research/serve.ts)
  *  POST  { companyId, mode: 'describe', text } -> { text, check }: a project description rewritten for the user to review
- *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources }
+ *  POST  { companyId, question, history?, map?: { selectedId?, at?: [lat, lng], radiusM? }, image?: { mediaType, data } } -> { answer, sources, report?, choices? }
+ *        `report` is the full report of the address in the question, or of a spot with nothing on record close by;
+ *        `choices` are the places an unclear address may be, each with the question to ask about it.
  *        `map` adds distances the server computes from stored geometry; `image` (a field photo) is analyzed for
  *        possible asset types, labeled as suggestions that need human confirmation.
  * Safety: membership, subscription and the company opt-in are checked on every call; only collections the
@@ -35,6 +39,10 @@ const MANAGERS = ['owner', 'admin', 'project_manager'];
 const MAX_CONTEXT_CHARS = 300_000;
 
 const configured = aiReady;
+
+/** The question is about the spot on the screen, not about the company's work or one of its routes. */
+const aboutHere = (q: string) => /\b(?:here|near(?:by|est)?|closest|around|under(?:ground|neath)?|beneath|below|this (?:area|spot|place|location|address|site|street|corner|lot|house|building|property|block|intersection))\b/i.test(q)
+  && !/\bth(?:is|e|at) (?:\w+ )?(?:project|route|bore|path|trench|excavation|segment)\b/i.test(q);
 
 /** Mirrors core/data/permissions.ts read rules: staff/approval records are manager-only; removed features are never read. */
 function canRead(collection: string, role: string) {
@@ -152,20 +160,24 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   }
 
   // Spatial facts for map questions, computed here from stored geometry (never trusted from the client).
-  let spatial = '';
+  let spatial = '', report: AddressReport | undefined, choices: Choice[] = [];
   if (body.map && typeof body.map === 'object') {
     const gis = visible.filter((r) => r.collection === 'gis.features').map((r) => ({ id: r.id, ...(r.data as object) }) as MapRecord);
     const screen = Array.isArray(body.map.at) && body.map.at.length === 2 && body.map.at.every((n) => Number.isFinite(n)) ? (body.map.at as [number, number]) : undefined;
     // An address in the question is the place it is about, not the middle of the screen.
-    const address = addressIn(question);
-    const found = address ? await geocode(address, undefined, screen).catch(() => []) : [];
-    const place = address ? onePlace(address, found) : undefined;
-    const at = place?.geometry?.kind === 'point' ? place.geometry.at : address ? undefined : screen;
+    let found: Awaited<ReturnType<typeof geocode>> = [];
+    const named = await spotIn(question, async (q) => (found = await geocode(q, undefined, screen))).catch(() => ({ spot: undefined, choices: [] }));
+    const { spot } = named;
+    choices = named.choices;
+    const address = spot ? spot.label : addressIn(question);
+    const at = spot?.at ?? (address ? undefined : screen);
     const radius = Math.min(500, Math.max(5, Number(body.map.radiusM) || 50));
     const selectedId = !address && typeof body.map.selectedId === 'string' ? body.map.selectedId : undefined;
-    const { lines } = nearbyFacts(gis, { id: selectedId, at }, radius);
-    if (place) lines.unshift(`Address in the question: ${place.title} (approximate geocoded position). The records below are around it.`);
-    else if (address) lines.push(`The address "${address}" could not be placed: ${found.length ? `it is not one clear match (possible: ${found.slice(0, 4).map((f) => f.title).join('; ')})` : 'no match'}. Nothing was searched there. Ask the user for the city and state, and the road number if it is a numbered road (for example "FM 1960"). Only offer a possible match that is on the street the user named.`);
+    const { lines, ids: own } = nearbyFacts(gis, { id: selectedId, at }, radius);
+    let onRecord = own.length;
+    const written = spot ? addressReport(spot.at, { ...(spot.label ? { label: spot.label } : {}), near: spot.near }).catch(() => undefined) : undefined;
+    if (spot?.label) lines.unshift(`Address in the question: ${spot.label} (approximate geocoded position). The records below are around it.`);
+    else if (address) lines.push(`The address "${address}" could not be placed: ${choices.length || found.length ? `it is not one clear match (possible: ${(choices.length ? choices.map((c) => c.label) : found.slice(0, 4).map((f) => f.title)).join('; ')})` : 'no match'}. Nothing was searched there. Ask the user for the city and state, and the road number if it is a numbered road (for example "FM 1960"). Only offer a possible match that is on the street the user named.`);
     // Public reference records around the same place, retrieved here through the registry and cache.
     const base = selectedId ? gis.find((g) => g.id === selectedId) : undefined;
     const from = base && validGeom(base.geometry) ? geomPoints(base.geometry) : at ? [at] : null;
@@ -178,9 +190,12 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
       const pub = { records: [...gc.records, ...pub0.records], unavailable: [...gc.unavailable, ...pub0.unavailable] };
       const pl = nearbyFacts(pub.records, {}, radius, 40, { from, heading: 'Public reference records', key: (r) => `public:${r.id}`, note: (r) => publicNote(r as never) });
       lines.push(...pl.lines);
+      onRecord += pl.ids.length;
       if (pub.unavailable.length) lines.push(`Public sources that could not be checked: ${[...new Set(pub.unavailable)].slice(0, 6).join('; ')}.`);
       for (const id of pl.ids) { const r = pub.records.find((x) => x.id === id); if (r) index.set(`public:${id}`, `${r.name} (${r.provider})`); }
     }
+    report = await written ?? (at && !spot && !selectedId && !onRecord && aboutHere(question) ? await addressReport(at, { near: 40 }).catch(() => undefined) : undefined);
+    if (report) lines.push(`Address report. The user reads it in full below your answer, so do not repeat it: answer the question from it in one to three plain sentences (what is closest and how far, who serves the place, whom to call), and never answer only that nothing was found. Its facts need no id.\n${reportText(report)}`);
     if (lines.length) spatial = `\n<spatial>\n${lines.join('\n')}\n</spatial>`;
   }
   let image: AskPart | null = null;
@@ -191,12 +206,13 @@ export default handler(['GET', 'PATCH', 'POST'], async (req, res) => {
   }
 
   const text = `${spatial}\n\n${question}`.trim();
+  const extra = { ...(report ? { report } : {}), ...(choices.length ? { choices } : {}) };
   const { text: answer, stopped } = await askAi({
     what: 'assistant', maxTokens: 8000, history,
     instructions: `${SYSTEM}\n\nCompany: ${company.name}. Today: ${new Date().toISOString().slice(0, 10)}. Your role in this company: ${m.role}.${truncated ? ' Note: only part of the company records fit; say so if the answer may be incomplete.' : ''}\n<records>\n${context || '(no records yet)'}</records>`,
     content: image ? [image, { type: 'input_text', text }] : text,
-  });
-  if (!answer || stopped === 'refused') return { answer: 'Ractify AI could not answer this question. Try rephrasing it.', sources: [] };
+  }).catch((e) => { if (!report && !choices.length) throw e; return { text: report ? 'Ractify AI could not answer just now. The report of this place is below.' : 'More than one place fits that address.', stopped: null }; });
+  if (!answer || stopped === 'refused') return { answer: 'Ractify AI could not answer this question. Try rephrasing it.', sources: [], ...extra };
   const cited = [...new Set([...answer.matchAll(/\[([a-zA-Z.]+:[^\]\s]+)\]/g)].map((x) => x[1]))].filter((k) => index.has(k));
-  return { answer, sources: cited.map((k) => { const [collection, ...id] = k.split(':'); return { collection, id: id.join(':'), label: index.get(k)! }; }) };
+  return { answer, sources: cited.map((k) => { const [collection, ...id] = k.split(':'); return { collection, id: id.join(':'), label: index.get(k)! }; }), ...extra };
 });

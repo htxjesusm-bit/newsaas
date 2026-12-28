@@ -407,11 +407,64 @@ button.gisx__chip.is-red:hover { background: var(--brand-hover); }
 .gsearch-marker { width: 26px; height: 34px; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33s11-11.6 11-20A11 11 0 0 0 2 13c0 8.4 11 20 11 20z' fill='%23e5111c' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='13' r='4.2' fill='%23fff'/%3E%3C/svg%3E"); pointer-events: none; }
 .gsearch__src { padding: 4px 9px 2px; font-size: 11px; border-top: 1px solid var(--border); margin-top: 3px; }
 .gisx__devcard { position: absolute; left: 10px; bottom: 58px; z-index: 3; padding: 6px 10px; background: var(--surface); border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }
-.gprop__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.gprop__list li { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
-.gprop__list li > i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 3px; border: 1px solid var(--border-strong); }
-.gprop__list li > div { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
-.gprop__list .glink { justify-self: start; text-align: left; }
+/* The report on one address: beside the map in one column, on the Ask Ractify page in two. */
+.gprop h3 { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.arpt { container-type: inline-size; min-width: 0; }
+.arpt-grid { display: grid; gap: 14px; min-width: 0; }
+.arpt-part { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--band); }
+.arpt-part--sum { border-color: var(--brand); }
+.arpt-part h4 { margin: 0; font: 800 16px/1.3 var(--font-head); color: var(--ink); }
+.arpt-part h5 { margin: 0; font: 700 13px/1.3 var(--font); color: var(--text-2); }
+.arpt-title { margin: 0 0 8px; font: 800 17px/1.3 var(--font-head); color: var(--ink); overflow-wrap: anywhere; }
+.arpt-lead { display: grid; justify-items: start; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.55; color: var(--ink); }
+.arpt-facts { display: grid; margin: 0; }
+.arpt-facts > div { display: grid; gap: 2px; padding: 9px 0; border-top: 1px solid var(--line); }
+.arpt-facts > div:first-child { padding-top: 0; border-top: 0; }
+.arpt-facts > div:last-child { padding-bottom: 0; }
+.arpt-facts dt { font-size: 12.5px; font-weight: 600; color: var(--gray); }
+.arpt-facts dd { display: grid; gap: 3px; margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.arpt-note { font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.arpt-small { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--gray); }
+.arpt-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+.arpt-links a { font-weight: 600; color: var(--brand-text); }
+.arpt-links a:hover { color: var(--brand-bright); }
+.arpt-links svg { flex: none; vertical-align: -2px; color: var(--brand-text); }
+.arpt-near, .arpt-also ul { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.arpt-near li[data-kind] { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 12px 12px 12px 22px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--raise); }
+.arpt-near li > i { position: absolute; left: 9px; top: 12px; bottom: 12px; width: 4px; border-radius: 2px; }
+.arpt-near__what { display: grid; justify-items: start; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.arpt-near__what > strong { font: 700 14.5px/1.35 var(--font); color: var(--ink); }
+.arpt-near__kind { font-size: 12.5px; font-weight: 600; color: var(--gray); }
+.arpt-near__far { display: grid; align-content: start; justify-items: end; max-width: 104px; margin: 0; text-align: right; }
+.arpt-near__far strong { font: 800 18px/1.25 var(--font-head); color: var(--ink); white-space: nowrap; }
+.arpt-near__far span { font-size: 12.5px; line-height: 1.35; color: var(--gray); }
+.arpt-near__go { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--radius-btn); background: var(--surface); color: var(--ink); font: 600 13px/1.2 var(--font); cursor: pointer; }
+.arpt-near__go:hover { border-color: var(--brand); }
+.arpt-near__go svg { color: var(--brand-text); }
+.arpt-near__none { display: grid; gap: 2px; padding: 4px 2px 0; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.arpt-near__none strong { font-size: 12.5px; font-weight: 600; color: var(--gray); }
+.arpt-also { display: grid; gap: 6px; padding-top: 2px; }
+.arpt-also ul { gap: 0; }
+.arpt-also button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 2px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: 500 13.5px/1.35 var(--font); text-align: left; cursor: pointer; }
+.arpt-also button:hover { color: var(--brand-bright); }
+.arpt-also i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.arpt-also span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.arpt-also b { flex: none; font-weight: 600; color: var(--text-2); }
+.arpt-wait { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--raise); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.arpt-wait > span { flex: 1 1 200px; }
+.arpt-wait b { display: block; color: var(--ink); }
+.arpt-wait > svg { flex: none; margin-top: 2px; color: var(--brand-text); }
+.arpt-part :is(a, button):focus-visible { outline: 2px solid var(--brand-bright); outline-offset: 2px; }
+.arpt-cols { display: grid; gap: 14px; min-width: 0; }
+@container (min-width: 640px) {
+  .arpt-grid { gap: 16px; }
+  .arpt-part { padding: 18px 20px; }
+  .arpt-part--sum .arpt-facts > div { grid-template-columns: 150px minmax(0, 1fr); gap: 16px; }
+  .arpt-near { grid-template-columns: 1fr 1fr; }
+  .arpt-near__none { grid-column: 1 / -1; }
+  .arpt-cols { display: block; columns: 2; column-gap: 16px; }
+  .arpt-cols > * { break-inside: avoid; margin-bottom: 16px; }
+}
 
 /* Field controls share the map's existing rail and collapsible panel. */
 .gisx__bar { padding: 10px 16px; gap: 16px; }

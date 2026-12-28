@@ -40,6 +40,7 @@ vi.mock('../db.js', async () => {
 });
 
 const { runResearch, runTool, canRead, placementOf } = await import('./agent');
+const { composeReport } = await import('../addressReport');
 const { setResearchClient, openaiProblem } = await import('./serve');
 const { Registry } = await import('./types');
 const { balanced } = await import('./utilities');
@@ -55,7 +56,9 @@ function scripted(steps: ((req: Record<string, unknown>) => Out)[]) {
 const call = (name: string, args: unknown, id = name) => ({ type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) });
 const say = (text: string, annotations: unknown[] = []) => ({ output: [{ type: 'message', content: [{ type: 'output_text', text, annotations }] }], usage: { input_tokens: 10, output_tokens: 5 } });
 
-const ctx = (role = 'crew') => ({ companyId: 'c1', companyName: 'Co', role, cache: null, rows: async () => RECORDS.filter((r) => r.data.companyId === 'c1' && canRead(r.collection, role)) });
+/** The report of a place, with nothing on record (the composer itself is tested in addressReport.test.ts). */
+const reportOf = (at: [number, number], label?: string) => composeReport({ at, label, today: '2026-12-28', property: null, owners: null, place: { city: 'Houston', county: 'Harris County', state: 'Texas', code: 'TX' }, closest: { closest: {}, silent: [] }, companies: null, homes: null, water: null, soil: null, flood: null, tanks: null });
+const ctx = (role = 'crew') => ({ companyId: 'c1', companyName: 'Co', role, cache: null, report: async (at: [number, number], o?: { label?: string }) => reportOf(at, o?.label), rows: async () => RECORDS.filter((r) => r.data.companyId === 'c1' && canRead(r.collection, role)) });
 const st = () => ({ actions: [] as unknown[] });
 
 describe('research agent loop', () => {
@@ -279,6 +282,76 @@ function post(body: unknown) {
   };
   return route({ method: 'POST', body, query: {}, headers: {} } as never, res as never).then(() => ({ ...res, lines: chunks.join('').split('\n').filter(Boolean).map((l) => JSON.parse(l)) }));
 }
+
+describe('a place always brings its report', () => {
+  const esri = (type: string, address: string, at: [number, number]) => ({ candidates: [{ address, score: 100, location: { x: at[1], y: at[0] }, attributes: { Addr_type: type } }] });
+  const BAGBY: [number, number] = [29.7604, -95.3692], NAME = '901 Bagby St, Houston, Texas, 77002';
+  const run = async (question: string, steps: ((req: Record<string, unknown>) => Out)[], get: (url: string) => unknown, o: Record<string, unknown> = {}) => {
+    const m = scripted(steps), events: { type: string; [k: string]: unknown }[] = [], asked: unknown[] = [];
+    const report = async (at: [number, number], x?: { label?: string; near?: number }) => { asked.push([at, x]); return reportOf(at, x?.label); };
+    const out = await runResearch({ client: m.client, question, history: [], ctx: { ...ctx(), get: async (u: string) => get(u), report } as never, onEvent: (e) => events.push(e as never), ...o }).catch((e: Error) => e);
+    return { out: out as Awaited<ReturnType<typeof runResearch>>, events, asked, reqs: m.reqs };
+  };
+
+  it('an address in the question: the report is on screen before the AI starts, and the AI answers from it', async () => {
+    const order: string[] = [];
+    const r = await run('What is near 901 Bagby St, Houston, TX 77002?', [() => { order.push('ai'); return say('No pipe is on record within 5 miles.'); }], () => esri('PointAddress', NAME, BAGBY));
+    expect(r.asked).toEqual([[BAGBY, { label: NAME, near: 40 }]]);
+    expect(r.events.map((e) => e.type)).toEqual(['tool', 'report', 'tool', 'status']); // written, shown, done, then the AI
+    expect(r.out.reports.map((x) => x.address)).toEqual(['901 Bagby St, Houston, Texas, 77002']);
+    expect(r.out.area).toEqual({ center: BAGBY, radiusM: 150, label: NAME });
+    const input = r.reqs[0].input as { role: string; content: string }[];
+    expect(input.at(-1)).toMatchObject({ role: 'user' });
+    expect(input.at(-1)!.content).toMatch(/^What is near 901 Bagby St[\s\S]*Before you dig in Texas/); // the report travels with the question, as data
+  });
+  it('coordinates in the question bring it too', async () => {
+    const r = await run('Find sewers near 39.7392, -104.9903', [() => say('x')], () => ({}));
+    expect(r.asked).toEqual([[[39.7392, -104.9903], { near: 12 }]]);
+  });
+  it('when the AI service fails, the report has already been sent', async () => {
+    const r = await run('901 Bagby St, Houston, TX', [() => { throw new Error('down'); }], () => esri('PointAddress', NAME, BAGBY));
+    expect(r.out).toBeInstanceOf(Error);
+    expect(r.events.some((e) => e.type === 'report')).toBe(true);
+  });
+  it('an address only the AI could read brings it; a city does not; the same place never twice', async () => {
+    const find = (q: string) => () => ({ output: [call('geocode_place', { query: q }, q)] });
+    const a = await run('what is under city hall', [find('Houston City Hall'), find('901 Bagby Houston'), () => say('x')], () => esri('PointAddress', NAME, BAGBY));
+    expect(a.asked).toHaveLength(1); expect(a.out.reports).toHaveLength(1);
+    expect(JSON.stringify(a.reqs[1].input)).toContain('Before you dig in Texas');
+    const b = await run('who publishes records in Austin?', [find('Austin, TX report-test'), () => say('x')], () => esri('Locality', 'Austin, Texas', [30.27, -97.74]));
+    expect(b.asked).toHaveLength(0); expect(b.out.reports).toEqual([]);
+  });
+  it('a search that finds nothing answers with the report of that place', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
+    const r = await run('Any gas lines here?', [() => ({ output: [call('search_utilities', { latitude: 38.9, longitude: -99.3, radius_m: 100, utility_types: ['gas'], placement: null })] }), () => say('x')], () => ({}));
+    vi.unstubAllGlobals();
+    expect(r.asked).toEqual([[[38.9, -99.3], { near: 40 }]]);
+    expect(r.out.reports).toHaveLength(1);
+    expect(JSON.stringify(r.reqs[1].input)).toContain('Before you dig in Texas');
+  });
+  it('the AI can ask for the report of a spot, and compare two', async () => {
+    const r = await run('Compare both corners', [() => ({ output: [call('address_report', { latitude: 29.76, longitude: -95.37 }, 'a'), call('address_report', { latitude: 29.77, longitude: -95.36 }, 'b')] }), () => say('x')], () => ({}));
+    expect(r.out.reports.map((x) => x.at)).toEqual([[29.76, -95.37], [29.77, -95.36]]);
+  });
+  it('the search of captured assets is about the company, not the address', async () => {
+    const r = await run('photos at 901 Bagby St, Houston, TX', [() => say('x')], () => esri('PointAddress', NAME, BAGBY), { focus: 'assets' });
+    expect(r.asked).toEqual([]);
+  });
+  it('an address that fits several places is offered as choices, also when the AI service fails; a clear one has none', async () => {
+    const two = () => ({ candidates: [['700 S Broadway, Denver, Colorado, 80209', 39.7036], ['700 N Broadway, Denver, Colorado, 80203', 39.7282]].map(([address, y]) => ({ address, score: 99, location: { x: -104.987, y }, attributes: { Addr_type: 'PointAddress' } })) });
+    const choices = ['700 S Broadway, Denver, Colorado, 80209', '700 N Broadway, Denver, Colorado, 80203'].map((label) => ({ label, question: `gas near ${label}` }));
+    const r = await run('gas near 700 broadway denver co', [() => say('North or south Broadway?')], two);
+    expect(r.asked).toEqual([]); expect(r.events[0]).toEqual({ type: 'choices', choices }); expect(r.out.choices).toEqual(choices);
+    const down = await run('gas near 700 broadway denver co', [() => { throw new Error('down'); }], two);
+    expect(down.events[0].type).toBe('choices');
+    expect((await run('901 Bagby St, Houston, TX', [() => say('x')], () => esri('PointAddress', NAME, BAGBY))).out.choices).toEqual([]);
+  });
+  it('a report that cannot be written never stops the answer', async () => {
+    const m = scripted([() => say('Still here.')]);
+    const r = await runResearch({ client: m.client, question: '901 Bagby St, Houston, TX', history: [], ctx: { ...ctx(), get: async () => esri('PointAddress', NAME, BAGBY), report: async () => { throw new Error('bug'); } } as never });
+    expect(r.answer).toBe('Still here.'); expect(r.reports).toEqual([]);
+  });
+});
 
 describe('/api/ai/assistant research mode', () => {
   beforeEach(() => { process.env.OPENAI_API_KEY = 'test'; state.role = 'crew'; state.settings = { aiAssistant: true }; state.logged = []; state.todayCount = 0; setResearchClient(null); });

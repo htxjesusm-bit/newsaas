@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LAYER_INDEX } from './gisRegistry';
 import { normalizeArcGIS, tileBBox } from './gisFetch';
 import { tileAction } from './tileAction';
-import { snapshotInfo } from './usSnapshots';
+import { snapshotBox, snapshotInfo } from './usSnapshots';
 import { copyForCompany, originOf, toFeature, type CatalogSource } from '../../src/core/gis/reference';
 import { depthOf } from '../../src/core/gis/depth';
 import { lineVertical, structure3d } from '../../src/core/gis/stand3d';
@@ -123,5 +123,35 @@ describe('published street tiles', () => {
 
   it('accepts only registered snapshot names', async () => {
     await expect(snapshotInfo('../wells-east')).rejects.toThrow('Unknown map dataset');
+  });
+});
+
+describe('records of a stored dataset in any box (address report)', () => {
+  it('returns every record in the box and none outside it, across page borders', async () => {
+    const zoom = 12, n = 2 ** zoom, lng = (Math.floor(((-97.6 + 180) / 360) * n) / n) * 360 - 180; // a page border in Kansas
+    const box: [number, number, number, number] = [lng - 0.09, 38.44, lng + 0.09, 38.6];
+    const got = await snapshotBox('usgs-domestic-well', box);
+    const at = got.map((f) => f.geometry as { x: number; y: number });
+    expect(got.length).toBeGreaterThan(20);
+    expect(at.every((p) => p.x >= box[0] && p.x <= box[2] && p.y >= box[1] && p.y <= box[3])).toBe(true);
+    expect(new Set(at.map((p) => p.x < lng)).size).toBe(2); // both sides of the border
+    expect(new Set(got.map((f) => f.attributes.OBJECTID)).size).toBe(got.length);
+    // The same records as four smaller boxes together.
+    const [w, s, e, t] = box, mx = lng, my = 38.52;
+    const quarters = (await Promise.all(([[w, s, mx, my], [mx, s, e, my], [w, my, mx, t], [mx, my, e, t]] as [number, number, number, number][]).map((b) => snapshotBox('usgs-domestic-well', b)))).flat();
+    expect(new Set(quarters.map((f) => f.attributes.OBJECTID)).size).toBe(got.length);
+  });
+  it('keeps to the box for every dataset, points and lines', async () => {
+    const box: [number, number, number, number] = [-95.42, 29.7, -95.3, 29.8];
+    const tested: string[] = [];
+    for (const id of ['epa-storm-outfall', 'epa-sewer-outfall', 'tx-water-wells', 'faa-transmission', 'nhd-storm-pipe', 'nhd-storm-channel']) {
+      const got = await snapshotBox(id, box);
+      if (got.length) tested.push(id);
+      for (const { geometry: g } of got) {
+        const ps = 'paths' in g ? g.paths.flat() : [[g.x, g.y]], xs = ps.map((q) => q[0]), ys = ps.map((q) => q[1]);
+        expect(Math.min(...xs) <= box[2] && Math.max(...xs) >= box[0] && Math.min(...ys) <= box[3] && Math.max(...ys) >= box[1], id).toBe(true);
+      }
+    }
+    expect(tested.length).toBeGreaterThan(2);
   });
 });

@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, Download, ExternalLink, MapPin, Phone, Ruler, Shovel } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AlertTriangle, ChevronDown, Download, ExternalLink, MapPin } from 'lucide-react';
 import { TRUST_HINT, TRUST_LABEL, type ResearchResult, type ResearchTurn } from '@/core/ai/research';
-import { addressOf, buildSections, feet, fieldsOf, installedOf, materialOf, nameOf, notOnRecord, placeOf, plainWords, RECORD_LIMIT, reportCsv, sizeOf, sourceOf, sourcesOf, type RecordSet, type Section } from '@/core/ai/report';
+import { addressOf, buildSections, feet, fieldsOf, installedOf, materialOf, nameOf, NOT_CHECKED, placeOf, plainWords, RECORD_LIMIT, reportCsv, sizeOf, sourceOf, countSources, type RecordSet, type Section } from '@/core/ai/report';
 import { download } from '@/core/download';
 
 interface Open { focus?: string; cited: Set<string>; onShow?: (r: ResearchResult) => void; onOpen?: (r: ResearchResult) => void }
@@ -52,7 +52,7 @@ function RecordTable({ set, focus, cited, onShow, onOpen }: { set: RecordSet } &
       {plainWords(set.title) && <p className="rpt-plain">{plainWords(set.title)}</p>}
       <table className="rpt-table">
         <thead><tr>
-          <th scope="col" className="rpt-no"><abbr title="Number used in the summary and on the map">No.</abbr></th><th scope="col">{utility ? 'Record' : 'Name'}</th>
+          <th scope="col" className="rpt-no"><abbr title="Number on the map">No.</abbr></th><th scope="col">{utility ? 'Record' : 'Name'}</th>
           {!utility && <th scope="col">Organization</th>}
           {col.size && <th scope="col">Size</th>}{col.material && <th scope="col">Material</th>}
           {col.installed && <th scope="col" className="is-wide">Installed</th>}{col.address && <th scope="col" className={bare ? undefined : 'is-wide'}>Address</th>}
@@ -102,64 +102,43 @@ function ReportSection({ s, start, ...rest }: { s: Section; start: boolean } & O
   );
 }
 
-/** The records behind an answer, for a crew: what is closest, all of it by utility, what to do before digging, and who published it. */
-export function ResearchReport({ t, focus, onJump, onShow, onOpen }: { t: ResearchTurn; onJump: (id: string) => void } & Omit<Open, 'cited'>) {
+/** Is there anything to put in the tables? (The searched place alone is not a record.) */
+export const hasRecords = (t: Pick<ResearchTurn, 'results'>) => t.results.some((r) => r.kind !== 'place');
+
+/** The records found, for a crew: what is closest, then all of it by utility. `children` are buttons under the heading. */
+export function ResearchReport({ t, brief, focus, onJump, onShow, onOpen, children }: { t: ResearchTurn; /** An address report above already names the closest ones. */ brief?: boolean; onJump: (id: string) => void; children?: ReactNode } & Omit<Open, 'cited'>) {
   const sections = useMemo(() => buildSections(t.results, t.cited), [t.results, t.cited]);
   const cited = useMemo(() => new Set(t.cited), [t.cited]);
-  const gaps = useMemo(() => notOnRecord(t.results), [t.results]);
-  const sources = useMemo(() => sourcesOf(t.results), [t.results]);
+  const sources = useMemo(() => countSources(t.results), [t.results]);
   const count = sections.reduce((n, s) => n + s.count, 0);
   const place = placeOf(t), date = new Date(t.askedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const depth = gaps.find((g) => g.fact === 'Depth'), others = gaps.filter((g) => g !== depth);
-  if (!count && !t.web.length) return null;
   return (
-    <>
-      {count > 0 && (
-        <section className="rpt-card" aria-label="Records found">
-          <header className="rpt-title">
-            <div>
-              <h3>Records found</h3>
-              {place && <p>{t.area ? `Within ${feet(t.area.radiusM)} of ${place}` : place}</p>}
-              <p className="rsx-muted">{count} record{count === 1 ? '' : 's'}{sources.length ? ` from ${sources.length} source${sources.length === 1 ? '' : 's'}` : ''} · {date}</p>
-            </div>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => download(`ractify-research-${t.askedAt.slice(0, 10)}.csv`, `\uFEFF${reportCsv(t.results, t.cited)}`, 'text/csv')}><Download size={14} /> Spreadsheet</button>
-          </header>
-          {t.results.filter((r) => r.kind === 'utility').length >= RECORD_LIMIT && <p className="rpt-note">These are the closest ones. There may be more: ask about one utility or a smaller area.</p>}
-          {sections.some((s) => s.closest) && (
-            <div className="rpt-near">
-              <h4>Closest pipes and lines</h4>
-              <ul>{sections.map((s) => s.closest && (
-                <li key={s.id}><button type="button" onClick={() => onJump(s.closest!.id)}>
-                  <i style={{ background: s.color ?? 'var(--edge)' }} aria-hidden />
-                  <span>{s.title}</span><strong className={s.closest.crosses ? 'is-cross' : undefined}>{s.closest.distance}</strong><span>{s.closest.what}</span>
-                </button></li>
-              ))}</ul>
-            </div>
-          )}
-          {sections.map((s, i) => <ReportSection key={s.id} s={s} start={i === 0 || s.cited} focus={focus} cited={cited} onShow={onShow} onOpen={onOpen} />)}
-        </section>
+    <section className="rpt-card" aria-label="Records found">
+      <header className="rpt-title">
+        <div>
+          <h3>Records found</h3>
+          {place && <p>{t.area ? `Within ${feet(t.area.radiusM)} of ${place}` : place}</p>}
+          <p className="rsx-muted">{count} record{count === 1 ? '' : 's'}{sources ? ` from ${sources} source${sources === 1 ? '' : 's'}` : ''} · {date}</p>
+        </div>
+        <button type="button" className="btn btn--secondary btn--sm" onClick={() => download(`ractify-research-${t.askedAt.slice(0, 10)}.csv`, `\uFEFF${reportCsv(t.results, t.cited)}`, 'text/csv')}><Download size={14} /> Spreadsheet</button>
+      </header>
+      {t.results.filter((r) => r.kind === 'utility').length >= RECORD_LIMIT && <p className="rpt-note">These are the closest ones. There may be more: ask about one utility or a smaller area.</p>}
+      {t.activity.some((a) => a.summary?.includes(NOT_CHECKED)) && <p className="rpt-note">Some sources did not answer, so records may be missing. Ask again later to check them.</p>}
+      {t.stopped && <p className="notice">The search stopped before it finished, so records may be missing.</p>}
+      {children}
+      {!brief && sections.some((s) => s.closest) && (
+        <div className="rpt-near">
+          <h4>Closest pipes and lines</h4>
+          <ul>{sections.map((s) => s.closest && (
+            <li key={s.id}><button type="button" onClick={() => onJump(s.closest!.id)}>
+              <i style={{ background: s.color ?? 'var(--edge)' }} aria-hidden />
+              <span>{s.title}</span><strong className={s.closest.crosses ? 'is-cross' : undefined}>{s.closest.distance}</strong><span>{s.closest.what}</span>
+            </button></li>
+          ))}</ul>
+        </div>
       )}
-      {gaps.length > 0 && (
-        <section className="rpt-card" aria-label="Before you dig">
-          <h3>Before you dig</h3>
-          <ul className="rpt-steps">
-            <li><Phone size={18} aria-hidden /><div><strong>Call 811.</strong> It is free. Utility owners come out and mark their lines.</div></li>
-            <li><Ruler size={18} aria-hidden /><div><strong>{depth ? `Depth is unknown for ${depth.missing === depth.of ? (depth.of === 1 ? 'this record' : `all ${depth.of} records`) : `${depth.missing} of ${depth.of} records`}.` : 'Check the depth on site.'}</strong> Records are not exact: a pipe can be deeper, shallower or off to the side.</div></li>
-            <li><Shovel size={18} aria-hidden /><div><strong>Expose the pipe by hand or vacuum</strong> before you use a machine near it. A place with no records is not a clear place.</div></li>
-          </ul>
-          {others.length > 0 && <><h4 className="rpt-sub">Also missing from the records</h4>
-            <ul className="rpt-gaps">{others.map((g) => <li key={g.fact}><span>{g.fact}</span><span>{g.missing === g.of ? (g.of === 1 ? 'Not stated' : `Not stated on any of the ${g.of}`) : `Not stated on ${g.missing} of ${g.of}`}</span></li>)}</ul></>}
-        </section>
-      )}
-      {(sources.length > 0 || t.web.length > 0) && (
-        <section className="rpt-card" aria-label="Sources">
-          <h3>Sources</h3>
-          <ul className="rpt-sources">
-            {sources.map((s) => <li key={s.url ?? s.name}><div>{s.url ? <a className="link" href={s.url} target="_blank" rel="noreferrer noopener">{s.name} <ExternalLink size={11} aria-hidden /></a> : <strong>{s.name}</strong>}<span className="rsx-muted">{[s.org, s.trust, s.updated && `updated ${s.updated}`].filter(Boolean).join(' · ')}</span></div><span>{s.records} record{s.records === 1 ? '' : 's'}</span></li>)}
-            {t.web.map((w) => <li key={w.url}><div><a className="link" href={w.url} target="_blank" rel="noreferrer noopener">{w.title || w.url} <ExternalLink size={11} aria-hidden /></a><span className="rsx-muted">{(() => { try { return new URL(w.url).hostname; } catch { return ''; } })()}</span></div><span>Web page</span></li>)}
-          </ul>
-        </section>
-      )}
-    </>
+      {cited.size > 0 && cited.size < count && <p className="rpt-note"><span className="rpt-key" aria-hidden /> A red number marks a record that best answers your question.</p>}
+      {sections.map((s, i) => <ReportSection key={s.id} s={s} start={i === 0 || s.cited} focus={focus} cited={cited} onShow={onShow} onOpen={onOpen} />)}
+    </section>
   );
 }

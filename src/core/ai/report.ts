@@ -1,4 +1,5 @@
 import { LAYER_BY_ID } from '@/core/gis/meta';
+import { PIPE_MATERIALS } from '@/core/gis/utilityKind';
 import type { LayerId } from '@/core/gis/types';
 import { TRUST_LABEL, type ResearchResult, type ResearchTurn } from './research';
 
@@ -9,11 +10,6 @@ import { TRUST_LABEL, type ResearchResult, type ResearchTurn } from './research'
 const get = (r: ResearchResult, key: RegExp) => { for (const [k, v] of Object.entries(r.attributes)) if (key.test(k) && v.trim()) return v.trim(); return undefined; };
 
 const SIZE = /^(pipe[ _]?)?(diam(eter)?|size)$/i, MATERIAL = /^(pipe[ _]?)?(material|matl?)$/i, INSTALLED = /^(in service|install(ed|ation)?([ _]?(date|year))?|year (built|installed))$/i;
-/** Common pipe material codes. The code is kept next to the name. */
-const MATERIALS: Record<string, string> = {
-  CI: 'Cast iron', CIP: 'Cast iron', DI: 'Ductile iron', DIP: 'Ductile iron', RCP: 'Reinforced concrete', VCP: 'Vitrified clay', AC: 'Asbestos cement', ACP: 'Asbestos cement',
-  CMP: 'Corrugated metal', STL: 'Steel', HDPE: 'Polyethylene', PCCP: 'Prestressed concrete',
-};
 const upper1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export interface Size { text: string; inches?: number; noUnit?: boolean }
@@ -28,7 +24,7 @@ export function sizeOf(r: ResearchResult): Size | undefined {
 export function materialOf(r: ResearchResult): string | undefined {
   const v = get(r, MATERIAL);
   if (!v || /^(unk(nown)?|n\/?a|null|none|other)$/i.test(v)) return undefined;
-  const name = MATERIALS[v.toUpperCase()];
+  const name = PIPE_MATERIALS[v.toUpperCase()];
   if (name) return `${name} (${v.toUpperCase()})`;
   const coded = /^(.{6,}) - ([A-Z]{2,5})$/.exec(v); // "Polyvinyl Chloride - PVC"
   return coded ? coded[2] : v;
@@ -111,6 +107,7 @@ function closestOf(rs: ResearchResult[]): Section['closest'] {
   return { id: r.id, distance: r.crosses ? 'Crosses your route' : feet(r.distanceM!), crosses: !!r.crosses, what: upper1([size && !size.noUnit && size.text, material && (/^[A-Z]{2,}$/.test(material) ? material : material.toLowerCase()), noun].filter(Boolean).join(' ')) };
 }
 
+/** What answers the question comes first, then the closest: a crossing, then by distance, then the longer table. */
 export function buildSections(results: ResearchResult[], cited: string[]): Section[] {
   const is = new Set(cited), groups = new Map<string, ResearchResult[]>();
   for (const r of results) {
@@ -120,6 +117,8 @@ export function buildSections(results: ResearchResult[], cited: string[]): Secti
     groups.set(id, [...(groups.get(id) ?? []), r]);
   }
   const hits = (rs: ResearchResult[]) => rs.filter((r) => is.has(r.id)).length;
+  const nearest = (rs: ResearchResult[]) => Math.min(...rs.map((r) => (r.crosses ? -1 : r.distanceM ?? Infinity)));
+  const order = (a: ResearchResult[], b: ResearchResult[]) => { const [x, y] = [nearest(a), nearest(b)]; return hits(b) - hits(a) || (x === y ? b.length - a.length : x - y); };
   return [...groups].map(([id, rs]) => {
     const sets = new Map<string, ResearchResult[]>();
     for (const r of [...rs].sort(byDistance)) { const t = r.kind === 'utility' ? plural(nameOf(r).noun) : SECTION_TITLE[r.kind] ?? 'Records'; sets.set(t, [...(sets.get(t) ?? []), r]); }
@@ -128,28 +127,14 @@ export function buildSections(results: ResearchResult[], cited: string[]): Secti
     const lo = Math.min(...sizes), hi = Math.max(...sizes);
     const summary = [`${rs.length} record${rs.length === 1 ? '' : 's'}`, sizes.length ? (lo === hi ? `${lo} in` : `${lo} to ${hi} in`) : '', crossing ? `${crossing} cross${crossing === 1 ? 'es' : ''} the route` : Number.isFinite(near) ? `closest ${feet(near)}` : ''].filter(Boolean).join(' · ');
     return { id, title: SECTION_TITLE[id] ?? 'Other records', color: LAYER_BY_ID[id as LayerId]?.color, count: rs.length, summary, cited: hits(rs) > 0, closest: closestOf(rs),
-      sets: [...sets].map(([title, records]) => ({ title, records })).sort((a, b) => hits(b.records) - hits(a.records) || b.records.length - a.records.length) };
-  }).sort((a, b) => Number(a.id === 'source') - Number(b.id === 'source') || hits(b.sets.flatMap((s) => s.records)) - hits(a.sets.flatMap((s) => s.records)) || b.count - a.count);
+      sets: [...sets].map(([title, records]) => ({ title, records })).sort((a, b) => order(a.records, b.records)) };
+  }).sort((a, b) => Number(a.id === 'source') - Number(b.id === 'source') || order(a.sets.flatMap((s) => s.records), b.sets.flatMap((s) => s.records)));
 }
 
-/** Facts the sources leave out, e.g. depth on 80 of 80 records, most common first. */
-export function notOnRecord(results: ResearchResult[]): { fact: string; missing: number; of: number }[] {
-  const rs = results.filter((r) => r.kind === 'utility'), n = new Map<string, number>();
-  for (const r of rs) for (const f of r.missing) n.set(f, (n.get(f) ?? 0) + 1);
-  return [...n].map(([fact, missing]) => ({ fact: upper1(fact), missing, of: rs.length })).sort((a, b) => b.missing - a.missing);
-}
+export const countSources = (results: ResearchResult[]) => new Set(results.filter((r) => r.kind !== 'source' && r.kind !== 'place').map((r) => r.sourceUrl ?? r.sourceName).filter(Boolean)).size;
 
-export interface ReportSource { name: string; org?: string; url?: string; updated?: string; records: number; trust: string }
-export function sourcesOf(results: ResearchResult[]): ReportSource[] {
-  const m = new Map<string, ReportSource>();
-  for (const r of results) {
-    if (r.kind === 'source' || r.kind === 'place' || (!r.sourceName && !r.sourceUrl)) continue;
-    const key = r.sourceUrl ?? r.sourceName!, had = m.get(key);
-    if (had) { had.records++; if (r.lastUpdated && r.lastUpdated > (had.updated ?? '')) had.updated = r.lastUpdated; } else m.set(key, { ...sourceOf(r), url: r.sourceUrl, updated: r.lastUpdated, records: 1, trust: TRUST_LABEL[r.trust] });
-  }
-  return [...m.values()].sort((a, b) => b.records - a.records);
-}
-
+/** Words the server puts in a step's summary when a source did not answer (api/_lib/research/agent.ts). */
+export const NOT_CHECKED = 'could not be checked';
 /** The server keeps at most this many utility records per search, the closest of each kind. */
 export const RECORD_LIMIT = 80;
 

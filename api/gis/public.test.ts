@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AddressReport } from '../../src/core/gis/addressReport';
 
 const state = { role: 'foreman', limited: false };
 const calls: string[] = [];
@@ -57,7 +58,7 @@ describe('/api/gis/public', () => {
     const r = await call({ companyId: 'c1', source: 'eia_gas', bbox: HOUSTON });
     expect(r.code).toBe(200);
     const b = r.body as { features: { properties: Record<string, string>; geometry: { type: string } }[]; attribution: string; note: string };
-    expect(calls[0]).toMatch(/^https:\/\/geo\.dot\.gov\/server\/rest\/services\/hosted\/Natural_Gas_Pipelines_US_EIA\/FeatureServer\/0\/query\?/);
+    expect(calls[0]).toMatch(/\/Natural_Gas_Interstate_and_Intrastate_Pipelines_1\/FeatureServer\/0\/query\?.*outFields=TYPEPIPE%2COperator%2CStatus/);
     expect(b.features[0].geometry.type).toBe('LineString');
     expect(b.features[0].properties).toEqual({ typepipe: 'Interstate', operator: 'Pipeline Co', status: 'Operating' });
     expect(b.attribution).toMatch(/Energy Information Administration/);
@@ -135,6 +136,22 @@ describe('/api/gis/public automatic reference data', () => {
     expect(all.find((l) => l.id === 'coh-water-main')?.overviewZoom).toBe(14);
     expect(all.find((l) => l.id === 'coh-hydrant')?.overviewZoom).toBeUndefined();
     expect(all.find((l) => l.id === 'osm-utilities')?.overviewZoom).toBeUndefined();
+  });
+
+  it('gives any member a full report for an address, even while no public server answers', async () => {
+    vi.stubGlobal('fetch', async () => new Response('down', { status: 503 }));
+    const r = await call({ companyId: 'c1', action: 'report', at: [29.7601, -95.3694], label: '901 Bagby St, Houston, TX 77002' });
+    expect(r.code).toBe(200);
+    const { report } = r.body as { report: AddressReport };
+    expect(report.address).toBe('901 Bagby St, Houston, TX 77002');
+    expect(report.sections.map((s) => s.id)).toEqual(expect.arrayContaining(['summary', 'records', 'dig']));
+    expect(report.sections.find((s) => s.id === 'dig')!.title).toBe('Before you dig in Texas');
+    expect(report.silent.length).toBeGreaterThan(0); // and it says what did not answer
+  }, 30_000);
+  it('refuses a report for a position that is not one, and when asked too often', async () => {
+    for (const at of [undefined, [1], ['29', '-95'], [91, 0], [29, 181], [NaN, 0]]) expect((await call({ companyId: 'c1', action: 'report', at })).code).toBe(400);
+    state.limited = true;
+    expect((await call({ companyId: 'c1', action: 'report', at: [29.7601, -95.3694] })).code).toBe(429);
   });
 
   it('rejects bad tiles and discovered layers pointing at private addresses', async () => {

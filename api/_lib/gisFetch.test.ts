@@ -110,3 +110,23 @@ describe('people named in public records', () => {
     expect(facts({ OWNER_NAME: 'City of Joliet', OWNEDBY: 'City', OWNER: 'Village of Grafton', MAINTBY: 'County' })).toEqual({ OWNER_NAME: 'City of Joliet', OWNEDBY: 'City', OWNER: 'Village of Grafton', MAINTBY: 'County' });
   });
 });
+
+describe('national power line map (HIFLD)', () => {
+  it('writes voltage and current the way linemen do', () => {
+    const box: [number, number, number, number] = [-100, 30, -90, 40], geometry = { paths: [[[-96, 35], [-95, 35]]] };
+    const label = (attributes: Record<string, unknown>) => normalizeArcGIS(LAYER_INDEX.get('hifld-transmission')!, [{ attributes: { OBJECTID: 1, ...attributes }, geometry }], { oid: 'OBJECTID' }, box)[0].label;
+    expect(label({ VOLTAGE: 138, TYPE: 'AC; OVERHEAD' })).toBe('138 kV AC, overhead transmission line');
+    expect(label({ VOLTAGE: 500, TYPE: 'DC; UNDERGROUND' })).toBe('500 kV DC, underground transmission line');
+    expect(label({ VOLTAGE: -999999, TYPE: 'OVERHEAD' })).toBe('overhead transmission line');
+  });
+});
+describe('national pipeline maps (EIA)', () => {
+  // Records as the live services gave them on 2026-12-28; the first host of these maps stopped answering.
+  const box: [number, number, number, number] = [-100, 30, -90, 40], geometry = { paths: [[[-96, 35], [-95, 35]]] };
+  const read = (id: string, attributes: Record<string, unknown>) => normalizeArcGIS(LAYER_INDEX.get(id)!, [{ attributes, geometry }], { oid: 'FID' }, box)[0];
+  it('names the operator and the line of every record', () => {
+    expect(read('eia-gas', { FID: 1, TYPEPIPE: 'Interstate', Operator: 'Columbia Gas Trans Co', Status: 'Operating' })).toMatchObject({ name: 'Columbia Gas Trans Co', label: 'interstate natural gas transmission pipeline', a: { Operator: 'Columbia Gas Trans Co', Type: 'Interstate', Status: 'Operating' } });
+    expect(read('eia-crude', { FID: 1, Opername: 'ENBRIDGE', Pipename: 'LSr Project' })).toMatchObject({ name: 'LSr Project', a: { Operator: 'ENBRIDGE' } });
+    expect(read('eia-hgl', { FID: 1, Opername: 'KINDER MORGAN', Pipename: 'Cochin Pipeline' })).toMatchObject({ name: 'Cochin Pipeline', a: { Operator: 'KINDER MORGAN' } });
+  });
+});

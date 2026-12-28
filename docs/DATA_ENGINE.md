@@ -325,3 +325,27 @@ Where no publisher's record exists, the map lays out likely water, sewer and sto
 - The choice is kept per user and company with the other map choices (`mapPrefs.ts`). A new source needs its host in `connect-src` in `vercel.json` and its credit in `TILES`.
 - **Licence:** Esri requires an ArcGIS account and access token for its location services; the app calls both Esri sources without one. USGS is public domain.
 
+## Address report (2026-12-28)
+
+Every address gets a full report, on the map (click a building or search an address), in Ask Ractify, on the Research page and in the map's AI panel. `api/_lib/addressReport.ts` writes it (action `report` of `/api/gis/public`; tool `address_report` of the agent), `src/features/mapping/AddressReport.tsx` shows it, and `src/core/gis/nearRow.ts` words a record the same way on the server and on the map.
+
+- **Parts:** Summary; closest pipe or line on public record of each utility, measured from the walls of the building; who serves the address, with phone numbers; property and neighborhood; ground conditions; the state's 811 rules, with the text for the ticket.
+- **Never empty.** All sources are asked at once, 14 s each at most (the record search 16 s). One that does not answer is named at the end and leaves its line out; the 811 rules and the phone and cable companies are read from our own files, so they are always there. A report with something missing is not kept; a complete one is kept for 10 minutes.
+- **Never says the ground is clear,** never uses estimated pipes. "Not on record" always comes with who serves the place and 811.
+- **Closest record** (`closest.ts`): every catalogued layer whose area reaches the spot, in growing boxes (`layerBox.ts`), lines before structures.
+
+| Fact | Source | Kept as |
+|---|---|---|
+| Phone, cable and fiber companies per block | FCC National Broadband Map filing of June 30, 2026, through the National Broadband Map Archive (Virginia Tech): 240,881,421 records, one per address, company and kind of wire | `snapshots/service-blocks.bin` (`blocks.ts`) |
+| Year built, heating fuel per block group | Census Bureau, American Community Survey 2020-2024, B25035 and B25040 | `snapshots/homes.bin` (`blocks.ts`) |
+| Water, sewer, electric, gas company | EPA, HIFLD, EIA (`utilityOwners.ts`) | read live |
+| Soil, rock, ground water, corrosion | USDA Soil Survey (`ground.ts`) | read live |
+| Flood zone | FEMA (`ground.ts`) | read live |
+| Buried fuel tanks within 1,000 ft | EPA UST Finder, 2018 to 2021 (`ground.ts`) | read live |
+| Building, county, crossing | FEMA USA Structures, Census geocoder, Esri geocoder (`property.ts`, `place.ts`) | read live |
+| 811 center, notice, marks, hand digging | Common Ground Alliance, read December 28, 2026; New York and California have two centers each, by county (`src/config/dig811.ts`) | in the code: read the pages again every few months |
+
+- **FCC service records are not lines.** They say that a company sells wired service to an address, not where its cable runs. They are never drawn and never added to the mapped records without saying so.
+- **Which address is meant** (`spotIn` in `research/places.ts`; tested with answers the real geocoder gave): coordinates, an address, or a corner. It has to be on the street and in the town that was typed. The geocoder gives 100 when it knows the town under another name, and 98 or 99 for the town next door. When several places fit, the user gets them as buttons and nothing is searched at a guess.
+- **Refresh:** the FCC publishes twice a year (filings of June 30 and December 31), the Census Bureau each December. Steps are at the top of `scripts/build-address-snapshots.py`; Python with `duckdb` is needed. The file names of the archive are listed at https://broadband.cs.vt.edu. Pages of `service-blocks.bin` are read by county, so a lookup takes a few milliseconds.
+- **Checked on December 28, 2026:** 400 random blocks (972 rows) of the FCC file against the raw data, no difference; the total equals the raw file's.

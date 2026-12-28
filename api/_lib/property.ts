@@ -8,6 +8,9 @@ import { fetchJson } from './publicGis.js';
 const STRUCTURES = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0';
 const GEOCODE = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode';
 
+/** Addresses, streets and places: not the name of a shop or park that happens to be closest. */
+const ADDRESS_KINDS = 'PointAddress,Subaddress,StreetAddress,StreetInt,StreetName,Postal,Locality';
+
 type LatLng = [number, number];
 type Attrs = Record<string, unknown>;
 interface Esri { attributes?: Attrs; geometry?: { rings?: number[][][] } }
@@ -49,22 +52,26 @@ export function pickBuilding(features: Esri[], at: LatLng, nearM: number): { b: 
   return best && { b: best.b, a: best.a };
 }
 
+/** The building's address: its own record, unless a surveyed address point on the same building has another number. */
+export function pickAddress(own: { street?: string; city?: string; state?: string; zip?: string } | undefined, esri: Record<string, string> | undefined, ring: LatLng[] | undefined): Pick<PropertyInfo, 'address' | 'addressSource'> {
+  const label = text(esri?.LongLabel) ?? text(esri?.Match_addr), name = text(esri?.PlaceName), point = label && { address: esri?.AddNum && name && label.startsWith(`${name}, `) ? label.slice(name.length + 2) : label, addressSource: 'nearest address, Esri' };
+  if (!own?.street) return point || {};
+  const other = esri?.AddNum && !new RegExp(`^${esri.AddNum.replace(/\W/g, '\\$&')}\\b`).test(own.street) && ring && inside([Number(esri.Y), Number(esri.X)], ring);
+  return other && point ? point : { address: [own.street, own.city, [own.state, own.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), addressSource: 'USA Structures' };
+}
+
 export async function propertyAt(lat: number, lng: number, nearM: number): Promise<PropertyInfo> {
   const at: LatLng = [lat, lng], dy = (nearM + 2) / 110_574, dx = dy / Math.cos((lat * Math.PI) / 180);
   const q = new URLSearchParams({ where: '1=1', geometry: `${lng - dx},${lat - dy},${lng + dx},${lat + dy}`, geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID,BUILD_ID,OCC_CLS,PRIM_OCC,PROP_ADDR,PROP_CITY,PROP_ST,PROP_ZIP,HEIGHT,SQFEET,IMAGE_DATE', returnGeometry: 'true', outSR: '4326', geometryPrecision: '7', f: 'json' });
   const [b, g] = await Promise.allSettled([
     fetchJson(`${STRUCTURES}/query?${q}`, {}, 2_000_000, 9000, 1) as Promise<{ features?: Esri[]; error?: unknown }>,
-    fetchJson(`${GEOCODE}?${new URLSearchParams({ location: `${lng},${lat}`, outSR: '4326', f: 'json' })}`, {}, 200_000, 7000, 1) as Promise<{ address?: { LongLabel?: string; Match_addr?: string }; error?: unknown }>,
+    fetchJson(`${GEOCODE}?${new URLSearchParams({ location: `${lng},${lat}`, featureTypes: ADDRESS_KINDS, outSR: '4326', f: 'json' })}`, {}, 200_000, 7000, 1) as Promise<{ address?: Record<string, string>; error?: unknown }>,
   ]);
   const out: PropertyInfo = { at, building: null };
+  let own: Parameters<typeof pickAddress>[0];
   if (b.status === 'fulfilled' && !b.value.error) {
     const hit = pickBuilding(b.value.features ?? [], at, nearM);
-    if (hit) {
-      out.building = hit.b;
-      const street = text(hit.a.PROP_ADDR);
-      if (street) { out.address = [street, text(hit.a.PROP_CITY), [text(hit.a.PROP_ST), text(hit.a.PROP_ZIP)].filter(Boolean).join(' ')].filter(Boolean).join(', '); out.addressSource = 'USA Structures'; }
-    }
+    if (hit) { out.building = hit.b; own = { street: text(hit.a.PROP_ADDR), city: text(hit.a.PROP_CITY), state: text(hit.a.PROP_ST), zip: text(hit.a.PROP_ZIP) }; }
   } else out.buildingError = 'The building footprint source did not answer. Try again later.';
-  if (!out.address && g.status === 'fulfilled') { const t = text(g.value.address?.LongLabel) ?? text(g.value.address?.Match_addr); if (t) { out.address = t; out.addressSource = 'nearest address, Esri'; } }
-  return out;
+  return { ...out, ...pickAddress(own, g.status === 'fulfilled' ? g.value.address : undefined, out.building?.ring) };
 }

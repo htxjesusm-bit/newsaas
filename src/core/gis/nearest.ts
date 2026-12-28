@@ -1,7 +1,7 @@
 import type { GisFeature, LatLng, LayerId } from './types';
-import { haversine } from './geo';
-import { utilityKindOf } from './utilityKind';
-import { waterPoint } from './waterPoints';
+import { haversine } from './geo.js';
+import { utilityKindOf } from './utilityKind.js';
+import { waterPoint } from './waterPoints.js';
 
 /** What every property in the country is asked about: the same categories everywhere, found or not. */
 export const SERVICES = [

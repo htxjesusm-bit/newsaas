@@ -1,5 +1,5 @@
-import { depthOf, FT_PER_M } from './depth';
-import { UNIT_NOTE, verticalFields, type VerticalField } from './recordDepth';
+import { depthOf, FT_PER_M } from './depth.js';
+import { structureDepth, UNIT_NOTE, verticalFields, type VerticalField } from './recordDepth.js';
 import type { GisFeature, LatLng } from './types';
 
 /**
@@ -253,4 +253,12 @@ export function heldUnderGround(z: number[], ground: number[], diameterM: number
   let heldM = 0;
   const out = z.map((v, i) => { const top = ground[i] - LEAST_COVER_M - diameterM / 2; if (!(v > top)) return v; heldM = Math.max(heldM, v - top); return top; });
   return { z: out, heldM };
+}
+
+/** The depth a record itself states, in feet, shallow end first: to the top of a line, to the bottom of a structure. Never a typical depth. */
+export function recordedDepthFt(f: GisFeature): [number, number] | null {
+  const point = structureDepth(f);
+  if (point) return [point.m * FT_PER_M, point.m * FT_PER_M];
+  const v = pipeVertical(f);
+  return v?.coverM && ['measured', 'rim_invert', 'record_depth'].includes(v.basis) ? [Math.min(...v.coverM) * FT_PER_M, Math.max(...v.coverM) * FT_PER_M] : null;
 }

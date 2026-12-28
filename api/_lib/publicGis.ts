@@ -4,7 +4,7 @@
  * REFERENCE records: regional or community-mapped positions that are never treated as verified locations.
  *
  * Sources (checked 2026-12):
- *  - EIA natural gas interstate/intrastate pipelines, hosted by U.S. DOT (geo.dot.gov ArcGIS). Public U.S.
+ *  - EIA natural gas interstate/intrastate pipelines (Federal User Community, ArcGIS Online). Public U.S.
  *    government data, small-scale (regional) accuracy. Raw NPMS pipeline data is NOT public (operators and
  *    government officials only), so it is not offered.
  *  - OpenStreetMap power lines/cables and pipelines through the Overpass API. © OpenStreetMap contributors,

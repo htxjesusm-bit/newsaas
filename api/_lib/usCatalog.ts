@@ -18,6 +18,12 @@ const toLayer = (r: UsRow): DiscoveredLayer => ({
   reviewed: r[10] === 'a' ? 'approved' : 'pending', ...(r[11] ? { lastEdit: r[11] } : {}), ...(US_TEXT[r[12]] ? { copyright: US_TEXT[r[12]] } : {}), ...(US_TEXT[r[13]] ? { terms: US_TEXT[r[13]] } : {}),
 });
 
+/** Every catalog layer whose own area reaches a box, the most local first. No request is made. */
+export const usLayersIn = (b: BBox, rows: UsRow[] = US_ROWS): DiscoveredLayer[] => {
+  const span = (r: UsRow) => (r[8][2] - r[8][0]) * (r[8][3] - r[8][1]);
+  return rows.filter((r) => r[8][0] < b[2] && r[8][2] > b[0] && r[8][1] < b[3] && r[8][3] > b[1]).sort((x, y) => span(x) - span(y)).map(toLayer);
+};
+
 const MAX_ASKED = 150;
 const WEEK = 7 * 24 * 3600_000;
 const counted = new Map<string, { at: number; layers: DiscoveredLayer[] }>();

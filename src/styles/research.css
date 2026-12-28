@@ -21,6 +21,10 @@
 .rsx-suggest button { font: inherit; font-size: 12.5px; text-align: left; min-height: 40px; padding: 8px 14px; border: 1px solid var(--edge); border-radius: var(--radius-btn); background: var(--surface); color: var(--ink); cursor: pointer; }
 .rsx-suggest button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-text); }
 .rsx-suggest button:disabled { border-color: var(--line); background: var(--line); color: var(--gray); cursor: default; }
+.rsx-which { flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.rsx-which p { margin: 0; font: 800 15px/1.3 var(--font-head); color: var(--ink); }
+.rsx-which button { display: inline-flex; align-items: center; gap: 8px; min-height: var(--action-height); font-size: 14px; }
+.rsx-which svg { flex: none; color: var(--brand-text); }
 .rsx-turn { display: grid; gap: 10px; }
 .rsx-q { justify-self: end; max-width: 88%; margin: 0; padding: 8px 12px; border-radius: 12px 12px 2px 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; font-weight: 500; }
 .rsx-activity { font-size: 12.5px; color: var(--text-2); padding: 2px 0; }
@@ -51,7 +55,6 @@
 .rsx-modes button.is-on { background: var(--brand); border-color: var(--brand); color: #fff; }
 .rsx-modes button:disabled { cursor: default; }
 .rsx-qfocus { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
-.rsx-agent-actions { margin-top: 4px; }
 .rsx-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
 .rsx-checks li.is-ok::before { content: '✓ '; color: var(--success); font-weight: 700; }
 .rsx-checks li.is-bad::before { content: '✕ '; color: var(--danger); font-weight: 700; }
@@ -119,24 +122,17 @@
 .rpt-table + .rpt-note { margin-top: 10px; }
 .rpt-all { margin-top: 10px; min-height: 32px; }
 .rpt-plain { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
-.rpt-near h4, .rpt-sub { margin: 0 0 8px; font: 800 14px/1.3 var(--font-head); color: var(--ink); }
-.rpt-sub { margin: 4px 0 0; }
-.rpt-near ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.rpt-near h4, .rpt-near ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .rpt-near li { display: grid; }
 .rpt-near button { position: relative; display: grid; align-content: start; gap: 2px; padding: 12px 14px 12px 20px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--raise); color: var(--text-2); font: 500 13px/1.4 var(--font); text-align: left; cursor: pointer; }
 .rpt-near button:hover { border-color: var(--brand); }
 .rpt-near i { position: absolute; left: 8px; top: 12px; bottom: 12px; width: 4px; border-radius: 2px; }
 .rpt-near strong { font: 800 24px/1.2 var(--font-head); color: var(--ink); }
 .rpt-near strong.is-cross { font-size: 17px; line-height: 1.7; color: var(--warning); }
-.rpt-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.rpt-steps li { display: grid; grid-template-columns: 20px 1fr; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
-.rpt-steps svg { margin-top: 2px; color: var(--brand-text); }
-.rpt-steps strong { color: var(--ink); }
-.rpt-gaps, .rpt-sources { list-style: none; margin: 0; padding: 0; }
-.rpt-gaps li, .rpt-sources li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
-.rpt-gaps li:first-child, .rpt-sources li:first-child { border-top: 0; padding-top: 0; }
-.rpt-gaps li > :last-child, .rpt-sources li > :last-child { flex: none; color: var(--gray); font-size: 12.5px; }
-.rpt-sources li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.rpt-sources { list-style: none; margin: 0; padding: 0; }
+.rpt-sources li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.rpt-sources li:first-child { border-top: 0; padding-top: 0; }
+.rpt-key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; background: var(--brand); }
 @container (min-width: 700px) { .rpt-table .is-wide { display: table-cell; } .rpt-table .is-num { padding-right: 28px; } .rpt-table .is-num + .is-wide { width: 130px; } }
 @container (max-width: 440px) {
   .rpt-card { padding: 14px; }

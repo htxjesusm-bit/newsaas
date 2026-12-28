@@ -31,6 +31,12 @@ vi.mock('../_lib/db.js', async () => {
     }),
   };
 });
+/** The report itself is tested in addressReport.test.ts; here only when it is asked for and where it goes. */
+const reported: unknown[] = [];
+vi.mock('../_lib/addressReport.js', async () => {
+  const real = await vi.importActual<typeof import('../_lib/addressReport.js')>('../_lib/addressReport.js');
+  return { ...real, addressReport: async (at: [number, number], o: { label?: string }) => { reported.push([at, o]); return real.composeReport({ at, label: o.label, today: '2026-12-28', property: null, owners: null, place: { city: 'Houston', state: 'Texas', code: 'TX' }, closest: { closest: {}, silent: [] }, companies: null, homes: null, water: null, soil: null, flood: null, tanks: null }); } };
+});
 const { default: route } = await import('./assistant');
 const { setResearchClient } = await import('../_lib/research/serve');
 const answering = { responses: { create: async (p: object) => { sent.push(p); return { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: 'Katy Lateral is active [projects:p1] [projects:fake]' }] }] }; } } };
@@ -131,14 +137,52 @@ describe('/api/ai/assistant', () => {
     const asked: string[] = [];
     const answer = (candidates: object[]) => vi.stubGlobal('fetch', async (url: string) => { asked.push(String(url)); return String(url).includes('findAddressCandidates') ? new Response(JSON.stringify({ candidates }), { status: 200 }) : new Response('x', { status: 503 }); });
     answer([{ address: '901 Bagby St, Houston, Texas, 77002', score: 100, location: { x: -95.3692, y: 29.7604 }, attributes: { Addr_type: 'PointAddress' } }]);
-    await call('POST', { companyId: 'c1', question: 'Water mains near 901 Bagby St?', map: { at: [29.7, -95.3], radiusM: 50 } });
+    reported.length = 0;
+    const found = await call('POST', { companyId: 'c1', question: 'Water mains near 901 Bagby St?', map: { at: [29.7, -95.3], radiusM: 50 } });
     expect(JSON.stringify(sent[0].input)).toContain('Address in the question: 901 Bagby St, Houston, Texas, 77002');
+    // The answer about an address always comes with its full report, for the AI and for the screen.
+    expect(reported).toEqual([[[29.7604, -95.3692], { label: '901 Bagby St, Houston, Texas, 77002', near: 40 }]]);
+    expect(JSON.stringify(sent[0].input)).toContain('Before you dig in Texas');
+    expect((found.body as { report: { address: string } }).report.address).toBe('901 Bagby St, Houston, Texas, 77002');
     asked.length = 0;
     answer([{ address: '2625 Market St, Baytown, Texas, 77520', score: 92.1, location: { x: -95, y: 29.7 }, attributes: { Addr_type: 'StreetAddress' } }]);
     await call('POST', { companyId: 'c1', question: 'Water mains near 2625 Farm to Market Road?', map: { at: [29.7, -95.3], radiusM: 50 } });
     vi.unstubAllGlobals();
     expect(JSON.stringify(sent[1].input)).toContain('Ask the user for the city and state');
     expect(asked.every((u) => u.includes('findAddressCandidates'))).toBe(true); // nothing searched at a guess
+    expect(reported).toHaveLength(1);
+  });
+  it('an address that fits two places comes with both as choices, also when the AI service is down', async () => {
+    const two = [['700 S Broadway, Denver, Colorado, 80209', 39.7036], ['700 N Broadway, Denver, Colorado, 80203', 39.7282]] as const;
+    vi.stubGlobal('fetch', async (url: string) => (String(url).includes('findAddressCandidates') ? new Response(JSON.stringify({ candidates: two.map(([address, y]) => ({ address, score: 99, location: { x: -104.987, y }, attributes: { Addr_type: 'PointAddress' } })) }), { status: 200 }) : new Response('x', { status: 503 })));
+    reported.length = 0;
+    const ask = async () => (await call('POST', { companyId: 'c1', question: 'gas near 700 broadway denver', map: { at: [29.7, -95.3], radiusM: 50 } })).body as { answer: string; choices?: object[]; report?: object };
+    const choices = two.map(([label]) => ({ label, question: `gas near ${label}` })), r = await ask();
+    expect(r.choices).toEqual(choices); expect(r.report).toBeUndefined(); expect(reported).toEqual([]);
+    setResearchClient({ responses: { create: async () => { throw new Error('down'); } } } as never);
+    const down = await ask();
+    vi.unstubAllGlobals();
+    expect(down).toMatchObject({ choices, sources: [], answer: 'More than one place fits that address.' });
+  });
+  it('a spot with nothing on record is answered with its report; a question about the company is not', async () => {
+    reported.length = 0;
+    vi.stubGlobal('fetch', async () => new Response('x', { status: 503 }));
+    const r = await call('POST', { companyId: 'c1', question: 'What is near here?', map: { at: [38.9, -99.3], radiusM: 50 } });
+    expect(reported).toEqual([[[38.9, -99.3], { near: 40 }]]);
+    expect((r.body as { report?: object }).report).toBeTruthy();
+    const none = await call('POST', { companyId: 'c1', question: 'Show construction completed this week.', map: { at: [38.9, -99.3], radiusM: 50 } });
+    vi.unstubAllGlobals();
+    expect(reported).toHaveLength(1);
+    expect((none.body as { report?: object }).report).toBeUndefined();
+  });
+  it('when the AI service is down, the report of the address is still the answer', async () => {
+    setResearchClient({ responses: { create: async () => { throw new Error('down'); } } } as never);
+    vi.stubGlobal('fetch', async (url: string) => (String(url).includes('findAddressCandidates') ? new Response(JSON.stringify({ candidates: [{ address: '901 Bagby St, Houston, Texas, 77002', score: 100, location: { x: -95.3692, y: 29.7604 }, attributes: { Addr_type: 'PointAddress' } }] }), { status: 200 }) : new Response('x', { status: 503 })));
+    const r = await call('POST', { companyId: 'c1', question: '901 Bagby St, Houston', map: { at: [29.7, -95.3], radiusM: 50 } });
+    vi.unstubAllGlobals();
+    expect(r.code).toBe(200);
+    expect(r.body).toMatchObject({ sources: [], report: { address: '901 Bagby St, Houston, Texas, 77002' } });
+    expect((r.body as { answer: string }).answer).toMatch(/could not answer/);
   });
   it('accepts only small JPEG/PNG/WebP photos', async () => {
     expect((await call('POST', { companyId: 'c1', question: 'What is this?', image: { mediaType: 'image/gif', data: 'x' } })).code).toBe(400);

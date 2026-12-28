@@ -6,6 +6,7 @@ import { checkSources, coverage, loadHealth, sourceHealthList } from '../_lib/gi
 import { SOURCES, UNCONNECTED, overviewZoomOf } from '../_lib/gisRegistry.js';
 import { cellOf, discoverCell, tileSources, validTile, type TileResult } from '../_lib/gisFetch.js';
 import { propertyAt } from '../_lib/property.js';
+import { addressReport } from '../_lib/addressReport.js';
 import { ownersAt } from '../_lib/utilityOwners.js';
 import { tileAction } from '../_lib/tileAction.js';
 import { estimateTile } from '../_lib/estimateTile.js';
@@ -17,9 +18,16 @@ import { workerAuthorized, workerTick } from '../_lib/engine/worker.js';
 
 /** Roles that may import map data (matches collection_roles for gis.* in the database). */
 const IMPORT_ROLES = ['owner', 'admin', 'project_manager', 'foreman'];
-const EIA_GAS = 'https://geo.dot.gov/server/rest/services/hosted/Natural_Gas_Pipelines_US_EIA/FeatureServer/0';
+const EIA_GAS = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Natural_Gas_Interstate_and_Intrastate_Pipelines_1/FeatureServer/0';
 // Public Overpass instances (wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances), tried in order when one is at capacity.
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+
+function position(at: unknown): [number, number] {
+  if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
+  return at as [number, number];
+}
+/** How far from the point a building may be and still be the one meant, in meters. */
+const nearOf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(60, v)) : 0);
 
 /** The registry as sent to the browser (no functions). */
 const CATALOG = {
@@ -36,6 +44,7 @@ const CATALOG = {
  *   { action: 'discover', at: [lat, lng] }                  further public layers found for the area
  *   { action: 'owners', at: [lat, lng] }                    water, electric and gas companies serving a point
  *   { action: 'property', at: [lat, lng], near? }           the building and address there, and who serves it
+ *   { action: 'report', at: [lat, lng], near?, label? }     everything on record about an address, written out (addressReport.ts)
  *
  * Manual import (map editors only):
  * POST { companyId, source: 'eia_gas' | 'osm' | 'arcgis', bbox: [w,s,e,n], url? }
@@ -66,8 +75,8 @@ export default handler(['POST', 'GET'], async (req, res) => {
   // Data operations center (platform administrators) and drawing extraction (company map editors).
   if (act.startsWith('ops_')) return opsAction(req, req.body as Record<string, unknown>);
   if (act.startsWith('doc_')) return documentAction(req, req.body as Record<string, unknown>);
-  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; near?: unknown; overview?: unknown; stream?: unknown };
-  const viewing = body.action === 'catalog' || body.action === 'estimate' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'property' || body.action === 'imagery_detect';
+  const body = (req.body ?? {}) as { companyId?: unknown; source?: unknown; bbox?: unknown; url?: unknown; action?: unknown; z?: unknown; x?: unknown; y?: unknown; layers?: unknown; discovered?: unknown; at?: unknown; near?: unknown; label?: unknown; overview?: unknown; stream?: unknown };
+  const viewing = body.action === 'catalog' || body.action === 'estimate' || body.action === 'tile' || body.action === 'discover' || body.action === 'coverage' || body.action === 'owners' || body.action === 'property' || body.action === 'report' || body.action === 'imagery_detect';
   const t0 = performance.now();
   let m: Awaited<ReturnType<typeof requireViewer>>;
   if (viewing) m = await requireViewer(req, body.companyId);
@@ -132,22 +141,23 @@ export default handler(['POST', 'GET'], async (req, res) => {
   }
   if (body.action === 'owners') {
     rateLimit(`gis-owners:${m.userId}`, 900, 3600_000);
-    const at = body.at;
-    if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
+    const at = position(body.at);
     return { owners: await ownersAt(at[0], at[1]) };
   }
   if (body.action === 'property') {
     rateLimit(`gis-property:${m.userId}`, 600, 3600_000);
-    const at = body.at;
-    if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
-    const near = typeof body.near === 'number' && Number.isFinite(body.near) ? Math.max(0, Math.min(60, body.near)) : 0;
-    const [property, owners] = await Promise.all([propertyAt(at[0], at[1], near), ownersAt(at[0], at[1])]);
+    const at = position(body.at);
+    const [property, owners] = await Promise.all([propertyAt(at[0], at[1], nearOf(body.near)), ownersAt(at[0], at[1])]);
     return { property, owners };
+  }
+  if (body.action === 'report') {
+    rateLimit(`gis-report:${m.userId}`, 300, 3600_000);
+    const at = position(body.at), label = typeof body.label === 'string' ? body.label.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    return { report: await addressReport(at, { near: nearOf(body.near), ...(label ? { label } : {}) }) };
   }
   if (body.action === 'discover') {
     rateLimit(`gis-discover:${m.userId}`, 240, 3600_000);
-    const at = body.at;
-    if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isFinite(n)) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 180) throw new HttpError(400, 'at must be [lat, lng].');
+    const at = position(body.at);
     const cell = cellOf(at[0], at[1]);
     return { cell, layers: await discoverCell(cell, db()) };
   }
@@ -160,10 +170,10 @@ export default handler(['POST', 'GET'], async (req, res) => {
   const accessed = new Date().toISOString().slice(0, 10);
 
   if (source === 'eia_gas') {
-    const r = await queryArcGIS(EIA_GAS, bbox, '1=1', 'typepipe,operator,status');
+    const r = await queryArcGIS(EIA_GAS, bbox, '1=1', 'TYPEPIPE,Operator,Status');
     return {
       name: 'EIA natural gas pipelines', features: r.features, truncated: r.truncated, url: EIA_GAS,
-      attribution: 'U.S. Energy Information Administration (EIA), Natural Gas Interstate and Intrastate Pipelines; hosted by U.S. DOT', license: 'U.S. government public data',
+      attribution: 'U.S. Energy Information Administration (EIA), Natural Gas Interstate and Intrastate Pipelines', license: 'U.S. government public data',
       note: `Regional-scale map of major gas pipelines (accessed ${accessed}). Positions can be off by hundreds of feet and local distribution mains are not included. Never use it to locate a pipe.`,
     };
   }

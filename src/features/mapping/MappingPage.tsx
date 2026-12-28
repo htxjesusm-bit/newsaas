@@ -43,7 +43,7 @@ import { EstimateDetail } from './EstimateDetail';
 import { api } from '@/features/billing/client';
 import { UtilityOwners } from './UtilityOwners';
 import { PropertyPanel, type PropertyState } from './PropertyPanel';
-import { nearestServices, SERVICES, serviceOf } from '@/core/gis/nearest';
+import { nearestServices, SERVICES } from '@/core/gis/nearest';
 import { PublicDataSection, ReferenceDetail, SourceCatalog } from './ReferencePanels';
 import { PanelSheet } from './PanelSheet';
 import { AreaBar } from './AreaBar';
@@ -307,16 +307,18 @@ export function MappingPage() {
   const closeProperty = useCallback(() => { propertySeq.current++; setProperty(null); }, []);
   const lookAt = useCallback((at: LatLng, near: number, label?: string) => {
     const n = ++propertySeq.current;
-    setSel(undefined); setPanel('asset'); setProperty({ at, busy: true, label });
-    api<{ property: NonNullable<PropertyState['property']>; owners: NonNullable<PropertyState['owners']> }>('/api/gis/public', { method: 'POST', body: { action: 'property', companyId: company.id, at, near } })
-      .then((r) => { if (n === propertySeq.current) setProperty({ at, busy: false, label, property: r.property, owners: r.owners }); })
-      .catch((e) => { if (n === propertySeq.current) setProperty({ at, busy: false, label, error: e instanceof Error ? e.message : 'Could not look this up.' }); });
+    setSel(undefined); setPanel('asset'); setProperty({ at, near, busy: true, label });
+    const put = (part: Partial<PropertyState>) => setProperty((p) => (p && n === propertySeq.current ? { ...p, ...part } : p));
+    const ask = <T,>(action: string) => api<T>('/api/gis/public', { method: 'POST', body: { action, companyId: company.id, at, near, label } });
+    ask<{ property: NonNullable<PropertyState['property']>; owners: NonNullable<PropertyState['owners']> }>('property')
+      .then((r) => put({ busy: false, property: r.property, owners: r.owners })).catch(() => put({ busy: false }));
+    // The outline and the records on the map show at once; the written report follows. Clicking on past a house does not ask for its report.
+    setTimeout(() => { if (n === propertySeq.current) ask<{ report: NonNullable<PropertyState['report']> }>('report').then((r) => put({ report: r.report })).catch(() => put({ reportFailed: true })); }, 350);
   }, [company.id]);
   const propertyRing = property?.property?.building?.ring;
   const nearest = useMemo(() => (property ? nearestServices(propertyRing ?? [property.at], compareAll.filter((f) => !f.reference?.simplified)) : {}), [property, propertyRing, compareAll]);
   const propertyDrawn = useMemo(() => property && { at: property.at, ring: propertyRing,
     links: SERVICES.flatMap((s) => { const x = nearest[s.id]; return x && x.distanceM > 0.3 ? [{ from: x.from, to: x.to, text: `${s.label} ${Math.round(x.distanceM * M_TO_FT)} ft` }] : []; }) }, [property, propertyRing, nearest]);
-  const failedServices = useMemo(() => new Set(ref.status.filter((st) => st.state === 'error').flatMap((st) => serviceOf({ layer: st.layer as LayerId, name: st.title, label: '' }) ?? [])), [ref.status]);
   const selectedOwn = sel?.kind === 'feature' ? all.find((f) => f.id === sel.id) : undefined;
   const selectedRefLive = sel?.kind === 'feature' && !selectedOwn ? refFeatures.find((f) => f.id === sel.id) : undefined;
   // Keep a selected public record while the map moves away from it.
@@ -630,8 +632,8 @@ export function MappingPage() {
                 ? <AssetPanel key={selected.id} feature={selected} level={level} features={all} compareWith={compareAll} onSelect={(id) => { const f = all.find((x) => x.id === id); if (f) { zoomTo(f); selectFeature(id); } }} onZoom={zoomTo}
                     onAddNote={(f) => { setCapDraft({ featureId: f.id, projectId: f.projectId }); open('capture'); }} onAsk={(q) => askAi(q)} onDeleted={() => { setSel(undefined); say('Record deleted.'); }} onReshape={startReshape} />
                 : selectedCapture ? <CaptureDetail c={selectedCapture} features={all} onOpenReview={() => open('review')} onSelect={selectFeature} me={me} onRemove={(c) => void removeCapture(c)} />
-                : property ? <PropertyPanel p={property} nearest={nearest} loading={refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'))} failed={failedServices} threeD={threeD} can3D={closeUp}
-                    onToggle3D={() => { setThreeD(!threeD); setCutaway(false); leave3D(); }} onSelect={selectFeature} onZoom={() => map.current?.flyTo(property.at, 19)} />
+                : property ? <PropertyPanel p={property} nearest={nearest} loading={refPrefs.auto && (ref.discovering || ref.status.some((st) => st.state === 'loading'))} threeD={threeD} can3D={closeUp}
+                    onToggle3D={() => { setThreeD(!threeD); setCutaway(false); leave3D(); }} onSelect={selectFeature} onZoom={() => map.current?.flyTo(property.at, 19)} onShow={(at) => map.current?.flyTo(at, 18)} onRetry={() => lookAt(property.at, property.near, property.label)} />
                 : <div className="gempty-state"><MapPin size={28} /><p>Select a property to review nearby records, or choose a mapped line or structure to inspect its source, depth and position confidence.</p></div>)}
               {panel === 'conflicts' && <ConflictsPanel conflicts={listedConflicts} area={area ? { total: conflicts.length, clear: clearArea } : undefined} settings={settings} setSettings={setSettings} projects={activeProjects} selectedId={selectedConflict?.id} onShow={showConflict} />}
               {panel === 'analyze' && <AnalysisPanel areaRun={areaRun} tool={tool} setTool={pickTool} area={areaControl} selected={selected} shown={drawn} loaded={refFeatures.length ? [...scoped, ...refFeatures] : scoped}
@@ -652,7 +654,7 @@ export function MappingPage() {
                 userName={user.name} waitForSave={waitForSave} armMapPick={armMapPick} tracingId={tracingId} setTracingId={setTracingId} onZoomTo={(pts) => { if (pts.length) map.current?.fit(pts); }} />}
               {ops && panel === 'sources' && <GisCloudPanel companyId={company.id} cloud={ref.cloud} onChanged={ref.reloadCloud} />}
               {ops && panel === 'sources' && <SourceCatalog catalog={ref.catalog} catalogError={ref.catalogError} companyId={company.id} viewBounds={() => map.current?.bounds() ?? null} />}
-              {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...refFeatures].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
+              {panel === 'ai' && <AiPanel selected={selected} focusPoint={aiFocus ?? (view ? [(view.bounds[1] + view.bounds[3]) / 2, (view.bounds[0] + view.bounds[2]) / 2] : undefined)} pending={aiPending} onConsumed={() => setAiPending(undefined)} onGoTo={(at) => map.current?.flyTo(at, 18)} onShowSources={(ids) => { setAiHighlight(new Set(ids)); const pts = [...all, ...refFeatures].filter((f) => ids.includes(f.id)).flatMap((f) => geometryPoints(f.geometry)); if (pts.length) map.current?.fit(pts); }} />}
               {panel === 'research' && <ResearchChat variant="panel"
                 view={() => { const v = map.current?.view(); const b = map.current?.bounds(); return v ? { center: area ? ringCenter(area) : v.center, zoom: v.zoom, bounds: area ? ringBounds(area) : b ?? undefined, selectedId: sel?.kind === 'feature' ? sel.id : undefined, projectId: projectId === 'all' ? undefined : projectId } : undefined; }}
                 onResults={(results, cited) => showResearch(results, undefined, cited)}

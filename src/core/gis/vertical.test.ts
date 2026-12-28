@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sample from './__fixtures__/houston-sewer-sample.json';
 import utilities from './__fixtures__/houston-utilities-sample.json';
-import { depthReference, drawsAsPipe, heldUnderGround, lengthM, pipeDiameter, pipeVertical, stations } from './vertical';
+import { depthReference, drawsAsPipe, heldUnderGround, lengthM, pipeDiameter, pipeVertical, recordedDepthFt, stations } from './vertical';
 import { FT_PER_M } from './depth';
 import type { GisFeature, LatLng } from './types';
 
@@ -214,5 +214,15 @@ describe('never above the ground', () => {
     expect(r.z[0]).toBe(8); expect(r.z[2]).toBe(8.4);
     expect(r.z[1] + 0.125).toBeLessThan(8.1);
     expect(r.heldM).toBeCloseTo(8.2 - (8.1 - 0.15 - 0.125), 6);
+  });
+});
+
+describe('depth on record, for a sentence', () => {
+  const f = (layer: string, details: Record<string, string>, point = false) => ({ ...base('x', layer as GisFeature['layer']), name: 'x', details, geometry: point ? { kind: 'point', at: [30, -95] } : { kind: 'line', path: [[30, -95], [30.001, -95]] } }) as GisFeature;
+  it('is the cover a record states, at both ends where it has them, and nothing where it states none', () => {
+    expect(recordedDepthFt(f('water', { 'Depth of cover (ft)': '6' }))!.map((x) => Math.round(x * 10) / 10)).toEqual([6, 6]);
+    expect(recordedDepthFt(f('sewer', { UPDEPTH: '7.5', DNDEPTH: '5' }))!.map((x) => Math.round(x * 10) / 10)).toEqual([5, 7.5]);
+    expect(recordedDepthFt(f('water', { DIAMETER: '8' }))).toBeNull(); // the 3D view would draw it at a typical depth
+    expect(Math.round(recordedDepthFt(f('sewer', { MHDEPTH: '12.5' }, true))![0] * 10) / 10).toBe(12.5);
   });
 });

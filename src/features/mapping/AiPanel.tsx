@@ -6,9 +6,13 @@ import { AiMark } from '@/components/ui/AiMark';
 import { askMapAssistant, photoForAi, useAssistantStatus, type Source } from '@/core/ai/assistant';
 import { useSession } from '@/core/company/SessionProvider';
 import type { GisFeature, LatLng } from '@/core/gis/types';
+import type { PlaceChoice } from '@/core/ai/research';
 import { AnswerText } from '@/features/research/AnswerText';
+import { PlaceChoices } from '@/features/research/PlaceChoices';
+import type { AddressReport as Report } from '@/core/gis/addressReport';
+import { AddressReport } from './AddressReport';
 
-type Msg = { role: 'user' | 'assistant'; content: string; sources?: Source[]; photo?: string };
+type Msg = { role: 'user' | 'assistant'; content: string; sources?: Source[]; report?: Report; choices?: PlaceChoice[]; photo?: string };
 
 const PROMPTS = [
   'Show all recorded utilities near this bore path.',
@@ -21,8 +25,8 @@ const PROMPTS = [
 ];
 
 /** Map AI: answers from company records, with server-computed distances around the selection or a map point. */
-export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSources }: {
-  selected?: GisFeature; focusPoint?: LatLng; pending?: string; onConsumed: () => void; onShowSources: (ids: string[]) => void;
+export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSources, onGoTo }: {
+  selected?: GisFeature; focusPoint?: LatLng; pending?: string; onConsumed: () => void; onShowSources: (ids: string[]) => void; onGoTo: (at: LatLng) => void;
 }) {
   const { company, isLocal } = useSession();
   const { status, error: statusError } = useAssistantStatus();
@@ -32,10 +36,11 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
   const [error, setError] = useState('');
   const [radius, setRadius] = useState(50);
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null), newest = useRef<HTMLDivElement>(null);
   const ready = !!status?.configured && !!status.enabled;
 
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
+  // A question scrolls to the end; an answer is read from its top.
+  useEffect(() => { if (msgs[msgs.length - 1]?.role === 'assistant') newest.current?.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   useEffect(() => { if (pending && ready && !busy) { void ask(pending); onConsumed(); } else if (pending) { setQ(pending); onConsumed(); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pending, ready]);
 
   async function ask(question: string) {
@@ -50,7 +55,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
       const pub = selected?.reference ? geometryPoints(selected.geometry) : null;
       const at = pub ? pub[Math.floor(pub.length / 2)] : !selected ? focusPoint : undefined;
       const r = await askMapAssistant(company.id, question, history, { selectedId: pub ? undefined : selected?.id, at, radiusM: radius }, image);
-      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources }]);
+      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources, report: r.report, choices: r.choices }]);
       const ids = r.sources.filter((s) => s.collection === 'gis.features' || s.collection === 'public').map((s) => s.id);
       if (ids.length) onShowSources(ids);
     } catch (e) { setError((e as Error).message); }
@@ -64,6 +69,7 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
   if (!status.configured) return <p className="gnote">Ractify AI is temporarily unavailable. Please try again soon.</p>;
   if (!status.enabled) return <p className="gnote">The AI assistant is off for this company. {status.canManage ? <Link className="link" to="/ai/setup">Turn it back on in Ractify AI → AI setup</Link> : 'An owner or admin can turn it on.'}</p>;
 
+  const answer = (m: Msg) => <AnswerText text={m.content} cite={(key) => { const i = (m.sources ?? []).findIndex((s) => `${s.collection}:${s.id}` === key), s = m.sources?.[i]; return s && { label: String(i + 1), title: s.label, onClick: () => onShowSources([s.id]) }; }} />;
   return (
     <div className="gai">
       <div className="gai__ctx">
@@ -79,9 +85,12 @@ export function AiPanel({ selected, focusPoint, pending, onConsumed, onShowSourc
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={`gai__m gai__m--${m.role}`}>
+          <div key={i} ref={i === msgs.length - 1 ? newest : undefined} className={`gai__m gai__m--${m.role}`}>
             {m.photo && <img src={m.photo} alt="Attached field photo" className="gai__photo" />}
-            {m.role === 'user' ? <div className="gai__text">{m.content}</div> : <AnswerText text={m.content} cite={(key) => { const i = (m.sources ?? []).findIndex((s) => `${s.collection}:${s.id}` === key), s = m.sources?.[i]; return s && { label: String(i + 1), title: s.label, onClick: () => onShowSources([s.id]) }; }} />}
+            {m.role === 'user' ? <div className="gai__text">{m.content}</div> : m.report
+              ? <><h3 className="arpt-title">{m.report.address ?? 'This spot'}</h3><AddressReport r={m.report} lead={<div className="arpt-lead">{answer(m)}</div>} onOpen={(x) => x.at && onGoTo(x.at)} /></>
+              : answer(m)}
+            {!!m.choices?.length && <PlaceChoices choices={m.choices} onAsk={busy ? undefined : (question) => void ask(question)} />}
             {m.sources && m.sources.length > 0 && (
               <div className="gai__src">
                 <span className="gsub">Sources:</span>

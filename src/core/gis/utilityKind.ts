@@ -52,6 +52,12 @@ export const utilityColor = (f: Classifiable): string | null => { const k = util
 const EMPTY = /^(|-+|n\/?a|null|none|unk|unknown|not (stated|known|available)|<null>|0|0\.0+|tbd|\?+)$/i;
 export const meaningful = (v: unknown): v is string => typeof v === 'string' && !EMPTY.test(v.trim());
 
+/** Common pipe material codes, in full. */
+export const PIPE_MATERIALS: Record<string, string> = {
+  CI: 'Cast iron', CIP: 'Cast iron', DI: 'Ductile iron', DIP: 'Ductile iron', RCP: 'Reinforced concrete', VCP: 'Vitrified clay', AC: 'Asbestos cement', ACP: 'Asbestos cement',
+  CMP: 'Corrugated metal', STL: 'Steel', HDPE: 'Polyethylene', PCCP: 'Prestressed concrete',
+};
+
 /** The headline attributes a utility record states, read from its source fields (first match wins). */
 const FIELDS: { key: 'owner' | 'material' | 'diameter' | 'size' | 'installed'; label: string; re: RegExp }[] = [
   { key: 'owner', label: 'Owner', re: /^(owner|operator|owner_?name|opername|agency|utility_?name|company)$|owner|operator/i },

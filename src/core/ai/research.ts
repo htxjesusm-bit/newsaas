@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiLines } from '@/features/billing/client';
 import { useSession } from '@/core/company/SessionProvider';
+import type { AddressReport } from '@/core/gis/addressReport';
 
 /**
  * Client for the AI research agent (POST /api/ai/assistant { mode: 'research' }, NDJSON stream). Results are built by
@@ -45,6 +46,8 @@ export const UTILITY_LAYERS: Record<string, string[]> = {
 export interface ToolLog { tool: string; ms: number; ok: boolean; summary: string; results: string[] }
 export interface Activity { key: string; label: string; state: 'start' | 'done' | 'error'; summary?: string }
 
+/** A place an unclear address may mean, with the question ready to ask about it. */
+export interface PlaceChoice { label: string; question: string }
 export interface ResearchTurn {
   question: string;
   answer?: string;
@@ -60,6 +63,10 @@ export interface ResearchTurn {
   focus?: Focus;
   /** The area this answer searched; the next question in the conversation reuses it. */
   area?: SearchArea;
+  /** The full report of each place the question is about. It arrives before the answer. */
+  reports?: AddressReport[];
+  /** The places an unclear address may mean. */
+  choices?: PlaceChoice[];
   askedAt: string;
 }
 export interface Conversation { id: string; title: string; updatedAt: string; turns: ResearchTurn[] }
@@ -98,7 +105,9 @@ type Line =
   | { type: 'status'; text: string }
   | { type: 'tool'; tool: string; label: string; state: 'start' | 'done' | 'error'; summary?: string }
   | { type: 'web'; query: string }
-  | { type: 'done'; answer: string; results: ResearchResult[]; cited: string[]; web: { url: string; title: string }[]; tools: ToolLog[]; stopped?: string; actions?: AgentAction[]; area?: SearchArea }
+  | { type: 'report'; report: AddressReport }
+  | { type: 'choices'; choices: PlaceChoice[] }
+  | { type: 'done'; reports?: AddressReport[]; choices?: PlaceChoice[]; answer: string; results: ResearchResult[]; cited: string[]; web: { url: string; title: string }[]; tools: ToolLog[]; stopped?: string; actions?: AgentAction[]; area?: SearchArea }
   | { type: 'error'; error: string };
 
 export function useResearch() {
@@ -148,6 +157,8 @@ export function useResearch() {
       await apiLines('/api/ai/assistant', { companyId: company.id, mode: 'research', question: q, history, view, focus, area }, (raw) => {
         const l = raw as Line;
         if (l.type === 'status') patch((t) => ({ ...t, status: l.text }));
+        else if (l.type === 'choices') patch((t) => ({ ...t, choices: l.choices }));
+        else if (l.type === 'report') patch((t) => ({ ...t, reports: [...(t.reports ?? []), l.report] }));
         else if (l.type === 'web') patch((t) => ({ ...t, activity: [...t.activity, { key: `w${n++}`, label: `Searching the web for “${l.query}”`, state: 'done' }] }));
         else if (l.type === 'tool') patch((t) => {
           if (l.state === 'start') return { ...t, activity: [...t.activity, { key: `t${n++}`, label: l.label, state: 'start' }] };
@@ -155,7 +166,7 @@ export function useResearch() {
           const a: Activity = { key: i >= 0 ? t.activity[i].key : `t${n++}`, label: l.label, state: l.state, summary: l.summary };
           return { ...t, activity: i >= 0 ? t.activity.map((x, j) => (j === i ? a : x)) : [...t.activity, a] };
         });
-        else if (l.type === 'done') patch((t) => ({ ...t, status: undefined, answer: l.answer, results: l.results ?? [], cited: l.cited ?? [], web: l.web ?? [], tools: l.tools ?? [], stopped: l.stopped, actions: l.actions ?? [], area: l.area }));
+        else if (l.type === 'done') patch((t) => ({ ...t, status: undefined, answer: l.answer, results: l.results ?? [], cited: l.cited ?? [], web: l.web ?? [], tools: l.tools ?? [], stopped: l.stopped, actions: l.actions ?? [], area: l.area, reports: l.reports ?? t.reports, choices: l.choices }));
         else if (l.type === 'error') patch((t) => ({ ...t, status: undefined, error: l.error }));
         else if ((raw as { error?: string })?.error) patch((t) => ({ ...t, status: undefined, error: (raw as { error: string }).error }));
       }, ctrl.signal);

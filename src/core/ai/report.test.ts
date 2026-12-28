@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResearchResult } from './research';
-import { addressOf, buildSections, fieldsOf, installedOf, materialOf, nameOf, notOnRecord, plainWords, reportCsv, sizeOf, sourceOf, sourcesOf } from './report';
+import { addressOf, buildSections, fieldsOf, installedOf, materialOf, nameOf, plainWords, reportCsv, sizeOf, sourceOf, countSources } from './report';
 
 /** Field names and values as Houston's layers returned them on 2026-12-27. */
 let n = 0;
@@ -33,6 +33,13 @@ describe('a research report', () => {
     expect(s.map((x) => [x.title, x.count, x.summary])).toEqual([['Sewer', 1, '1 record · 4 in · closest 95 ft'], ['Water', 3, '3 records · 8 to 24 in · closest 79 ft']]);
     expect(s[1].sets.map((x) => [x.title, x.records.map((r) => r.id)])).toEqual([['Water mains', [main.id, far.id]], ['Water service lines (lateral)', [lateral.id]]]);
   });
+  it('puts the closest utility first, also when another one has more records, and a crossing before any distance', () => {
+    const lights = [39, 45, 48].map((distanceM) => rec('Street light: 1', { 'Utility type': 'electric' }, { distanceM })), farLine = rec('Electric transmission line: 2', { 'Utility type': 'electric' }, { distanceM: 98 });
+    const s = buildSections([...lights, farLine, main, sewer], []);
+    expect(s.map((x) => x.title)).toEqual(['Water', 'Sewer', 'Electric']);
+    expect(s[2].sets.map((x) => x.title)).toEqual(['Street lights', 'Electric transmission lines']);
+    expect(buildSections([main, farLine, rec('Gas main: 7', { 'Utility type': 'gas' }, { distanceM: 60, crosses: true })], [])[0].title).toBe('Gas and pipelines');
+  });
   it('names the closest pipe in plain words, and a crossing before any distance', () => {
     const [water] = buildSections([lateral, main], []);
     expect(water.closest).toEqual({ id: main.id, distance: '79 ft', crosses: false, what: '24 in cast iron water main' });
@@ -52,10 +59,9 @@ describe('a research report', () => {
     expect(fieldsOf(main)).toEqual({ main: [['Placement', 'Underground']], raw: [] });
     expect(fieldsOf(lateral).raw.map(([k]) => k)).toEqual(['DIAMETER', 'ADDRESS', 'SUBTYPECD']);
   });
-  it('says what is missing and who published', () => {
-    expect(notOnRecord([main, lateral, sewer])).toEqual([{ fact: 'Depth', missing: 3, of: 3 }, { fact: 'Install date', missing: 1, of: 3 }]);
+  it('says who published', () => {
     expect(sourceOf(sewer)).toEqual({ name: 'ICM Conduits Reference Layer', org: 'Publisher not named' });
-    expect(sourcesOf([main, lateral, sewer]).map((s) => [s.name, s.records])).toEqual([['Houston Water distribution system: Water mains', 2], ['ICM Conduits Reference Layer', 1]]);
+    expect(countSources([main, lateral, sewer])).toBe(2);
   });
   it('makes a spreadsheet that cannot run formulas', () => {
     const csv = reportCsv([main, rec('Water main: =HYPERLINK("bad")', { 'Utility type': 'water' })], []).split('\r\n');

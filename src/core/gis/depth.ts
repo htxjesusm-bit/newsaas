@@ -1,4 +1,4 @@
-import { waterPoint, wellDepthFt } from './waterPoints';
+import { waterPoint, wellDepthFt } from './waterPoints.js';
 import type { GisFeature, LayerId } from './types';
 
 /**

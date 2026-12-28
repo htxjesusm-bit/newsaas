@@ -50,6 +50,17 @@ export function sewerSystems(rows: Attrs[]): Owner[] {
   return [...out.values()].slice(0, 6);
 }
 
+export interface WaterFacts { phone?: string; people?: number; connections?: number; from?: string }
+const FROM: Record<string, string> = { GW: 'wells', SW: 'rivers or lakes', GU: 'wells close to a river or lake', GWP: 'wells, bought from another system', SWP: 'rivers or lakes, bought from another system', GUP: 'wells close to a river or lake, bought from another system' };
+/** A water system's size, source and office phone from its EPA record. Names and emails in it belong to people and are never
+ * passed on; nor is the phone of a system serving under 1,000 people, which is often someone's home. */
+export function waterFacts(rows: Attrs[]): WaterFacts | null {
+  const a = rows[0]; if (!a) return null;
+  const people = Number(a.population_served_count) || undefined, connections = Number(a.service_connections_count) || undefined, phone = known(a.phone_number), from = FROM[String(a.primary_source_code ?? '')];
+  return { ...(phone && people && people >= 1000 ? { phone } : {}), ...(people ? { people } : {}), ...(connections ? { connections } : {}), ...(from ? { from } : {}) };
+}
+export const waterFactsOf = async (id: string) => waterFacts(/^[A-Z0-9]{9}$/.test(id) ? await fetchJson(`https://data.epa.gov/efservice/WATER_SYSTEM/PWSID/${id}/JSON`, {}, 200_000, 7000, 1) as Attrs[] : []);
+
 let audited: Promise<(id: string) => Owner['search']> | null = null;
 /** What the nationwide water system audit found for a system (all 44,615 were counted; a system in neither list has no main on record). */
 const auditOf = () => (audited ??= import('./waterSystems.data.js').then(({ WS_ROWS, WS_SMALL, WS_AS_OF }) => {
