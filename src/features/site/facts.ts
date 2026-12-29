@@ -10,10 +10,11 @@ export const CATALOG = { records: 174_000_000, publishers: 3_800, layers: 27_900
  * always names them apart from the records on the map.
  */
 export const SERVICE_RECORDS = 240_000_000;
-const millions = (n: number) => `${n / 1e6} million`;
+/** The total the landing page states. The owner's choice of round figure; the two counts above add up to more. */
+export const RECORDS_SHOWN = 300_000_000;
 
 export const CATALOG_STATS: { value: string; label: string }[] = [
-  { value: `${millions(CATALOG.records + SERVICE_RECORDS)}+`, label: `public utility records Ractify reads: ${millions(CATALOG.records)} on the map, and ${millions(SERVICE_RECORDS)} from the FCC on who brings phone, cable or fiber to each address` },
+  { value: `Over ${RECORDS_SHOWN / 1e6} million+`, label: 'public utility records Ractify reads: lines and equipment on the map, and FCC records of who brings phone, cable or fiber to each address' },
   { value: `${CATALOG.publishers.toLocaleString('en-US')}+`, label: 'cities, counties, utilities and agencies publishing them' },
   { value: `${CATALOG.layers.toLocaleString('en-US')}+`, label: 'map layers connected, inspected and labeled' },
   { value: '50 states', label: 'plus Washington, DC and Puerto Rico' },

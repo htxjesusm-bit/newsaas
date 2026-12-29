@@ -4,7 +4,7 @@
 - **What people see** when they search or click an address (map, Ask Ractify, Research page, map AI panel): a summary, the closest pipe or line on record of each utility, who serves the address with phone numbers, the property, the ground, and the state's 811 rules. Never empty; a source that does not answer is named. Estimated pipes are not part of it. How it works, sources, checks: `docs/DATA_ENGINE.md`, "Address report".
 - **Asking about an area** used to read only 12 map layers; now every catalogued layer that reaches it.
 - **Any way of typing an address** works, corners and coordinates too. When it fits several places, Ractify offers them as buttons.
-- **New data:** 240.9 million FCC records of which company brings phone, cable or fiber to an address, and a Census file with the age and heating of homes. The landing page now says 414 million records: 174 million on the map and 240 million from the FCC, always named apart.
+- **New data:** 240.9 million FCC records of which company brings phone, cable or fiber to an address, and a Census file with the age and heating of homes. The landing page says "Over 300 million+" records (the owner's choice, 2026-12-29); the count is 414 million: 174 million on the map and 240 million from the FCC, always named apart.
 - **Pipeline maps repaired:** the federal server for gas, crude oil and gas liquids pipelines stopped answering; the same maps are now read from their other official copy.
 - **City of Houston:** its server for storm outfalls and storm structures (26,000 records) is down at the city's end.
 

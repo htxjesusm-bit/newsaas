@@ -175,12 +175,12 @@
 /* ---------- What Ractify can read ---------- */
 .lp-numbers { padding: 64px 0; }
 .lp .lp-numbers__title { font-size: 20px; }
-.lp-numbers dl { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 24px 48px; margin: 24px 0 0; }
+.lp-numbers dl { display: grid; grid-template-columns: 1.75fr 1fr 1fr 1fr; gap: 24px 40px; margin: 24px 0 0; }
 .lp-numbers dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 10px; padding-top: 20px; border-top: 3px solid var(--brand); }
 .lp-numbers dt { font-size: 16px; color: var(--text-2); max-width: 26ch; }
 .lp-numbers dd { margin: 0; font: 800 clamp(30px, 3.4vw, 46px)/1 var(--font-head); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 900px) { .lp-numbers dl { grid-template-columns: 1fr 1fr; gap: 28px 24px; } }
-@media (max-width: 420px) { .lp-numbers dl { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .lp-numbers dl { grid-template-columns: 1fr 1fr; gap: 28px 24px; } }
+@media (max-width: 660px) { .lp-numbers dl { grid-template-columns: 1fr; } }
 
 /* ---------- Tabs: the map's views and what Ractify AI does ---------- */
 .lp-tabs__list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 24px; }
