@@ -1,4 +1,9 @@
-# PROJECT_STATUS (updated 2026-12-28)
+# PROJECT_STATUS (updated 2027-01-01)
+
+## Terms of Service rewritten (2027-01-01)
+- **One page, `/terms`, 19 sections with a contents list.** Section 7 is "Utility Data, Accuracy & Responsible Use": recorded, estimated and field-verified information, depths, data licenses, 811, utility strikes. New: intellectual property, a 30-day talk before court, exceptions to the liability limit, an indemnity that leaves out Ractify's own fault. Prices, refunds and the sign-up checkbox did not change.
+- **Earlier accounts:** the old Terms promise notice before a material change. The new version applies to them only after the owner has notified them (section 17).
+- **To do by the owner:** notify existing account owners; have an attorney review sections 7, 12, 13, 14, 16 and 17; name the registered company (`VITE_LEGAL_ENTITY`; the page says only "Ractify").
 
 ## Every address gets a full report (2026-12-28)
 - **What people see** when they search or click an address (map, Ask Ractify, Research page, map AI panel): a summary, the closest pipe or line on record of each utility, who serves the address with phone numbers, the property, the ground, and the state's 811 rules. Never empty; a source that does not answer is named. Estimated pipes are not part of it. How it works, sources, checks: `docs/DATA_ENGINE.md`, "Address report".

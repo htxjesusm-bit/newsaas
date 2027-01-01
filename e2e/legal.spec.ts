@@ -40,3 +40,14 @@ test('data deletion request: required fields, confirmation, then saved', async (
   // The local test server has no database: the form says so instead of pretending it was sent.
   await expect(page.getByRole('status').or(page.getByRole('alert'))).toBeVisible();
 });
+
+test('Terms: the contents lead to each section below the menu bar, and nothing is wider than the screen @mobile', async ({ page }) => {
+  await page.goto('/terms');
+  const contents = page.getByRole('navigation', { name: 'Contents' });
+  await contents.getByRole('link', { name: 'Utility Data, Accuracy & Responsible Use' }).click();
+  const heading = page.getByRole('heading', { name: 'Utility Data, Accuracy & Responsible Use', level: 2 });
+  await expect(heading).toBeInViewport();
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(160);
+  expect((await heading.boundingBox())!.y).toBeGreaterThan(70);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
